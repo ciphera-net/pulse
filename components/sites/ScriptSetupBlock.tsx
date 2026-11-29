@@ -27,6 +27,7 @@ import {
 } from '@ciphera-net/facet'
 import { TierBadge } from '@/components/integrations/TierBadge'
 import { CopyBlock } from '@/components/ui/CopyBlock'
+import { EmailToDeveloper } from '@/components/sites/EmailToDeveloper'
 import { StatusChip } from '@/components/settings/StatusChip'
 import { supportTierLabels } from '@/lib/integrations'
 import { PanelRow, PanelRows } from '@/components/settings/panels'
@@ -34,6 +35,8 @@ import { PlatformPicker } from '@/components/sites/PlatformPicker'
 import { useInstallStatus } from '@/lib/swr/dashboard'
 import { setSiteFramework } from '@/lib/api/sites'
 import { docsUrl } from '@/lib/docs'
+import { useFeature } from '@/lib/features'
+import { SEND_TO_DEVELOPER_FLAG } from '@/lib/setup/developer-email'
 import {
   CSP_DIRECTIVES,
   trackingScript,
@@ -198,6 +201,9 @@ export default function ScriptSetupBlock({
   const installStatus = installData?.install_status
   const isInstalled = Boolean(siteId) && installStatus === 'active'
   const showSetupFlow = !isInstalled || changingPlatform
+  // A beta (options round 29-11-2026): beside Copy, a link that opens the person's own email with the script written
+  // for whoever runs the site. Only while the site has not reported: an installed site has nothing to send on.
+  const emailToDeveloper = useFeature(SEND_TO_DEVELOPER_FLAG) === true && !isInstalled
 
   const selected: Integration | undefined = framework ? getIntegration(framework) : undefined
 
@@ -390,6 +396,7 @@ export default function ScriptSetupBlock({
           code={scriptSnippet}
           copiedToast="Script copied to clipboard"
           onCopy={onScriptCopy}
+          actions={emailToDeveloper ? <EmailToDeveloper domain={site.domain} /> : undefined}
         />
       ))}
 
