@@ -71,7 +71,8 @@ function runningStatus(running: Running): ReactNode {
   }
 }
 
-export function ReportsAndInvoices({ alone }: { alone: boolean }) {
+// oneSite (ask 18, 29-11-2026): a team with one site reads "for your site" where several read "for each site".
+export function ReportsAndInvoices({ alone, oneSite = false }: { alone: boolean; oneSite?: boolean }) {
   const status = runningStatus(useRunningSchedules())
   // The Billing page is listed only for people who can see billing; for anyone else its button is dimmed (R24).
   const canSeeBilling = useCan('billing.view')
@@ -86,7 +87,12 @@ export function ReportsAndInvoices({ alone }: { alone: boolean }) {
         <div data-notif-pointer="schedules">
           <KitRow
             label="Scheduled emails"
-            caption={<>{status}{status && ' · '}Growth reports emailed on the 1st, set up for each site in Sharing.</>}
+            caption={
+              <>
+                {status}
+                {status && ' · '}Growth reports emailed on the 1st, set up for {oneSite ? 'your site' : 'each site'} in Sharing.
+              </>
+            }
             control={
               <Link href={SHARING_HREF} className={LINK_BUTTON}>
                 Open Sharing

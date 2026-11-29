@@ -6,6 +6,7 @@ import { EnvelopeSimple, WarningCircle } from '@phosphor-icons/react'
 import { useAuth } from '@/lib/auth/context'
 import { useTeamState } from '@/lib/hooks/useTeamState'
 import { useFeature } from '@/lib/features'
+import { useSites } from '@/lib/swr/sites'
 import {
   getPrefsDocument,
   updatePrefs,
@@ -55,6 +56,21 @@ const CAPTIONS: Record<string, string> = {
   summary_yearly: "On 1 January: last year's visitors, top pages and top sources for each site that had visits.",
 }
 
+// A team with one site reads these instead (ask 18, 29-11-2026: most teams have one site, and "each site" read as if
+// written for somebody else). The demo site does not count. Several sites, or a list not known yet, keep the plural,
+// which is true for any number.
+const ONE_SITE_CAPTIONS: Record<string, string> = {
+  summary: "Every Monday: last week's visitors, top pages and top sources for your site.",
+  summary_monthly: "On the 1st of each month: last month's visitors, top pages and top sources for your site.",
+  summary_yearly: "On 1 January: last year's visitors, top pages and top sources for your site.",
+}
+
+/** True once the team's site list is known and holds at most one real site (the demo left out); false while unknown. */
+function useOneSite(): boolean {
+  const { sites, isLoading, error } = useSites()
+  return !isLoading && !error && sites.filter((s) => !s.is_demo).length <= 1
+}
+
 // The yearly summary is a beta (lib/betas.ts): its row shows only once /me says the beta is on for the team, so nobody
 // is offered a switch for an email their team does not get. null (not known yet) hides it.
 const YEARLY_SUMMARY_BETA = 'yearly-summary'
@@ -95,6 +111,7 @@ export default function NotificationsPage() {
   const { doc, setDoc, failed, retry, retrying } = usePrefsDocument()
   const [saving, setSaving] = useState(false)
   const yearlyBeta = useFeature(YEARLY_SUMMARY_BETA) === true
+  const oneSite = useOneSite()
 
   // One group's write. The server's answer is the new state; a refusal (a 422 from Iris's trigger, or anything else)
   // leaves the switch where the server last said it was.
@@ -156,7 +173,7 @@ export default function NotificationsPage() {
               <div key={c.category_id} data-notif-email-group={c.category_id}>
                 <KitRow
                   label={c.display_name}
-                  caption={CAPTIONS[c.category_id]}
+                  caption={(oneSite && ONE_SITE_CAPTIONS[c.category_id]) || CAPTIONS[c.category_id]}
                   control={
                     c.suppressible ? (
                       <Toggle
@@ -178,7 +195,7 @@ export default function NotificationsPage() {
 
       <SignInEmails />
 
-      <ReportsAndInvoices alone={alone} />
+      <ReportsAndInvoices alone={alone} oneSite={oneSite} />
     </KitPage>
   )
 }
