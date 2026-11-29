@@ -38,7 +38,8 @@ vi.mock('@/lib/api/notifications-preferences', () => ({
   updatePrefs: (w: unknown) => h.updatePrefs(w),
 }))
 vi.mock('@/lib/api/user', () => ({ updateUserPreferences: (p: unknown) => h.updateUserPreferences(p) }))
-// listSites stays mocked to prove the page no longer reads the sites to count schedules.
+// listSites is mocked: the page reads the team's sites only to word the summaries' captions for a team with one site
+// (ask 18), and the schedule count never waits for it (Reports and invoices, below).
 vi.mock('@/lib/api/sites', () => ({ listSites: () => h.listSites() }))
 vi.mock('@/lib/api/reports', () => ({ getScheduleSummary: () => h.getScheduleSummary() }))
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: h.user, refresh: h.refresh }) }))
@@ -121,7 +122,11 @@ beforeEach(() => {
   })
   h.updateUserPreferences.mockResolvedValue(undefined)
   h.refresh.mockResolvedValue(undefined)
-  h.listSites.mockResolvedValue([])
+  // A team with two sites unless a test says otherwise: the captions' plural, true for any number.
+  h.listSites.mockResolvedValue([
+    { id: 's1', domain: 'one.example.com', name: 'One' },
+    { id: 's2', domain: 'two.example.com', name: 'Two' },
+  ])
   h.getScheduleSummary.mockResolvedValue({ running: 3 })
 })
 
@@ -512,6 +517,7 @@ describe('NotificationsPage: Sign-in emails (Ciphera ID)', () => {
 
 describe('NotificationsPage: Reports and invoices', () => {
   it("counts every site's scheduled emails in one request, the state leading the line in orange, and opens Sharing", async () => {
+    h.listSites.mockReturnValue(new Promise(() => {})) // the count must not wait for the site list
     renderPage()
     await ready()
     const row = rowOf('Scheduled emails')
@@ -520,9 +526,8 @@ describe('NotificationsPage: Reports and invoices', () => {
     expect(within(row).getByText(/Growth reports emailed on the 1st, set up for each site in Sharing\.$/).textContent).toBe(
       '3 running · Growth reports emailed on the 1st, set up for each site in Sharing.',
     )
-    // The server adds up every site the person can open: one read, and no list of sites.
+    // The server adds up every site the person can open: one read, shown while the site list has not answered.
     expect(h.getScheduleSummary).toHaveBeenCalledTimes(1)
-    expect(h.listSites).not.toHaveBeenCalled()
     expect(within(row).getByRole('link', { name: 'Open Sharing' })).toHaveAttribute('href', '/settings/site/visibility')
   })
 
@@ -615,5 +620,42 @@ describe('NotificationsPage: the source', () => {
 
   it.each(sources)('%s: no monospace, no chip, no tinted panel', (_, src) => {
     expect(code(src)).not.toMatch(/font-mono|StatusChip|bg-(green|amber|yellow|blue|emerald|red)-/)
+  })
+})
+
+// --- One site (ask 18, 29-11-2026) -------------------------------------------
+
+describe('NotificationsPage: a team with one site reads "your site"', () => {
+  const one = { id: 's1', domain: 'example.com', name: 'Example' }
+  const demo = { id: 'demo', domain: 'demo.example.com', name: 'Demo', is_demo: true }
+  const ONE = [
+    "Every Monday: last week's visitors, top pages and top sources for your site.",
+    "On the 1st of each month: last month's visitors, top pages and top sources for your site.",
+    "On 1 January: last year's visitors, top pages and top sources for your site.",
+    '3 running · Growth reports emailed on the 1st, set up for your site in Sharing.',
+  ]
+  const SEVERAL = [
+    "Every Monday: last week's visitors, top pages and top sources for each site that had visits.",
+    "On the 1st of each month: last month's visitors, top pages and top sources for each site that had visits.",
+    "On 1 January: last year's visitors, top pages and top sources for each site that had visits.",
+    '3 running · Growth reports emailed on the 1st, set up for each site in Sharing.',
+  ]
+  const text = () => document.body.textContent ?? ''
+
+  it.each([
+    { name: 'one site', list: () => Promise.resolve([one]), one: true },
+    { name: 'one site and the demo', list: () => Promise.resolve([one, demo]), one: true },
+    { name: 'two sites', list: () => Promise.resolve([one, { ...one, id: 's2', domain: 'two.example.com' }]), one: false },
+    { name: 'the list not known yet', list: () => new Promise(() => {}), one: false },
+    { name: 'the list failed', list: () => Promise.reject(new Error('offline')), one: false },
+  ])('$name', async ({ list, one: isOne }) => {
+    h.yearlyBeta = true
+    h.listSites.mockImplementation(list)
+    renderPage()
+    await ready()
+    await waitFor(() => expect(text()).toContain('3 running'))
+    const [want, never] = isOne ? [ONE, SEVERAL] : [SEVERAL, ONE]
+    for (const line of want) await waitFor(() => expect(text()).toContain(line))
+    for (const line of never) expect(text()).not.toContain(line)
   })
 })
