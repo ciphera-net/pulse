@@ -98,7 +98,9 @@ export function CopyBlock({
           {adornment}
         </div>
         {actions ? (
-          <div className="flex items-center gap-4 shrink-0">
+          // * ml-4 keeps the actions clear of the label's badge on a phone, where justify-between has no room left to
+          // * spread (measured 29-11-2026 at 390 px: the badge touched the first action's icon).
+          <div className="ml-4 flex items-center gap-4 shrink-0">
             {actions}
             {copyButton}
           </div>
