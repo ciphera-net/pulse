@@ -284,13 +284,13 @@ function OpenedPage({ row, before, beforeState, start, prevStart, live, host, sc
                     list (a phone: a cell of about 150 px) it sits beside the figure, so the name has its row and
                     is never cut. */}
                 <span className="hidden shrink-0 cq-[380px]:inline-flex" data-measure-change="">
-                  <RailDelta change={m.change && m.change.type !== 'new' && m.change.value === 0 ? null : m.change} invert={m.invert} />
+                  <RailDelta change={m.change} invert={m.invert} />
                 </span>
               </div>
               <span className="mt-0.5 flex items-baseline justify-between gap-2">
                 <span className="text-xl font-semibold tabular-nums text-white" data-measure-figure="">{m.now}</span>
                 <span className="shrink-0 cq-[380px]:hidden">
-                  <RailDelta change={m.change && m.change.type !== 'new' && m.change.value === 0 ? null : m.change} invert={m.invert} />
+                  <RailDelta change={m.change} invert={m.invert} />
                 </span>
               </span>
               {/* Never cut: a line too long for its cell takes a second line. While the period before loads, the
