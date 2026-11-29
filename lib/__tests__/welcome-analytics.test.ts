@@ -16,6 +16,7 @@ import {
   trackOnboardingItemClicked,
   trackOnboardingDismissed,
   trackSiteFirstData,
+  noteInstallStatus,
 } from '@/lib/welcomeAnalytics'
 
 const track = vi.fn()
@@ -85,5 +86,49 @@ describe('welcome analytics', () => {
     expect(() => trackWelcomeCompleted(true)).not.toThrow()
     const queue = JSON.parse(sessionStorage.getItem('pulse_welcome_events') || '[]')
     expect(queue).toHaveLength(1)
+  })
+})
+
+describe('first data from any screen that waits for it (PUL-101)', () => {
+  const NONE = { first_event_at: null }
+  const SOME = { first_event_at: '2026-11-29T20:40:00Z' }
+
+  it('counts a site seen with no event and then with one, once', () => {
+    noteInstallStatus('note-waits', NONE)
+    noteInstallStatus('note-waits', NONE)
+    expect(track).not.toHaveBeenCalled()
+    noteInstallStatus('note-waits', SOME)
+    noteInstallStatus('note-waits', SOME)
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith('site_first_data', undefined, undefined)
+  })
+
+  it('never counts a site that already had data when first seen', () => {
+    noteInstallStatus('note-had-data', SOME)
+    noteInstallStatus('note-had-data', SOME)
+    expect(track).not.toHaveBeenCalled()
+  })
+
+  it('ignores a read that has not answered yet', () => {
+    noteInstallStatus('note-unanswered', undefined)
+    noteInstallStatus('note-unanswered', SOME)
+    expect(track).not.toHaveBeenCalled()
+  })
+
+  it('keeps sites apart', () => {
+    noteInstallStatus('note-apart-a', NONE)
+    noteInstallStatus('note-apart-b', SOME)
+    noteInstallStatus('note-apart-a', SOME)
+    expect(track).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a site once whether the setup screen or another screen saw it first', () => {
+    noteInstallStatus('note-setup-after', NONE)
+    noteInstallStatus('note-setup-after', SOME)
+    trackSiteFirstData('note-setup-after')
+    trackSiteFirstData('note-setup-before')
+    noteInstallStatus('note-setup-before', NONE)
+    noteInstallStatus('note-setup-before', SOME)
+    expect(track).toHaveBeenCalledTimes(2)
   })
 })
