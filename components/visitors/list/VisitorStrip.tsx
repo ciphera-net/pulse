@@ -45,8 +45,6 @@ interface Figure {
   context: ReactNode
 }
 
-/** A change that rounds to nothing is not a change: no badge, where the delta device would write "↓ 0%". */
-const moved = (change: PctChangeResult): PctChangeResult => (change && change.type !== 'new' && change.value === 0 ? null : change)
 const per = (a: number, b: number): number | null => (b > 0 ? a / b : null)
 /** Seconds a visitor, null where no visit had a measured time. */
 const timeOf = (f: VisitorSummaryFigures): number | null => (f.seconds == null ? null : per(f.seconds, f.visitors))
@@ -149,7 +147,7 @@ export default function VisitorStrip({ summary, failed = false }: { summary: Vis
                 </span>
                 {f && (
                   <span className="hidden shrink-0 cq-[400px]:inline-flex" data-figure-change="">
-                    <RailDelta change={moved(f.change)} />
+                    <RailDelta change={f.change} />
                   </span>
                 )}
               </div>
@@ -157,7 +155,7 @@ export default function VisitorStrip({ summary, failed = false }: { summary: Vis
                 <span data-figure-value="">
                   {!f ? (failed ? <span className="text-neutral-600">{DASH}</span> : <SkeletonLine className="mt-1.5 h-4 w-16" />) : f.value == null ? <span className="text-neutral-600">{DASH}</span> : f.count != null ? <CompactNumber value={f.count} /> : f.value}
                 </span>
-                {f && <span className="shrink-0 cq-[400px]:hidden"><RailDelta change={moved(f.change)} /></span>}
+                {f && <span className="shrink-0 cq-[400px]:hidden"><RailDelta change={f.change} /></span>}
               </div>
               <div className="mt-0.5 min-h-4 text-[11px] tabular-nums text-neutral-500" data-figure-context="">
                 {f ? f.context : failed ? 'did not load' : <SkeletonLine className="mt-1 h-2.5 w-24 max-w-full" />}

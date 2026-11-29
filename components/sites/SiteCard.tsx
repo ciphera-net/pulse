@@ -188,7 +188,8 @@ export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
               <div className="text-sm font-medium leading-tight text-neutral-300">Couldn&apos;t load</div>
             ) : figures ? (
               <div className="flex items-baseline justify-end gap-2">
-                {figures.previous !== null && <RailDelta change={pctChange(figures.visitors, figures.previous)} />}
+                {/* A steady week is a grey 0% in the band's own grey (its label's neutral-400), legible over a light picture. */}
+                {figures.previous !== null && <RailDelta change={pctChange(figures.visitors, figures.previous)} zeroTone="text-neutral-400" />}
                 <CompactNumber
                   value={figures.visitors}
                   className={`text-[21px] font-bold leading-tight ${stalled ? 'text-neutral-500' : 'text-neutral-50'}`}

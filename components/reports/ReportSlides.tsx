@@ -12,6 +12,7 @@ import { groupSameRows } from '@/lib/dashboard/sameRows'
 import { REPORT_SECTIONS, type ReportChange, type ReportPayload } from '@/lib/api/reports'
 import {
   axisTicks,
+  changeIsFlat,
   changeIsGood,
   changeText,
   comparePhrase,
@@ -56,8 +57,14 @@ function MeasuredWith() {
   )
 }
 
-/** RailDelta's device (components/funnels/FunnelRail.tsx): the arrow is the number's direction, the colour good or bad. */
+/**
+ * RailDelta's device (components/funnels/FunnelRail.tsx): the arrow is the number's direction, the colour good or bad,
+ * and a change that rounds to nothing a grey 0 with no arrow.
+ */
 function Delta({ change, good }: { change: ReportChange; good: boolean }) {
+  if (changeIsFlat(change)) {
+    return <span className="shrink-0 text-[11px] tabular-nums text-neutral-500" data-change-zero="">{changeText(change)}</span>
+  }
   return (
     <span className={cn('shrink-0 text-[11px] font-medium tabular-nums', good ? 'text-green-400' : 'text-red-400')}>
       {changeText(change)}

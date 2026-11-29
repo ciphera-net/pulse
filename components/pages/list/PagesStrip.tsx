@@ -87,8 +87,6 @@ function weighted(rows: PageTableRow[], value: (r: PageTableRow) => number | nul
 }
 
 const ratio = (a: number, b: number | undefined): number | null => (b && b > 0 ? a / b : null)
-/** A change that rounds to nothing is not a change: no badge, where the delta device would write "↓ 0%". */
-const moved = (change: PctChangeResult): PctChangeResult => (change && change.type !== 'new' && change.value === 0 ? null : change)
 const timeOnPage = (rows: PageTableRow[] | undefined): number | null => (rows ? weighted(rows, (r) => r.avg_time_on_page, (r) => r.pageviews) : null)
 const scrollDepth = (rows: PageTableRow[] | undefined): number | null => (rows ? weighted(rows, (r) => r.avg_scroll_depth, (r) => r.pageviews) : null)
 
@@ -191,12 +189,12 @@ export default function PagesStrip({ rows, prevRows, stats, prevStats, limit, be
               {/* The change is at the row's end where the cell holds a name and a change side by side. In a narrower
                   cell it sits beside the figure, so the name has its row and is never cut. */}
               <span className="hidden shrink-0 cq-[400px]:inline-flex cq-[880px]:hidden cq-[1000px]:inline-flex" data-figure-change="">
-                <RailDelta change={moved(f.change)} invert={f.invert} />
+                <RailDelta change={f.change} invert={f.invert} />
               </span>
             </div>
             <div className="mt-0.5 flex items-baseline justify-between gap-2 text-xl font-semibold tabular-nums text-white">
               <span data-figure-value="">{f.value == null ? <span className="text-neutral-600">{DASH}</span> : f.count != null ? <CompactNumber value={f.count} /> : f.value}</span>
-              <span className="shrink-0 cq-[400px]:hidden cq-[880px]:inline-flex cq-[1000px]:hidden"><RailDelta change={moved(f.change)} invert={f.invert} /></span>
+              <span className="shrink-0 cq-[400px]:hidden cq-[880px]:inline-flex cq-[1000px]:hidden"><RailDelta change={f.change} invert={f.invert} /></span>
             </div>
             {/* Never cut: a line too long for its cell takes a second line. The loading mark while the period
                 before loads (before.ts). */}

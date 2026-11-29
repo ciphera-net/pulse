@@ -110,12 +110,20 @@ export function comparePhrase(from: string, to: string, compare: ReportCompare):
   return days === 1 ? 'the day before' : `the ${days} days before`
 }
 
+/** A change that rounds to nothing at the precision a report prints it (whole percent, a tenth of a point). */
+export function changeIsFlat(change: ReportChange): boolean {
+  const size = Math.abs(change.value)
+  return change.unit === '%' ? Math.round(size) === 0 : Math.round(size * 10) === 0
+}
+
 /**
  * A change as its arrow and size: "↑ 38%", "↓ 2.2pp". The arrow is the number's direction.
  * Percentages round to whole numbers and points keep one decimal, as the dashboard's rail
  * shows them (RailDelta), so a report never reads more precise than the dashboard it came from.
+ * A change that rounds to nothing has no direction: "0%", "0pp", with no arrow (as RailDelta).
  */
 export function changeText(change: ReportChange): string {
+  if (changeIsFlat(change)) return `0${change.unit}`
   const arrow = change.value >= 0 ? '↑' : '↓'
   const size = Math.abs(change.value)
   const shown = change.unit === '%' ? String(Math.round(size)) : Number.isInteger(size) ? String(size) : size.toFixed(1)

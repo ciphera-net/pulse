@@ -47,8 +47,10 @@ import { canWrite, scopeHref, servesPage, useSiteScope, type SiteScope } from '@
 
 function HeaderDelta({ change }: { change: PctChangeResult }) {
   if (!change || change.type === 'new') return null
-  const positive = change.value > 0
   const unit = change.type === 'pp' ? 'pp' : '%'
+  // A change that rounds to nothing has no direction: a grey 0, as RailDelta draws it.
+  if (change.value === 0) return <span className="text-xs tabular-nums text-neutral-500" data-change-zero="">0{unit}</span>
+  const positive = change.value > 0
   return (
     <span className={`text-xs tabular-nums ${positive ? 'text-green-400' : 'text-red-400'}`}>
       {positive ? '↑ ' : '↓ '}
