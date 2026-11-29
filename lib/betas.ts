@@ -32,4 +32,7 @@ export const BETAS: readonly Beta[] = [
   // The email on 1 January with each site's last year (pulse-backend's yearly summary job, 27-11-2026). Its settings
   // row reads useFeature.
   { flag: 'yearly-summary', name: 'Yearly summary email', revalidates: [] },
+  // The install step's "Email to developer" beside Copy (29-11-2026, lib/setup/developer-email.ts). The block reads
+  // useFeature, so no list needs re-reading.
+  { flag: 'send-to-developer', name: 'Email the script to your developer', revalidates: [] },
 ]

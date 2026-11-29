@@ -21,6 +21,7 @@ export function CopyBlock({
   code,
   copiedToast,
   onCopy,
+  actions,
   className,
 }: {
   /** The header's small caps label, e.g. "Terminal", "mcp.json", "Tracking script". */
@@ -38,6 +39,11 @@ export function CopyBlock({
   copiedToast?: string
   /** Called after a successful copy (the snippet block records it). */
   onCopy?: () => void
+  /**
+   * Other actions drawn before Copy, in Copy's own style (the install step's "Email to developer"). Without them the
+   * header is exactly what it always was.
+   */
+  actions?: ReactNode
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -59,6 +65,31 @@ export function CopyBlock({
     timer.current = setTimeout(() => setCopied(false), 2000)
   }, [code, copiedToast, onCopy])
 
+  const copyButton = (
+    <button
+      type="button"
+      onClick={copy}
+      aria-label={`Copy ${copyName ?? label}`}
+      className="flex items-center gap-1.5 shrink-0 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer ease-apple"
+    >
+      {copied ? (
+        <>
+          <CheckIcon className="w-3.5 h-3.5" />
+          Copied
+        </>
+      ) : (
+        <>
+          <CopyIcon className="w-3.5 h-3.5" />
+          Copy
+        </>
+      )}
+      {/* The aria-label names the button, so the visible Copy/Copied swap is not read out;
+          announce the outcome instead (the invite-link button's device). Empty until the
+          write resolves, so a refused copy announces nothing but its error toast. */}
+      <span aria-live="polite" className="sr-only">{copied ? `${copyName ?? label} copied` : ''}</span>
+    </button>
+  )
+
   return (
     <div className={cn('rounded-none border border-border bg-background', className)}>
       <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
@@ -66,28 +97,14 @@ export function CopyBlock({
           <span className="text-micro-label uppercase text-muted-foreground truncate">{label}</span>
           {adornment}
         </div>
-        <button
-          type="button"
-          onClick={copy}
-          aria-label={`Copy ${copyName ?? label}`}
-          className="flex items-center gap-1.5 shrink-0 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer ease-apple"
-        >
-          {copied ? (
-            <>
-              <CheckIcon className="w-3.5 h-3.5" />
-              Copied
-            </>
-          ) : (
-            <>
-              <CopyIcon className="w-3.5 h-3.5" />
-              Copy
-            </>
-          )}
-          {/* The aria-label names the button, so the visible Copy/Copied swap is not read out;
-              announce the outcome instead (the invite-link button's device). Empty until the
-              write resolves, so a refused copy announces nothing but its error toast. */}
-          <span aria-live="polite" className="sr-only">{copied ? `${copyName ?? label} copied` : ''}</span>
-        </button>
+        {actions ? (
+          <div className="flex items-center gap-4 shrink-0">
+            {actions}
+            {copyButton}
+          </div>
+        ) : (
+          copyButton
+        )}
       </div>
       <pre className="px-4 py-4 text-[13px] leading-relaxed font-mono text-muted-foreground whitespace-pre-wrap break-words overflow-x-auto selection:bg-primary/30">
         {code}
