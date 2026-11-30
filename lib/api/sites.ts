@@ -258,7 +258,7 @@ export interface SiteOverviewDay {
 }
 
 /**
- * One site's entry in the batched GET /sites/overview — the Fleet Deck's data.
+ * One site's entry in the batched GET /sites/overview — the Your Sites cards' data.
  * `today` is the resolved current date in the SITE's timezone: the server owns
  * timezone resolution, the client prints it and never computes its own range.
  * `daily` is exactly 7 site-local days (today-6 … today), zero-filled.

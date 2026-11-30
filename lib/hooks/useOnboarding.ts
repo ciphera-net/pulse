@@ -93,7 +93,7 @@ export function useOnboarding() {
     // 404 respectively. The site-settings page resolves the active site from
     // sessionStorage, falling back to the first site (firstSiteId here).
     // `is_verified` is only ever flipped by someone pressing a button, so a
-    // correctly installed site read as incomplete forever (FleetCard calls it
+    // correctly installed site read as incomplete forever (the old site card called it
     // "the known false green"). The server's derived install status is what
     // actually knows whether events arrived.
     { key: 'script', label: 'Install tracking script', href: firstSiteId ? '/settings/site/general' : undefined, completed: sites.some(s => s.install_status && s.install_status !== 'never_installed'), lockedReason: needsSite },

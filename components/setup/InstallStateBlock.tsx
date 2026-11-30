@@ -24,7 +24,7 @@ import { trackSiteFirstData } from '@/lib/welcomeAnalytics'
 // implying we are still looking and offers a way to act.
 //
 // STYLING: colour lives in the dot and nowhere else — the house rule read off
-// SyncStatusLine, UptimeStatusLine and FleetCard. No tinted panels. Geometry
+// SyncStatusLine, UptimeStatusLine and SiteCard. No tinted panels. Geometry
 // is measured, not eyeballed: 24 px vertical padding, ink optically centred,
 // body at max-w-md so it sets in two lines on this column.
 // ---------------------------------------------------------------------------

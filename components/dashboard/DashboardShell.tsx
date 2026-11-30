@@ -27,7 +27,6 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { SidebarProvider, useSidebar } from '@/lib/sidebar-context'
 import { LiveIndicatorProvider, useLiveIndicator } from '@/lib/live-indicator-context'
 import { useSites } from '@/lib/swr/sites'
-import { useFeature } from '@/lib/features'
 import { usePreloadImages } from '@/lib/hooks/usePreloadImages'
 import { canHaveFavicon, siteFaviconUrl } from '@/lib/utils/favicon'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
@@ -88,8 +87,6 @@ const HOME_PAGE_META: Record<string, PageMeta> = {
 
 function useHomePageMeta(): PageMeta {
   const pathname = usePathname()
-  // The new-sites beta (24-11-2026): the page at /sites is called what its heading says, Your Sites (it read Sites).
-  const newSites = useFeature('new-sites')
 
   if (pathname.startsWith('/settings')) {
     // The page's name and icon are the settings registry's (nav.ts), the same the rail and the page header read, so
@@ -107,16 +104,17 @@ function useHomePageMeta(): PageMeta {
   }
 
   const segment = pathname.split('/').filter(Boolean)[0] ?? ''
-  if (segment === 'sites' && newSites === true) return HOME_PAGE_META['']
+  // The page at /sites is called what its heading says, Your Sites (24-11-2026; it read Sites).
+  if (segment === 'sites') return HOME_PAGE_META['']
   return HOME_PAGE_META[segment] ?? { title: segment ? segment.charAt(0).toUpperCase() + segment.slice(1) : 'Your Sites', icon: GlobeIcon }
 }
 
 /**
- * Whether the Your Sites crumb leaves a site's trail: under the new-sites beta a team with ONE site never sees that
- * page (it opens the site's dashboard, R124), so the crumb would lead back to where the person is. Pure.
+ * Whether the Your Sites crumb leaves a site's trail: a team with ONE site never sees that page (it opens the site's
+ * dashboard, R124), so the crumb would lead back to where the person is. Pure.
  */
-export function hidesYourSitesCrumb(newSites: boolean | null, siteCount: number): boolean {
-  return newSites === true && siteCount === 1
+export function hidesYourSitesCrumb(siteCount: number): boolean {
+  return siteCount === 1
 }
 
 /**
@@ -348,7 +346,7 @@ function GlassTopBar({ siteId }: { siteId: string | null }) {
   const homeMeta = useHomePageMeta()
   // SWR-cached and deduped with the Sidebar's own useSites(): no extra request.
   const { sites: teamSites } = useSites()
-  const hideYourSites = hidesYourSitesCrumb(useFeature('new-sites'), teamSites.length)
+  const hideYourSites = hidesYourSitesCrumb(teamSites.length)
   const currentMeta = siteId ? pageMeta : homeMeta
   const PageIcon = currentMeta.icon
 

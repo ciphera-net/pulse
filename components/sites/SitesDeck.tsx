@@ -12,7 +12,7 @@ interface SitesDeckProps {
 }
 
 /**
- * The Your Sites cards behind the new-sites beta (24-11-2026): a two-up grid of SiteCard. A failed overview read is a
+ * The Your Sites cards (24-11-2026, every team since 30-11-2026): a two-up grid of SiteCard. A failed overview read is a
  * line with an orange dot and the dashboard's own button, never a tinted panel (the app's colour rule). Loading and
  * the empty state belong to HomeDashboard.
  */

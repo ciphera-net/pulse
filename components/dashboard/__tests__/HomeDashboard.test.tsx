@@ -46,11 +46,6 @@ vi.mock('@/lib/api/billing', () => ({
   getSubscription: vi.fn().mockResolvedValue(null),
 }))
 
-vi.mock('@/components/sites/FleetDeck', () => ({
-  default: ({ sites }: { sites: Array<{ id: string }> }) => (
-    <div data-testid="fleet-deck">{sites.map((s) => s.id).join(',')}</div>
-  ),
-}))
 vi.mock('@/components/sites/FleetHeader', () => ({
   default: () => <div data-testid="fleet-header" />,
 }))
@@ -59,10 +54,6 @@ vi.mock('@/components/sites/SitesDeck', () => ({
     <div data-testid="sites-deck">{sites.map((s) => s.id).join(',')}</div>
   ),
 }))
-
-// The new-sites beta (24-11-2026): off unless a test turns it on; null is /me not answered yet.
-let newSitesFlag: boolean | null = false
-vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'new-sites' ? newSitesFlag : false) }))
 
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => true }))
 vi.mock('@/lib/plans', () => ({ getSitesLimitForPlan: () => null }))
@@ -93,7 +84,6 @@ const activeSite = { id: 's1', name: 'Acme', domain: 'acme.com' }
 const scheduled = { id: 's2', name: 'Old Co', domain: 'old.co', deleted_at: '2026-10-07T00:00:00Z' }
 
 beforeEach(() => {
-  newSitesFlag = false
   push.mockClear()
   replace.mockClear()
   listSites.mockReset().mockResolvedValue([activeSite])
@@ -107,19 +97,19 @@ beforeEach(() => {
 })
 
 describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
-  it('lists a site pending deletion and opens the permanent-only hold dialog from Delete Now', async () => {
+  it('lists a site pending deletion and opens the permanent-only hold dialog from Delete now', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
     expect(screen.getByRole('dialog', { name: 'Delete Old Co now?' })).toBeInTheDocument()
     // permanentOnly: no secondary toggle to the soft variant.
     expect(screen.queryByRole('button', { name: 'Delete now, without the 7 days' })).toBeNull()
   })
 
-  it('confirming Delete Now hides the row at once and sends nothing until the window runs out', async () => {
+  it('confirming Delete now hides the row at once and sends nothing until the window runs out', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hold to delete now' }))
 
     await waitFor(() => expect(screen.queryByText('Old Co')).toBeNull())
@@ -132,7 +122,7 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
   it('commitLast({ keepalive: true }) passes keepalive through', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hold to delete now' }))
     await commitLast({ keepalive: true })
     expect(permanentDeleteSite).toHaveBeenCalledWith('s2', { keepalive: true })
@@ -141,7 +131,7 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
   it('Undo restores the row and sends nothing', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hold to delete now' }))
     await waitFor(() => expect(screen.queryByText('Old Co')).toBeNull())
 
@@ -154,7 +144,7 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
     permanentDeleteSite.mockRejectedValueOnce(new Error('Server error'))
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
     fireEvent.click(screen.getByRole('button', { name: 'Hold to delete now' }))
     await waitFor(() => expect(screen.queryByText('Old Co')).toBeNull())
 
@@ -170,12 +160,14 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
 
     await waitFor(() => expect(restoreSite).toHaveBeenCalledWith('s2'))
-    expect(toast.success).toHaveBeenCalledWith('Site restored successfully')
+    expect(toast.success).toHaveBeenCalledWith('Site restored')
     // The refresh re-reads the deleted list; it no longer carries this site.
     await waitFor(() => expect(screen.queryByText('Old Co')).toBeNull())
   })
 
   it('a soft delete confirmed elsewhere is reachable here: refreshing the SWR keys shows the newly scheduled site', async () => {
+    // Two sites, so the page stays (a team with one site and nothing scheduled opens that site instead, R124).
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
     // Nothing scheduled yet when the page first loads.
     listDeletedSites.mockResolvedValueOnce([]).mockResolvedValueOnce([scheduled])
     const { useRefreshSiteLists } = await import('@/lib/swr/sites')
@@ -203,32 +195,27 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
   })
 })
 
-describe('HomeDashboard, the new-sites beta (R124, 24-11-2026)', () => {
+describe('HomeDashboard, Your Sites (R124, 24-11-2026; every team since 30-11-2026)', () => {
   it('sends a team with one site straight to its dashboard, and never shows the list', async () => {
-    newSitesFlag = true
     listDeletedSites.mockReset().mockResolvedValue([])
     render(withFreshCache(<HomeDashboard />))
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/s1'))
     expect(screen.queryByTestId('sites-deck')).toBeNull()
-    expect(screen.queryByTestId('fleet-deck')).toBeNull()
   })
 
-  it('keeps the page while a site waits to be deleted, with the new rows and buttons', async () => {
-    newSitesFlag = true
+  it('keeps the page while a site waits to be deleted, with its rows and buttons', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByTestId('sites-deck')
     expect(replace).not.toHaveBeenCalled()
     expect(screen.getByText('Scheduled for deletion')).toBeInTheDocument()
     expect(screen.getByText('Old Co')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete now' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete Now' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     await waitFor(() => expect(restoreSite).toHaveBeenCalledWith('s2'))
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Site restored'))
   })
 
-  it('shows two sites as the new cards and sends nobody anywhere', async () => {
-    newSitesFlag = true
+  it('shows two sites as cards and sends nobody anywhere', async () => {
     listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
     listDeletedSites.mockReset().mockResolvedValue([])
     render(withFreshCache(<HomeDashboard />))
@@ -236,14 +223,13 @@ describe('HomeDashboard, the new-sites beta (R124, 24-11-2026)', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
-  it('holds its skeleton until it knows whether the beta is on', async () => {
-    newSitesFlag = null
-    listDeletedSites.mockReset().mockResolvedValue([])
+  it('holds its skeleton until both lists are in, so a one-site team never sees the list flash', async () => {
+    // The sites list answers; the deleted list has not yet.
+    listDeletedSites.mockReset().mockReturnValue(new Promise(() => {}))
     render(withFreshCache(<HomeDashboard />))
     await waitFor(() => expect(listSites).toHaveBeenCalled())
     expect(screen.getByTestId('skeleton')).toBeInTheDocument()
     expect(screen.queryByTestId('sites-deck')).toBeNull()
-    expect(screen.queryByTestId('fleet-deck')).toBeNull()
     expect(replace).not.toHaveBeenCalled()
   })
 })

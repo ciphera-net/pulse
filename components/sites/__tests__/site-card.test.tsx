@@ -6,7 +6,7 @@ import { oneSiteTarget } from '@/components/sites/oneSite'
 import type { Site, SiteOverview } from '@/lib/api/sites'
 import { DOCS_ORIGIN } from '@/lib/docs'
 
-// The new-sites beta's card (24-11-2026, R125 to R127). The capture layer is not under test: no picture, so the card
+// The Your Sites card (24-11-2026, R125 to R127). The capture layer is not under test: no picture, so the card
 // draws its plate deterministically.
 vi.mock('@/lib/swr/dashboard', () => ({ usePagePreview: () => ({ data: null }) }))
 let canEdit = true

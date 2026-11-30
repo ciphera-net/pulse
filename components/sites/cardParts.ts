@@ -1,9 +1,8 @@
 'use client'
 
-// The parts both site cards share (moved out of FleetCard.tsx on 24-11-2026 when the new card arrived behind the
-// new-sites beta; FleetCard leaves with the beta, these stay): a card asks for its picture only near the viewport, a
-// card with no picture takes its favicon's colour, the light test of the picture under the text, and the settings
-// link that names the site first.
+// The site card's parts (moved out of the old FleetCard on 24-11-2026; that card left on 30-11-2026, when the new one
+// reached every team): a card asks for its picture only near the viewport, a card with no picture takes its favicon's
+// colour, the light test of the picture under the text, and the settings link that names the site first.
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { FAVICON_SERVICE_URL } from '@/lib/utils/favicon'
 
