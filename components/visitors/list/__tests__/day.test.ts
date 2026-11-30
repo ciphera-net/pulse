@@ -84,5 +84,7 @@ describe('campaignOf and sourceOf', () => {
     expect(campaignOf(undefined)).toBeNull()
     expect(sourceOf(null)).toBe('Direct')
     expect(sourceOf('Google')).toBe('Google')
+    // Named as the dashboard's Sources block names it, never the stored host.
+    expect(sourceOf('google.com')).toBe('Google')
   })
 })

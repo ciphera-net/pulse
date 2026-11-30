@@ -57,6 +57,13 @@ describe('FunnelSummaryCard', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', '/sites/site-1/funnels/f1')
   })
 
+  it('names a step by its target: a page by its path, an event as the Events block names it', () => {
+    renderCard()
+    expect(screen.getByText('/pricing')).toBeInTheDocument()
+    expect(screen.getByText('Signup')).toBeInTheDocument()
+    expect(screen.queryByText('signup')).toBeNull()
+  })
+
   it('has no edit or delete unless the list says the scope may write', () => {
     renderCard({ canManage: false })
     expect(screen.queryByRole('button')).toBeNull()

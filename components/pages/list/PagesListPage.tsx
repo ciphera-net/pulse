@@ -97,6 +97,9 @@ export default function PagesListPage({ siteId }: { siteId: string }) {
       return duplicate ? prev : [...prev, filter]
     })
   }, [])
+  // A press on a row of an opened page's scroll depth (ScrollWho) adds its filter, once, as a row of the dashboard's
+  // blocks does there.
+  const handleAddFilter = useCallback((filter: DimensionFilter) => handleFilterApply(filter, null), [handleFilterApply])
   const handleRemoveFilter = useCallback((index: number) => setFilters((prev) => prev.filter((_, i) => i !== index)), [])
   const handleClearFilters = useCallback(() => setFilters([]), [])
   const handleApplySet = useCallback((next: DimensionFilter[]) => setFilters(next), [])
@@ -179,7 +182,7 @@ export default function PagesListPage({ siteId }: { siteId: string }) {
           nowHour={live ? siteNow.getHours() : undefined}
           domain={site?.domain}
           renderScroll={(path) => (
-            <ScrollWho siteId={siteId} path={path} start={range.start} end={range.end} apiPeriod={apiPeriod} filters={filtersParam || undefined} by={scrollBy} onBy={setScrollBy} />
+            <ScrollWho siteId={siteId} path={path} start={range.start} end={range.end} apiPeriod={apiPeriod} filters={filtersParam || undefined} by={scrollBy} onBy={setScrollBy} onFilter={caps.filters ? handleAddFilter : undefined} />
           )}
           // A range of one day (Today, Yesterday, a day from the calendar): the opened page draws its HOURS, as the
           // dashboard's chart draws a day, and minutes while today is younger than three hours.

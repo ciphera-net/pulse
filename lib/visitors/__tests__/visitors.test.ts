@@ -60,12 +60,14 @@ describe('format helpers never fabricate', () => {
     expect(formatDuration(3900)).toBe('1h 05m')
   })
 
-  it('renders an absent country as an em dash and echoes an unmappable code', () => {
+  it('renders an absent country as an em dash, and names a code as the dashboard does', () => {
     expect(countryName(null)).toBe(EM_DASH)
     expect(countryName('BE')).toBe('Belgium')
-    // GeoIP aggregate pseudo-codes are not countries. Echoing is honest; we
-    // know the bucket, not the country.
-    expect(countryName('T1')).toBe('T1')
+    // GeoIP's aggregate pseudo-codes are not countries: named as the Locations
+    // block names them, never passed off as a country.
+    expect(countryName('T1')).toBe('Tor Network')
+    // A code no name is known for is echoed: we know the bucket, not the country.
+    expect(countryName('XY')).toBe('XY')
   })
 
   it('returns null — never the viewer’s own clock — with no visitor timezone', () => {

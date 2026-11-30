@@ -9,7 +9,8 @@ import type { PageScrollBy, PageScrollData, ScrollDepthDistribution } from '@/li
 //   an answer for another tab's dimension is not drawn under this tab's name;
 //   sources are merged by the name the dashboard shows, and their counts add up;
 //   its tabs are the blocks' own (ruling R85): the orange ones, ALWAYS on the page (while a tab's read is on the
-//   way, and after one that failed), with Everyone's row kept for as long as it was read for the same range.
+//   way, and after one that failed), with Everyone's row kept for as long as it was read for the same range;
+//   a row is named as the dashboard names its value, and a press on its name filters the page by its stored values.
 // ---------------------------------------------------------------------------
 
 const mockUsePageScroll = vi.fn()
@@ -68,6 +69,63 @@ describe('whoRows', () => {
 
   it('leaves out a value that is empty', () => {
     expect(whoRows('country', [{ value: '', depth: depth(5, 1) }, { value: 'NO', depth: depth(40, 10) }]).map((r) => r.key)).toEqual(['country:NO'])
+  })
+
+  it('names countries as the dashboard does, the pseudo-codes included', () => {
+    expect(whoRows('country', [{ value: 'NO', depth: depth(40, 10) }, { value: 'T1', depth: depth(30, 3) }]).map((r) => r.name)).toEqual(['Norway', 'Tor Network'])
+  })
+
+  it('keeps every stored value of a row: what a press filters by', () => {
+    const rows = whoRows('device', [{ value: 'mobile', depth: depth(60, 10) }, { value: 'desktop', depth: depth(50, 30) }, { value: 'Mobile', depth: depth(20, 5) }])
+    expect(rows.map((r) => [r.name, r.depth.total_sessions, r.values])).toEqual([['Mobile', 80, ['mobile', 'Mobile']], ['Desktop', 50, ['desktop']]])
+    const sources = whoRows('referrer', [{ value: 'google.com', depth: depth(60, 20) }, { value: 'google.de', depth: depth(50, 10) }])
+    expect(sources[0].values).toEqual(['google.com', 'google.de'])
+  })
+})
+
+describe('a press on a row', () => {
+  it('filters the page by the row\'s stored values, from a real button with the dashboard rows\' device', () => {
+    const onFilter = vi.fn()
+    render(<Tab onFilter={onFilter} />)
+    const mobile = screen.getByRole('button', { name: 'Filter by device: Mobile' })
+    expect(mobile.getAttribute('type')).toBe('button')
+    expect(mobile.className).toContain('interactive-row')
+    expect(mobile.className).toContain('cursor-pointer')
+    fireEvent.click(mobile)
+    expect(onFilter).toHaveBeenCalledWith({ dimension: 'device', operator: 'is', values: ['mobile'] })
+    // The grid holds buttons now, so it is a group, not a picture.
+    expect(document.querySelector('[data-who-grid]')).toHaveAttribute('role', 'group')
+  })
+
+  it('filters by every source a merged row stands for', () => {
+    mockUsePageScroll.mockReturnValue({
+      data: { by: 'referrer', all: depth(200, 50), rows: [{ value: 'google.com', depth: depth(60, 20) }, { value: 'google.de', depth: depth(50, 10) }] },
+      isLoading: false,
+    })
+    const onFilter = vi.fn()
+    render(<ScrollWho {...props} by="referrer" onBy={() => {}} onFilter={onFilter} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by source: google' }))
+    expect(onFilter).toHaveBeenCalledWith({ dimension: 'referrer', operator: 'is', values: ['google.com', 'google.de'] })
+  })
+
+  it('leaves Everyone\'s row a name, and every row one where the page has no filters', () => {
+    const { unmount } = render(<Tab onFilter={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /Everyone/ })).toBeNull()
+    unmount()
+    render(<Tab />)
+    expect(screen.queryByRole('button', { name: /Filter by/ })).toBeNull()
+    expect(screen.getByText('Mobile')).toBeInTheDocument()
+    expect(document.querySelector('[data-who-grid]')).toHaveAttribute('role', 'img')
+  })
+
+  it('names a cell, never filters, on a press on the cell', () => {
+    const onFilter = vi.fn()
+    render(<Tab onFilter={onFilter} />)
+    const cell = document.querySelector('[data-who-cell="1-3"]') as HTMLElement
+    fireEvent.pointerDown(cell, { pointerType: 'touch' })
+    fireEvent.click(cell)
+    expect(onFilter).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-who-headline]')).toHaveTextContent('Mobile, the end')
   })
 })
 

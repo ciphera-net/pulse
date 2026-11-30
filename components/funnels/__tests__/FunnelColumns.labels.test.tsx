@@ -49,6 +49,19 @@ describe('FunnelColumns: the step labels stay inside the chart', () => {
     const last = labels(container)[3]
     expect(parseFloat(last.style.maxWidth)).toBeLessThan(COMPLETED_TAG_ROOM)
     expect(last.textContent).not.toContain('completed')
-    expect(last.textContent).toContain('purchase')
+    expect(last.textContent).toContain('Purchase')
+  })
+})
+
+describe('FunnelColumns: a step reads as its target', () => {
+  it('names an event step as the Events block names the event, in words, and keeps a page\'s path in mono', () => {
+    size.width = 800
+    const { container } = render(<FunnelColumns steps={steps} />)
+    const name = (i: number) => labels(container)[i].querySelector('[title]') as HTMLElement
+    expect(name(3).textContent).toBe('Purchase')
+    expect(name(3).getAttribute('title')).toBe('purchase')
+    expect(name(3).className).not.toContain('font-mono')
+    expect(name(0).textContent).toBe('/page-1')
+    expect(name(0).className).toContain('font-mono')
   })
 })

@@ -121,7 +121,7 @@ describe('the reads', () => {
 })
 
 describe('an opened page\'s scroll depth', () => {
-  type ScrollProps = { path: string; by: string; onBy: (by: string) => void; filters?: string }
+  type ScrollProps = { path: string; by: string; onBy: (by: string) => void; filters?: string; onFilter?: (filter: { dimension: string; operator: 'is'; values: string[] }) => void }
   const scrollOf = (path: string) => (h.list?.renderScroll as (path: string) => ReactElement<ScrollProps>)(path).props
 
   it('is split by the dimension the page holds: the choice made on one page is the next page\'s too', () => {
@@ -131,6 +131,17 @@ describe('an opened page\'s scroll depth', () => {
     expect(scrollOf('/a').by).toBe('country')
     expect(scrollOf('/b').by).toBe('country')
     expect(scrollOf('/b').path).toBe('/b')
+  })
+
+  it('adds the filter a press on one of its rows asks for, once, and the page reads under it', () => {
+    show()
+    const mobile = { dimension: 'device', operator: 'is' as const, values: ['mobile'] }
+    act(() => scrollOf('/a').onFilter?.(mobile))
+    expect(h.usePagesTable.mock.calls.at(-1)?.[4]).toBe('v2:device|is|mobile')
+    expect(scrollOf('/a').filters).toBe('v2:device|is|mobile')
+    // The same filter twice is one filter.
+    act(() => scrollOf('/a').onFilter?.(mobile))
+    expect(h.usePagesTable.mock.calls.at(-1)?.[4]).toBe('v2:device|is|mobile')
   })
 })
 

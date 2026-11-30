@@ -6,6 +6,7 @@ import type { Funnel, FunnelStats, FunnelStep } from '@/lib/api/funnels'
 import { AnimatedNumber } from '@/components/ui/animated-number'
 import { FunnelColumns, formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 
 // ---------------------------------------------------------------------------
 // Funnels list row — the whole card is a link to the funnel detail route;
@@ -47,8 +48,10 @@ function stepGlyph(step: FunnelStep) {
 }
 
 function stepLabel(step: FunnelStep): string {
-  // * Default names are "Step N" — show the real target instead.
-  return /^Step \d+$/.test(step.name) ? step.value : step.name
+  // * Default names are "Step N", so the real target is shown instead: a page by its path, an event by the name the
+  // * Events block gives it ("Add to cart").
+  if (!/^Step \d+$/.test(step.name)) return step.name
+  return step.category === 'event' ? dimensionValueName('event_name', step.value) : step.value
 }
 
 function DeltaBadge({ change }: { change: PctChangeResult }) {

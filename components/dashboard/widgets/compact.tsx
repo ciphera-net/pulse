@@ -22,6 +22,7 @@ import { campaignRowLabel, campaignViewRows, type UtmDimension } from '@/lib/das
 import type { CampaignStat } from '@/lib/api/stats'
 import { useCampaignsList } from '@/lib/swr/dashboard'
 import { getBrowserIcon, getCountryFlagIcon, getDeviceIcon, getOSIcon, getReferrerDisplayName, getReferrerIcon, mergeReferrersByDisplayName } from '@/lib/utils/icons'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import type { FrameCtx } from './registry'
 import { useWidgetsState, widgets, type Placed, type WidgetSize } from './store'
 
@@ -49,14 +50,9 @@ const utmView = (utm: UtmDimension, label: string, empty: string): View => ({
   })),
 })
 
-const regionNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null
-const languageNames = typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'language' }) : null
-const country = (code: string) => { if (!code || code === 'Unknown') return 'Unknown'; try { return regionNames?.of(code) ?? code } catch { return code } }
-const language = (code: string) => { try { return languageNames?.of(code) ?? code } catch { return code } }
-const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
 const visitors = (c: FrameCtx) => c.rangeTotals.visitors
 
-/** Each block's views at the smaller sizes, in the block's own order and words. */
+/** Each block's views at the smaller sizes, in the block's own order and words, its values named as the block names them. */
 export const VIEWS: Record<string, View[]> = {
   sources: [
     { value: 'referrers', label: 'Referrers', unit: 'Visitors', dimension: 'referrer', total: visitors, empty: 'No visitor came from a referrer in this range.',
@@ -72,30 +68,31 @@ export const VIEWS: Record<string, View[]> = {
   pages: [
     { value: 'pages', label: 'Pages', unit: 'Visitors', dimension: 'page', total: visitors, empty: 'No page has a view in this range.',
       rows: (c) => (c.dashboard?.top_pages ?? []).map((r) => ({ key: r.path, name: r.path, value: r.visitors })) },
-    { value: 'entries', label: 'Entries', unit: 'Visitors', total: visitors, empty: 'No entry page in this range.',
+    // An entry or exit row filters by its page, as the Pages block's Entries and Exits tabs do.
+    { value: 'entries', label: 'Entries', unit: 'Visitors', dimension: 'page', total: visitors, empty: 'No entry page in this range.',
       rows: (c) => (c.dashboard?.entry_pages ?? []).map((r) => ({ key: r.path, name: r.path, value: r.visitors })) },
-    { value: 'exits', label: 'Exits', unit: 'Visitors', total: visitors, empty: 'No exit page in this range.',
+    { value: 'exits', label: 'Exits', unit: 'Visitors', dimension: 'page', total: visitors, empty: 'No exit page in this range.',
       rows: (c) => (c.dashboard?.exit_pages ?? []).map((r) => ({ key: r.path, name: r.path, value: r.visitors })) },
   ],
   locations: [
     { value: 'countries', label: 'Countries', unit: 'Visitors', dimension: 'country', total: visitors, empty: 'No visitor was located in this range.',
-      rows: (c) => (c.dashboard?.countries ?? []).map((r) => ({ key: r.country, name: country(r.country), icon: getCountryFlagIcon(r.country), value: r.visitors })) },
+      rows: (c) => (c.dashboard?.countries ?? []).map((r) => ({ key: r.country, name: dimensionValueName('country', r.country), icon: getCountryFlagIcon(r.country), value: r.visitors })) },
     { value: 'regions', label: 'Regions', unit: 'Visitors', dimension: 'region', total: visitors, empty: 'No region in this range.',
-      rows: (c) => (c.dashboard?.regions ?? []).map((r) => ({ key: `${r.country}:${r.region}`, name: r.region, icon: getCountryFlagIcon(r.country), value: r.visitors, filter: [r.region] })) },
+      rows: (c) => (c.dashboard?.regions ?? []).map((r) => ({ key: `${r.country}:${r.region}`, name: dimensionValueName('region', r.region, { country: r.country }), icon: getCountryFlagIcon(r.country), value: r.visitors, filter: [r.region] })) },
     { value: 'cities', label: 'Cities', unit: 'Visitors', dimension: 'city', total: visitors, empty: 'No city in this range.',
-      rows: (c) => (c.dashboard?.cities ?? []).map((r) => ({ key: `${r.country}:${r.city}`, name: r.city, icon: getCountryFlagIcon(r.country), value: r.visitors, filter: [r.city] })) },
+      rows: (c) => (c.dashboard?.cities ?? []).map((r) => ({ key: `${r.country}:${r.city}`, name: dimensionValueName('city', r.city), icon: getCountryFlagIcon(r.country), value: r.visitors, filter: [r.city] })) },
     { value: 'languages', label: 'Languages', unit: 'Visitors', dimension: 'language', total: visitors, empty: 'No language in this range.',
-      rows: (c) => (c.dashboard?.languages ?? []).map((r) => ({ key: r.language, name: language(r.language), value: r.visitors })) },
+      rows: (c) => (c.dashboard?.languages ?? []).map((r) => ({ key: r.language, name: dimensionValueName('language', r.language), value: r.visitors })) },
   ],
   technology: [
     { value: 'browsers', label: 'Browsers', unit: 'Visitors', dimension: 'browser', total: visitors, empty: 'No browser was recorded in this range.',
-      rows: (c) => (c.dashboard?.browsers ?? []).map((r) => ({ key: r.browser, name: r.browser, icon: getBrowserIcon(r.browser), value: r.visitors })) },
+      rows: (c) => (c.dashboard?.browsers ?? []).map((r) => ({ key: r.browser, name: dimensionValueName('browser', r.browser), icon: getBrowserIcon(r.browser), value: r.visitors })) },
     { value: 'os', label: 'OS', unit: 'Visitors', dimension: 'os', total: visitors, empty: 'No system was recorded in this range.',
-      rows: (c) => (c.dashboard?.os ?? []).map((r) => ({ key: r.os, name: r.os, icon: getOSIcon(r.os), value: r.visitors })) },
+      rows: (c) => (c.dashboard?.os ?? []).map((r) => ({ key: r.os, name: dimensionValueName('os', r.os), icon: getOSIcon(r.os), value: r.visitors })) },
     { value: 'devices', label: 'Devices', unit: 'Visitors', dimension: 'device', total: visitors, empty: 'No device was recorded in this range.',
-      rows: (c) => (c.dashboard?.devices ?? []).map((r) => ({ key: r.device, name: cap(r.device), icon: getDeviceIcon(r.device), value: r.visitors })) },
+      rows: (c) => (c.dashboard?.devices ?? []).map((r) => ({ key: r.device, name: dimensionValueName('device', r.device), icon: getDeviceIcon(r.device), value: r.visitors })) },
     { value: 'screens', label: 'Screens', unit: 'Visitors', dimension: 'screen_resolution', total: visitors, empty: 'No screen size was recorded in this range.',
-      rows: (c) => (c.dashboard?.screen_resolutions ?? []).map((r) => ({ key: r.screen_resolution, name: r.screen_resolution, value: r.visitors })) },
+      rows: (c) => (c.dashboard?.screen_resolutions ?? []).map((r) => ({ key: r.screen_resolution, name: dimensionValueName('screen_resolution', r.screen_resolution), value: r.visitors })) },
   ],
   events: [
     { value: 'yours', label: 'Your events', unit: 'Events', total: (c) => evSum(c, false), empty: 'No event of your own was fired in this range.', rows: (c) => evRows(c, false) },

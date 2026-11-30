@@ -13,7 +13,7 @@ import { useUrlDateRange } from '@/lib/hooks/useUrlDateRange'
 import { fetchableRange, serverResolvedPeriod } from '@/lib/dashboard/resolveRange'
 import { previousDateRange } from '@/lib/hooks/periodUrl'
 import { useFilterSuggestions } from '@/lib/hooks/useFilterSuggestions'
-import { type DimensionFilter, serializeFilters, parseFiltersFromURL, readEventNameAsEvent } from '@/lib/filters'
+import { type DimensionFilter, serializeFilters, parseFiltersFromURL, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import FilterButton from '@/components/dashboard/FilterButton'
 import FilterPills from '@/components/dashboard/FilterPills'
 import FilterBuilder from '@/components/dashboard/filter/FilterBuilder'
@@ -123,6 +123,12 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
   }, [filtersParam])
 
   const handleAddFilter = useCallback((filter: DimensionFilter) => {
+    // The server reads at most two event filters, and a breakdown row's press (its entry event) comes here without
+    // passing the filter builder's own check: refused with its words, never sent to be refused, as on the dashboard.
+    if (!eventFilterRoomFor(filter, filters)) {
+      toast.error(TOO_MANY_EVENT_FILTERS)
+      return
+    }
     setFilters(prev => {
       const isDuplicate = prev.some(
         f => f.dimension === filter.dimension && f.operator === filter.operator && f.values.join(';') === filter.values.join(';')
@@ -130,7 +136,7 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
       if (isDuplicate) return prev
       return [...prev, filter]
     })
-  }, [])
+  }, [filters])
   const handleFilterApply = useCallback((filter: DimensionFilter, editingIndex: number | null) => {
     if (editingIndex !== null) {
       setFilters(prev => prev.map((f, i) => (i === editingIndex ? filter : f)))
@@ -403,6 +409,7 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
                 apiPeriod={allPeriod}
                 filters={filtersParam || undefined}
                 editEpoch={editEpoch}
+                onFilter={handleAddFilter}
               />
             </div>
             <div className="mt-3">

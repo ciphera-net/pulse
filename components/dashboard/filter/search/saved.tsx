@@ -12,16 +12,17 @@ import { saveRefusal } from '@/lib/api/savedFilters'
 import { OPERATOR_LABELS, modeFor, type DimensionFilter, type FilterMode } from '@/lib/filters'
 import type { SavedSet } from '@/lib/swr/savedFilters'
 import { cn } from '@/lib/utils'
-import { labelOf, valueName, type PageValues } from './values'
+import { labelOf, valueName, type PageValues, type PlaceCountries } from './values'
 
 const excluded = (f: DimensionFilter) => f.operator === 'is_not' || f.operator === 'not_contains'
 
 /**
  * "Norway", "Norway or Sweden", "Norway, Sweden or 2 more": the box's own wording. Values that read the same are named
  * once: a row that merged them (an outbound link's `http` and `https` addresses) filters by all of them and is one name.
+ * `places` gives a region its country, for its name (valueName).
  */
-export function valueText(f: DimensionFilter, pageValues: PageValues): string {
-  const names = [...new Set(f.values.map((v) => valueName(f.dimension, v, pageValues)))]
+export function valueText(f: DimensionFilter, pageValues: PageValues, places?: PlaceCountries): string {
+  const names = [...new Set(f.values.map((v) => valueName(f.dimension, v, pageValues, places)))]
   return names.length <= 2 ? names.join(' or ') : `${names.slice(0, 2).join(', ')} or ${names.length - 2} more`
 }
 

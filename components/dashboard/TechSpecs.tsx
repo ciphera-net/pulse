@@ -6,6 +6,7 @@ import type { ImportedDimension } from '@/lib/import/source-display'
 import { useMemo, useState } from 'react'
 import { getBrowserIcon, getOSIcon, getDeviceIcon } from '@/lib/utils/icons'
 import { mergeSameRows } from '@/lib/dashboard/sameRows'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { Monitor } from '@phosphor-icons/react'
 import { DeviceMobile } from '@phosphor-icons/react'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
@@ -68,16 +69,12 @@ const RAW_NAME_KEY: Record<Tab, keyof RawTechRow> = {
   screens: 'screen_resolution',
 }
 
-function capitalize(s: string): string {
-  if (!s) return s
-  // Preserve intentional casing (e.g. macOS, iOS, webOS, ChromeOS, FreeBSD)
-  if (s !== s.toLowerCase() && s !== s.toUpperCase()) return s
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
 const LIMIT = 7
 
 const TAB_TO_DIMENSION: Record<string, string> = { browsers: 'browser', os: 'os', devices: 'device', screens: 'screen_resolution' }
+
+/** What a row of a tab reads: its name with a capital, its own casing kept ("iOS"), as every page names it (lib/dimensions/valueName.ts). */
+const rowName = (tab: Tab, name: string) => dimensionValueName(TAB_TO_DIMENSION[tab], name)
 
 export default function TechSpecs({ browsers, os, devices, screenResolutions, collectDeviceInfo = true, collectScreenResolution = true, siteId, dateRange, totals, filters, memberFeatures = true, onFilter, live = false, liveMinutes, importedCards }: TechSpecsProps) {
   const frame = useDashboardFrame()
@@ -86,8 +83,8 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
   const [sort, setSort] = useState<Sort<'visitors'>>(VISITORS_DESC)
   // `names`: a row made of several stored names that read the same (lib/dashboard/sameRows.ts), what a press filters by.
   type TechItem = { name: string; names?: string[]; pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null; icon: React.ReactNode }
-  // A row reads its name with a capital. Stored names that read the same (`mobile` beside `Mobile`) are one row.
-  const sameRows = (items: TechItem[]) => mergeSameRows(items, (item) => capitalize(item.name), (parts) => (parts.length > 1 ? { names: parts.map((part) => part.name) } : {}))
+  // A row reads its name with a capital (rowName). Stored names that read the same (`mobile` beside `Mobile`) are one row.
+  const sameRows = (items: TechItem[], tab: Tab) => mergeSameRows(items, (item) => rowName(tab, item.name), (parts) => (parts.length > 1 ? { names: parts.map((part) => part.name) } : {}))
 
 
   // Filter out "Unknown" entries that result from disabled collection
@@ -129,7 +126,7 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
       : { title: 'Browsers and devices are off', description: 'This site does not collect browsers, operating systems or devices.' }
 
   const rawData = getRawData()
-  const data = sameRows(filterUnknown(rawData) as TechItem[])
+  const data = sameRows(filterUnknown(rawData) as TechItem[], activeTab)
   const hasData = data && data.length > 0
 
   // The dashboard fan-out carries only the top 10 per dimension — when the
@@ -151,7 +148,7 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
     return sameRows(filterUnknown((fullRaw ?? []).map(row => {
       const name = (row[nameKey] as string) ?? ''
       return { name, pageviews: row.pageviews, visitors: row.visitors, bounce_rate: row.bounce_rate, avg_duration: row.avg_duration, icon: iconFor(name) }
-    })) as TechItem[])
+    })) as TechItem[], activeTab)
   }, [fullRaw, activeTab])
 
   // Gate on wantsFullList: stale hook-state from another range must never
@@ -213,7 +210,7 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
                     <RowBar width={barWidth} index={i} />
                     <div className="relative flex-1 truncate text-white flex items-center gap-3">
                       {item.icon && <span className="text-lg">{item.icon}</span>}
-                      <span className="truncate">{capitalize(item.name)}</span>
+                      <span className="truncate">{rowName(activeTab, item.name)}</span>
                     </div>
                     <MetricRowStat row={item} totals={totals} />
                   </Row>
