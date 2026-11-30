@@ -7,7 +7,7 @@ import { ArrowRightIcon, Button } from '@ciphera-net/facet'
 import apiRequest, { ApiError } from '@/lib/api/client'
 import { useTeamState } from '@/lib/hooks/useTeamState'
 
-// The claim leg of the open-source plan (design doc §4c): the approval email
+// The claim leg of the free programmes' plans (open source, startups, nonprofits) (design doc §4c): the approval email
 // links here with a single-use token; claiming attaches the caller's
 // workspace and grants the plan.
 //
@@ -21,18 +21,27 @@ import { useTeamState } from '@/lib/hooks/useTeamState'
 // the backend answers, so every word on the page can be right up front —
 // the plan-agnostic copy this page briefly shipped with was wrong: a startup
 // following /startups/claim must never read "Open Source plan".
-export type Programme = 'opensource' | 'startups'
+export type Programme = 'opensource' | 'startups' | 'nonprofit'
 
-const PROGRAMME_COPY: Record<Programme, { eyebrow: string; plan: string; terms: string }> = {
+const PROGRAMME_COPY: Record<Programme, { eyebrow: string; plan: string; heading: string; terms: string }> = {
   opensource: {
     eyebrow: 'Open source',
     plan: 'Open Source plan',
+    heading: 'open-source',
     terms: 'five sites, 100,000 events a month, 2-year retention, every feature, €0.',
   },
   startups: {
     eyebrow: 'Startups',
     plan: 'Startups plan',
+    heading: 'startups',
     terms: 'five sites, 100,000 events a month, 2-year retention, every feature, €0 for a year.',
+  },
+  nonprofit: {
+    eyebrow: 'Nonprofits',
+    plan: 'Nonprofit plan',
+    heading: 'nonprofit',
+    terms:
+      'five sites, 100,000 events a month, 2-year retention, every feature, €0 for as long as your organisation qualifies, with a yearly check-in.',
   },
 }
 
@@ -79,7 +88,7 @@ export function ClaimInner({ programme }: { programme: Programme }) {
       <div className="mx-auto max-w-2xl px-6 py-20 sm:py-28">
         <p className="text-xs text-muted-foreground">Pulse · {copy.eyebrow}</p>
         <h1 className="mt-6 font-display text-4xl font-bold leading-[1.05] tracking-tight text-foreground sm:text-5xl">
-          {state === 'done' ? 'The plan is yours.' : `Claim the ${programme === 'startups' ? 'startups' : 'open-source'} plan.`}
+          {state === 'done' ? 'The plan is yours.' : `Claim the ${copy.heading} plan.`}
         </h1>
 
         {state === 'done' ? (

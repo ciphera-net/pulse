@@ -28,6 +28,8 @@ const PUBLIC_ROUTES = new Set([
   // * open-source link answered 200 and the startups link 307'd to /login,
   // * which is precisely the bounce that drops the token.
   '/startups/claim',
+  // * And the nonprofits sibling, for the same reason.
+  '/nonprofits/claim',
 
   '/script.js', // * Tracking script – must load without auth for embedded sites (Shopify, etc.)
   // * The readable source published beside the minified script.js (05-09-2026).
@@ -94,6 +96,7 @@ export const APP_SECTIONS: ReadonlySet<string> = new Set([
   'demo',
   'join',
   'login',
+  'nonprofits',
   'open-source',
   'r',
   'settings',
