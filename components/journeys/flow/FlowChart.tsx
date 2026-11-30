@@ -28,7 +28,8 @@ import PressedCard from './PressedCard'
 // ---------------------------------------------------------------------------
 // The Journeys page's flow (every team's since 23-11-2026, a beta from 18-11; rulings R87 to R96 of 18-11-2026,
 // Pulse/docs/plans/18-11-2026-journeys-page-overhaul-plan.md, picked and refined on the lab). The dashboard's own
-// Journeys block (MiniFlow) grown to the page: the same layout (lib/journeys/sankeyLayout) and the same hover, with
+// Journeys block (MiniFlow) grown to the page: the same layout (lib/journeys/sankeyLayout) and the same lit journeys
+// (in the page's own colours since 30-11-2026: the press orange, the pointer's pale), with
 //   a count beside every page, and the rest of a step as "Other pages" with the STEP'S OWN figure (the layout's
 //     strip sums only the links it draws, which leave out the visits between two other pages);
 //   labels that never run into each other: right of each page, fitted to the room before the next step, pushed apart
@@ -37,7 +38,8 @@ import PressedCard from './PressedCard'
 //   where visits left: a grey "Left the site" bar at each step, fed by the pages that lost visits there. After the
 //     FIRST step too since the read counts the visits that saw one page only (entry_only): the Entry column then holds
 //     every visit, each starting page drawn with the ones that went on and the ones that left;
-//   a press keeps a page or a link lit in pale, and the pointer still lights a journey in the brand orange over it;
+//   a press keeps a page or a link lit in the brand orange, and the pointer lights another journey in pale under it
+//     (30-11-2026; from 18-11 the press was pale and the pointer's orange);
 //     the busiest starting page is pressed on arrival, a close is kept in the address (`pin=none`), a press in the
 //     address wins (R90, R92, R94);
 //   "Other pages" pressed opens in the chart: its ten busiest pages drawn at that step, lit with the rest (R96);
@@ -257,7 +259,7 @@ export default function FlowChart({ flow, deep, cardSlot, onFunnel }: FlowChartP
     return () => window.removeEventListener('keydown', onKey)
   }, [pinned])
 
-  // Two highlights at once: the press in pale, and the pointer's journey in the brand orange over it.
+  // Two highlights at once: the press in the brand orange, and the pointer's journey in pale under it.
   const chainOf = useCallback((at: Lit): Chain | null => {
     if (!at || !layout) return null
     return at.kind === 'link' ? chainThroughLink(layout.links, at.source, at.target) : chainThroughNode(layout.links, at.id)
