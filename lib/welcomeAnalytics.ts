@@ -108,18 +108,47 @@ export function trackSiteCreatedScriptCopied() {
   emit('site_created_script_copied')
 }
 
-// The setup screen saw a new site's first event arrive. Following the welcome
-// events earlier in the same visit, it lets the sign-up funnel on Pulse's own
-// site count the sites that start sending data. Once per site per page
-// lifetime: /setup/install and /setup/done both show the install state, and a
-// client-side move from one to the other must not count the same site twice.
-// The site id only keys that memory; it is never sent.
+// A screen saw a new site's first event arrive. Following the welcome events
+// earlier in the same visit, it lets the sign-up funnel on Pulse's own site
+// count the sites that start sending data. Two callers: the setup screens'
+// install state (InstallStateBlock, when it first shows the site active) and
+// noteInstallStatus below, for every other screen. Once per site per page
+// lifetime: several screens show the install state, and a client-side move
+// from one to another must not count the same site twice. The site id only
+// keys that memory; it is never sent.
 const firstDataSites = new Set<string>()
 
 export function trackSiteFirstData(siteId: string) {
   if (firstDataSites.has(siteId)) return
   firstDataSites.add(siteId)
   emit('site_first_data')
+}
+
+// Sites this page has seen with no event yet. Every answer to a site's install
+// status reaches here through useInstallStatus (lib/swr/dashboard.ts), so the
+// dashboard's install banner, Settings → General, the script setup block and
+// the setup screens all count. A new site's first event often arrives minutes
+// after the person has left the setup screens (they go to install the script,
+// then come back to the dashboard), and counting on the setup screens alone
+// missed most of those (measured 29-11-2026).
+//
+// Only a change counts: a site seen with no event, then with one. A site that
+// already had data when this page first saw it is never counted, because
+// nothing arrived while anybody watched. Keyed on first_event_at, the server's
+// own record of the first event, not on the status word.
+const sitesWaitingForFirstData = new Set<string>()
+
+export function noteInstallStatus(
+  siteId: string,
+  status: { first_event_at: string | null } | undefined,
+) {
+  if (!status) return
+  if (status.first_event_at === null) {
+    sitesWaitingForFirstData.add(siteId)
+    return
+  }
+  if (!sitesWaitingForFirstData.delete(siteId)) return
+  trackSiteFirstData(siteId)
 }
 
 export function trackOnboardingChipOpened(completedCount: number) {

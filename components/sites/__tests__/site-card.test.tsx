@@ -70,6 +70,19 @@ describe('SiteCard', () => {
     expect(gear.className).toContain('[@media(hover:none)]:opacity-100')
   })
 
+  it('a steady week is a grey 0% in the band\'s own grey, with no arrow (29-11-2026)', () => {
+    // 31 against 31, and a rise under half a percent: both used to read as a red fall ("↓ 0%").
+    for (const [now, before] of [[31, 31], [1003, 1000]]) {
+      const { unmount } = render(<SiteCard site={site} overview={overview({ visitors_7d: now, visitors_prev_7d: before })} overviewError={false} />)
+      expect(screen.queryByText(/↑|↓/)).toBeNull()
+      const zero = screen.getByText('0%')
+      expect(zero.className).toContain('text-neutral-400')
+      expect(zero.className).not.toMatch(/text-(green|red)-/)
+      expect(zero.closest('div')?.textContent?.replace(/\D/g, '')).toBe(`0${now}`)
+      unmount()
+    }
+  })
+
   it('without the two server fields, counts the 7 days from daily and shows no change', () => {
     render(<SiteCard site={site} overview={overview({ visitors_7d: undefined, visitors_prev_7d: undefined })} overviewError={false} />)
     expect(screen.getByText('141')).toBeTruthy()

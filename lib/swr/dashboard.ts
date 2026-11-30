@@ -62,6 +62,7 @@ import {
 } from '@/lib/api/journeys'
 import { getSite, getSiteTeam, getInstallStatus, getIngestHealth, type IngestHealthResponse } from '@/lib/api/sites'
 import type { Site, InstallStatusResponse } from '@/lib/api/sites'
+import { noteInstallStatus } from '@/lib/welcomeAnalytics'
 import { listFunnels, getFunnel, getFunnelStats, getAllFunnelStats, getFunnelTrends, getFunnelBreakdown, type Funnel, type FunnelStats, type FunnelTrends, type FunnelBreakdown } from '@/lib/api/funnels'
 import {
   getUptimeStatus,
@@ -278,6 +279,15 @@ export function useInstallStatus(siteId: string | undefined, options?: { poll?: 
       dedupingInterval: 2000,
     }
   )
+  // Each answer feeds the sign-up funnel's first-data event: a site this page
+  // saw with no event, then with one (noteInstallStatus, lib/welcomeAnalytics).
+  // An effect rather than an SWR onSuccess, so the read's own options stay
+  // exactly as member-reads-unchanged.golden.json records them. Several screens
+  // can hold this hook at once; the site still counts once.
+  const data = swr.data
+  useEffect(() => {
+    if (siteId) noteInstallStatus(siteId, data)
+  }, [siteId, data])
   return swr
 }
 

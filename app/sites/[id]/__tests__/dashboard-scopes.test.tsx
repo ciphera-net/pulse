@@ -30,7 +30,8 @@ import { serializeFilters } from '@/lib/filters'
 // ─── The seams ───────────────────────────────────────────────────────────────────
 let mockSearchParams = new URLSearchParams()
 const mockReplace = vi.fn()
-// Today's frame: the dashboard as widgets (beta `dashboard-widgets`) is off here; components/dashboard/widgets tests it.
+// Today's frame, which a share link of a site its team never arranged still draws: the widgets are off here, and
+// components/dashboard/widgets tests them.
 vi.mock('@/components/dashboard/widgets/store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/dashboard/widgets/store')>()),
   useDashboardWidgets: () => ({ on: false, ready: true, layout: [], canCustomize: false, done: async () => {}, readError: null }),

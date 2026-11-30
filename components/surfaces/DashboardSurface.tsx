@@ -119,7 +119,7 @@ function SiteDashboardWithRecord({ scope, caps }: { scope: SiteScope; caps: Dash
 }
 
 function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: DashboardCapabilities; facts: SiteFacts | null }) {
-  // The dashboard as widgets (PUL-88, beta `dashboard-widgets`): DashboardFrame draws them, the toolbar holds Customize.
+  // The dashboard as widgets (PUL-88): DashboardFrame draws them, the toolbar holds Customize.
   const dashboardWidgets = useDashboardWidgets(scope.siteId)
   const siteId = scope.siteId
   // The dashboard is the frame (lib/dashboard/frame.tsx says what it is) for every reader since 15-11-2026: every

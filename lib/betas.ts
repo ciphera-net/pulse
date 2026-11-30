@@ -23,15 +23,12 @@ export const BETAS: readonly Beta[] = [
   // The Your Sites page's new cards, and a team with one site going straight to its dashboard (24-11-2026). Its
   // screens read useFeature, so no list needs re-reading.
   { flag: 'new-sites', name: 'The new Your Sites page', revalidates: [] },
-  // The site dashboard as widgets a team arranges (24-11-2026). Its screens read useFeature, so no list needs
-  // re-reading.
-  { flag: 'dashboard-widgets', name: 'Arrange your dashboard', revalidates: [] },
-  // Settings → General's "Kept out of your stats", by rule (26-11-2026): the server sends the rows by rule only while
-  // this flag is on for the team, so the counts are read again after a switch.
-  { flag: 'bot-filter-rules', name: 'Kept out of your stats, by rule', revalidates: ['botFilterSummary'] },
   // The email on 1 January with each site's last year (pulse-backend's yearly summary job, 27-11-2026). Its settings
   // row reads useFeature.
   { flag: 'yearly-summary', name: 'Yearly summary email', revalidates: [] },
+  // The install step's "Email to developer" beside Copy (29-11-2026, lib/setup/developer-email.ts). The block reads
+  // useFeature, so no list needs re-reading.
+  { flag: 'send-to-developer', name: 'Email the script to your developer', revalidates: [] },
   // The email each morning with each site's day before (pulse-backend's daily summary job, 29-11-2026). It starts off for
   // everyone; its settings row reads useFeature.
   { flag: 'daily-summary', name: 'Daily summary email', revalidates: [] },

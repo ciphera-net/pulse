@@ -1,5 +1,5 @@
 'use client'
-// The site dashboard as widgets (PUL-88, beta `dashboard-widgets`; rulings W1–W19 in
+// The site dashboard as widgets (PUL-88, every team's since 30-11-2026; rulings W1–W23 in
 // Pulse/docs/plans/20-11-2026-dashboard-widgets-plan.md). components/surfaces/DashboardFrame.tsx hands over to this when
 // useDashboardWidgets says so, with the same props; the chart deck becomes the Chart widget and Key numbers.
 //
