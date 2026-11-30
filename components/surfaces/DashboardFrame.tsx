@@ -14,7 +14,7 @@ import type { DimensionFilter } from '@/lib/filters'
 import { useDashboardWidgets } from '@/components/dashboard/widgets/store'
 
 const ContentSignals = dynamic(() => import('@/components/dashboard/ContentSignals'))
-// The dashboard as widgets (PUL-88, beta `dashboard-widgets`): loaded only for a reader it is on for.
+// The dashboard as widgets (PUL-88): every member's since 30-11-2026, and a share link's once its team arranged one.
 const WidgetsFrame = dynamic(() => import('@/components/dashboard/widgets/WidgetsFrame'))
 const DashboardBottom = dynamic(() => import('@/components/dashboard/DashboardBottom'))
 
@@ -77,8 +77,8 @@ export default function DashboardFrame({
   onCardFilter,
   outboundOff,
 }: DashboardFrameProps) {
-  // The beta `dashboard-widgets`: the team's layout of widgets in place of this arrangement (PUL-88). Off, nothing
-  // below changes.
+  // The team's layout of widgets in place of this arrangement (PUL-88), every member's since 30-11-2026. Only a share
+  // link or the demo of a site its team never arranged still draws the frame below.
   const widgets = useDashboardWidgets(siteId)
   if (widgets.on || !widgets.ready) {
     if (!widgets.ready) return <div className="min-h-[60vh]" data-dashboard-widgets-loading="" aria-busy="true" />

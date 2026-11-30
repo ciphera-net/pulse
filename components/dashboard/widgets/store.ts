@@ -1,22 +1,19 @@
 'use client'
-// The site dashboard's widgets (PUL-88, beta `dashboard-widgets`; plan Pulse/docs/plans/24-11-2026-dashboard-widgets-
-// build-plan.md). The SAVED layout is the team's and lives on the server (lib/api/dashboardLayout.ts, read through
-// useDashboardWidgets below). This store holds only what this page knows: whether Customize is on, the draft it edits,
-// the gallery, and the widget a press last moved (for its brief outline). Done sends the draft when Pulse's Undo bar
-// runs out (review I4, owner W21); Cancel drops it.
+// The site dashboard's widgets (PUL-88, every team's since 30-11-2026; plan
+// Pulse/docs/plans/24-11-2026-dashboard-widgets-build-plan.md). The SAVED layout is the team's and lives on the server
+// (lib/api/dashboardLayout.ts, read through useDashboardWidgets below). This store holds only what this page knows:
+// whether Customize is on, the draft it edits, the gallery, and the widget a press last moved (for its brief outline).
+// Done sends the draft when Pulse's Undo bar runs out (review I4, owner W21); Cancel drops it.
 import { useSyncExternalStore } from 'react'
 import { toast } from '@ciphera-net/facet'
 import type { DeferredAction } from '@ciphera-net/facet-hold'
 import { useCan } from '@/lib/auth/permissions'
-import { useFeature } from '@/lib/features'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { useSiteSWR } from '@/lib/swr/site-read'
 import { getDashboardLayout, layoutConflict, resetDashboardLayout, saveDashboardLayout, type LayoutWrite, type PlacedWidget, type TeamLayout, type WidgetSize } from '@/lib/api/dashboardLayout'
 
 export type { WidgetSize }
 export type Placed = PlacedWidget
-
-export const DASHBOARD_WIDGETS_FLAG = 'dashboard-widgets'
 
 /** Today's dashboard, in the grid's terms: the chart, the five blocks, the pair under them, the three overviews. */
 export const DEFAULT_LAYOUT: Placed[] = [
@@ -145,43 +142,35 @@ export function isDefaultLayout(list: Placed[]): boolean {
 
 /**
  * Whether a page draws the dashboard as widgets (`on`), and whether it knows yet (`ready`).
- *   * A member of a team in the beta: on; ready once the layout read has answered (a failed read draws the standard
- *     layout rather than nothing).
- *   * A member while /me is on its way, or of a team not in the beta: off, and ready at once, so today's frame draws
- *     without waiting (every reader gets the frame whatever /me says, 15-11-2026). A beta team may see today's frame
- *     for a moment on a cold load.
- *   * A share link and the demo: on only when the team has a saved layout (the read answers null until the team is in
- *     the beta); ready once the read has answered.
+ *   * A member: on; ready once the layout read has answered (a failed read draws the standard layout rather than
+ *     nothing).
+ *   * A share link and the demo: on only when the team has a saved layout; ready once the read has answered.
  */
-export function widgetsMode({ isPublic, flag, answered, saved }: { isPublic: boolean; flag: boolean | null; answered: boolean; saved: Placed[] | null }): { on: boolean; ready: boolean } {
+export function widgetsMode({ isPublic, answered, saved }: { isPublic: boolean; answered: boolean; saved: Placed[] | null }): { on: boolean; ready: boolean } {
   if (isPublic) return { on: answered && saved != null, ready: answered }
-  if (flag !== true) return { on: false, ready: true }
   return { on: true, ready: answered }
 }
 
 /**
  * The site's widgets, as this reader sees them.
- *   * A member of a team in the beta: the team's layout, or today's dashboard drawn as widgets when there is none.
- *   * A share link and the demo: the team's layout when the team is in the beta and has arranged one; otherwise
- *     `on` is false and the page keeps today's frame.
- *   * Everyone else: `on` is false.
+ *   * A member: the team's layout, or today's dashboard drawn as widgets when there is none.
+ *   * A share link and the demo: the team's layout when the team has arranged one; otherwise `on` is false and the
+ *     page keeps today's frame.
  * `ready` is false while the layout is being read, so a page never draws one layout and then jumps to another.
  */
 export function useDashboardWidgets(siteId: string) {
   const scope = useOptionalSiteScope()
   const isPublic = scope?.mode === 'public'
-  const flag = useFeature(DASHBOARD_WIDGETS_FLAG)
   const canEdit = useCan('sites.edit')
-  const enabled = isPublic || flag === true
   const read = useSiteSWR<TeamLayout>(
     siteId, 'customer',
-    (siteKey) => (enabled ? ['dashboardLayout', siteKey] : null),
+    (siteKey) => ['dashboardLayout', siteKey],
     (ref) => getDashboardLayout(ref),
     { revalidateOnFocus: false, dedupingInterval: 60_000 },
   )
   const saved = read.data?.layout ?? null
   const revision = read.data ? read.data.revision : null
-  const { on, ready } = widgetsMode({ isPublic, flag, answered: read.data !== undefined || read.error != null, saved })
+  const { on, ready } = widgetsMode({ isPublic, answered: read.data !== undefined || read.error != null, saved })
   const pending = usePending()
   const layout = (pending?.siteId === siteId ? pending.layout : null) ?? saved ?? DEFAULT_LAYOUT
 
@@ -213,7 +202,7 @@ export function useDashboardWidgets(siteId: string) {
     set({ ...IDLE, pending: state.pending })
     await (theirs ? read.mutate(theirs, { revalidate: false }) : read.mutate())
   }
-  return { on, ready, layout, revision, canCustomize: !isPublic && flag === true && canEdit === true, done, keepMine, seeTheirs, readError: read.error ?? null }
+  return { on, ready, layout, revision, canCustomize: !isPublic && canEdit === true, done, keepMine, seeTheirs, readError: read.error ?? null }
 }
 
 const SAVE_FAILED = 'The layout could not be saved. Check your connection and press Done again.'

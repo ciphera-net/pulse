@@ -2,11 +2,9 @@ import apiRequest, { ApiError, type SendOptions } from './client'
 import { sitePath, type SiteRef } from '@/lib/scope/site-ref'
 
 // ---------------------------------------------------------------------------
-// A site's dashboard layout (PUL-88, beta `dashboard-widgets`): the ordered widgets the team arranged its dashboard
-// into. ONE per site, the team's, and the one its share link shows (ruling W19, 24-11-2026). `null` is the standard
-// dashboard. Every member reads it; whoever may edit the site arranges and resets it. A member's routes answer as an
-// unmounted path while the team is not in the beta, so nothing here is called before useFeature says it is on; the
-// share link's read answers `null` instead.
+// A site's dashboard layout (PUL-88, every team's since 30-11-2026): the ordered widgets the team arranged its
+// dashboard into. ONE per site, the team's, and the one its share link shows (ruling W19, 24-11-2026). `null` is the
+// standard dashboard. Every member reads it; whoever may edit the site arranges and resets it.
 // ---------------------------------------------------------------------------
 
 /** Small (one cell), Wide (two), Large (two by two: a block), Full (the page's width, two rows), Full width (one row). */

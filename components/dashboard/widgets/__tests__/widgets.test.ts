@@ -100,13 +100,12 @@ describe('Customize', () => {
 describe('which frame a page draws', () => {
   const saved: Placed[] = [{ id: 'chart', size: 'l' }]
   it.each([
-    ['a member, /me on its way', { isPublic: false, flag: null, answered: false, saved: null }, { on: false, ready: true }],
-    ['a member of a team not in the beta', { isPublic: false, flag: false, answered: false, saved: null }, { on: false, ready: true }],
-    ['a member of a beta team, the layout on its way', { isPublic: false, flag: true, answered: false, saved: null }, { on: true, ready: false }],
-    ['a member of a beta team with no layout saved', { isPublic: false, flag: true, answered: true, saved: null }, { on: true, ready: true }],
-    ['a share link, the layout on its way', { isPublic: true, flag: false, answered: false, saved: null }, { on: false, ready: false }],
-    ['a share link of a team with no layout, or not in the beta', { isPublic: true, flag: false, answered: true, saved: null }, { on: false, ready: true }],
-    ['a share link of a team with a layout', { isPublic: true, flag: false, answered: true, saved }, { on: true, ready: true }],
+    ['a member, the layout on its way', { isPublic: false, answered: false, saved: null }, { on: true, ready: false }],
+    ['a member of a team with no layout saved', { isPublic: false, answered: true, saved: null }, { on: true, ready: true }],
+    ['a member of a team with a layout', { isPublic: false, answered: true, saved }, { on: true, ready: true }],
+    ['a share link, the layout on its way', { isPublic: true, answered: false, saved: null }, { on: false, ready: false }],
+    ['a share link of a team with no layout', { isPublic: true, answered: true, saved: null }, { on: false, ready: true }],
+    ['a share link of a team with a layout', { isPublic: true, answered: true, saved }, { on: true, ready: true }],
   ] as const)('%s', (_name, input, want) => {
     expect(widgetsMode({ ...input, saved: input.saved as Placed[] | null })).toEqual(want)
   })
