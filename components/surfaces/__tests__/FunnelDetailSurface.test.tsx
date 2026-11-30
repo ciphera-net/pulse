@@ -19,6 +19,7 @@ const mockUseDataWindow = vi.fn()
 const routerPush = vi.fn()
 let mockCan = true
 let mockSearch = ''
+let mockPeriod = '30'
 
 vi.mock('next/navigation', () => ({
   useParams: () => {
@@ -43,7 +44,7 @@ vi.mock('@/lib/auth/permissions', () => ({ useCan: () => mockCan }))
 
 vi.mock('@/lib/hooks/useUrlDateRange', () => ({
   useUrlDateRange: () => ({
-    period: '30',
+    period: mockPeriod,
     dateRange: { start: '2026-07-27', end: '2026-08-26' },
     periodReady: true,
     picker: {},
@@ -137,12 +138,29 @@ const renderUnder = (scope: SiteScope, funnelId = 'funnel-1') =>
 beforeEach(() => {
   mockCan = true
   mockSearch = ''
+  mockPeriod = '30'
   mockFunnelDetail.mockReset().mockReturnValue(funnelState())
   mockFunnelStats.mockReset().mockReturnValue({ data: STATS, error: undefined, isValidating: false, mutate: vi.fn() })
   mockUseSite.mockReset().mockReturnValue({ data: { id: 'x', timezone: 'Europe/Oslo' } })
   mockUseDataWindow.mockReset().mockReturnValue(null)
   routerPush.mockReset()
   resetDeferred()
+})
+
+describe('the period before', () => {
+  // The period before's read keeps its last answer over a null key (SWR's keepPreviousData), and All time has no
+  // period before. The mock answers every range with the same numbers, as that read would after a switch.
+  it('compares the last 30 days with the 30 before them: the same numbers read as a grey 0', () => {
+    const { container } = renderUnder(member)
+    expect(container.querySelector('[data-change-zero]')).not.toBeNull()
+  })
+
+  it('compares nothing on All time, whatever the read still holds', () => {
+    mockPeriod = 'all'
+    const { container } = renderUnder(member)
+    expect(container.querySelector('[data-change-zero]')).toBeNull()
+    expect(container.textContent).not.toMatch(/[↑↓]/)
+  })
 })
 
 describe('member scope: the page as it was', () => {
