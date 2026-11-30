@@ -31,6 +31,7 @@ const h = vi.hoisted(() => ({
   teamState: 'team' as 'alone' | 'team' | null,
   perms: new Set<string>(),
   yearlyBeta: false as boolean | null,
+  dailyBeta: false as boolean | null,
 }))
 
 vi.mock('@/lib/api/notifications-preferences', () => ({
@@ -44,8 +45,11 @@ vi.mock('@/lib/api/sites', () => ({ listSites: () => h.listSites() }))
 vi.mock('@/lib/api/reports', () => ({ getScheduleSummary: () => h.getScheduleSummary() }))
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: h.user, refresh: h.refresh }) }))
 vi.mock('@/lib/hooks/useTeamState', () => ({ useTeamState: () => h.teamState }))
-// The yearly summary's row follows its beta (useFeature('yearly-summary')): null until /me answers.
-vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'yearly-summary' ? h.yearlyBeta : false) }))
+// The yearly and daily summaries' rows follow their betas (useFeature('yearly-summary'), useFeature('daily-summary')):
+// null until /me answers.
+vi.mock('@/lib/features', () => ({
+  useFeature: (flag: string) => (flag === 'yearly-summary' ? h.yearlyBeta : flag === 'daily-summary' ? h.dailyBeta : false),
+}))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: (perm: string) => h.perms.has(perm) }))
 vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: { children: ReactNode; href: string }) => (
@@ -98,6 +102,8 @@ function doc(categories?: CategoryPreferenceDoc[]): PreferencesDocument {
       cat('summary', 'Weekly summary'),
       cat('summary_monthly', 'Monthly summary'),
       cat('summary_yearly', 'Yearly summary'),
+      // The daily summary starts off (iris migration 061: in-app only by default), as production's document carries it.
+      cat('summary_daily', 'Daily summary', { default_email: false, email: false }),
       cat('identity', 'Account & sign-in', { suppressible: false }),
       cat('operator', 'Operator', { suppressible: false }),
     ],
@@ -110,6 +116,7 @@ beforeEach(() => {
   h.teamState = 'team'
   h.perms = new Set(['analytics.export', 'billing.view'])
   h.yearlyBeta = false
+  h.dailyBeta = false
   h.getPrefsDocument.mockResolvedValue(doc())
   // The PUT answers with the stored truth re-read: the fixture applies the write to a fresh document, as Iris does.
   h.updatePrefs.mockImplementation(async (w: { categories: Record<string, { email: boolean }> }) => {
@@ -337,6 +344,45 @@ describe('NotificationsPage: Pulse emails', () => {
       expect(screen.queryByText('Yearly summary')).toBeNull()
       expect(ids.slice(-2)).toEqual(['summary', 'summary_monthly'])
     }
+  })
+
+  it.each([
+    { state: 'on', beta: true, shows: true },
+    { state: 'off', beta: false, shows: false },
+    { state: 'not known yet', beta: null, shows: false },
+  ] as const)('the daily summary row follows its beta and starts off ($state)', async ({ beta, shows }) => {
+    h.dailyBeta = beta
+    renderPage()
+    await ready()
+    const ids = [...document.querySelectorAll('[data-notif-email-group]')].map((el) => el.getAttribute('data-notif-email-group'))
+    if (shows) {
+      expect(switchFor('Daily summary')).toHaveAttribute('aria-checked', 'false')
+      expect(screen.getByText("Every morning: yesterday's visitors, top pages and top sources for each site that had visits.")).toBeInTheDocument()
+      expect(ids.slice(-3)).toEqual(['summary', 'summary_monthly', 'summary_daily'])
+    } else {
+      expect(screen.queryByText('Daily summary')).toBeNull()
+      expect(ids.slice(-2)).toEqual(['summary', 'summary_monthly'])
+    }
+  })
+
+  it('draws the daily summary row after the yearly one when both betas are on', async () => {
+    h.yearlyBeta = true
+    h.dailyBeta = true
+    renderPage()
+    await ready()
+    const ids = [...document.querySelectorAll('[data-notif-email-group]')].map((el) => el.getAttribute('data-notif-email-group'))
+    expect(ids.slice(-4)).toEqual(['summary', 'summary_monthly', 'summary_yearly', 'summary_daily'])
+  })
+
+  it('switching the daily summary on writes ONE boolean for its own group', async () => {
+    h.dailyBeta = true
+    renderPage()
+    await ready()
+    fireEvent.click(switchFor('Daily summary'))
+    await waitFor(() => expect(h.updatePrefs).toHaveBeenCalledTimes(1))
+    expect(h.updatePrefs).toHaveBeenCalledWith({ categories: { summary_daily: { email: true } } })
+    await waitFor(() => expect(switchFor('Daily summary')).toHaveAttribute('aria-checked', 'true'))
+    expect(h.toastError).not.toHaveBeenCalled()
   })
 
   it('says there is nothing to set up when the document has no group the page knows', async () => {
@@ -632,12 +678,14 @@ describe('NotificationsPage: a team with one site reads "your site"', () => {
     "Every Monday: last week's visitors, top pages and top sources for your site.",
     "On the 1st of each month: last month's visitors, top pages and top sources for your site.",
     "On 1 January: last year's visitors, top pages and top sources for your site.",
+    "Every morning: yesterday's visitors, top pages and top sources for your site.",
     '3 running · Growth reports emailed on the 1st, set up for your site in Sharing.',
   ]
   const SEVERAL = [
     "Every Monday: last week's visitors, top pages and top sources for each site that had visits.",
     "On the 1st of each month: last month's visitors, top pages and top sources for each site that had visits.",
     "On 1 January: last year's visitors, top pages and top sources for each site that had visits.",
+    "Every morning: yesterday's visitors, top pages and top sources for each site that had visits.",
     '3 running · Growth reports emailed on the 1st, set up for each site in Sharing.',
   ]
   const text = () => document.body.textContent ?? ''
@@ -650,6 +698,7 @@ describe('NotificationsPage: a team with one site reads "your site"', () => {
     { name: 'the list failed', list: () => Promise.reject(new Error('offline')), one: false },
   ])('$name', async ({ list, one: isOne }) => {
     h.yearlyBeta = true
+    h.dailyBeta = true
     h.listSites.mockImplementation(list)
     renderPage()
     await ready()

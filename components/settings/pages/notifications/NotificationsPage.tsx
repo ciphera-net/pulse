@@ -54,6 +54,8 @@ const CAPTIONS: Record<string, string> = {
   summary: "Every Monday: last week's visitors, top pages and top sources for each site that had visits.",
   summary_monthly: "On the 1st of each month: last month's visitors, top pages and top sources for each site that had visits.",
   summary_yearly: "On 1 January: last year's visitors, top pages and top sources for each site that had visits.",
+  // Copy round 24, C24-1 A (29-11-2026): the weekly row's wording for the day before.
+  summary_daily: "Every morning: yesterday's visitors, top pages and top sources for each site that had visits.",
 }
 
 // A team with one site reads these instead (ask 18, 29-11-2026: most teams have one site, and "each site" read as if
@@ -63,6 +65,7 @@ const ONE_SITE_CAPTIONS: Record<string, string> = {
   summary: "Every Monday: last week's visitors, top pages and top sources for your site.",
   summary_monthly: "On the 1st of each month: last month's visitors, top pages and top sources for your site.",
   summary_yearly: "On 1 January: last year's visitors, top pages and top sources for your site.",
+  summary_daily: "Every morning: yesterday's visitors, top pages and top sources for your site.",
 }
 
 /** True once the team's site list is known and holds at most one real site (the demo left out); false while unknown. */
@@ -71,9 +74,10 @@ function useOneSite(): boolean {
   return !isLoading && !error && sites.filter((s) => !s.is_demo).length <= 1
 }
 
-// The yearly summary is a beta (lib/betas.ts): its row shows only once /me says the beta is on for the team, so nobody
-// is offered a switch for an email their team does not get. null (not known yet) hides it.
+// The yearly and daily summaries are betas (lib/betas.ts): each row shows only once /me says its beta is on for the
+// team, so nobody is offered a switch for an email their team does not get. null (not known yet) hides it.
 const YEARLY_SUMMARY_BETA = 'yearly-summary'
+const DAILY_SUMMARY_BETA = 'daily-summary'
 
 /** Iris's preferences document: null until the first answer; `failed` when the read failed with nothing to show. */
 function usePrefsDocument() {
@@ -111,6 +115,7 @@ export default function NotificationsPage() {
   const { doc, setDoc, failed, retry, retrying } = usePrefsDocument()
   const [saving, setSaving] = useState(false)
   const yearlyBeta = useFeature(YEARLY_SUMMARY_BETA) === true
+  const dailyBeta = useFeature(DAILY_SUMMARY_BETA) === true
   const oneSite = useOneSite()
 
   // One group's write. The server's answer is the new state; a refusal (a 422 from Iris's trigger, or anything else)
@@ -135,14 +140,14 @@ export default function NotificationsPage() {
   // (Ciphera ID's own, and internal ones for staff), so a group is drawn only when this list names it (§12.11.1).
   // Team is drawn for everyone, somebody alone in this team included: the switches are the person's across every team
   // (one document per person), so they may have teammates elsewhere (§13.3). The weekly summary is drawn for everyone
-  // too since 09-11-2026, when it left beta, and the monthly summary since 16-11-2026. The yearly summary is drawn only
-  // while its beta is on for the team.
+  // too since 09-11-2026, when it left beta, and the monthly summary since 16-11-2026. The yearly and daily summaries are
+  // drawn only while their betas are on for the team.
   const groups = useMemo(() => {
     const byId = new Map((doc?.categories ?? []).map((c) => [c.category_id, c]))
-    return NOTIFICATION_CATEGORIES.filter((k) => k.id !== 'summary_yearly' || yearlyBeta)
+    return NOTIFICATION_CATEGORIES.filter((k) => (k.id !== 'summary_yearly' || yearlyBeta) && (k.id !== 'summary_daily' || dailyBeta))
       .map((k) => byId.get(k.id))
       .filter((c): c is CategoryPreferenceDoc => c !== undefined)
-  }, [doc, yearlyBeta])
+  }, [doc, yearlyBeta, dailyBeta])
 
   if (!user || (!doc && !failed)) return <SettingsLoadingState rows={6} />
 
