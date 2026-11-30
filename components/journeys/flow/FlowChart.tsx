@@ -44,17 +44,21 @@ import PressedCard from './PressedCard'
 //   the pressed card under the block, in a block of its own (PressedCard.tsx).
 // ---------------------------------------------------------------------------
 
-/** The pointer's journey: the brand orange. */
+/**
+ * The pressed journey: the brand orange (since 30-11-2026; until then the pointer's). Each tone keeps the strength it
+ * was drawn with before the swap (the orange 0.45, painted on top; the pale one 0.6 of the route strength).
+ */
 const ORANGE = '#FD5E0F'
 /**
- * The pressed journey: pale on the dark theme (picked 18-11-2026), and on the light theme
- * the same shade moved toward that theme's ink, so it still reads on white (styles/globals.css --journeys-pressed).
+ * The pointer's journey: pale on the dark theme (the pressed journey's tone from 18-11 to 30-11-2026), and on the
+ * light theme the same shade moved toward that theme's ink, so it still reads on white (styles/globals.css
+ * --journeys-hover).
  */
-const PRESSED = 'rgb(var(--journeys-pressed))'
+const HOVER = 'rgb(var(--journeys-hover))'
 /**
  * A page's way out of the site (18-11-2026, picked from four options): the hovered page's route into "Left the site"
- * and its own share of the bar light in red, the pressed page's more quietly, so where its visitors went on (orange)
- * and where they left (red) read apart. Only the page's OWN way out lights: further along a journey a page's leavers
+ * and its own share of the bar light in red, the pressed page's more quietly, so where its visitors went on and
+ * where they left (red) read apart. Only the page's OWN way out lights: further along a journey a page's leavers
  * include visitors who came from other pages. The themed status red, the app's red for a fall (the funnel rail's step
  * change). Pulse/docs/plans/18-11-2026-journeys-page-overhaul-plan.md, "The way out".
  */
@@ -276,8 +280,10 @@ export default function FlowChart({ flow, deep, cardSlot, onFunnel }: FlowChartP
   const hoverChain = useMemo(() => chainOf(hover), [chainOf, hover])
   const lit = Boolean(pinChain || hoverChain)
   const inChains = (id: string) => !!(hoverChain?.nodeIds.has(id) || pinChain?.nodeIds.has(id))
-  const tone = (ofHover: boolean, ofPin: boolean) => (ofHover ? ORANGE : ofPin ? PRESSED : null)
-  const rank = (key: string) => (hoverChain?.linkKeys.has(key) ? 2 : pinChain?.linkKeys.has(key) ? 1 : 0)
+  // A page or a route in both journeys keeps the press's orange: the choice stays put while the pointer crosses it.
+  const tone = (ofHover: boolean, ofPin: boolean) => (ofPin ? ORANGE : ofHover ? HOVER : null)
+  const toneName = (ofHover: boolean, ofPin: boolean) => (ofPin ? 'pressed' : ofHover ? 'hover' : '')
+  const rank = (key: string) => (pinChain?.linkKeys.has(key) ? 2 : hoverChain?.linkKeys.has(key) ? 1 : 0)
 
   // Labels: right of each page, pushed apart in a step, fitted to the room they have; then the step's bar.
   const labels = useMemo(() => {
@@ -354,13 +360,13 @@ export default function FlowChart({ flow, deep, cardSlot, onFunnel }: FlowChartP
                 )
               })}
               <g transform={`translate(0 ${HEAD})`}>
-                {/* Painted in order: the rest, then the press, then the pointer's, so the pointer's orange is on top. */}
+                {/* Painted in order: the rest, then the pointer's, then the press, so the press's orange is on top. */}
                 {[...layout.links].sort((a, b) => rank(a.key) - rank(b.key)).map((l) => {
                   const ofHover = hoverChain?.linkKeys.has(l.key) ?? false
                   const ofPin = pinChain?.linkKeys.has(l.key) ?? false
                   const c = tone(ofHover, ofPin)
                   return (
-                    <path key={l.key} d={curve(l.sourceX, l.sourceY * sy, l.targetX, l.targetY * sy)} fill="none" stroke={c ?? 'rgb(var(--neutral-500))'} strokeOpacity={ofHover ? 0.45 : (lit ? (ofPin ? 0.6 : 0.07) : 0.2) * ROUTE_STRENGTH} strokeWidth={Math.max(1, l.strokeWidth * sy)} style={{ pointerEvents: 'none', transition: 'stroke-opacity 150ms' }} data-journeys-link-tone={ofHover ? 'hover' : ofPin ? 'pressed' : ''} />
+                    <path key={l.key} d={curve(l.sourceX, l.sourceY * sy, l.targetX, l.targetY * sy)} fill="none" stroke={c ?? 'rgb(var(--neutral-500))'} strokeOpacity={ofPin ? 0.45 : ofHover ? 0.6 * ROUTE_STRENGTH : (lit ? 0.07 : 0.2) * ROUTE_STRENGTH} strokeWidth={Math.max(1, l.strokeWidth * sy)} style={{ pointerEvents: 'none', transition: 'stroke-opacity 150ms' }} data-journeys-link-tone={toneName(ofHover, ofPin)} />
                   )
                 })}
                 {layout.links.map((l) => (
@@ -404,7 +410,9 @@ export default function FlowChart({ flow, deep, cardSlot, onFunnel }: FlowChartP
                 })}
                 {layout.nodes.map((n) => {
                   const on = lit ? inChains(n.id) : true
-                  const c = tone(hoverChain?.nodeIds.has(n.id) ?? false, pinChain?.nodeIds.has(n.id) ?? false)
+                  const ofHoverNode = hoverChain?.nodeIds.has(n.id) ?? false
+                  const ofPinNode = pinChain?.nodeIds.has(n.id) ?? false
+                  const c = tone(ofHoverNode, ofPinNode)
                   const isPin = pinned?.kind === 'node' && pinned.id === n.id
                   return (
                     <rect
@@ -419,7 +427,7 @@ export default function FlowChart({ flow, deep, cardSlot, onFunnel }: FlowChartP
                       strokeWidth={isPin ? 1.5 : 0}
                       className="cursor-pointer"
                       data-journeys-node={n.id}
-                      data-journeys-node-tone={c === ORANGE ? 'hover' : c ? 'pressed' : ''}
+                      data-journeys-node-tone={toneName(ofHoverNode, ofPinNode)}
                       onPointerMove={(e) => onNode(e, n)}
                       onClick={() => press({ kind: 'node', id: n.id })}
                     />
