@@ -183,9 +183,10 @@ describe('lookups that name what they were narrowed to', () => {
     const view = describeStep(
       step('get_stats', { period: '7d', filters: ['referrer==google.com\u0007'] }, { range: THIS_WEEK, filters: ['referrer==google.com'], visitors: 48 }),
     )
-    expect(titles(view)).toEqual([['Totals for google.com', '4 to 10 November']])
+    // * Named as every page names the value: the source by its brand, as the Sources block does.
+    expect(titles(view)).toEqual([['Totals for Google', '4 to 10 November']])
     expect(finishedLookup(step('get_stats', { filters: ['referrer==google.com'] }, { range: THIS_WEEK, filters: ['referrer==google.com'], visitors: 48 }))).toEqual({
-      text: 'Totals for google.com, 4 to 10 November',
+      text: 'Totals for Google, 4 to 10 November',
       failed: false,
     })
   })
@@ -193,14 +194,21 @@ describe('lookups that name what they were narrowed to', () => {
   it('reads a country as its name, adds dimensions up and names an exclusion', () => {
     const filters = ['country==DE', 'device==mobile', 'referrer!=Direct']
     expect(describeStep(step('get_breakdown', { dimension: 'page', filters }, { range: THIS_WEEK, filters, rows: [] }))).toMatchObject({
-      text: 'Pages for Germany and mobile, excluding Direct, 4 to 10 November',
+      text: 'Pages for Germany and Mobile, excluding Direct, 4 to 10 November',
+    })
+  })
+
+  it('names a language with its region and a pseudo-country, as the Locations block does', () => {
+    const filters = ['language==en-US', 'country==T1']
+    expect(describeStep(step('get_stats', { filters }, { range: THIS_WEEK, filters }))).toMatchObject({
+      text: 'Totals for English (United States) and Tor Network, 4 to 10 November',
     })
   })
 
   it('reads the values of one dimension as either one, as the server does', () => {
     const filters = ['referrer==google.com', 'referrer==bing.com']
     expect(describeStep(step('get_stats', { filters }, { range: THIS_WEEK, filters }))).toMatchObject({
-      text: 'Totals for google.com or bing.com, 4 to 10 November',
+      text: 'Totals for Google or Bing, 4 to 10 November',
     })
   })
 
@@ -218,7 +226,7 @@ describe('lookups that name what they were narrowed to', () => {
   })
 
   it('names a running lookup by its filter, from what the model asked for', () => {
-    expect(runningLookup('get_stats', { filters: ['referrer==google.com'] })).toBe('Reading the totals for google.com')
+    expect(runningLookup('get_stats', { filters: ['referrer==google.com'] })).toBe('Reading the totals for Google')
     expect(runningLookup('get_breakdown', { dimension: 'channel', filters: ['page==/pricing'] })).toBe('Reading the channels for /pricing')
     expect(runningLookup('compare_periods', { dimension: 'referrer', period: '30d', filters: ['page==/products/pulse'] })).toBe(
       'Comparing sources for /products/pulse with the 30 days before',
@@ -266,7 +274,7 @@ describe('the data lookups', () => {
     })
     const filters = ['referrer==google.com']
     expect(describeStep(step('get_engagement', { dimension: 'page', filters }, { range: THIS_WEEK, dimension: 'page', filters, rows: [] }))).toMatchObject({
-      text: 'Engagement by page for google.com, 4 to 10 November',
+      text: 'Engagement by page for Google, 4 to 10 November',
     })
     expect(runningLookup('get_engagement', { dimension: 'utm_campaign' })).toBe('Reading engagement by campaign')
     expect(describeStep(step('get_engagement', { dimension: 'country' }, undefined, 'boom'))).toEqual({
@@ -330,15 +338,15 @@ describe('the lookups of the other dashboard sections', () => {
       kind: 'figures',
       blocks: [
         {
-          title: 'Events for google.com',
+          title: 'Events for Google',
           range: '4 to 10 November',
           rows: [{ name: 'Pulse recorded no events', value: '', note: '', mark: false, logo: false }],
           more: 0,
         },
       ],
     })
-    expect(runningLookup('get_goals', { filters })).toBe('Reading the events for google.com')
-    expect(runningLookup('get_funnels', { filters: ['device==mobile'] })).toBe('Reading the funnels for mobile')
+    expect(runningLookup('get_goals', { filters })).toBe('Reading the events for Google')
+    expect(runningLookup('get_funnels', { filters: ['device==mobile'] })).toBe('Reading the funnels for Mobile')
   })
 
   it('says what is missing when one fails, and what it is reading while it runs', () => {
@@ -372,7 +380,7 @@ describe('journeys, hours and the CDN', () => {
   it('says what it is reading while it runs, and what is missing when one fails', () => {
     expect(runningLookup('get_journeys', {})).toBe('Reading the journeys')
     expect(runningLookup('get_journeys', { entry_page: '/pricing' })).toBe('Reading the journeys from /pricing')
-    expect(runningLookup('get_hours', { filters: ['device==mobile'] })).toBe('Reading when visitors come for mobile')
+    expect(runningLookup('get_hours', { filters: ['device==mobile'] })).toBe('Reading when visitors come for Mobile')
     expect(runningLookup('get_cdn', {})).toBe('Reading the CDN figures')
     const failed = (tool: string) => describeStep(step(tool, {}, undefined, 'boom'))
     expect(failed('get_journeys')).toMatchObject({ text: 'Analyst could not read the journeys', failed: true })

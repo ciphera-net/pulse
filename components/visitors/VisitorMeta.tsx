@@ -3,6 +3,7 @@
 import { CountryFlag } from '@/components/ui/CountryFlag'
 import { BrowserMark, OSMark, ReferrerMark, DeviceGlyph, referrerLabel } from './VisitorIcons'
 import { countryName } from '@/lib/visitors/format'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 
 // ─── The roster / header meta line (approved §9a.4 line 2) ──────────
 //
@@ -15,6 +16,10 @@ import { countryName } from '@/lib/visitors/format'
 // site deliberately chose not to learn. The em dash appears in the Profile GRID,
 // where a labelled cell needs a value; a meta line has no labels, so absence is
 // simply absence.
+//
+// Every value is named as every page names it (lib/dimensions/valueName):
+// "Desktop", "Belgium", "Firefox". Two spellings of one value on two screens is
+// how a product starts to read as several products.
 
 interface VisitorMetaProps {
   country?: string | null
@@ -36,17 +41,6 @@ interface VisitorMetaProps {
    */
   collectsReferrers?: boolean
   className?: string
-}
-
-/**
- * 'desktop' -> 'Desktop'. The column stores a lowercase token.
- *
- * Exported so the detail page's "Device · Screen" cell spells it the same way
- * the roster's meta line does — two spellings of the same value on two screens
- * of the same feature is how a product starts to read as several products.
- */
-export function deviceLabel(device: string): string {
-  return device.charAt(0).toUpperCase() + device.slice(1)
 }
 
 /**
@@ -85,7 +79,7 @@ export function VisitorMeta({
     segments.push(
       <span key="geo" className="flex items-center gap-1.5">
         <CountryFlag code={country} className="h-3 w-[18px] shrink-0 rounded-none" />
-        <span>{city ? `${city}, ${countryName(country)}` : countryName(country)}</span>
+        <span>{city ? `${dimensionValueName('city', city)}, ${countryName(country)}` : countryName(country)}</span>
       </span>,
     )
   }
@@ -100,7 +94,7 @@ export function VisitorMeta({
     segments.push(
       <span key="browser" className="flex items-center gap-1.5">
         <BrowserMark browser={browser} />
-        <span>{browser}</span>
+        <span>{dimensionValueName('browser', browser)}</span>
       </span>,
     )
   }
@@ -108,7 +102,7 @@ export function VisitorMeta({
     segments.push(
       <span key="os" className="flex items-center gap-1.5">
         <OSMark os={os} />
-        <span>{os}</span>
+        <span>{dimensionValueName('os', os)}</span>
       </span>,
     )
   }
@@ -120,7 +114,7 @@ export function VisitorMeta({
     segments.push(
       <span key="device" className="flex items-center gap-1.5">
         <DeviceGlyph device={deviceType} />
-        <span>{deviceLabel(deviceType)}</span>
+        <span>{dimensionValueName('device', deviceType)}</span>
       </span>,
     )
   }

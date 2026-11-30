@@ -18,6 +18,8 @@ import {
 import type { DashboardData } from '@/lib/api/stats'
 import { eventName, propertyName, readPropertyValue } from '@/lib/dashboard/events'
 import { outboundLinkRows } from '@/lib/dashboard/outbound'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
+import { namedSuggestions } from '@/lib/dimensions/namedSuggestions'
 
 // ---------------------------------------------------------------------------
 // What the Search filter can be on, and the page's real values for each (owner ruling R36 of 15-11-2026, built
@@ -75,12 +77,12 @@ export function dimensionsFor(): string[] {
   return EVENT_FILTER_GROUPS.flatMap((g) => g.dimensions).filter((d) => d !== EVENT_PROPERTY_SCOPE)
 }
 
-/** An event's name as the Events block writes it (with no list at hand: the stored name made readable). */
-const eventLabel = (event: string) => eventName({ event_name: event, display_name: null })
-
-/** An event's name as the page's own list gives it (a goal's own name), else as the Events block writes it. */
+/**
+ * An event's name as the page's own list gives it (a goal's own name), else as the Events block writes it (with no
+ * list at hand: the stored name made readable, lib/dimensions/valueName).
+ */
 function eventNameOn(event: string, pageValues?: PageValues): string {
-  return pageValues?.[EVENT_KIND]?.find((s) => s.value === event)?.label ?? eventLabel(event)
+  return pageValues?.[EVENT_KIND]?.find((s) => s.value === event)?.label ?? dimensionValueName(EVENT_KIND, event)
 }
 
 /**
@@ -138,21 +140,24 @@ export type Loaded = Record<string, FilterSuggestion[]>
 /** The events list's fold row (M12-g): the events past its cap, stored as `(other)`. */
 const OTHER_EVENTS = '(other)'
 
-/** The kinds the page's own answer lists, which have no value read of their own. */
+/**
+ * The kinds the page's own answer lists, which have no value read of their own. Each value is labelled as every page
+ * names it (namedSuggestions: two stored values that read the same are one row), a goal by its own name.
+ */
 export function pageValuesFrom(dashboard: DashboardData | null | undefined): PageValues {
   if (!dashboard) return {}
   const goals = dashboard.goal_counts ?? []
   return {
-    event_name: goals.map((g) => ({ value: g.event_name, label: g.display_name || g.event_name.replace(/_/g, ' '), count: g.count })),
+    event_name: goals.map((g) => ({ value: g.event_name, label: eventName(g), count: g.count })),
     // The event filter's bare kind lists the same events (R45: "Events come from the page's own answer, with the
     // names their owner gave them"), each named as the Events block names its row ("Outbound clicks", a goal by its
     // own name); the counts are the page's. Not the list's fold row: `(other)` stands for the events past its cap
     // and is no event name, so the server refuses a filter on it.
     [EVENT_KIND]: goals.filter((g) => g.event_name !== OTHER_EVENTS).map((g) => ({ value: g.event_name, label: eventName(g), count: g.count })),
-    channel: (dashboard.channels ?? []).map((c) => ({ value: c.channel, label: c.channel, count: c.visitors })),
-    screen_resolution: (dashboard.screen_resolutions ?? []).map((s) => ({ value: s.screen_resolution, label: s.screen_resolution, count: s.visitors })),
-    language: (dashboard.languages ?? []).map((l) => ({ value: l.language, label: l.language, count: l.visitors })),
-    timezone: (dashboard.timezones ?? []).map((t) => ({ value: t.timezone, label: t.timezone, count: t.visitors })),
+    channel: namedSuggestions('channel', (dashboard.channels ?? []).map((c) => ({ value: c.channel, count: c.visitors }))),
+    screen_resolution: namedSuggestions('screen_resolution', (dashboard.screen_resolutions ?? []).map((s) => ({ value: s.screen_resolution, count: s.visitors }))),
+    language: namedSuggestions('language', (dashboard.languages ?? []).map((l) => ({ value: l.language, count: l.visitors }))),
+    timezone: namedSuggestions('timezone', (dashboard.timezones ?? []).map((t) => ({ value: t.timezone, count: t.visitors }))),
   }
 }
 
@@ -380,25 +385,17 @@ export function useScopeList({
   return { list: read?.list ?? [], ready: read !== undefined && !read.failed, failed: read?.failed === true, retry }
 }
 
-const regions = (() => {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' })
-  } catch {
-    return null
-  }
-})()
-
 /**
- * A value as a reader names it: a country by its name, an event by the name its list gives it, an outbound link as the
+ * A value as a reader names it: by the name the page's own list gives it (a goal's own name), an outbound link as the
  * Outbound tab writes it and any other property's value as the Events block writes it (a link without its scheme, its
- * `www.` and a closing slash), the rest as stored.
+ * `www.` and a closing slash), and every other value as every page names it (lib/dimensions/valueName: "Desktop",
+ * "Belgium", "English (United States)"). `places` gives a region its country, so a region stored as its code reads by
+ * its name.
  */
-export function valueName(dimension: string, value: string, pageValues?: PageValues): string {
-  if (dimension === 'country' && /^[A-Z]{2}$/.test(value)) return regions?.of(value) ?? value
+export function valueName(dimension: string, value: string, pageValues?: PageValues, places?: PlaceCountries): string {
   const listed = pageValues?.[dimension]?.find((s) => s.value === value)?.label
   if (listed) return listed
-  if (dimension === EVENT_KIND) return eventLabel(value)
   if (dimension === OUTBOUND_KIND) return outboundLinkRows([{ value, count: 0 }])[0]?.label ?? value
   if (eventPropertyOf(dimension)) return readPropertyValue(value).label
-  return dimension === 'event_name' ? value.replace(/_/g, ' ') : value
+  return dimensionValueName(dimension, value, { country: places?.[dimension]?.[value] })
 }

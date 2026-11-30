@@ -1,4 +1,5 @@
 import type { AnalystStep } from '@/lib/api/analyst'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { formatMetricValue, metricBand } from '@/lib/performance/metrics'
 import { formatDuration, formatNumber } from '@/lib/utils/format'
 
@@ -130,22 +131,13 @@ function parseFilter(expr: string): Filter | null {
 /** How long a filter's value may be in a lookup's name before it is cut (a page path can be long). */
 const FILTER_VALUE_MAX = 48
 
-const COUNTRY_NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' })
-const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' })
-
-/** A filter's value as a person reads it: a country's or a language's name for its code, the rest as written. */
+/**
+ * A filter's value as a person reads it: named as every page names it (lib/dimensions/valueName: "Germany", "English
+ * (United States)", "Mobile", "Google"), a value it cannot name as written, and a long one cut.
+ */
 function filterValue(f: Filter): string {
-  try {
-    if (f.dimension === 'country' && /^[A-Za-z]{2}$/.test(f.value)) {
-      return COUNTRY_NAMES.of(f.value.toUpperCase()) ?? f.value
-    }
-    if (f.dimension === 'language' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(f.value)) {
-      return LANGUAGE_NAMES.of(f.value) ?? f.value
-    }
-  } catch {
-    // * A code Intl does not accept is shown as written.
-  }
-  return f.value.length > FILTER_VALUE_MAX ? `${f.value.slice(0, FILTER_VALUE_MAX - 1)}…` : f.value
+  const name = dimensionValueName(f.dimension, f.value)
+  return name.length > FILTER_VALUE_MAX ? `${name.slice(0, FILTER_VALUE_MAX - 1)}…` : name
 }
 
 /**
@@ -160,7 +152,7 @@ function filtersOf(args: Record<string, unknown>, result: Record<string, unknown
 }
 
 /**
- * What a lookup was narrowed to, as the words after its name: " for google.com", " for Germany and mobile",
+ * What a lookup was narrowed to, as the words after its name: " for Google", " for Germany and Mobile",
  * " excluding Direct". Values of one dimension are either-or, as the server reads them; dimensions add up.
  */
 export function narrowedTo(filters: readonly string[]): string {

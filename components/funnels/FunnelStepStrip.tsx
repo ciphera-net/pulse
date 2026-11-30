@@ -4,9 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { ArrowRight, CircleNotch, FileText, House } from '@phosphor-icons/react'
-import type { FunnelStepStats } from '@/lib/api/funnels'
+import type { FunnelBreakdownEntry, FunnelStepStats } from '@/lib/api/funnels'
 import { useFunnelBreakdown } from '@/lib/swr/dashboard'
 import { getFilterValueIcon } from '@/lib/utils/icons'
+import { groupSameRows } from '@/lib/dashboard/sameRows'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
+import { EVENT_KIND, type DimensionFilter } from '@/lib/filters'
 import { CompactNumber } from '@/components/ui/compact-number'
 import Select from '@/components/ui/select'
 import { ErrorCard } from '@/components/ui/ErrorCard'
@@ -26,7 +29,9 @@ import { formatFunnelPct } from './FunnelColumns'
 //              completed). It used to follow the selected step, which made the
 //              default view a tautology — "conversion to step 1" is 100% by
 //              definition, and prod rendered "desktop · 100% conv" beside a 4%
-//              funnel. All backend-valid dimensions are offered.
+//              funnel. All backend-valid dimensions are offered. Its rows are
+//              named as every page names them (lib/dimensions/valueName), and a
+//              press filters the page by a row, as the dashboard's blocks do.
 //
 // Panes height-morph on step change, loading follows the 150ms rule inside
 // stable-height boxes, and empties only render on settled fetches.
@@ -55,6 +60,79 @@ const DIMENSIONS = [
   { value: 'utm_content', label: 'UTM content' },
 ]
 
+/**
+ * The filter a press on a breakdown row adds, by the breakdown's dimension (the dashboard's own: Technology and
+ * Locations filter these keys, the Events block an event by `event`). Only values every event of a visit carries are
+ * here: the funnel tests a dimension filter on each event, so a filter on a value only a visit's first event carries
+ * (its referrer, channel, campaign or entry page) would leave the visit's later steps out, and the filtered funnel would
+ * not count the row's visits. An event filter keeps whole visitors, so the entry event filters too. A dimension not
+ * here is a plain row.
+ */
+const PRESS_FILTER: Record<string, string> = {
+  device: 'device',
+  browser: 'browser',
+  os: 'os',
+  screen_resolution: 'screen_resolution',
+  country: 'country',
+  region: 'region',
+  city: 'city',
+  language: 'language',
+  timezone: 'timezone',
+  event_name: EVENT_KIND,
+}
+
+/** The breakdown's label for a visit with no value (the server's own, for a NULL): no stored value to filter by. */
+const NO_VALUE = '(unknown)'
+
+/** Whether a stored value can be a filter's: never the empty value or the no-value label, nor a pageview as an event. */
+function filterable(filterDimension: string, value: string): boolean {
+  if (value === '' || value === NO_VALUE) return false
+  // The server refuses a pageview as an event filter: every visitor has one.
+  return !(filterDimension === EVENT_KIND && value === 'pageview')
+}
+
+/** One row of the breakdown: a segment as it is drawn, and every stored value it stands for. */
+export interface BreakdownRow {
+  /** What the row reads (lib/dimensions/valueName). */
+  name: string
+  /** The stored value the row is drawn from: of a merged row, its part with the most visitors. */
+  value: string
+  /** Every stored value the row stands for, the most visitors first: what a press filters by. */
+  values: string[]
+  visitors: number | null
+  entrants: number
+  conversion: number | null
+}
+
+/**
+ * The breakdown's entries as rows, each named as every page names its value. Stored values that read the same
+ * (`mobile` beside `Mobile`) are one row (a list never draws the same row twice): each visit is counted under one value,
+ * so the parts add up, and the conversion is the merged row's own completions over its own entrants. With nothing to
+ * merge, the rows keep the server's order.
+ */
+export function breakdownRows(dimension: string, entries: readonly FunnelBreakdownEntry[]): BreakdownRow[] {
+  const nameOf = (value: string) => dimensionValueName(dimension, value)
+  const groups = groupSameRows(entries, (entry) => nameOf(entry.value))
+  const rows = groups.map((parts): BreakdownRow => {
+    const ordered = [...parts].sort((a, b) => (b.visitors ?? 0) - (a.visitors ?? 0) || b.entrants - a.entrants)
+    const lead = ordered[0]
+    if (parts.length === 1) return { name: nameOf(lead.value), value: lead.value, values: [lead.value], visitors: lead.visitors, entrants: lead.entrants, conversion: lead.conversion }
+    const measured = parts.filter((part) => part.visitors != null)
+    const visitors = measured.length > 0 ? measured.reduce((sum, part) => sum + (part.visitors ?? 0), 0) : null
+    const entrants = parts.reduce((sum, part) => sum + part.entrants, 0)
+    return {
+      name: nameOf(lead.value),
+      value: lead.value,
+      values: ordered.map((part) => part.value),
+      visitors,
+      entrants,
+      conversion: visitors != null && entrants > 0 ? (visitors / entrants) * 100 : null,
+    }
+  })
+  if (groups.length === entries.length) return rows
+  return rows.sort((a, b) => (b.visitors ?? 0) - (a.visitors ?? 0) || b.entrants - a.entrants)
+}
+
 interface FunnelStepStripProps {
   siteId: string
   funnelId: string
@@ -69,6 +147,8 @@ interface FunnelStepStripProps {
   editEpoch?: number
   /** Sent instead of the dates when the SERVER resolves the view (All time). */
   apiPeriod?: string
+  /** Adds a filter to the page: a press on a breakdown row. Absent, the rows are not pressable. */
+  onFilter?: (filter: DimensionFilter) => void
 }
 
 function pathGlyph(path: string) {
@@ -122,15 +202,22 @@ function BarRow({
   count,
   pct,
   trailing,
+  onPress,
 }: {
   icon: React.ReactNode
   label: string
   count: number | null
   pct: number
   trailing?: string
+  /** A row that filters the page: a button with the dashboard rows' hover band, pointer and focus ring. */
+  onPress?: () => void
 }) {
+  const Row = onPress ? 'button' : 'div'
   return (
-    <div className="relative flex h-9 items-center gap-2.5 overflow-hidden rounded-none px-2.5">
+    <Row
+      {...(onPress ? { type: 'button' as const, onClick: onPress } : {})}
+      className={`relative flex h-9 items-center gap-2.5 overflow-hidden rounded-none px-2.5${onPress ? ' interactive-row w-full cursor-pointer text-left' : ''}`}
+    >
       <div
         className="absolute bottom-0.5 left-0 top-0.5 rounded-none bg-brand-orange/10"
         style={{ width: `${pct}%` }}
@@ -143,7 +230,7 @@ function BarRow({
         <span className="relative shrink-0 text-xs tabular-nums text-neutral-500">{trailing}</span>
       )}
       <CompactNumber value={count} className="relative shrink-0 text-sm font-semibold text-neutral-400" />
-    </div>
+    </Row>
   )
 }
 
@@ -156,6 +243,7 @@ export function FunnelStepStrip({
   filters,
   editEpoch,
   apiPeriod,
+  onFilter,
 }: FunnelStepStripProps) {
   const [dimension, setDimension] = useState('device')
   const step = steps[selectedStep - 1]
@@ -191,10 +279,19 @@ export function FunnelStepStrip({
   // pages the backend looks up. Zero means there was nothing to look for,
   // which is not the same as looking and finding nothing.
   const dropped = Math.max(0, step.visitors - (steps[selectedStep]?.visitors ?? 0))
-  const entries = breakdown?.entries ?? []
-  const maxEntry = entries.reduce((m, e) => Math.max(m, e.visitors ?? 0), 0)
+  const rows = breakdownRows(dimension, breakdown?.entries ?? [])
+  const maxEntry = rows.reduce((m, e) => Math.max(m, e.visitors ?? 0), 0)
   const dimensionLabel = DIMENSIONS.find((d) => d.value === dimension)?.label ?? dimension
   const isFinalStep = selectedStep === steps.length
+  const filterDimension = PRESS_FILTER[dimension]
+  // A row filters by every stored value it stands for, as the dashboard's merged rows do.
+  const pressOf = (row: BreakdownRow) =>
+    onFilter && filterDimension && row.values.every((value) => filterable(filterDimension, value))
+      ? () => onFilter({ dimension: filterDimension, operator: 'is', values: row.values })
+      : undefined
+  // An event step is named as the Events block names its event; a page is its path.
+  const isEventStep = step.step.category === 'event'
+  const stepTarget = isEventStep ? dimensionValueName('event_name', step.step.value) : step.step.value
 
   return (
     <div className="grid gap-3 md:grid-cols-2">
@@ -204,8 +301,8 @@ export function FunnelStepStrip({
           <span className="flex min-w-0 items-center gap-1 text-xs text-neutral-500">
             <span className="truncate">
               Drop-off · after step {selectedStep} ·{' '}
-              <span className="font-mono text-neutral-400" title={step.step.value}>
-                {step.step.value}
+              <span className={`${isEventStep ? '' : 'font-mono '}text-neutral-400`} title={step.step.value}>
+                {stepTarget}
               </span>
             </span>
             <TermInfoTip term="funnel_exit_pages" />
@@ -278,19 +375,20 @@ export function FunnelStepStrip({
             />
           ) : breakdownLoading && !breakdown ? (
             <DelayedSpinner />
-          ) : entries.length > 0 ? (
+          ) : rows.length > 0 ? (
             <div className="space-y-0.5 pb-1">
-              {entries.map((entry) => (
+              {rows.map((row) => (
                 <BarRow
-                  key={entry.value}
-                  icon={getFilterValueIcon(dimension, entry.value)}
-                  label={entry.value}
-                  count={entry.visitors}
+                  key={row.value}
+                  icon={getFilterValueIcon(dimension, row.value)}
+                  label={row.name}
+                  count={row.visitors}
                   // Every value is a row since the five-entrant floor went
                   // (21-10-2026); the null guards survive only as
                   // wire-robustness.
-                  pct={entry.visitors != null && maxEntry > 0 ? (entry.visitors / maxEntry) * 100 : 0}
-                  trailing={entry.conversion != null ? `${formatFunnelPct(entry.conversion)} conv` : '—'}
+                  pct={row.visitors != null && maxEntry > 0 ? (row.visitors / maxEntry) * 100 : 0}
+                  trailing={row.conversion != null ? `${formatFunnelPct(row.conversion)} conv` : '—'}
+                  onPress={pressOf(row)}
                 />
               ))}
             </div>

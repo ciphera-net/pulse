@@ -1,4 +1,5 @@
 import { isAutomatic } from '@/lib/dashboard/events'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { autoSentence, kindOf, type TrailKind } from '@/lib/visitors/trail'
 import type { VisitCampaign, VisitEvent, VisitRow, VisitorDayVisit } from '@/lib/api/visitors'
 
@@ -106,5 +107,5 @@ export function campaignOf(c: VisitCampaign | undefined): { campaign: string; so
   return c?.utm_campaign ? { campaign: c.utm_campaign, source: c.utm_source, medium: c.utm_medium } : null
 }
 
-/** The source as the dashboard's Sources block names it: Direct when there is no referrer. */
-export const sourceOf = (referrer: string | null) => referrer ?? 'Direct'
+/** The source as the dashboard's Sources block names it ("google.com" is "Google"): Direct when there is no referrer. */
+export const sourceOf = (referrer: string | null) => (referrer ? dimensionValueName('referrer', referrer) : 'Direct')

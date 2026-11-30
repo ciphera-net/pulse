@@ -12,7 +12,7 @@
  * Pure, so the rows are tested without a block around them.
  */
 import type { CampaignStat } from '@/lib/api/stats'
-import { getReferrerDisplayName } from '@/lib/utils/icons'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { addRowCounts, groupSameRows, leadingPart } from '@/lib/dashboard/sameRows'
 
 export type UtmDimension = 'source' | 'medium' | 'campaign' | 'term' | 'content'
@@ -28,9 +28,12 @@ export interface CampaignRow {
   avg_duration: number | null
 }
 
-/** What a row of this view reads: the brand for a source, the stored value for the other four. */
+/**
+ * What a row of this view reads: the brand for a source, the stored value for the other four. Every page names a
+ * campaign value the same way (lib/dimensions/valueName), so this is that module's name for it.
+ */
 export function campaignRowLabel(dimension: UtmDimension, name: string): string {
-  return dimension === 'source' ? getReferrerDisplayName(name) : name
+  return dimensionValueName(`utm_${dimension}`, name)
 }
 
 export function campaignViewRows(rows: readonly CampaignStat[], dimension: UtmDimension): CampaignRow[] {

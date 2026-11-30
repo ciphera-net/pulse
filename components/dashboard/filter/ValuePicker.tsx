@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { motion } from 'framer-motion'
 import { type FilterSuggestion } from '@/lib/filters'
-import { labelOf } from './search/values'
+import { labelOf, valueName } from './search/values'
 import { getFilterValueIcon } from '@/lib/utils/icons'
 import { formatCompactNumber } from '@/lib/utils/format'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
@@ -203,7 +203,8 @@ export default function ValuePicker({ dimension, values, onChange, onFetchSugges
           transition={{ duration: DURATION_FAST, ease: EASE_APPLE }}
           className="max-h-52 overflow-y-auto border-t border-neutral-800"
         >
-          {selectedExtras.map(v => renderRow(v, [v], v, true))}
+          {/* Named as every page names a value; the filter keeps the value as it is stored. */}
+          {selectedExtras.map(v => renderRow(v, [v], dimension ? valueName(dimension, v) : v, true))}
           {filtered.map(s => renderRow(s.value, valuesOf(s), s.label, isOn(valuesOf(s)), s.count, s.country))}
           {fetchFailed && (
             <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-red-400/90 border-t border-neutral-800">

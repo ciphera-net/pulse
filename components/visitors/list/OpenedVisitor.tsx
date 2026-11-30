@@ -30,13 +30,14 @@ import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { useVisitEvents, useVisitorCampaignVisits, useVisitorProfile } from '@/lib/swr/dashboard'
 import { autoSentence, chipProps, kindOf, orderTrail, type TrailKind } from '@/lib/visitors/trail'
 import { countryName, formatDuration, formatVisitStart, visitorLocalTime } from '@/lib/visitors/format'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { formatSiteTime } from '@/lib/utils/siteTime'
 import { formatNumber } from '@/lib/utils/format'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import type { DimensionFilter } from '@/lib/filters'
 import type { VisitEvent, VisitorRange, VisitorRow, VisitRow } from '@/lib/api/visitors'
-import { campaignOf, isOwnEvent, ownNamesOf, stepsByVisit } from './day'
+import { campaignOf, isOwnEvent, ownNamesOf, sourceOf, stepsByVisit } from './day'
 import { Place, ROW, Source } from './parts'
 
 // ---------------------------------------------------------------------------
@@ -129,7 +130,7 @@ function VisitRows({ siteId, visitorKey, range, visit, steps, title, zone, compa
         </span>
         <span className="tabular-nums text-neutral-500">
           {visit.pageviews} {visit.pageviews === 1 ? 'page' : 'pages'} · {formatDuration(visit.duration_seconds)}
-          {visit.referrer ? ` · from ${visit.referrer}` : ''}
+          {visit.referrer ? ` · from ${sourceOf(visit.referrer)}` : ''}
         </span>
       </div>
       {list.length === 0 && (own.isLoading || !own.data) && !own.error ? (
@@ -202,8 +203,9 @@ interface Action {
 export function visitorActions(v: VisitorRow, links: VisitorLinks, onFilter: (filters: DimensionFilter[]) => void): Action[] {
   const like = likeThem(v)
   const place = v.country ? countryName(v.country) : 'their country'
-  const source = v.referrer ?? 'Direct'
-  const from = v.referrer ?? place
+  // Named as the dashboard names them; the filters and links carry the stored values (likeThem).
+  const source = sourceOf(v.referrer)
+  const from = v.referrer ? source : place
   const entry = v.entry_path
   const copy = async () => {
     try {
@@ -341,7 +343,8 @@ export default function OpenedVisitor({ siteId, row, range, siteTimezone, links,
   const firstCampaign = [...visits].sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at)).map((x) => campaignOf(x.campaign)).find(Boolean) ?? null
   // Their local time now (R111), from their own time zone; shown only when it is known.
   const local = visitorLocalTime(profileData?.visitor.timezone)
-  const device = row.device_type ? row.device_type.charAt(0).toUpperCase() + row.device_type.slice(1) : null
+  // Every fact named as every page names it (lib/dimensions/valueName); a dash where it is not known.
+  const named = (dimension: string, value: string | null) => (value ? dimensionValueName(dimension, value) : '—')
   const facts: [string, ReactNode][] = [
     ['Source', <Source key="s" referrer={row.referrer} />],
     ...(firstCampaign
@@ -367,11 +370,11 @@ export default function OpenedVisitor({ siteId, row, range, siteTimezone, links,
     ],
     ['Place', <Place key="p" v={row} full />],
     ...(local ? [['Local time', <span key="t" className="text-sm tabular-nums text-neutral-300" data-about-local="">{local} where they are</span>] as [string, ReactNode]] : []),
-    ['Language', <span key="l" className="text-sm text-neutral-300">{row.language ?? '—'}</span>],
-    ['Browser', <span key="b" className="flex items-center gap-1.5 text-sm text-neutral-300"><BrowserMark browser={row.browser} className="h-4 w-4" />{row.browser ?? '—'}</span>],
-    ['System', <span key="o" className="flex items-center gap-1.5 text-sm text-neutral-300"><OSMark os={row.os} className="h-4 w-4" />{row.os ?? '—'}</span>],
-    ['Device', <span key="d" className="flex items-center gap-1.5 text-sm text-neutral-300"><DeviceGlyph device={row.device_type} className="h-4 w-4" />{device ?? '—'}</span>],
-    ['Screen', <span key="r" className="text-sm tabular-nums text-neutral-300">{row.screen_resolution ?? '—'}</span>],
+    ['Language', <span key="l" className="text-sm text-neutral-300">{named('language', row.language)}</span>],
+    ['Browser', <span key="b" className="flex items-center gap-1.5 text-sm text-neutral-300"><BrowserMark browser={row.browser} className="h-4 w-4" />{named('browser', row.browser)}</span>],
+    ['System', <span key="o" className="flex items-center gap-1.5 text-sm text-neutral-300"><OSMark os={row.os} className="h-4 w-4" />{named('os', row.os)}</span>],
+    ['Device', <span key="d" className="flex items-center gap-1.5 text-sm text-neutral-300"><DeviceGlyph device={row.device_type} className="h-4 w-4" />{named('device', row.device_type)}</span>],
+    ['Screen', <span key="r" className="text-sm tabular-nums text-neutral-300">{named('screen_resolution', row.screen_resolution)}</span>],
   ]
 
   return (

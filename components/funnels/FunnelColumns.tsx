@@ -5,6 +5,7 @@ import { FileText, House, Lightning } from '@phosphor-icons/react'
 import type { FunnelStepStats, FunnelStep } from '@/lib/api/funnels'
 import { ParentSize } from '@/lib/charts/primitives'
 import { formatNumber, formatCompactNumber, formatConvertTime } from '@/lib/utils/format'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 
 // ---------------------------------------------------------------------------
 // FunnelColumns — the funnels hero, approved 31-08-2026 (options round 5,
@@ -39,6 +40,11 @@ function stepGlyph(step: FunnelStep) {
   if (step.category === 'event') return <Lightning className={cls} />
   if (step.value === '/') return <House className={cls} />
   return <FileText className={cls} />
+}
+
+/** A step's target as it reads: an event by the name the Events block gives it ("Add to cart"), a page by its path. */
+function stepTarget(step: FunnelStep): string {
+  return step.category === 'event' ? dimensionValueName('event_name', step.value) : step.value
 }
 
 /**
@@ -255,11 +261,12 @@ export function FunnelColumns({ steps, selectedStep, onSelectStep, compact }: Fu
                     >
                       <span className="text-[11px] tabular-nums text-neutral-500">{i + 1}</span>
                       <span className="relative top-0.5">{stepGlyph(s.step)}</span>
+                      {/* A path is the address as stored, in mono; an event's name is words, in the sans. */}
                       <span
-                        className={`truncate font-mono text-xs ${selectedStep === i + 1 ? 'text-white' : 'text-neutral-300'}`}
+                        className={`truncate ${s.step.category === 'event' ? '' : 'font-mono '}text-xs ${selectedStep === i + 1 ? 'text-white' : 'text-neutral-300'}`}
                         title={s.step.value}
                       >
-                        {s.step.value}
+                        {stepTarget(s.step)}
                       </span>
                       {i === n - 1 && room >= COMPLETED_TAG_ROOM && <span className="shrink-0 text-[11px] text-brand-ink">completed</span>}
                     </div>
@@ -274,7 +281,7 @@ export function FunnelColumns({ steps, selectedStep, onSelectStep, compact }: Fu
                       key={`hit-${i}`}
                       ref={(el) => { hitRefs.current[i] = el }}
                       type="button"
-                      aria-label={`Step ${i + 1}: ${s.step.value}, ${formatNumber(s.visitors)} sessions`}
+                      aria-label={`Step ${i + 1}: ${stepTarget(s.step)}, ${formatNumber(s.visitors)} sessions`}
                       aria-pressed={selectedStep === i + 1}
                       onClick={() => onSelectStep(i + 1)}
                       onKeyDown={(e) => onKeyDown(e, i)}

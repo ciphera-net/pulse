@@ -10,9 +10,8 @@ import type { MapHover } from './MapView'
 import { MapHeadline } from './MapHeadline'
 import { CountryFlag } from '@/components/ui/CountryFlag'
 import { flagUrl, hasFlag } from '@/lib/flags'
-import iso3166 from 'iso-3166-2'
 import { getGroupFlagCode, getTimezoneCountry } from '@/lib/dashboard/placeFlags'
-import { formatLanguage } from '@/lib/dashboard/language'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { mergeSameRows } from '@/lib/dashboard/sameRows'
 
 const MapView = dynamic(() => import('./MapView'), { ssr: false })
@@ -107,19 +106,6 @@ function getItemFlagCode(item: { country?: string; language?: string; timezone?:
   }
 }
 
-function formatTimezone(tz: string): string {
-  if (tz === 'Unknown') return 'Unknown'
-  try {
-    const now = new Date()
-    const formatter = new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'shortOffset' })
-    const parts = formatter.formatToParts(now)
-    const offset = parts.find(p => p.type === 'timeZoneName')?.value || ''
-    return `${tz} (${offset})`
-  } catch {
-    return tz
-  }
-}
-
 export default function Audience({ countries, cities, regions, languages, languageGroups, timezones, geoDataLevel = 'full', collectAudienceData = true, siteId, dateRange, totals, previousVisitors, filters, memberFeatures = true, onFilter, live = false, liveMinutes, importedCards }: AudienceProps) {
   const frame = useDashboardFrame()
   const [activeTab, setActiveTab] = useState<Tab>('countries')
@@ -184,77 +170,14 @@ export default function Audience({ countries, cities, regions, languages, langua
     return <CountryFlag code={countryCode} className="w-5 h-5 rounded-none" />
   }
 
-  const getCountryName = (code: string) => {
-    if (!code || code === 'Unknown') return 'Unknown'
-
-    switch (code) {
-      case 'T1': return 'Tor Network'
-      case 'A1': return 'Anonymous Proxy'
-      case 'A2': return 'Satellite Provider'
-      case 'O1': return 'Other'
-      case 'EU': return 'Europe'
-      case 'AP': return 'Asia/Pacific'
-    }
-
-    try {
-      const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
-      return regionNames.of(code) || code
-    } catch (e) {
-      return code
-    }
-  }
-
-  const getRegionName = (regionCode: string, countryCode: string) => {
-    // Check for special country codes first
-    switch (countryCode) {
-      case 'T1': return 'Tor Network'
-      case 'A1': return 'Anonymous Proxy'
-      case 'A2': return 'Satellite Provider'
-      case 'O1': return 'Other'
-      case 'EU': return 'Europe'
-      case 'AP': return 'Asia/Pacific'
-    }
-
-    if (!regionCode || regionCode === 'Unknown' || !countryCode || countryCode === 'Unknown') return 'Unknown'
-
-    try {
-      const countryData = iso3166.data[countryCode]
-      if (!countryData || !countryData.sub) return regionCode
-
-      // ISO 3166-2 structure keys are typically "US-OR"
-      const fullCode = `${countryCode}-${regionCode}`
-      const regionData = countryData.sub[fullCode]
-
-      if (regionData && regionData.name) {
-        return regionData.name
-      }
-
-      return regionCode
-    } catch (e) {
-      return regionCode
-    }
-  }
-
-  const getCityName = (city: string) => {
-    // Check for special codes that might appear in city field
-    switch (city) {
-      case 'T1': return 'Tor Network'
-      case 'A1': return 'Anonymous Proxy'
-      case 'A2': return 'Satellite Provider'
-      case 'O1': return 'Other'
-    }
-
-    if (!city || city === 'Unknown') return 'Unknown'
-    return city
-  }
-
+  // Every value is named as every page names it (lib/dimensions/valueName.ts), this block's naming being the reference.
   const getItemLabel = (item: AudienceItem): string => {
     switch (activeTab) {
-      case 'countries': return getCountryName(item.country ?? '')
-      case 'regions': return getRegionName(item.region ?? '', item.country ?? '')
-      case 'cities': return getCityName(item.city ?? '')
-      case 'languages': return formatLanguage(item.language ?? '')
-      case 'timezones': return formatTimezone(item.timezone ?? '')
+      case 'countries': return dimensionValueName('country', item.country ?? '')
+      case 'regions': return dimensionValueName('region', item.region ?? '', { country: item.country ?? '' })
+      case 'cities': return dimensionValueName('city', item.city ?? '')
+      case 'languages': return dimensionValueName('language', item.language ?? '')
+      case 'timezones': return dimensionValueName('timezone', item.timezone ?? '')
       default: return ''
     }
   }

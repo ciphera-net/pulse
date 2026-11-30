@@ -8,6 +8,7 @@ import { visitorPseudonym } from '@/lib/visitors/pseudonym'
 import { BrowserMark, DeviceGlyph, OSMark, ReferrerMark } from '@/components/visitors/VisitorIcons'
 import { CountryFlag } from '@/components/ui/CountryFlag'
 import { countryName } from '@/lib/visitors/format'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import type { VisitorRow } from '@/lib/api/visitors'
@@ -51,18 +52,25 @@ export function VisitorName({ v, size = 24, sub }: { v: Pick<VisitorRow, 'visito
   )
 }
 
+/** A visitor's city and region as every page names them (lib/dimensions/valueName); null where not known. */
+const cityOf = (v: Pick<VisitorRow, 'city'>) => (v.city ? dimensionValueName('city', v.city) : null)
+const regionOf = (v: Pick<VisitorRow, 'region' | 'country'>) => (v.region ? dimensionValueName('region', v.region, { country: v.country }) : null)
+
 /**
  * Where a visitor is: the city, its region (left out when it repeats the city) and the country, each once and only
- * when known. The row shows the flag and the most specific part known, and names the whole place on hover.
+ * when known, each named as every page names it. The row shows the flag and the most specific part known, and names
+ * the whole place on hover.
  */
 export const placeChain = (v: Pick<VisitorRow, 'city' | 'region' | 'country'>): string[] => {
   const parts: string[] = []
-  if (v.city) parts.push(v.city)
-  if (v.region && v.region !== v.city) parts.push(v.region)
+  const city = cityOf(v)
+  const region = regionOf(v)
+  if (city) parts.push(city)
+  if (region && region !== city) parts.push(region)
   if (v.country) parts.push(countryName(v.country))
   return parts
 }
-const placeShort = (v: Pick<VisitorRow, 'city' | 'region' | 'country'>) => v.city ?? v.region ?? countryName(v.country)
+const placeShort = (v: Pick<VisitorRow, 'city' | 'region' | 'country'>) => cityOf(v) ?? regionOf(v) ?? countryName(v.country)
 
 /** The dashboard's glass hover card, in the top layer over the point it names. */
 export function HoverCard({ at, mark, children }: { at: { x: number; y: number }; mark: string; children: ReactNode }) {
@@ -99,14 +107,14 @@ export function Place({ v, full = false }: { v: Pick<VisitorRow, 'city' | 'regio
   )
 }
 
-/** Browser, system and device as marks only, each named by the dashboard's hover card (R111). */
+/** Browser, system and device as marks only, each named by the dashboard's hover card (R111) as the dashboard names it. */
 export function Marks({ v }: { v: Pick<VisitorRow, 'browser' | 'os' | 'device_type'> }) {
   const [tip, setTip] = useState<{ x: number; y: number; name: string; kind: string } | null>(null)
-  const device = v.device_type ? v.device_type.charAt(0).toUpperCase() + v.device_type.slice(1) : null
+  const named = (dimension: string, value: string | null) => (value ? dimensionValueName(dimension, value) : null)
   const marks: { kind: string; name: string | null; glyph: ReactNode }[] = [
-    { kind: 'Browser', name: v.browser, glyph: <BrowserMark browser={v.browser} className="h-4 w-4" /> },
-    { kind: 'System', name: v.os, glyph: <OSMark os={v.os} className="h-4 w-4" /> },
-    { kind: 'Device', name: device, glyph: <DeviceGlyph device={v.device_type} className="h-4 w-4" /> },
+    { kind: 'Browser', name: named('browser', v.browser), glyph: <BrowserMark browser={v.browser} className="h-4 w-4" /> },
+    { kind: 'System', name: named('os', v.os), glyph: <OSMark os={v.os} className="h-4 w-4" /> },
+    { kind: 'Device', name: named('device', v.device_type), glyph: <DeviceGlyph device={v.device_type} className="h-4 w-4" /> },
   ]
   return (
     <span className="flex items-center gap-2 text-neutral-400" onMouseLeave={() => setTip(null)}>

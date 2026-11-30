@@ -190,7 +190,7 @@ function Pill({ f, i, onApply, onRemove, pageValues, places, savedFilters }: { f
         >
           {OPERATOR_LABELS[f.operator]}
         </button>
-        <span className="max-w-[220px] truncate ps-1.5 pe-3">{valueText(f, pageValues)}</span>
+        <span className="max-w-[220px] truncate ps-1.5 pe-3">{valueText(f, pageValues, places)}</span>
         {bookmark && (
           <button
             type="button"
@@ -264,7 +264,7 @@ function FiltersMenu({ anchor, filters, onApply, onRemove, pageValues, places, o
               >
                 {OPERATOR_LABELS[f.operator]}
               </button>
-              <span className="min-w-0 flex-1 truncate font-medium text-white">{valueText(f, pageValues)}</span>
+              <span className="min-w-0 flex-1 truncate font-medium text-white">{valueText(f, pageValues, places)}</span>
               <button type="button" onClick={() => onRemove(i)} aria-label={`Remove ${kind} filter`} className="flex h-full w-11 shrink-0 items-center justify-center text-neutral-500 hover:text-white">
                 <X className="h-3.5 w-3.5" weight="bold" />
               </button>

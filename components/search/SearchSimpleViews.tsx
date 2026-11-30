@@ -3,7 +3,7 @@
 import { GlobeHemisphereWest, Monitor, Target } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 import { CompactNumber } from '@/components/ui/compact-number'
-import { countryName } from '@/lib/utils/countryCodes'
+import { alpha3CountryName, dimensionValueName } from '@/lib/dimensions/valueName'
 import { useGSCTopCountries, useGSCTopDevices, useGSCOpportunities } from '@/lib/swr/dashboard'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PositionBadge } from './PositionBadge'
@@ -85,7 +85,8 @@ export function CountriesView({ siteId, dateRange, page, setPage, sort, onSort }
         onRetry={() => { void mutate() }}
       >
         {rows.map((row) => {
-          const name = countryName(row.country)
+          // Search Console's alpha-3 code, named as every page names the country (lib/dimensions/valueName).
+          const name = alpha3CountryName(row.country)
           return (
             <StaticRow key={row.country} share={maxClicks > 0 ? row.clicks / maxClicks : 0}>
               <span className="relative flex min-w-0 flex-1 items-center gap-2 text-sm text-white" title={name}>
@@ -119,7 +120,8 @@ export function DevicesView({ siteId, dateRange, sort, onSort }: RangeProps & So
       >
         {rows.map((row) => {
           const Icon = deviceIcon(row.device)
-          const label = row.device.charAt(0).toUpperCase() + row.device.slice(1).toLowerCase()
+          // Search Console writes a device in capitals ("DESKTOP"): read as Pulse stores one, named as the dashboard names it.
+          const label = dimensionValueName('device', row.device.toLowerCase())
           return (
             <StaticRow key={row.device} share={maxClicks > 0 ? row.clicks / maxClicks : 0}>
               <span className="relative flex min-w-0 flex-1 items-center gap-2 text-sm text-white">

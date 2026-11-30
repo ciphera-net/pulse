@@ -19,6 +19,7 @@ import { getJourneyEntryPoints } from '@/lib/api/journeys'
 import { EVENT_KIND, OUTBOUND_KIND, eventPropertyOf, propertyKeysEvent, type FilterSuggestion } from '@/lib/filters'
 import { eventName, orderKeys, propertyName, propertyValueRows } from '@/lib/dashboard/events'
 import { outboundLinkRows } from '@/lib/dashboard/outbound'
+import { namedSuggestions } from '@/lib/dimensions/namedSuggestions'
 import { logger } from '@/lib/utils/logger'
 import { useSiteRead } from '@/lib/swr/site-read'
 
@@ -58,14 +59,7 @@ export function useFilterSuggestions(
       const limit = 100
 
       try {
-        const regionNames = (() => {
-          try {
-            return new Intl.DisplayNames(['en'], { type: 'region' })
-          } catch {
-            return null
-          }
-        })()
-
+        // * Every list is labelled as every page names its values (namedSuggestions); its values stay as stored.
         switch (dimension) {
           case 'entry_path': {
             // * Journeys only: the pages sessions began on, with their session counts.
@@ -78,31 +72,31 @@ export function useFilterSuggestions(
           }
           case 'referrer': {
             const data = await getTopReferrers(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(r => r.referrer && r.referrer !== '').map(r => ({ value: r.referrer, label: r.referrer, count: r.pageviews }))
+            return namedSuggestions(dimension, data.filter(r => r.referrer && r.referrer !== '').map(r => ({ value: r.referrer, count: r.pageviews })))
           }
           case 'country': {
             const data = await getCountries(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(c => c.country && c.country !== 'Unknown').map(c => ({ value: c.country, label: regionNames?.of(c.country) ?? c.country, count: c.pageviews }))
+            return namedSuggestions(dimension, data.filter(c => c.country && c.country !== 'Unknown').map(c => ({ value: c.country, count: c.pageviews })))
           }
           case 'city': {
             const data = await getCities(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(c => c.city && c.city !== 'Unknown').map(c => ({ value: c.city, label: c.city, count: c.pageviews, ...(c.country ? { country: c.country } : {}) }))
+            return namedSuggestions(dimension, data.filter(c => c.city && c.city !== 'Unknown').map(c => ({ value: c.city, count: c.pageviews, ...(c.country ? { country: c.country } : {}) })))
           }
           case 'region': {
             const data = await getRegions(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(r => r.region && r.region !== 'Unknown').map(r => ({ value: r.region, label: r.region, count: r.pageviews, ...(r.country ? { country: r.country } : {}) }))
+            return namedSuggestions(dimension, data.filter(r => r.region && r.region !== 'Unknown').map(r => ({ value: r.region, count: r.pageviews, ...(r.country ? { country: r.country } : {}) })))
           }
           case 'browser': {
             const data = await getBrowsers(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(b => b.browser && b.browser !== 'Unknown').map(b => ({ value: b.browser, label: b.browser, count: b.pageviews }))
+            return namedSuggestions(dimension, data.filter(b => b.browser && b.browser !== 'Unknown').map(b => ({ value: b.browser, count: b.pageviews })))
           }
           case 'os': {
             const data = await getOS(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(o => o.os && o.os !== 'Unknown').map(o => ({ value: o.os, label: o.os, count: o.pageviews }))
+            return namedSuggestions(dimension, data.filter(o => o.os && o.os !== 'Unknown').map(o => ({ value: o.os, count: o.pageviews })))
           }
           case 'device': {
             const data = await getDevices(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(d => d.device && d.device !== 'Unknown').map(d => ({ value: d.device, label: d.device, count: d.pageviews }))
+            return namedSuggestions(dimension, data.filter(d => d.device && d.device !== 'Unknown').map(d => ({ value: d.device, count: d.pageviews })))
           }
           case 'utm_source':
           case 'utm_medium':
@@ -114,7 +108,7 @@ export function useFilterSuggestions(
               const val = c[field]
               if (val) map.set(val, (map.get(val) ?? 0) + c.pageviews)
             })
-            return [...map.entries()].map(([v, count]) => ({ value: v, label: v, count }))
+            return namedSuggestions(dimension, [...map.entries()].map(([value, count]) => ({ value, count })))
           }
           case EVENT_KIND: {
             // * The event filter (R45): every custom event of the range under the other filters now on, named as the

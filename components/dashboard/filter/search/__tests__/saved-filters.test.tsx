@@ -60,9 +60,9 @@ afterEach(() => cleanup())
 
 describe('how a set is named and matched', () => {
   it('describes a set with the box\'s own words and suggests a name from its values', () => {
-    expect(describeSet([NORWAY, NOT_MOBILE], PAGE)).toBe('Country is Norway and Device is not mobile')
-    expect(suggestName([NORWAY, NOT_MOBILE], PAGE)).toBe('Norway, not mobile')
-    expect(suggestName([NORWAY, NOT_MOBILE, { dimension: 'page', operator: 'is', values: ['/blog'] }], PAGE)).toBe('Norway, not mobile and 1 more')
+    expect(describeSet([NORWAY, NOT_MOBILE], PAGE)).toBe('Country is Norway and Device is not Mobile')
+    expect(suggestName([NORWAY, NOT_MOBILE], PAGE)).toBe('Norway, not Mobile')
+    expect(suggestName([NORWAY, NOT_MOBILE, { dimension: 'page', operator: 'is', values: ['/blog'] }], PAGE)).toBe('Norway, not Mobile and 1 more')
   })
 
   it('matches the filters on to a set whatever the order of the filters or their values', () => {
@@ -86,8 +86,8 @@ describe('how a set is named and matched', () => {
   })
 
   it('describes a set saved with Match any with "or", and one filter alone as before (R65)', () => {
-    expect(describeSet([NORWAY, NOT_MOBILE], PAGE, 'any')).toBe('Country is Norway or Device is not mobile')
-    expect(describeSet([NORWAY, NOT_MOBILE], PAGE, 'all')).toBe('Country is Norway and Device is not mobile')
+    expect(describeSet([NORWAY, NOT_MOBILE], PAGE, 'any')).toBe('Country is Norway or Device is not Mobile')
+    expect(describeSet([NORWAY, NOT_MOBILE], PAGE, 'all')).toBe('Country is Norway and Device is not Mobile')
     expect(describeSet([NORWAY], PAGE, 'any')).toBe('Country is Norway')
     // Beside an event filter Match any does not apply (lib/filters.ts modeFor), so the line keeps "and".
     expect(describeSet([NORWAY, { dimension: 'event', operator: 'is', values: ['add_to_cart'] }], PAGE, 'any')).toContain(' and ')
@@ -101,7 +101,7 @@ describe('the filters box saves the filters on (R59: option A)', () => {
     fireEvent.click(screen.getByTestId('filters-box'))
     fireEvent.click(screen.getByTestId('filters-save-row'))
     const input = screen.getByRole('textbox', { name: 'Name for these filters' }) as HTMLInputElement
-    expect(input.value).toBe('Norway, not mobile')
+    expect(input.value).toBe('Norway, not Mobile')
     fireEvent.change(input, { target: { value: 'Not phones in Norway' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     await settle()
@@ -227,7 +227,7 @@ describe('the Filter panel lists the sets (R59)', () => {
     const rows = [...document.querySelectorAll('[data-saved-row]')]
     expect(rows.map((r) => r.getAttribute('data-saved-row'))).toEqual(['Phones in Norway', 'Norway'])
     expect(rows.map((r) => r.getAttribute('data-on'))).toEqual(['false', 'true'])
-    expect(rows[0].textContent).toContain('Country is Norway and Device is mobile')
+    expect(rows[0].textContent).toContain('Country is Norway and Device is Mobile')
   })
 
   it('puts a set on in place of the filters on, in one change, and closes', async () => {
@@ -256,8 +256,8 @@ describe('the Filter panel lists the sets (R59)', () => {
       ['Norway or phones', 'true'], ['Phones in Norway', 'false'], ['Norway', 'false'],
     ])
     // Each row's line says how its set joins its filters.
-    expect(rows[0].textContent).toContain('Country is Norway or Device is mobile')
-    expect(rows[1].textContent).toContain('Country is Norway and Device is mobile')
+    expect(rows[0].textContent).toContain('Country is Norway or Device is Mobile')
+    expect(rows[1].textContent).toContain('Country is Norway and Device is Mobile')
     fireEvent.click(within(rows[0] as HTMLElement).getByRole('option'))
     expect(onApplySet).toHaveBeenCalledWith(both, 'any')
   })

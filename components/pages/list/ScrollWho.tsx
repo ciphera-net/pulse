@@ -8,7 +8,9 @@ import { HEAT_STEPS } from '@/lib/dashboard/heatmapGrid'
 import { ApiError } from '@/lib/api/client'
 import { usePageScroll } from '@/lib/swr/dashboard'
 import { formatNumber } from '@/lib/utils/format'
-import { getCountryFlagIcon, getDeviceIcon, getReferrerDisplayName, getReferrerIcon } from '@/lib/utils/icons'
+import { getCountryFlagIcon, getDeviceIcon, getReferrerIcon } from '@/lib/utils/icons'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
+import type { DimensionFilter } from '@/lib/filters'
 import type { PageScrollBy, PageScrollRow, ScrollDepthDistribution } from '@/lib/api/stats'
 
 // ---------------------------------------------------------------------------
@@ -39,6 +41,10 @@ import type { PageScrollBy, PageScrollRow, ScrollDepthDistribution } from '@/lib
 // From 470 px its columns are named in full ("Reached 25%") and its cells take the wider type; below that (a phone,
 // or beside the measures of a narrow list) a column of 55 px is named "25%", and the sentence over the grid takes
 // two lines where it was cut before.
+//
+// A PRESS ON A ROW'S NAME FILTERS THE PAGE BY IT (30-11-2026), as a row of the dashboard's blocks does: the row's
+// stored values, which are the column a filter compares (the server reads each row as the page's filter plus
+// `<dimension> is <value>`). Only the name: a press on a cell names the cell, on a phone too.
 // ---------------------------------------------------------------------------
 
 const QUARTERS = ['25%', '50%', '75%', 'The end'] as const
@@ -49,7 +55,10 @@ const DIMS: { value: PageScrollBy; label: string }[] = [
   { value: 'referrer', label: 'Sources' },
   { value: 'country', label: 'Countries' },
 ]
-interface Who { key: string; name: string; icon: ReactNode; depth: ScrollDepthDistribution }
+/** What one row of a tab is, in a press's label: "Filter by source: Google". */
+const ROW_WORD: Record<PageScrollBy, string> = { device: 'device', referrer: 'source', country: 'country' }
+/** One row under Everyone's: what it reads, its mark, its visits' depth, and every stored value it stands for. */
+interface Who { key: string; name: string; icon: ReactNode; depth: ScrollDepthDistribution; values: string[] }
 /** Rows under Everyone's. */
 const ROWS = 4
 /** Under this many visits a row's shares are noise: it is drawn, and it is not named the furthest reader. */
@@ -68,10 +77,6 @@ function shares(d?: ScrollDepthDistribution | null): number[] | null {
 }
 /** Whole numbers from 10%, one decimal below: a 1.5% must never print "2%" beside a 1.4% that prints "1%". */
 const pct = (v: number) => (v >= 10 || v === 0 ? `${Math.round(v)}%` : `${v.toFixed(1)}%`)
-const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
-function countryName(code: string): string {
-  try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()) ?? code } catch { return code }
-}
 const sameDepth = (a: ScrollDepthDistribution, b: ScrollDepthDistribution) => a.total_sessions === b.total_sessions && KEYS.every((k) => a[k] === b[k])
 const sum = (a: ScrollDepthDistribution, b: ScrollDepthDistribution): ScrollDepthDistribution => ({
   scroll_25: a.scroll_25 + b.scroll_25,
@@ -81,22 +86,33 @@ const sum = (a: ScrollDepthDistribution, b: ScrollDepthDistribution): ScrollDept
   total_sessions: a.total_sessions + b.total_sessions,
 })
 
+/** A row's mark: the dashboard's device glyph, flag or source logo. */
+function markOf(by: PageScrollBy, value: string, name: string): ReactNode {
+  if (by === 'device') return getDeviceIcon(value)
+  if (by === 'country') return getCountryFlagIcon(value)
+  return getReferrerIcon(name)
+}
+
 /**
- * The answer's rows as the tab draws them: named and marked as the dashboard's lists are, the busiest first.
- * Sources are merged by the name the dashboard shows (google.com and google.de are one "Google"): a visit has
- * one referrer, so their counts add up. A visit with no referrer is left out, as it is on the dashboard's list.
+ * The answer's rows as the tab draws them: named and marked as the dashboard's lists are (lib/dimensions/valueName),
+ * the busiest first. Values the dashboard shows under one name are one row (google.com and google.de are one "Google",
+ * `mobile` and `Mobile` one "Mobile"): a visit has one value, so their counts add up, and a press filters by all of
+ * them. A visit with no value is left out, as it is on the dashboard's list.
  */
 export function whoRows(by: PageScrollBy, rows: PageScrollRow[]): Who[] {
-  if (by === 'device') return rows.filter((r) => r.value).slice(0, ROWS).map((r) => ({ key: `device:${r.value}`, name: cap(r.value), icon: getDeviceIcon(r.value), depth: r.depth }))
-  if (by === 'country') return rows.filter((r) => r.value).slice(0, ROWS).map((r) => ({ key: `country:${r.value}`, name: countryName(r.value), icon: getCountryFlagIcon(r.value), depth: r.depth }))
   const byName = new Map<string, Who>()
   for (const r of rows) {
     if (!r.value) continue
-    const name = getReferrerDisplayName(r.value)
+    const name = dimensionValueName(by, r.value)
     const hit = byName.get(name)
-    if (hit) hit.depth = sum(hit.depth, r.depth)
-    else byName.set(name, { key: `referrer:${name}`, name, icon: getReferrerIcon(name), depth: r.depth })
+    if (hit) {
+      hit.depth = sum(hit.depth, r.depth)
+      hit.values.push(r.value)
+    } else {
+      byName.set(name, { key: by === 'referrer' ? `referrer:${name}` : `${by}:${r.value}`, name, icon: markOf(by, r.value, name), depth: r.depth, values: [r.value] })
+    }
   }
+  // The server's order is the busiest first: a sort that keeps ties in place leaves it as it was unless rows merged.
   return [...byName.values()].sort((a, b) => b.depth.total_sessions - a.depth.total_sessions).slice(0, ROWS)
 }
 
@@ -112,9 +128,11 @@ export interface ScrollWhoProps {
   /** What the rows are. Held by the page, so the choice is kept from one opened page to the next. */
   by: PageScrollBy
   onBy: (by: PageScrollBy) => void
+  /** Adds a filter to the page: a press on a row's name. Absent (a page with no filters), the rows are not pressable. */
+  onFilter?: (filter: DimensionFilter) => void
 }
 
-export default function ScrollWho({ siteId, path, start, end, apiPeriod, filters, by: dim, onBy }: ScrollWhoProps) {
+export default function ScrollWho({ siteId, path, start, end, apiPeriod, filters, by: dim, onBy, onFilter }: ScrollWhoProps) {
   const [over, setOver] = useState<{ row: number; col: number } | null>(null)
   const { data, error } = usePageScroll(siteId, path, dim, start, end, filters, apiPeriod)
 
@@ -151,7 +169,7 @@ export default function ScrollWho({ siteId, path, start, end, apiPeriod, filters
   const waiting = !failed && !everyone
   const state = failed ? (refused ? 'refused' : 'failed') : waiting ? 'loading' : 'who'
 
-  const rows: { key: string; name: string; icon: ReactNode; depth: ScrollDepthDistribution | null; loaded: boolean }[] = [
+  const rows: { key: string; name: string; icon: ReactNode; depth: ScrollDepthDistribution | null; loaded: boolean; values?: string[] }[] = [
     { key: 'all', name: 'Everyone', icon: null, depth: everyone, loaded: Boolean(everyone) },
     ...(who
       ? who.map((w) => ({ ...w, loaded: true }))
@@ -221,7 +239,8 @@ export default function ScrollWho({ siteId, path, start, end, apiPeriod, filters
       <div
         className="mt-2 grid flex-1 grid-cols-[minmax(72px,96px)_repeat(4,minmax(0,1fr))] gap-y-0 cq-[470px]:grid-cols-[minmax(84px,150px)_repeat(4,minmax(0,1fr))]"
         onPointerLeave={() => setOver(null)}
-        role="img"
+        // A picture of the depths, or, where its rows' names filter the page, a group that holds those buttons.
+        role={onFilter ? 'group' : 'img'}
         aria-label={`How far this page's visits scroll, by ${by}`}
         data-who-grid=""
       >
@@ -235,39 +254,58 @@ export default function ScrollWho({ siteId, path, start, end, apiPeriod, filters
               : <><span className="hidden cq-[470px]:inline">Reached </span>{q}</>}
           </span>
         ))}
-        {rows.map((r, i) => (
-          <div key={r.key} className="contents">
-            <span className={`flex min-w-0 items-center gap-2 pr-2 text-sm ${i === 0 ? 'text-neutral-400' : 'text-white'}`}>
+        {rows.map((r, i) => {
+          const label = (
+            <>
               {r.icon && <span className="flex h-4 w-4 shrink-0 items-center justify-center [&_img]:h-4 [&_img]:w-4 [&_svg]:h-4 [&_svg]:w-4">{r.icon}</span>}
               {r.loaded ? <span className="truncate">{r.name}</span> : <SkeletonLine className="h-3 w-16" />}
-            </span>
-            {[0, 1, 2, 3].map((c) => {
-              const v = grid[i]?.[c]
-              const on = over?.row === i && over.col === c
-              const shade = v == null ? NOTHING : i === 0 ? tint(v, grid[0]?.[0] ?? 0) : tint(v, colMax[c])
-              return (
-                <div
-                  key={c}
-                  className="min-h-0 p-[2px]"
-                  // A mouse points; a finger presses. Either names the cell, and nothing stays named once the pointer
-                  // has left the grid (a finger: once it presses anywhere else).
-                  onPointerEnter={(e) => { if (e.pointerType !== 'touch' && v != null) setOver({ row: i, col: c }) }}
-                  onPointerDown={(e) => { if (e.pointerType === 'touch' && v != null) setOver({ row: i, col: c }) }}
-                  data-who-cell={`${i}-${c}`}
+            </>
+          )
+          const values = r.values
+          return (
+            <div key={r.key} className="contents">
+              {onFilter && values ? (
+                // The dashboard rows' own device: their hover band, pointer and focus ring (.interactive-row).
+                <button
+                  type="button"
+                  onClick={() => onFilter({ dimension: dim, operator: 'is', values })}
+                  aria-label={`Filter by ${ROW_WORD[dim]}: ${r.name}`}
+                  className="interactive-row flex min-w-0 cursor-pointer items-center gap-2 rounded-none pr-2 text-left text-sm text-white"
+                  data-who-filter={r.key}
                 >
-                  {/* The cell under the pointer is marked by its outline's colour alone: the cells touch, and a cell
-                      that changed its opacity or size there would trade the pointer with its neighbour. */}
+                  {label}
+                </button>
+              ) : (
+                <span className={`flex min-w-0 items-center gap-2 pr-2 text-sm ${i === 0 ? 'text-neutral-400' : 'text-white'}`}>{label}</span>
+              )}
+              {[0, 1, 2, 3].map((c) => {
+                const v = grid[i]?.[c]
+                const on = over?.row === i && over.col === c
+                const shade = v == null ? NOTHING : i === 0 ? tint(v, grid[0]?.[0] ?? 0) : tint(v, colMax[c])
+                return (
                   <div
-                    className={`pointer-events-none flex h-full min-h-[30px] w-full items-center px-1 text-xs font-semibold tabular-nums outline outline-1 transition-[outline-color] duration-150 ease-apple cq-[470px]:px-2 cq-[470px]:text-sm ${on ? 'outline-white/70' : 'outline-transparent'} ${v != null && v > 0 ? 'text-white' : 'text-neutral-500'}`}
-                    style={{ backgroundImage: `linear-gradient(${shade}, ${shade})` }}
+                    key={c}
+                    className="min-h-0 p-[2px]"
+                    // A mouse points; a finger presses. Either names the cell, and nothing stays named once the pointer
+                    // has left the grid (a finger: once it presses anywhere else).
+                    onPointerEnter={(e) => { if (e.pointerType !== 'touch' && v != null) setOver({ row: i, col: c }) }}
+                    onPointerDown={(e) => { if (e.pointerType === 'touch' && v != null) setOver({ row: i, col: c }) }}
+                    data-who-cell={`${i}-${c}`}
                   >
-                    {!r.loaded ? <SkeletonLine className="h-3 w-8" /> : v == null ? '—' : pct(v)}
+                    {/* The cell under the pointer is marked by its outline's colour alone: the cells touch, and a cell
+                        that changed its opacity or size there would trade the pointer with its neighbour. */}
+                    <div
+                      className={`pointer-events-none flex h-full min-h-[30px] w-full items-center px-1 text-xs font-semibold tabular-nums outline outline-1 transition-[outline-color] duration-150 ease-apple cq-[470px]:px-2 cq-[470px]:text-sm ${on ? 'outline-white/70' : 'outline-transparent'} ${v != null && v > 0 ? 'text-white' : 'text-neutral-500'}`}
+                      style={{ backgroundImage: `linear-gradient(${shade}, ${shade})` }}
+                    >
+                      {!r.loaded ? <SkeletonLine className="h-3 w-8" /> : v == null ? '—' : pct(v)}
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
-        ))}
+                )
+              })}
+            </div>
+          )
+        })}
       </div>
       )}
     </div>
