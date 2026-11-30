@@ -18,16 +18,15 @@ describe('dimensionValueName: places, as the Locations block names them', () => 
     expect(name('country', 'AP')).toBe('Asia/Pacific')
   })
 
-  it('names a region stored as its code by its ISO name once its country is known, and reads it as stored without', () => {
-    expect(name('region', 'OR', { country: 'US' })).toBe('Oregon')
-    expect(name('region', 'VLG', { country: 'BE' })).toBe('Vlaams Gewest')
-    // GeoIP mostly stores the name itself.
+  it('reads a region as stored, the name the server keeps, with or without its country', () => {
     expect(name('region', 'Flanders', { country: 'BE' })).toBe('Flanders')
-    // "OR" is a code in several countries: with no country it is not guessed.
-    expect(name('region', 'OR')).toBe('OR')
-    expect(name('region', 'OR', { country: null })).toBe('OR')
+    expect(name('region', 'Oregon', { country: 'US' })).toBe('Oregon')
+    expect(name('region', 'Oregon')).toBe('Oregon')
+    expect(name('region', 'Oregon', { country: null })).toBe('Oregon')
+    // No ISO 3166-2 table is shipped (no stored region was a code it could name): a code reads as stored too.
+    expect(name('region', 'OR', { country: 'US' })).toBe('OR')
     // A known place with no country (the Locations block's own rule), and a region of a pseudo-country.
-    expect(name('region', 'OR', { country: '' })).toBe('Unknown')
+    expect(name('region', 'Oregon', { country: '' })).toBe('Unknown')
     expect(name('region', 'XX', { country: 'T1' })).toBe('Tor Network')
   })
 

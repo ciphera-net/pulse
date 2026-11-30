@@ -1,5 +1,6 @@
 import type { AnalystStep } from '@/lib/api/analyst'
 import { dimensionValueName } from '@/lib/dimensions/valueName'
+import { groupSameRows } from '@/lib/dashboard/sameRows'
 import { formatMetricValue, metricBand } from '@/lib/performance/metrics'
 import { formatDuration, formatNumber } from '@/lib/utils/format'
 
@@ -223,20 +224,35 @@ function describeCompare(result: Record<string, unknown>, args: Record<string, u
   }
 
   const all = Array.isArray(result.rows) ? result.rows.map(obj) : []
-  const rows: StepRow[] = []
-  for (const r of all.slice(0, COMPARE_ROWS_SHOWN)) {
+  const parsed = all.flatMap((r) => {
     const b = num(r.previous_visitors)
     const n = num(r.current_visitors)
-    if (typeof r.value !== 'string' || b === null || n === null) continue
-    rows.push({ name: r.value === '' ? '(none)' : r.value, before: b, now: n, logo: dimension === 'referrer' })
-  }
+    if (typeof r.value !== 'string' || b === null || n === null) return []
+    return [{ name: rowName(dimension, r.value), before: b, now: n }]
+  })
+  // Values that read the same are one row, their visitors added up, in the place of the first.
+  const rows: StepRow[] = groupSameRows(parsed, (p) => p.name).map((parts) => ({
+    name: parts[0].name,
+    before: parts.reduce((sum, p) => sum + p.before, 0),
+    now: parts.reduce((sum, p) => sum + p.now, 0),
+    logo: dimension === 'referrer',
+  }))
   return {
     kind: 'compare',
     title: titleOf(dimension) + narrowing('compare_periods', args, result),
     range,
-    rows,
-    more: Math.max(0, all.length - COMPARE_ROWS_SHOWN),
+    rows: rows.slice(0, COMPARE_ROWS_SHOWN),
+    more: Math.max(0, rows.length - COMPARE_ROWS_SHOWN),
   }
+}
+
+/**
+ * A row's value as every page names it (lib/dimensions/valueName: "Desktop", "Belgium", "Google"); an empty value
+ * (a blank campaign tag) as "(none)". Only what the row reads: the lookup itself was made with the stored values.
+ * Stored values that read the same then make one row, as on the dashboard (a list never draws the same row twice).
+ */
+function rowName(dimension: string, value: string): string {
+  return value === '' ? '(none)' : dimensionValueName(dimension, value)
 }
 
 /** What one lookup shows. A lookup that failed says so, so a missing figure is never silent. */
@@ -368,16 +384,24 @@ function dailyBlocks(result: Record<string, unknown>, args: Record<string, unkno
 
 function breakdownBlocks(result: Record<string, unknown>, args: Record<string, unknown>): FigureBlock[] {
   const dimension = str(result.dimension) ?? str(args.dimension) ?? ''
-  const rows = list(result.rows).flatMap((r) => {
+  const parsed = list(result.rows).flatMap((r) => {
     const visitors = num(r.visitors)
     if (typeof r.value !== 'string' || visitors === null) return []
-    const pageviews = num(r.pageviews)
-    return [
-      figure(r.value === '' ? '(none)' : r.value, formatNumber(visitors), pageviews === null ? '' : counted(pageviews, 'pageview', 'pageviews'), {
-        logo: dimension === 'referrer',
-      }),
-    ]
+    return [{ name: rowName(dimension, r.value), visitors, pageviews: num(r.pageviews) }]
   })
+  // Values that read the same are one row: visitors and pageviews added up, and the pageviews left out when a part has
+  // none (a sum of the parts that have them would read as the whole). A merge re-ranks the rows by visitors.
+  const merged = groupSameRows(parsed, (p) => p.name).map((parts) => ({
+    name: parts[0].name,
+    visitors: parts.reduce((sum, p) => sum + p.visitors, 0),
+    pageviews: parts.some((p) => p.pageviews === null) ? null : parts.reduce((sum, p) => sum + (p.pageviews ?? 0), 0),
+  }))
+  if (merged.length < parsed.length) merged.sort((a, b) => b.visitors - a.visitors)
+  const rows = merged.map((m) =>
+    figure(m.name, formatNumber(m.visitors), m.pageviews === null ? '' : counted(m.pageviews, 'pageview', 'pageviews'), {
+      logo: dimension === 'referrer',
+    }),
+  )
   if (rows.length === 0) return []
   return [{ title: titleOf(dimension) + narrowing('get_breakdown', args, result), range: rangeText(result), ...shown(rows) }]
 }

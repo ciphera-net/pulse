@@ -17,7 +17,7 @@ const names = (block: string, value: string, dashboard: Partial<DashboardData>) 
 describe('a block at its smaller sizes', () => {
   it('names places as the Locations block does: a pseudo-country, a region with its country, a language with its region', () => {
     expect(names('locations', 'countries', { countries: [{ country: 'BE', visitors: 4 }, { country: 'T1', visitors: 2 }] } as never)).toEqual(['Belgium', 'Tor Network'])
-    expect(names('locations', 'regions', { regions: [{ region: 'OR', country: 'US', visitors: 2 }] } as never)).toEqual(['Oregon'])
+    expect(names('locations', 'regions', { regions: [{ region: 'Oregon', country: 'US', visitors: 2 }, { region: 'XX', country: 'T1', visitors: 1 }] } as never)).toEqual(['Oregon', 'Tor Network'])
     expect(names('locations', 'cities', { cities: [{ city: 'A1', country: 'A1', visitors: 1 }] } as never)).toEqual(['Anonymous Proxy'])
     expect(names('locations', 'languages', { languages: [{ language: 'en-US', visitors: 4 }] } as never)).toEqual(['English (United States)'])
   })

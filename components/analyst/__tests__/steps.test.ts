@@ -103,7 +103,7 @@ describe('describeStep', () => {
     if (view.kind !== 'compare') throw new Error('expected a comparison')
     expect(view.title).toBe('Sources')
     expect(view.rows).toHaveLength(COMPARE_ROWS_SHOWN)
-    expect(view.rows[0]).toEqual({ name: 'google.com', before: 5, now: 13, logo: true })
+    expect(view.rows[0]).toEqual({ name: 'Google', before: 5, now: 13, logo: true })
     expect(view.rows[2]).toEqual({ name: 'Direct', before: 17, now: 10, logo: true })
     expect(view.more).toBe(rows.length - COMPARE_ROWS_SHOWN)
   })
@@ -139,6 +139,56 @@ describe('describeStep', () => {
   it('names a breakdown by its dimension and its dates', () => {
     const view = describeStep(step('get_breakdown', { dimension: 'country', limit: 10 }, { range: THIS_WEEK, rows: [] }))
     expect(view).toEqual({ kind: 'line', text: 'Countries, 4 to 10 November', failed: false })
+  })
+
+  // A kept answer redraws its stored steps through this code, so these are the shapes the server stores.
+  it('names a breakdown\'s values as every page names them, the lookup\'s stored values never shown', () => {
+    const view = describeStep(
+      step('get_breakdown', { dimension: 'device' }, {
+        range: THIS_WEEK,
+        dimension: 'device',
+        rows: [{ value: 'desktop', visitors: 30, pageviews: 60 }, { value: 'mobile', visitors: 12, pageviews: 20 }, { value: '', visitors: 1, pageviews: 1 }],
+      }),
+    )
+    if (view.kind !== 'figures') throw new Error('expected figures')
+    expect(view.blocks[0].rows.map((r) => r.name)).toEqual(['Desktop', 'Mobile', '(none)'])
+  })
+
+  it('makes a breakdown\'s values that read the same one row, added up and ranked again', () => {
+    const view = describeStep(
+      step('get_breakdown', { dimension: 'referrer' }, {
+        range: THIS_WEEK,
+        dimension: 'referrer',
+        rows: [{ value: 'bing.com', visitors: 5, pageviews: 9 }, { value: 'www.google.com', visitors: 4, pageviews: 6 }, { value: 'google.com', visitors: 3, pageviews: 5 }],
+      }),
+    )
+    if (view.kind !== 'figures') throw new Error('expected figures')
+    expect(view.blocks[0].rows).toEqual([
+      { name: 'Google', value: '7', note: '11 pageviews', mark: false, logo: true },
+      { name: 'Bing', value: '5', note: '9 pageviews', mark: false, logo: true },
+    ])
+    // A part with no pageviews: the merged row says nothing of them rather than a part's sum.
+    const partial = describeStep(
+      step('get_breakdown', { dimension: 'referrer' }, {
+        range: THIS_WEEK,
+        dimension: 'referrer',
+        rows: [{ value: 'google.com', visitors: 3, pageviews: 5 }, { value: 'www.google.com', visitors: 1 }],
+      }),
+    )
+    expect(partial.kind === 'figures' && partial.blocks[0].rows[0]).toMatchObject({ name: 'Google', value: '4', note: '' })
+  })
+
+  it('names a comparison\'s values as every page names them', () => {
+    const view = describeStep(
+      step('compare_periods', { dimension: 'country' }, {
+        current: { range: THIS_WEEK },
+        previous: { range: LAST_WEEK },
+        dimension: 'country',
+        rows: [row('BE', 3, 5), row('DE', 2, 1), row('T1', 0, 1)],
+      }),
+    )
+    if (view.kind !== 'compare') throw new Error('expected a comparison')
+    expect(view.rows.map((r) => r.name)).toEqual(['Belgium', 'Germany', 'Tor Network'])
   })
 
   it('names the other lookups, with their dates when the result has them', () => {

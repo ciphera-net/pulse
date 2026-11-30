@@ -1,4 +1,3 @@
-import iso3166 from 'iso-3166-2'
 import { EVENT_KIND } from '@/lib/filters'
 import { eventName } from '@/lib/dashboard/events'
 import { alpha3ToAlpha2 } from '@/lib/utils/countryCodes'
@@ -7,9 +6,9 @@ import { getReferrerDisplayName } from '@/lib/utils/icons'
 // ---------------------------------------------------------------------------
 // What a stored dimension value is called, on every page (30-11-2026). The dashboard's blocks are the reference and
 // this is their naming, in one place, so a value reads the same wherever it is shown:
-//   Locations    a country by its name, and GeoIP's pseudo-codes by theirs ("Tor Network"); a region by its ISO name
-//                where it is stored as a code and its country is known; a language with its region ("English (United
-//                States)"); a timezone with its offset ("Europe/Brussels (GMT+1)")
+//   Locations    a country by its name, and GeoIP's pseudo-codes by theirs ("Tor Network"); a region and a city as
+//                stored (the server stores their names); a language with its region ("English (United States)"); a
+//                timezone with its offset ("Europe/Brussels (GMT+1)")
 //   Technology   a browser, system, device or screen size with a capital, its own casing kept ("iOS", "macOS")
 //   Sources      a referrer by its brand ("Google"), and a campaign's source the same way
 //   Events       an event by the name the Events block gives it ("Outbound clicks", "Add to cart")
@@ -61,17 +60,18 @@ function countryName(code: string): string {
 }
 
 /**
- * A region by its ISO 3166-2 name where it is stored as its code ("US" and "OR" read "Oregon"); GeoIP mostly stores
- * the name itself, which reads as stored. The code alone is ambiguous ("OR" is a region of several countries), so
- * without its country a region always reads as stored. A region of a pseudo-country reads as that place.
+ * A region as stored: the server stores its name (GeoIP's English name at ingest, and an imported ISO 3166-2 code
+ * resolved to its name before it is kept). The Locations block used to look a stored code up in an ISO 3166-2 table;
+ * measured 30-11-2026, no stored region (in events or imports) was a code the table could name, so the table (about
+ * 59 KB of script after compression) is no longer shipped. Where the row's country is known, a region of a
+ * pseudo-country reads as that place and one of an unknown country as Unknown, as the Locations block has drawn them.
  */
 function regionName(region: string, country: string | null | undefined): string {
   const special = country ? SPECIAL_PLACES.get(country) : undefined
   if (special) return special
   if (region === UNKNOWN) return UNKNOWN
-  if (country == null) return region
   if (country === '' || country === UNKNOWN) return UNKNOWN
-  return iso3166.data[country]?.sub?.[`${country}-${region}`]?.name || region
+  return region
 }
 
 function cityName(city: string): string {
@@ -133,7 +133,7 @@ function techName(name: string): string {
 
 /** What the place a region is named in knows of it. */
 export interface ValueContext {
-  /** The region's country (an ISO code). With it a region stored as its code reads by its name. */
+  /** The region's country (an ISO code). With it a region of a pseudo-country, or of no known country, reads as such. */
   country?: string | null
 }
 

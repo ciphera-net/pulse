@@ -42,7 +42,8 @@ vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'barr
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(flags.search) }))
 vi.mock('@/lib/swr/dashboard', () => ({ useSite: () => ({ data: { id: 's1', domain: 'example.com', timezone: 'UTC' } }) }))
 vi.mock('@/lib/hooks/useDisplayZone', () => ({ useDisplayZone: () => ({ mode: 'local', zone: 'UTC', label: 'UTC' }) }))
-vi.mock('@/lib/utils/icons', () => ({ getReferrerIcon: () => null }))
+// The logos stubbed; the names real, since every figure's row is named through them (lib/dimensions/valueName).
+vi.mock('@/lib/utils/icons', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/utils/icons')>()), getReferrerIcon: () => null }))
 vi.mock('@/components/funnels/FunnelRail', () => ({
   RailDelta: ({ change }: { change: number | null }) => <span data-testid="delta">{String(change)}</span>,
 }))
@@ -201,7 +202,8 @@ describe('the Analyst page', () => {
     fireEvent.click(figures)
     expect(screen.getByText('Sources')).toBeInTheDocument()
     expect(screen.getByText('4 to 10 November against 28 October to 3 November')).toBeInTheDocument()
-    expect(screen.getByText('google.com')).toBeInTheDocument()
+    // * A row reads as every page names its value: the stored google.com is "Google" (lib/dimensions/valueName).
+    expect(screen.getByText('Google')).toBeInTheDocument()
     // * The totals are drawn as the comparison is (the figures round, pick A): a title, its dates, a row a figure.
     expect(screen.getByText('Totals')).toBeInTheDocument()
     expect(screen.getByText('4 to 10 November')).toBeInTheDocument()

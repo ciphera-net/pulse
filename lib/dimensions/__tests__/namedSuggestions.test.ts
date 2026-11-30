@@ -11,7 +11,10 @@ describe('namedSuggestions', () => {
       { value: 'BE', label: 'Belgium', count: 3 },
       { value: 'T1', label: 'Tor Network', count: 1 },
     ])
-    expect(namedSuggestions('region', [{ value: 'OR', count: 2, country: 'US' }])).toEqual([{ value: 'OR', label: 'Oregon', count: 2, country: 'US' }])
+    expect(namedSuggestions('region', [{ value: 'Oregon', count: 2, country: 'US' }, { value: 'XX', count: 1, country: 'T1' }])).toEqual([
+      { value: 'Oregon', label: 'Oregon', count: 2, country: 'US' },
+      { value: 'XX', label: 'Tor Network', count: 1, country: 'T1' },
+    ])
     expect(namedSuggestions('utm_medium', [{ value: 'email', count: 4 }])).toEqual([{ value: 'email', label: 'email', count: 4 }])
   })
 

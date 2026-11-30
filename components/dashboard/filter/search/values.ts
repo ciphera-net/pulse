@@ -389,8 +389,8 @@ export function useScopeList({
  * A value as a reader names it: by the name the page's own list gives it (a goal's own name), an outbound link as the
  * Outbound tab writes it and any other property's value as the Events block writes it (a link without its scheme, its
  * `www.` and a closing slash), and every other value as every page names it (lib/dimensions/valueName: "Desktop",
- * "Belgium", "English (United States)"). `places` gives a region its country, so a region stored as its code reads by
- * its name.
+ * "Belgium", "English (United States)"). `places` gives a region its country, so a region of a pseudo-country reads as
+ * that place ("Tor Network"), as the Locations block draws it.
  */
 export function valueName(dimension: string, value: string, pageValues?: PageValues, places?: PlaceCountries): string {
   const listed = pageValues?.[dimension]?.find((s) => s.value === value)?.label
