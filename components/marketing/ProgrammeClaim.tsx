@@ -77,7 +77,7 @@ export function ClaimInner({ programme }: { programme: Programme }) {
         setError(
           err instanceof Error
             ? err.message
-            : 'Something went wrong — try again, or reply to the approval email.'
+            : 'Something went wrong. Try again, or reply to the approval email.'
         )
       }
     }
@@ -113,11 +113,11 @@ export function ClaimInner({ programme }: { programme: Programme }) {
           <>
             <p className="mt-6 text-base leading-relaxed text-muted-foreground">
               This link came with your approval email. Claiming attaches the{' '}
-              {copy.plan} to the account you&rsquo;re signed in to: {copy.terms}
+              {copy.plan} to the account you&apos;re signed in to: {copy.terms}
             </p>
             {!token && (
               <p className="mt-4 text-sm text-red-500" role="alert">
-                The link is missing its token — open the full link from the
+                The link is missing its token. Open the full link from the
                 approval email.
               </p>
             )}
@@ -138,8 +138,8 @@ export function ClaimInner({ programme }: { programme: Programme }) {
               )}
             </div>
             <p className="mt-6 text-xs text-muted-foreground">
-              No account yet? Sign up free first — then come back to this
-              link. Stuck? Reply to the approval email; a human reads it.
+              No account yet? Sign up free first, then come back to this
+              link. Stuck? Reply to the approval email. A human reads it.
             </p>
           </>
         )}
