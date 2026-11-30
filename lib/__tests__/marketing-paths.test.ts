@@ -5,7 +5,7 @@ import { isMarketingPath } from '../marketing-paths'
 
 describe('isMarketingPath', () => {
   it('matches the marketing pages, with or without a query or hash', () => {
-    for (const p of ['/', '/pricing', '/integrations', '/integrations/nextjs', '/vs/plausible', '/tools/utm-builder', '/blog/a-post', '/faq?x=1', '/features#top']) {
+    for (const p of ['/', '/pricing', '/startups', '/open-source', '/nonprofits', '/integrations', '/integrations/nextjs', '/vs/plausible', '/tools/utm-builder', '/blog/a-post', '/faq?x=1', '/features#top']) {
       expect(isMarketingPath(p), p).toBe(true)
     }
   })
