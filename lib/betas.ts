@@ -35,4 +35,7 @@ export const BETAS: readonly Beta[] = [
   // The best-day and visitor-milestone emails (pulse-backend's site moments job, 29-11-2026): no screen of their own, so
   // nothing to re-read; the switch decides whether the team's sites are read for them.
   { flag: 'site-moments', name: 'Best day and milestone emails', revalidates: [] },
+  // The weekly and monthly summaries' extra lines under each site (pulse-backend's summary lines, 30-11-2026): no screen
+  // of their own, so nothing to re-read; the switch decides whether the team's summaries carry them.
+  { flag: 'summary-lines', name: 'More in the weekly and monthly summaries', revalidates: [] },
 ]
