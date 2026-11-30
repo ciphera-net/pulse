@@ -71,4 +71,29 @@ describe('FlowChart', () => {
     expect(container.querySelectorAll('[data-journeys-drop-band]').length).toBe(1)
     slot.remove()
   })
+
+  it("draws the pressed journey in the brand orange and the pointer's in the pale tone; a page in both stays orange (30-11-2026)", () => {
+    const slot = document.createElement('div')
+    document.body.appendChild(slot)
+    const flow = smallSite()
+    const { container } = render(<FlowChart flow={flow} deep={flow} cardSlot={slot} />)
+    const node = (id: string) => container.querySelector(`[data-journeys-node="${id}"]`) as Element
+    // Pressing /p0 lights its journey (the start page, /p0, /a) in orange.
+    fireEvent.click(node('1:/p0'))
+    expect(node('1:/p0').getAttribute('fill')).toBe('#FD5E0F')
+    expect(node('1:/p0').getAttribute('data-journeys-node-tone')).toBe('pressed')
+    // The pointer on /p1: its own page is pale; the start page, in both journeys, keeps the press's orange.
+    fireEvent.pointerMove(node('1:/p1'), { pointerType: 'mouse' })
+    expect(node('1:/p1').getAttribute('fill')).toBe('rgb(var(--journeys-hover))')
+    expect(node('1:/p1').getAttribute('data-journeys-node-tone')).toBe('hover')
+    expect(node('0:/').getAttribute('fill')).toBe('#FD5E0F')
+    expect(node('0:/').getAttribute('data-journeys-node-tone')).toBe('pressed')
+    // The press's routes draw on top of the pointer's, at the orange's own strength.
+    const tones = [...container.querySelectorAll('[data-journeys-link-tone]')].map((l) => l.getAttribute('data-journeys-link-tone')).filter(Boolean)
+    expect(tones.lastIndexOf('pressed')).toBeGreaterThan(tones.lastIndexOf('hover'))
+    const pressedRoute = container.querySelector('[data-journeys-link-tone="pressed"]')
+    expect(pressedRoute?.getAttribute('stroke')).toBe('#FD5E0F')
+    expect(pressedRoute?.getAttribute('stroke-opacity')).toBe('0.45')
+    slot.remove()
+  })
 })
