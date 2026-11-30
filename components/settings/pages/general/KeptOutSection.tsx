@@ -10,10 +10,9 @@ import { KitRow, KitRows, KitSection, KitStats } from '@/components/settings/kit
  * Settings → General, "Kept out of your stats" (Cerberus v2, design §5): what the bot filter left out of the site's
  * numbers in the last 7 days, from GET /sites/:id/bot-filter. Two units the page never adds together: page views turned
  * away as they arrived (never stored, so they belong to no visit) and visits filtered once they were over. The totals
- * are every team's; the rows by rule come only for a team with the beta bot-filter-rules (the server sends
- * `rules: null` otherwise, and the page draws no row).
+ * and the rows by rule are every team's; a window whose `rules` is null draws no row.
  *
- * The owner's pick of the options round (26-11-2026, D5): layout A, the two figures and then each rule in one line.
+ * Layout A of the options round (26-11-2026, D5): the two figures, then each rule in one line.
  */
 export function KeptOutSection({ siteId }: { siteId: string }) {
   const { data, error, mutate } = useBotFilterSummary(siteId)
