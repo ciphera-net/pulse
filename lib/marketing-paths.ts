@@ -11,7 +11,7 @@
  * blank dashboard, 16-11-2026). A plain link loads the other app as a page.
  */
 const EXACT = new Set([
-  '/', '/about', '/features', '/faq', '/changelog', '/contact', '/open-source', '/startups', '/pricing',
+  '/', '/about', '/features', '/faq', '/changelog', '/contact', '/open-source', '/startups', '/nonprofits', '/pricing',
   '/installation', '/cookieless-analytics', '/gdpr-compliant-analytics', '/google-analytics-alternative',
   '/analytics-without-cookie-banner', '/analytics-without-the-cookie-banner', '/eu-web-analytics', '/privacy',
   '/terms', '/security', '/glossary', '/vs', '/compare', '/tools', '/guides', '/integrations', '/blog',

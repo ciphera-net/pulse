@@ -16,6 +16,7 @@
     "/docs/*",
     "/join/*",
     "/login",
+    "/nonprofits/*",
     "/notifications",
     "/open-source/*",
     "/r/*",

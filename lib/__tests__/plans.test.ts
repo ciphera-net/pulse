@@ -103,6 +103,13 @@ describe('business plan limits (inherits the former team tier)', () => {
     expect(getSitesLimitForPlan('startups')).toBe(5)
     expect(getMaxRetentionMonthsForPlan('startups')).toBe(24)
   })
+
+  it('resolves nonprofit like open source: 5 sites, 24 months max retention, named "Nonprofit"', () => {
+    expect(getSitesLimitForPlan('nonprofit')).toBe(5)
+    expect(getMaxRetentionMonthsForPlan('nonprofit')).toBe(24)
+    expect(Math.max(...getRetentionOptionsForPlan('nonprofit').map((o) => o.value))).toBe(24)
+    expect(formatPlanName('nonprofit')).toBe('Nonprofit')
+  })
 })
 
 describe('formatEventTier (plan sizes as the pricing page names them)', () => {

@@ -39,6 +39,7 @@ describe('middleware', () => {
       // * 05-09-2026: /open-source/claim 200, /startups/claim 307 → /login.
       '/open-source/claim',
       '/startups/claim',
+      '/nonprofits/claim',
       // * The import worker (PULSE-107, M2): a static script loaded by
       // * new Worker(), public source in this public repo. Measured on staging
       // * 27-09-2026: without its entry a request with no session 307s to /login,
@@ -149,7 +150,7 @@ describe('middleware', () => {
 
     // * Both share their first segment with a claim page of this app, so they stay behind the gate here; the
     // * Ingress sends the bare paths to the marketing app before this app sees them.
-    it.each(['/open-source', '/startups'])('sends an anonymous %s to /login (a section of this app)', (path) => {
+    it.each(['/open-source', '/startups', '/nonprofits'])('sends an anonymous %s to /login (a section of this app)', (path) => {
       expect(middleware(createRequest(path)).headers.get('Location')).toContain('/login')
     })
 

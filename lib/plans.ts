@@ -48,6 +48,7 @@ export function getSitesLimitForPlan(planId: string | null | undefined): number 
     case 'team': return 5
     case 'opensource': return 5
     case 'startups': return 5
+    case 'nonprofit': return 5
     default: return null
   }
 }
@@ -320,6 +321,7 @@ export function getMaxRetentionMonthsForPlan(planId: string | null | undefined):
     case 'pioneer': return 24
     case 'opensource': return 24
     case 'startups': return 24
+    case 'nonprofit': return 24
     case 'solo': return 12
     default: return 6
   }
@@ -343,6 +345,7 @@ export function getRetentionOptionsForPlan(planId: string | null | undefined): {
     case 'pioneer': return team
     case 'opensource': return team
     case 'startups': return team
+    case 'nonprofit': return team
     case 'solo': return solo
     default: return base
   }
