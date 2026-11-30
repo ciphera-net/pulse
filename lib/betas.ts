@@ -29,4 +29,10 @@ export const BETAS: readonly Beta[] = [
   // The install step's "Email to developer" beside Copy (29-11-2026, lib/setup/developer-email.ts). The block reads
   // useFeature, so no list needs re-reading.
   { flag: 'send-to-developer', name: 'Email the script to your developer', revalidates: [] },
+  // The email each morning with each site's day before (pulse-backend's daily summary job, 29-11-2026). It starts off for
+  // everyone; its settings row reads useFeature.
+  { flag: 'daily-summary', name: 'Daily summary email', revalidates: [] },
+  // The best-day and visitor-milestone emails (pulse-backend's site moments job, 29-11-2026): no screen of their own, so
+  // nothing to re-read; the switch decides whether the team's sites are read for them.
+  { flag: 'site-moments', name: 'Best day and milestone emails', revalidates: [] },
 ]

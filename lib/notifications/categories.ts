@@ -1,5 +1,5 @@
 /** The registry's category ids (immutable there; only display names move). */
-export type Category = 'billing' | 'uptime' | 'security' | 'account' | 'site' | 'team' | 'system' | 'lifecycle' | 'summary' | 'summary_monthly' | 'summary_yearly'
+export type Category = 'billing' | 'uptime' | 'security' | 'account' | 'site' | 'team' | 'system' | 'lifecycle' | 'summary' | 'summary_monthly' | 'summary_yearly' | 'summary_daily'
 
 /**
  * Category ORDER and fallback vocabulary, for Account → Notifications: the
@@ -55,4 +55,8 @@ export const NOTIFICATION_CATEGORIES: NotificationCategory[] = [
   // summary_yearly joined with iris migration 059 (27-11-2026): the email on 1 January with each site's last year, in
   // its own category so a person keeps any summary and drops another. Its row shows while the yearly-summary beta is on.
   { id: 'summary_yearly', label: 'Yearly summary', critical: false },
+  // summary_daily joined with iris migration 061 (29-11-2026): the email each morning with each site's day before, the
+  // first Pulse group that starts OFF (Iris's default delivery is in-app only, so nobody gets it until they switch it
+  // on here). Its own category, last as the others were. Its row shows while the daily-summary beta is on.
+  { id: 'summary_daily', label: 'Daily summary', critical: false },
 ]
