@@ -252,6 +252,16 @@ function SuggestInput({
   )
 }
 
+/** A step as the validation checked it: its value, and its property filters' keys and values, without the spaces
+ *  around them (a pasted " /pricing" would otherwise be saved as typed and never match). The server trims too. */
+export function trimmedStep<T extends { value: string; property_filters?: { key: string; value: string }[] }>(step: T): T {
+  return {
+    ...step,
+    value: step.value.trim(),
+    ...(step.property_filters ? { property_filters: step.property_filters.map((f) => ({ ...f, key: f.key.trim(), value: f.value.trim() })) } : {}),
+  }
+}
+
 // ─── Modal ──────────────────────────────────────────────────────────
 
 export default function FunnelModal({ isOpen, onClose, onSubmit, initialData, prefill, siteId, dateRange, apiPeriod }: FunnelModalProps) {
@@ -302,7 +312,7 @@ export default function FunnelModal({ isOpen, onClose, onSubmit, initialData, pr
       try {
         const stats = await previewFunnel(
           siteId,
-          usable.map((st) => ({ ...st, name: isDefaultStepName(st.name) ? st.value.trim() || st.name : st.name })),
+          usable.map((st) => ({ ...trimmedStep(st), name: isDefaultStepName(st.name) ? st.value.trim() || st.name : st.name })),
           dateRange.start,
           dateRange.end,
           apiPeriod,
@@ -526,7 +536,7 @@ export default function FunnelModal({ isOpen, onClose, onSubmit, initialData, pr
         // * A step is defined by its target — the label defaults to the value.
         // * Custom names from older funnels (non "Step N") are preserved on edit.
         steps: steps.map((s, i) => ({
-          ...s,
+          ...trimmedStep(s),
           order: i,
           name: isDefaultStepName(s.name) ? s.value.trim() || s.name : s.name,
         })),

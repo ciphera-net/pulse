@@ -17,6 +17,7 @@ import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade
 import { DIMENSION_ROW, MetricRowStat } from '@/components/dashboard/MetricRowStat'
 import { formatCompactNumber } from '@/lib/utils/format'
 import { pctChange } from '@/lib/utils/pctChange'
+import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
 
 type Icon = ComponentType<{ className?: string }>
 
@@ -85,7 +86,7 @@ export function FunnelsTile({ siteId, dateRange, period, filters, funnelId }: Ow
       icon={FunnelIcon}
       label="Funnels"
       right={top ? <span className="min-w-0 truncate text-[11px] text-neutral-500">{top.funnel.name}</span> : null}
-      value={rate === null ? dash : `${rate.toFixed(rate >= 10 ? 0 : 1)}%`}
+      value={rate === null ? dash : formatFunnelPct(rate)}
       context={none ? 'This site has no funnel yet.' : undefined}
       floor={top && entered > 0 ? (
         <div className="relative z-10 mt-3" data-funnel-steps="">

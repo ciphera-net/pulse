@@ -32,7 +32,10 @@ const INK_TEXT = 'rgb(var(--instrument-ink))'
 /** House percentage rule: whole numbers from 10%, one decimal below — a 0.4%
  *  funnel must never print "0%". Zero itself is an honest "0%". */
 export function formatFunnelPct(pct: number): string {
-  return pct >= 10 || pct === 0 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`
+  if (pct === 0) return '0%'
+  // Decided after rounding to one decimal, so 9.96 reads "10%" and never "10.0%".
+  const one = pct.toFixed(1)
+  return Number(one) >= 10 ? `${Math.round(pct)}%` : `${one}%`
 }
 
 function stepGlyph(step: FunnelStep) {
