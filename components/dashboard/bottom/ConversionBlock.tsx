@@ -94,10 +94,16 @@ function FunnelPicker({ value, options, onChange }: { value: string; options: { 
   )
 }
 
-const ORANGE = '#FD5E0F'
-// The Journeys page's own weights (components/journeys/SankeyJourney.tsx), so a hover means the same thing here.
+/**
+ * The pointer's journey, in the tone the Journeys page draws it (since 30-11-2026 the page draws a pressed journey in
+ * the brand orange and the pointer's in this pale tone; this block has no press, so its one highlight is the
+ * pointer's). Dark #ffd3b6, light #b93c06 (styles/globals.css --journeys-hover).
+ */
+const HOVER = 'rgb(var(--journeys-hover))'
+// The Journeys page's own weights, so a hover means the same thing here: the pointer's route at 0.6 of the page's
+// route strength (0.55), as components/journeys/flow/FlowChart.tsx draws it.
 const LINK_OPACITY = 0.2
-const LINK_CHAIN_OPACITY = 0.45
+const LINK_CHAIN_OPACITY = 0.33
 const LINK_DIM_OPACITY = 0.08
 const NODE_DIM_OPACITY = 0.08
 const LABEL_DIM_OPACITY = 0.2
@@ -118,7 +124,7 @@ const named = (path: string) => (path === '(other)' ? 'Other pages' : path)
 
 /**
  * The Journeys page's flow at the block's size: its own layout and fewer pages. A hover works as on the page: on a
- * page or on a path between two pages, it lights the whole route through it in orange, dims the rest, and says what
+ * page or on a path between two pages, it lights the whole route through it in the page's hover tone, dims the rest, and says what
  * it is in the heat map's own card ("/a → /b", its sessions). The first build answered a hover on the pages only.
  */
 function MiniFlow({ flow, href }: { flow: JourneyFlow; href: string }) {
@@ -189,7 +195,7 @@ function MiniFlow({ flow, href }: { flow: JourneyFlow; href: string }) {
                     key={l.key}
                     d={curve(l)}
                     fill="none"
-                    stroke={on ? ORANGE : 'rgb(var(--neutral-500))'}
+                    stroke={on ? HOVER : 'rgb(var(--neutral-500))'}
                     strokeOpacity={chain ? (on ? LINK_CHAIN_OPACITY : LINK_DIM_OPACITY) : LINK_OPACITY}
                     strokeWidth={Math.max(1, l.strokeWidth * sy)}
                     style={{ pointerEvents: 'none', transition: 'stroke-opacity 150ms' }}
@@ -227,7 +233,7 @@ function MiniFlow({ flow, href }: { flow: JourneyFlow; href: string }) {
                     data-flow-node={n.id}
                   >
                     <rect x={n.x - 5} y={y} width={NODE_WIDTH + 10} height={h} fill="transparent" />
-                    <rect x={n.x} y={y} width={NODE_WIDTH} height={h} fill={on ? ORANGE : 'rgb(var(--neutral-500))'} opacity={dim ? NODE_DIM_OPACITY : 1} style={{ transition: 'opacity 150ms' }} />
+                    <rect x={n.x} y={y} width={NODE_WIDTH} height={h} fill={on ? HOVER : 'rgb(var(--neutral-500))'} opacity={dim ? NODE_DIM_OPACITY : 1} style={{ transition: 'opacity 150ms' }} />
                     <text x={last ? n.x - 6 : n.x + NODE_WIDTH + 6} y={y + h / 2 + 4} textAnchor={last ? 'end' : 'start'} fontSize={12} fill="rgb(var(--white))" opacity={dim ? LABEL_DIM_OPACITY : 1} style={{ transition: 'opacity 150ms' }}>
                       {flowLabel(n.path)}
                       <tspan fill="rgb(var(--neutral-500))"> {formatCompactNumber(n.count)}</tspan>

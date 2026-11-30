@@ -222,7 +222,9 @@ describe('ConversionBlock: Journeys (R47, R50)', () => {
     links: [[0, 0, 0, 70], [0, 1, 1, 40], [0, 0, 2, 50], [1, 0, 0, 30], [1, 1, 1, 25]],
   }
   const open = () => fireEvent.click(screen.getByRole('radio', { name: 'Journeys' }))
-  const lit = () => [...document.querySelectorAll('[data-flow-link]')].filter((p) => p.getAttribute('stroke') === '#FD5E0F').length
+  // The pointer's route takes the Journeys page's hover tone (30-11-2026: the page draws a press in orange, a hover in this).
+  const HOVER = 'rgb(var(--journeys-hover))'
+  const lit = () => [...document.querySelectorAll('[data-flow-link]')].filter((p) => p.getAttribute('stroke') === HOVER).length
   // jsdom lays nothing out: the flow is drawn at the size a block gives it.
   let restore: () => void = () => undefined
   beforeEach(() => {
@@ -267,7 +269,9 @@ describe('ConversionBlock: Journeys (R47, R50)', () => {
     expect(hit).not.toBeNull()
     fireEvent.mouseEnter(hit, { clientX: 120, clientY: 80 })
     expect(lit()).toBeGreaterThan(0)
-    expect(document.querySelector('[data-flow-link="0:/|1:/pricing"]')?.getAttribute('stroke')).toBe('#FD5E0F')
+    expect(document.querySelector('[data-flow-link="0:/|1:/pricing"]')?.getAttribute('stroke')).toBe(HOVER)
+    // At the page's strength for the pointer's route: 0.6 of its route strength 0.55.
+    expect(document.querySelector('[data-flow-link="0:/|1:/pricing"]')?.getAttribute('stroke-opacity')).toBe('0.33')
     expect(screen.getByTestId('conversion-flow-tip').textContent).toBe('/ → /pricing70 sessions')
     fireEvent.mouseLeave(hit)
     expect(lit()).toBe(0)
@@ -281,10 +285,10 @@ describe('ConversionBlock: Journeys (R47, R50)', () => {
     const stroke = (key: string) => document.querySelector(`[data-flow-link="${key}"]`)?.getAttribute('stroke')
     fireEvent.mouseEnter(document.querySelector('[data-flow-node="0:/"]') as Element, { clientX: 20, clientY: 60 })
     // Its own path, and the path two steps on that its visitors walked next.
-    expect(stroke('0:/|1:/pricing')).toBe('#FD5E0F')
-    expect(stroke('1:/pricing|2:/signup')).toBe('#FD5E0F')
+    expect(stroke('0:/|1:/pricing')).toBe(HOVER)
+    expect(stroke('1:/pricing|2:/signup')).toBe(HOVER)
     // A path its visitors never walked stays grey.
-    expect(stroke('0:/pricing|1:/signup')).not.toBe('#FD5E0F')
+    expect(stroke('0:/pricing|1:/signup')).not.toBe(HOVER)
     // The card names the page and ITS sessions (120 of the step's 200).
     expect(screen.getByTestId('conversion-flow-tip').textContent).toBe('/120 sessions')
   })
