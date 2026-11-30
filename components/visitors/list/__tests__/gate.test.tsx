@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'site-1' }) }))
 vi.mock('@/components/visitors/list/VisitorsListPage', () => ({ default: ({ siteId }: { siteId: string }) => <div data-list={siteId} /> }))
 
 import VisitorsPage from '@/app/sites/[id]/visitors/page'
-import { BETAS } from '@/lib/betas'
+import { BETA_REVALIDATES } from '@/lib/betas'
 
 describe('the Visitors page', () => {
   it('draws the list on the route\'s site, asking about no beta', () => {
@@ -20,7 +20,8 @@ describe('the Visitors page', () => {
     expect(useFeature).not.toHaveBeenCalled()
   })
 
-  it('is no longer among the betas the Beta tab names', () => {
-    expect(BETAS.some((b) => b.flag === 'new-visitors')).toBe(false)
+  it('has no list for the Beta tab to re-read', () => {
+    // The Beta tab names pulse-backend's internal/features/betas.json now, whose tests keep this flag out of it.
+    expect(Object.keys(BETA_REVALIDATES)).not.toContain('new-visitors')
   })
 })

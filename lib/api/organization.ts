@@ -12,7 +12,7 @@ export interface Organization {
   plan_tier?: string
   updated_at?: string
   onboarding_completed_at: string | null
-  /** The team switched beta features on (Settings → Beta): every beta in lib/betas.ts reaches it. */
+  /** The team switched beta features on (Settings → Beta): every beta /me lists (pulse-backend's list) reaches it. */
   beta_features_enabled: boolean
 }
 

@@ -7,21 +7,23 @@ import { Flask } from '@phosphor-icons/react'
 import { KitRow, KitRows, KitSection } from '@/components/settings/kit/Kit'
 import { setBetaFeatures } from '@/lib/api/organization'
 import { useIsAdminOrOwner } from '@/lib/auth/permissions'
-import { BETAS } from '@/lib/betas'
-import { setTeamFeatures } from '@/lib/features'
+import { BETA_REVALIDATES } from '@/lib/betas'
+import { setTeamFeatures, useBetas } from '@/lib/features'
 import { useOrganization } from '@/lib/swr/organizations'
 import { KitLoadError, KitLoadingRows } from './states'
 
 // The server-decided lists the betas change, read again after a switch (lib/betas.ts).
-const REVALIDATED = new Set(BETAS.flatMap((b) => b.revalidates))
+const REVALIDATED = new Set(Object.values(BETA_REVALIDATES).flat())
 
 /**
  * Beta features (copy deck §9.7): the team's one switch. An owner or admin changes it; everybody else sees its state.
  * The switch moves at once and goes back if the save fails; the server's answer carries the team's betas, which go
- * into the /me cache, and the lists a beta changes are read again (as the Beta tab did, PUL-40).
+ * into the /me cache, and the lists a beta changes are read again (as the Beta tab did, PUL-40). The caption names
+ * the betas /me lists (pulse-backend's list), in its order.
  */
 export function BetaSection({ alone }: { alone: boolean }) {
   const canEdit = useIsAdminOrOwner()
+  const betas = useBetas()
   const { organization, error, mutate: mutateOrganization } = useOrganization()
   const { mutate } = useSWRConfig()
   const [saving, setSaving] = useState(false)
@@ -57,10 +59,11 @@ export function BetaSection({ alone }: { alone: boolean }) {
     }
   }
 
-  // Somebody alone is never told about a team (PULSE-59): the switch is theirs.
+  // Somebody alone is never told about a team (PULSE-59): the switch is theirs. Until /me names the betas (it has not
+  // answered, it failed, or an older backend sends no list), the sentence naming them is left out.
   const caption = [
     alone ? null : 'For everyone in this team.',
-    BETAS.length > 0 ? `Now in beta: ${BETAS.map((b) => b.name).join(', ')}.` : null,
+    betas && betas.length > 0 ? `Now in beta: ${betas.map((b) => b.name).join(', ')}.` : null,
     canEdit ? null : 'Only the owner or an admin can change this.',
   ]
     .filter(Boolean)

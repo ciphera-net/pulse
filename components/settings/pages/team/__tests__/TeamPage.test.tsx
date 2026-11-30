@@ -31,7 +31,12 @@ vi.mock('@/lib/api/roles', () => ({ listRoles }))
 const getAuditLog = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/audit', () => ({ getAuditLog }))
 
-vi.mock('@/lib/api/me', () => ({ getMe: vi.fn().mockResolvedValue({ teams: [], default_team_id: null }), pickActiveTeam: () => null }))
+// /me names the betas (pulse-backend's list, in its order); the Beta section's caption reads them.
+const meBetas = vi.hoisted(() => [
+  { flag: 'ga4-import', name: 'Google Analytics import' },
+  { flag: 'barry-watchers', name: 'Changes Analyst noticed' },
+])
+vi.mock('@/lib/api/me', () => ({ getMe: vi.fn().mockResolvedValue({ teams: [], default_team_id: null, betas: meBetas }), pickActiveTeam: () => null }))
 vi.mock('@/lib/auth/switchOrganization', () => ({ activateTeam: vi.fn().mockResolvedValue(undefined) }))
 
 const session = vi.hoisted(() => ({ id: 'u-owner-0001', role: 'owner' as 'owner' | 'admin' | 'member' }))
@@ -361,7 +366,9 @@ describe('TeamPage, an owner in a team', () => {
     api.setBetaFeatures.mockRejectedValueOnce(new ApiError('Invalid credentials', 403))
     mount()
     const toggle = await screen.findByRole('switch', { name: 'Use beta features' })
-    expect(within(section('Beta features')).getByText(/^For everyone in this team\. Now in beta: /)).toBeInTheDocument()
+    expect(
+      await within(section('Beta features')).findByText('For everyone in this team. Now in beta: Google Analytics import, Changes Analyst noticed.'),
+    ).toBeInTheDocument()
     fireEvent.click(toggle)
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't change beta features. Try again."))
     expect(api.setBetaFeatures).toHaveBeenCalledWith('org-1', true)

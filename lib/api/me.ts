@@ -28,10 +28,25 @@ export interface MeTeam {
   features?: string[]
 }
 
+/** One Pulse feature in beta, as pulse-backend lists it in internal/features/betas.json. */
+export interface MeBeta {
+  /** The Unleash flag, exactly as pulse-backend names it. */
+  flag: string
+  /** The feature as a person knows it. */
+  name: string
+}
+
 export interface MeResponse {
   user_id: string
   teams: MeTeam[]
   default_team_id: string | null
+  /**
+   * Every Pulse feature in beta, in pulse-backend's order: its internal/features/betas.json, the one list of betas.
+   * The same for every caller; whether a team HAS a beta is that team's `features`, which Unleash decides. Read it
+   * through `useBetas` (lib/features.ts). Optional only so an answer from an older backend reads as "not known"
+   * instead of crashing.
+   */
+  betas?: MeBeta[]
 }
 
 export async function getMe(): Promise<MeResponse> {
