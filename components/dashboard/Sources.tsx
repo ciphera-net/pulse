@@ -365,7 +365,7 @@ export default function Sources({
                       {onFilter && (
                         // The row's own ring moved here from `.interactive-row` on
                         // the (no-longer-focusable) outer div — same device as the
-                        // full-card overlay link FleetCard already ships (ring-2,
+                        // full-card overlay link SiteCard already ships (ring-2,
                         // ring-inset so it isn't clipped by the row's own
                         // overflow-hidden).
                         <button

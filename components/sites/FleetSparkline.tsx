@@ -10,7 +10,7 @@ interface FleetSparklineProps {
 }
 
 /**
- * The Fleet Deck card's 7-day ghost sparkline — rides the scrim full-bleed.
+ * The Your Sites card's 7-day ghost sparkline — rides the scrim full-bleed.
  * Drawn by the shared mini core (components/ui/sparkline.tsx) since the
  * chart-consistency round (05-09-2026): linear joins, zero-based scale,
  * gradient to the floor, and the dashed tail on the final bucket — the
@@ -19,7 +19,7 @@ interface FleetSparklineProps {
  * that. Decorative (aria-hidden, pointer-events-none): the card's one number
  * is the datum; this is its shape. One opacity channel, on the svg. It rides
  * a scrim that is dark in both themes, so it carries `dark-ground` (its brand
- * and neutral inks keep their dark values; FleetCard.tsx).
+ * and neutral inks keep their dark values; SiteCard.tsx).
  */
 export function FleetSparkline({ days, dim = false }: FleetSparklineProps) {
   if (days.length < 2) return null

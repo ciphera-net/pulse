@@ -33,12 +33,15 @@ vi.mock('framer-motion', () => ({
 // hangs vitest, because the namespace object's `then` becomes a function and the
 // dynamic import treats it as a never-resolving thenable.
 // (Inlined twice, not shared: vi.mock is hoisted above every const.)
-vi.mock('@phosphor-icons/react', () =>
-  new Proxy({}, {
-    get: (_t, prop) => (prop === 'then' ? undefined : () => null),
+// The breadcrumb's caret is drawn as a marked element, so a test can see a trail that trails off; every other icon is
+// nothing. React comes in through the factory (hoisted above the file's own imports).
+vi.mock('@phosphor-icons/react', async () => {
+  const { createElement } = await import('react')
+  return new Proxy({}, {
+    get: (_t, prop) => (prop === 'then' ? undefined : prop === 'CaretRight' ? () => createElement('i', { 'data-crumb-caret': '' }) : () => null),
     has: () => true,
-  }),
-)
+  })
+})
 vi.mock('@ciphera-net/facet', () =>
   new Proxy({}, {
     get: (_t, prop) => (prop === 'then' ? undefined : () => null),
@@ -70,8 +73,12 @@ vi.mock('@/lib/swr/dashboard', () => ({
     return id && id !== 'unreadable' ? { data: { id, name: 'Example Site', domain: 'example.com' } } : { data: undefined }
   },
 }))
+// The team's sites: one unless a test gives it more. A team with one site has no Your Sites crumb (R124: that page
+// opens the site itself), so a test about that crumb gives the team two.
+const ONE_SITE = [{ id: 's1', name: 'Example Site', domain: 'example.com' }]
+let teamSites = ONE_SITE
 vi.mock('@/lib/swr/sites', () => ({
-  useSites: () => ({ sites: [{ id: 's1', name: 'Example Site', domain: 'example.com' }], isLoading: false, error: undefined, mutate: vi.fn() }),
+  useSites: () => ({ sites: teamSites, isLoading: false, error: undefined, mutate: vi.fn() }),
 }))
 vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => null }))
 vi.mock('@/components/onboarding/OnboardingChip', () => ({ default: () => null }))
@@ -103,6 +110,7 @@ async function renderAt(path: string, siteId: string | null) {
 
 beforeEach(() => {
   teamState = null
+  teamSites = ONE_SITE
   seen.sidebar = undefined
   seen.header = undefined
   seen.palette = undefined
@@ -170,9 +178,19 @@ describe('the settings breadcrumb names the page', () => {
 // MUTATION CHECK: put "Your Sites" back inside the `siteName ?` branch and this fails.
 describe('the breadcrumb for a site with no name to show', () => {
   it('ends at "Your Sites" instead of trailing off', async () => {
+    teamSites = [...ONE_SITE, { id: 's2', name: 'Second Site', domain: 'second.example' }]
     await renderAt('/sites/unreadable', 'unreadable')
     const link = screen.getByRole('link', { name: /Your Sites/ })
     expect(link).toHaveAttribute('href', '/')
     expect(screen.queryByText('Example Site')).toBeNull()
+    // "Pulse ›  Your Sites": one caret, between the two (and proof that the stub draws carets).
+    expect(document.querySelectorAll('nav [data-crumb-caret]')).toHaveLength(1)
+  })
+
+  it('for a team with one site, ends at "Pulse" with no caret after it (R124: no Your Sites crumb)', async () => {
+    await renderAt('/sites/unreadable', 'unreadable')
+    expect(screen.queryByRole('link', { name: /Your Sites/ })).toBeNull()
+    // Nothing follows the product crumb: no caret trailing off into nothing.
+    expect(document.querySelectorAll('nav [data-crumb-caret]')).toHaveLength(0)
   })
 })

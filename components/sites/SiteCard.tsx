@@ -65,7 +65,7 @@ export interface SiteCardProps {
 }
 
 /**
- * A site on the Your Sites page, behind the new-sites beta (24-11-2026, the owner's picks R125 to R127; plan
+ * A site on the Your Sites page (24-11-2026, R125 to R127, every team since 30-11-2026; plan
  * Pulse/docs/plans/23-11-2026-your-sites-page-overhaul-plan.md). Today's picture card with round 1's fixes:
  *
  * - The site's own picture fills the card and runs under the band that holds its name and figure. The band is the

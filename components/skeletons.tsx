@@ -301,7 +301,7 @@ export function FunnelDetailSkeleton() {
   )
 }
 
-// ─── Sites list skeleton (home dashboard / Fleet Deck) ──────
+// ─── Sites list skeleton (home dashboard / Your Sites) ──────
 
 export function SitesListSkeleton({ rows = 4 }: { rows?: number }) {
   return (

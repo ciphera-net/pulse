@@ -16,7 +16,7 @@ export function deletionWords(deletedAt: string | null | undefined, now: number 
 }
 
 /**
- * Sites waiting to be deleted, under the new-sites beta (24-11-2026): one of the dashboard's blocks, a row a site with
+ * Sites waiting to be deleted (24-11-2026, every team since 30-11-2026): one of the dashboard's blocks, a row a site with
  * its mark, name and address, the days left as an orange dot and words, and the dashboard's own buttons. Restore is
  * one press (small and reversible); Delete now opens the hold dialog HomeDashboard owns.
  */

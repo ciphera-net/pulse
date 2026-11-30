@@ -20,9 +20,6 @@ export const BETAS: readonly Beta[] = [
   // The server lists GA4 among a site's import sources only while this flag is on for the team
   // (lib/import/useImportSources.ts).
   { flag: 'ga4-import', name: 'Google Analytics import', revalidates: ['importSources'] },
-  // The Your Sites page's new cards, and a team with one site going straight to its dashboard (24-11-2026). Its
-  // screens read useFeature, so no list needs re-reading.
-  { flag: 'new-sites', name: 'The new Your Sites page', revalidates: [] },
   // The email on 1 January with each site's last year (pulse-backend's yearly summary job, 27-11-2026). Its settings
   // row reads useFeature.
   { flag: 'yearly-summary', name: 'Yearly summary email', revalidates: [] },
