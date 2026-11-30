@@ -118,7 +118,10 @@ function timezoneName(zone: string): string {
   }
   if (!format) return zone
   try {
-    const offset = format.formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value || ''
+    const part = format.formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || ''
+    if (!part) return zone
+    // ICU builds spell a zero offset two ways: browsers write "GMT", some Node builds "GMT+0" (CI's did). One name.
+    const offset = part === 'GMT+0' || part === 'GMT-0' ? 'GMT' : part
     return `${zone} (${offset})`
   } catch {
     return zone

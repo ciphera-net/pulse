@@ -50,6 +50,15 @@ describe('dimensionValueName: places, as the Locations block names them', () => 
     expect(name('timezone', 'Asia/Kolkata')).toBe('Asia/Kolkata (GMT+5:30)')
     expect(name('timezone', 'UTC')).toBe('UTC (GMT)')
   })
+
+  it('writes a zero offset as "GMT" whatever the ICU build spells it ("GMT+0" on CI\'s Node 22)', () => {
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockReturnValue([{ type: 'timeZoneName', value: 'GMT+0' }])
+    try {
+      expect(name('timezone', 'Etc/UTC')).toBe('Etc/UTC (GMT)')
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })
 
 describe('dimensionValueName: technology, as the Technology block names it', () => {
