@@ -111,7 +111,10 @@ function FunnelsList({ scope }: { scope: SiteScope }) {
   const { data: listStats, error: listStatsError } = useFunnelListStats(siteId, fetchRange.start, fetchRange.end, undefined, allPeriod)
   // All time has no previous period — nothing precedes the whole of history.
   const prevRange = useMemo(() => (period === 'all' ? null : previousDateRange(fetchRange)), [fetchRange, period])
-  const { data: prevListStats } = useFunnelListStats(siteId, prevRange?.start ?? '', prevRange?.end ?? '')
+  const { data: prevListStatsRead } = useFunnelListStats(siteId, prevRange?.start ?? '', prevRange?.end ?? '')
+  // With no period before, nothing is compared, whatever the read held for the last range (its keepPreviousData
+  // carries the last answer over a null key), as the Pages page gates its own.
+  const prevListStats = prevRange ? prevListStatsRead : undefined
   const [deletingFunnel, setDeletingFunnel] = useState<{ id: string; name: string } | null>(null)
   const removeLater = useDeferredRemoval()
   // A funnel whose delete is waiting behind the Undo bar (PUL-28) is hidden now.

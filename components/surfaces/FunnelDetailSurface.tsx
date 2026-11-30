@@ -159,13 +159,16 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
 
   // All time has no previous period — nothing precedes the whole of history.
   const prevRange = useMemo(() => (period === 'all' ? null : previousDateRange(fetchRange)), [fetchRange, period])
-  const { data: prevStats } = useFunnelStats(
+  const { data: prevStatsRead } = useFunnelStats(
     siteId,
     funnelId,
     prevRange?.start ?? '',
     prevRange?.end ?? '',
     filtersParam || undefined,
   )
+  // With no period before, nothing is compared, whatever the read held for the last range (its keepPreviousData
+  // carries the last answer over a null key), as the Pages page gates its own.
+  const prevStats = prevRange ? prevStatsRead : undefined
 
   const [modalOpen, setModalOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
