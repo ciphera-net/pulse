@@ -2,10 +2,10 @@
 
 // An opened funnel on the new Funnels page (beta new-funnels, 01-12-2026, rulings R140, R141, R144, R145): B, the
 // deck. A rail of five figures switches the view beside it; two blocks under it break the funnel down. The funnel's
-// actions sit once, in a line above the deck (round 4's X1, the recommended answer, until the owner's pick).
+// actions sit once, in a line above the deck (round 4's X1, the recommended answer, until round 4 is decided).
 //
 // Time to convert and Biggest drop draw round 4's answers that need no new read (T2 Step by step, D2 Every drop,
-// ranked) until the owner picks (rounds 4 and 5 are open): each is one component, swapped when the pick comes.
+// ranked) until rounds 4 and 5 are decided: each is one component, swapped when the choice is made.
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { curveLinear } from 'd3-shape'
@@ -310,7 +310,7 @@ function StepRows({ stats, step, onStep, onLeft }: { stats: FunnelStats; step: n
   )
 }
 
-/** Time to convert, until the owner's pick (round 4): each move's median wait on one scale, the slowest named. */
+/** Time to convert, until round 4 is decided: each move's median wait on one scale, the slowest named. */
 function StepWaits({ stats }: { stats: FunnelStats }) {
   const gaps = stats.steps.slice(1).map((st, i) => ({ from: stats.steps[i], to: st, secs: st.median_step_seconds ?? null }))
   const max = Math.max(1, ...gaps.map((g) => g.secs ?? 0))
@@ -348,7 +348,7 @@ function StepWaits({ stats }: { stats: FunnelStats }) {
   )
 }
 
-/** Biggest drop, until the owner's pick (round 4): each move's leavers, the biggest first, with the change. */
+/** Biggest drop, until round 4 is decided: each move's leavers, the biggest first, with the change. */
 function RankedDrops({ stats, before, step, onStep }: { stats: FunnelStats; before?: FunnelStats; step: number | null; onStep: (i: number) => void }) {
   const rows = stats.steps.slice(0, -1).map((st, i) => {
     const next = stats.steps[i + 1]

@@ -73,6 +73,11 @@ export interface FunnelTrends {
   overall: (number | null)[]
   /** per-bucket entrants: the denominator of each bucket's rate */
   entered: number[]
+  /**
+   * per-bucket entrants who reached the last step: the numerator of each bucket's rate. Absent from a server older than
+   * the field, so a reader checks it (completedSeries) instead of rebuilding it from a rounded rate.
+   */
+  completed?: number[]
 }
 
 export interface FunnelBreakdownEntry {

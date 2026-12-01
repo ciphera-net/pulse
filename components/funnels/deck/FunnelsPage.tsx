@@ -122,7 +122,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const { data: prevListRead } = useFunnelListStats(siteId, prevRange?.start ?? '', prevRange?.end ?? '', filtersParam || undefined)
   const prevList = prevRange ? prevListRead : undefined
 
-  // The editor (today's popup until the owner's pick of round 5) and the dialogs.
+  // The editor (today's popup until round 5 is decided) and the dialogs.
   const [prefill, setPrefill] = useState<FunnelPrefill | null>(initialPrefill)
   const [modalOpen, setModalOpen] = useState(initialPrefill !== null || createOnArrival)
   const [editing, setEditing] = useState<Funnel | null>(null)
