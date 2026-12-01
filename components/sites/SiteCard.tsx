@@ -17,6 +17,7 @@ import { RailDelta } from '@/components/funnels/FunnelRail'
 import { CompactNumber } from '@/components/ui/compact-number'
 import { SkeletonBar } from '@/components/skeletons'
 import { usePagePreview } from '@/lib/swr/dashboard'
+import { useActiveTeam } from '@/lib/hooks/useActiveTeam'
 import { DOCS_ORIGIN } from '@/lib/docs'
 import { useCan } from '@/lib/auth/permissions'
 import { displayDomain } from '@/lib/utils/displayDomain'
@@ -86,7 +87,12 @@ export interface SiteCardProps {
  */
 export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
   const [cardRef, inView] = useInView<HTMLDivElement>()
-  const { data: preview } = usePagePreview(inView ? site.id : '')
+  // * Only a site of the team the request names (01-12-2026). A team switch names the new team at once, while this
+  // * list still shows the previous team's sites until the cache is cleared: a card coming into view then asked for
+  // * its picture under the new team and was refused (403). Unknown on either side asks, as before.
+  const activeTeam = useActiveTeam()
+  const ownTeam = !activeTeam || !site.organization_id || site.organization_id === activeTeam
+  const { data: preview } = usePagePreview(inView && ownTeam ? site.id : '')
   const [lightPicture, setLightPicture] = useState(false)
   const canEditSite = useCan('sites.edit')
 

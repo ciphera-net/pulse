@@ -195,10 +195,23 @@ export function getAccessToken(): string | null {
 // * sends. AuthProvider sets it from Pulse's own /me at init and after every
 // * switch (lib/auth/switchOrganization.ts's activateTeam).
 let activeTeam: string | null = null
+const activeTeamListeners = new Set<() => void>()
 
 /** Called by the auth context whenever the active team is known; null for none. */
 export function setActiveTeam(id: string | null): void {
-  activeTeam = id && id.length > 0 ? id : null
+  const next = id && id.length > 0 ? id : null
+  if (next === activeTeam) return
+  activeTeam = next
+  activeTeamListeners.forEach((listener) => listener())
+}
+
+/**
+ * Be told when the team every request names changes (lib/hooks/useActiveTeam.ts). A team switch sets it before the
+ * cache is cleared, so what is on screen can tell its own team's data from the next one's (01-12-2026).
+ */
+export function subscribeActiveTeam(listener: () => void): () => void {
+  activeTeamListeners.add(listener)
+  return () => { activeTeamListeners.delete(listener) }
 }
 
 /** Exposed for tests and the auth context; never persist what this returns. */

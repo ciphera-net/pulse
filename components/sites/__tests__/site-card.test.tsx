@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, act } from '@testing-library/react'
 import { SiteCard, siteCardState, sevenDayFigures } from '@/components/sites/SiteCard'
 import { deletionWords } from '@/components/sites/DeletedSitesList'
 import { oneSiteTarget } from '@/components/sites/oneSite'
@@ -7,8 +7,17 @@ import type { Site, SiteOverview } from '@/lib/api/sites'
 import { DOCS_ORIGIN } from '@/lib/docs'
 
 // The Your Sites card (24-11-2026, R125 to R127). The capture layer is not under test: no picture, so the card
-// draws its plate deterministically.
-vi.mock('@/lib/swr/dashboard', () => ({ usePagePreview: () => ({ data: null }) }))
+// draws its plate deterministically. The ids it asks for are kept: a team switch must not ask for another team's.
+const previewAsks: string[] = []
+vi.mock('@/lib/swr/dashboard', () => ({
+  usePagePreview: (id: string) => {
+    previewAsks.push(id)
+    return { data: null }
+  },
+}))
+// The team every request names (X-Pulse-Team); null = not resolved yet.
+let activeTeam: string | null = null
+vi.mock('@/lib/hooks/useActiveTeam', () => ({ useActiveTeam: () => activeTeam }))
 let canEdit = true
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => canEdit }))
 
@@ -39,6 +48,8 @@ function overview(o: Partial<SiteOverview> = {}): SiteOverview {
 
 beforeEach(() => {
   canEdit = true
+  previewAsks.length = 0
+  activeTeam = null
 })
 
 describe('SiteCard', () => {
@@ -109,6 +120,48 @@ describe('SiteCard', () => {
   it('a failed overview read says so in words, never as a number', () => {
     render(<SiteCard site={site} overview={null} overviewError={true} />)
     expect(screen.getByText("Couldn't load")).toBeTruthy()
+  })
+})
+
+describe('SiteCard, its picture during a team switch (01-12-2026)', () => {
+  // A switch names the new team on every request at once, while the list still shows the previous team's sites
+  // until the cache is cleared. A card coming into view in that moment asked for its picture under the new team,
+  // and the server refused it (403).
+  const teamASite: Site = { ...site, organization_id: 'team-a' }
+  // No IntersectionObserver in jsdom, so useInView reports the card in view right after mount: only the team can
+  // hold the request back.
+  const mount = async (s: Site) => {
+    const view = render(<SiteCard site={s} overview={overview()} overviewError={false} />)
+    await act(async () => {})
+    return view
+  }
+
+  it('asks for the picture of a site of the team the requests name', async () => {
+    activeTeam = 'team-a'
+    await mount(teamASite)
+    expect(previewAsks).toContain('site-1')
+  })
+
+  it('asks nothing for a site of another team, and asks once the requests name its team again', async () => {
+    activeTeam = 'team-b'
+    const { rerender } = await mount(teamASite)
+    expect(previewAsks.length).toBeGreaterThan(0)
+    expect(previewAsks.filter((id) => id !== '')).toEqual([])
+    // The control: the same card, in view, asks as soon as the teams agree.
+    activeTeam = 'team-a'
+    rerender(<SiteCard site={teamASite} overview={overview()} overviewError={false} />)
+    expect(previewAsks).toContain('site-1')
+  })
+
+  it('asks as before when either side does not know the team', async () => {
+    activeTeam = null
+    const first = await mount(teamASite)
+    expect(previewAsks).toContain('site-1')
+    first.unmount()
+    previewAsks.length = 0
+    activeTeam = 'team-b'
+    await mount(site) // an answer without organization_id
+    expect(previewAsks).toContain('site-1')
   })
 })
 

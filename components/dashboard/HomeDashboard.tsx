@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation'
 import { getLastSiteId, markSessionEntered, entryRedirectTarget } from '@/lib/last-site'
 import { restoreSite, type Site } from '@/lib/api/sites'
 import { useSites, useSitesOverview, useDeletedSites, useRefreshSiteLists } from '@/lib/swr/sites'
-import { getSubscription, type SubscriptionDetails } from '@/lib/api/billing'
-import FleetHeader from '@/components/sites/FleetHeader'
+import { useSubscription } from '@/lib/swr/dashboard'
+import FleetHeader, { type SiteCap } from '@/components/sites/FleetHeader'
 import SitesDeck from '@/components/sites/SitesDeck'
 import DeletedSitesList from '@/components/sites/DeletedSitesList'
 import { oneSiteTarget } from '@/components/sites/oneSite'
@@ -38,7 +38,10 @@ export default function HomeDashboard() {
   // * deleted keeps the page, where it can be restored). Computed in render so the list never flashes before it.
   const oneSite = !sitesLoading && !deletedLoading ? oneSiteTarget(sites.map((s) => s.id), deletedSites.length) : null
   const deciding = sitesLoading || deletedLoading
-  const [subscription, setSubscription] = useState<SubscriptionDetails | null>(null)
+  // * The plan, through its SWR key (01-12-2026): a team switch clears and refetches every mounted key, so the cap
+  // * follows the new team. It was local state read once on mount, so a switch made while this page was open kept the
+  // * previous team's plan, and the menu's switch has gone through this page since pulse#1154.
+  const { data: subscription, error: subscriptionError } = useSubscription()
   const [permanentDeleteSiteModal, setPermanentDeleteSiteModal] = useState<Site | null>(null)
   // * null = redirect decision pending (hold the skeleton, don't flash the list)
   const [entryRedirect, setEntryRedirect] = useState<string | null | false>(sitesLoading ? null : false)
@@ -58,10 +61,6 @@ export default function HomeDashboard() {
   }, [oneSite]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    loadSubscription()
-  }, [])
-
-  useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
     if (params.get('subscribed') === '1') {
@@ -71,15 +70,6 @@ export default function HomeDashboard() {
       window.history.replaceState({}, '', newUrl)
     }
   }, [])
-
-  const loadSubscription = async () => {
-    try {
-      const sub = await getSubscription()
-      setSubscription(sub)
-    } catch {
-      setSubscription(null)
-    }
-  }
 
   // Restore stays one click (ruling 4: small reversible actions need no hold).
   const handleRestore = async (id: string) => {
@@ -104,12 +94,17 @@ export default function HomeDashboard() {
   const showSkeleton = useMinimumLoading(sitesLoading && sites.length === 0)
   const fadeClass = useSkeletonFade(showSkeleton)
 
-  const siteLimit = getSitesLimitForPlan(subscription?.plan_id)
-  const atLimit = siteLimit != null && sites.length >= siteLimit
+  // * Nothing is counted against a guess: no cap while the plan loads, and none when it could not be read.
+  const siteCap: SiteCap = subscription
+    ? capFor(getSitesLimitForPlan(subscription.plan_id))
+    : subscriptionError ? { kind: 'none' } : { kind: 'loading' }
+  const atLimit = siteCap.kind === 'limit' && sites.length >= siteCap.limit
+  // * null while the list is being read (first load, or after a team switch cleared it): no "0/5" in the meantime.
+  const siteCount = sitesLoading && sites.length === 0 ? null : sites.length
 
   return (
     <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8 ${fadeClass}`}>
-      <FleetHeader siteCount={sites.length} siteLimit={siteLimit} canCreate={canCreateSite} />
+      <FleetHeader siteCount={siteCount} siteCap={siteCap} canCreate={canCreateSite} />
       {atLimit && deletedSites.length > 0 && (
         <p className="-mt-3 mb-4 text-sm text-neutral-400">
           You have a site pending deletion. Restore it or permanently delete it to free the slot.
@@ -152,4 +147,8 @@ export default function HomeDashboard() {
       <DeletedSitesList sites={deletedSites} onRestore={handleRestore} onDeleteNow={handlePermanentDelete} />
     </div>
   )
+}
+
+function capFor(limit: number | null): SiteCap {
+  return limit == null ? { kind: 'none' } : { kind: 'limit', limit }
 }
