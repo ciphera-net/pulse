@@ -36,6 +36,7 @@ import { DeleteFunnelDialog } from '@/components/funnels/DeleteFunnelDialog'
 import { useCan } from '@/lib/auth/permissions'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { canWrite, scopeHref, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
+import { useFeature } from '@/lib/features'
 
 // ---------------------------------------------------------------------------
 // Funnel detail (31-08 overhaul, "tall columns"): ONE panel carries the
@@ -76,8 +77,33 @@ function FunnelNotAvailable() {
  */
 export default function FunnelDetailSurface({ funnelId }: { funnelId: string }) {
   const scope = useSiteScope()
+  // Under the new Funnels page (beta new-funnels) a funnel has no page of its own: its old address opens the list
+  // with that funnel open, the range and filters kept (R141 (1)).
+  const beta = useFeature('new-funnels')
   if (!servesPage(scope, 'funnels')) return <NotShared scope={scope} />
+  if (beta === null) return <FunnelDetailSkeleton />
+  if (beta) return <OpenInList scope={scope} funnelId={funnelId} />
   return <FunnelDetail scope={scope} funnelId={funnelId} />
+}
+
+function OpenInList({ scope, funnelId }: { scope: SiteScope; funnelId: string }) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  useEffect(() => {
+    router.replace(listAddressFor(scope, funnelId, searchParams.toString()))
+  }, [router, scope, funnelId, searchParams])
+  return <FunnelDetailSkeleton />
+}
+
+/**
+ * The list's address with a funnel open, from a funnel page's own query: its range and filters stay, `?step=` (the old
+ * page's pressed step) goes, and `open` names the funnel. Pure, for its test.
+ */
+export function listAddressFor(scope: Pick<SiteScope, 'basePath'>, funnelId: string, query: string): string {
+  const q = new URLSearchParams(query)
+  q.delete('step')
+  q.set('open', funnelId)
+  return scopeHref(scope, 'funnels', `?${q.toString()}`)
 }
 
 function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string }) {
