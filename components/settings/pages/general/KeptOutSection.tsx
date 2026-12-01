@@ -3,6 +3,8 @@
 import { Button } from '@ciphera-net/facet'
 import { Robot, WarningCircle } from '@phosphor-icons/react'
 import { useBotFilterSummary } from '@/lib/swr/dashboard'
+import { useFeature } from '@/lib/features'
+import { BOTS_WIDGET_FLAG } from '@/lib/dashboard/botsWidgetBeta'
 import { count, rowsToShow, windowOf } from '@/lib/bot-filter'
 import { KitRow, KitRows, KitSection, KitStats } from '@/components/settings/kit/Kit'
 
@@ -13,9 +15,25 @@ import { KitRow, KitRows, KitSection, KitStats } from '@/components/settings/kit
  * and the rows by rule are every team's; a window whose `rules` is null draws no row.
  *
  * Layout A of the options round (26-11-2026, D5): the two figures, then each rule in one line.
+ *
+ * With the beta bots-widget the section is one line (the round of 01-12-2026): the Bots widget on the dashboard shows
+ * what was kept out, over the dashboard's own dates, and the counts are not read here. Until /me says whether the team
+ * has the beta the section draws nothing and reads nothing, so neither form shows for a moment and goes.
  */
 export function KeptOutSection({ siteId }: { siteId: string }) {
-  const { data, error, mutate } = useBotFilterSummary(siteId)
+  const widget = useFeature(BOTS_WIDGET_FLAG)
+  const { data, error, mutate } = useBotFilterSummary(widget === false ? siteId : undefined)
+
+  if (widget === null) return null
+  if (widget) {
+    return (
+      <KitSection
+        title="Kept out of your stats"
+        description="Pulse filters bots out of this site's numbers on its own, and the Bots widget on the dashboard shows what it kept out."
+        icon={<Robot />}
+      />
+    )
+  }
 
   if (error && !data) {
     return (

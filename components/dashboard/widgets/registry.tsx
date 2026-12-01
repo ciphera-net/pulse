@@ -5,7 +5,7 @@
 // frame's props by components/dashboard/__tests__/frame-wiring.test.ts.
 import { cloneElement, isValidElement, type ComponentType, type ReactElement, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
-import { ArrowSquareIn, Broadcast, CalendarDots, ChartLine, Hash, CardsThree, CursorClick, Desktop, Gauge, GlobeHemisphereWest } from '@phosphor-icons/react'
+import { ArrowSquareIn, Broadcast, CalendarDots, ChartLine, Hash, CardsThree, CursorClick, Desktop, Gauge, GlobeHemisphereWest, Robot } from '@phosphor-icons/react'
 import { CloudUploadIcon, FunnelIcon, HeartbeatIcon, SearchIcon } from '@ciphera-net/facet'
 import ContentStats from '@/components/dashboard/ContentStats'
 import Sources from '@/components/dashboard/Sources'
@@ -24,6 +24,7 @@ import { CompactBlock } from './compact'
 import { KeyNumbers } from './keyNumbers'
 import { CdnTile, FunnelsTile, LiveTile } from './tiles'
 import { EventTile } from './EventTile'
+import { BotsWidget } from './BotsWidget'
 import type { Placed, WidgetSize } from './store'
 
 const ContentSignals = dynamic(() => import('@/components/dashboard/ContentSignals'))
@@ -47,6 +48,11 @@ export interface FrameCtx {
   outboundOff: boolean
   /** The ids on the dashboard right now (A1: the Full chart drops its numbers while Key numbers is on it). */
   layoutIds?: string[]
+  /**
+   * The beta bots-widget for this dashboard (lib/dashboard/botsWidgetBeta.ts): true or false for a member's team, null
+   * while /me has not answered, undefined on a share link and the demo, where the widget's read decides.
+   */
+  botsWidget?: boolean | null
 }
 
 export interface WidgetDef {
@@ -67,6 +73,8 @@ export interface WidgetDef {
 }
 
 const bottomShown = (c: FrameCtx) => !c.isLive && c.caps.hourlyBuckets && c.caps.fullReads
+/** The Bots widget: out of realtime, for a member's team with the beta, and on a share link or the demo (undefined). */
+export const botsShown = (c: FrameCtx) => !c.isLive && (c.botsWidget === true || c.botsWidget === undefined)
 
 export const WIDGETS: WidgetDef[] = [
   {
@@ -233,6 +241,14 @@ export const WIDGETS: WidgetDef[] = [
   {
     id: 'live', name: 'Visitors now', blurb: 'How many people are on the site right now.', icon: Broadcast, group: 'pages', sizes: ['s', 'm'], size: 's', shown: (c) => c.caps.hourlyBuckets && c.caps.fullReads,
     render: (c) => <LiveTile siteId={c.siteId} />,
+  },
+  // The beta bots-widget (the round of 01-12-2026): Small and Wide, placed Wide. A member's team without the beta is
+  // neither offered nor drawn it; a share link and the demo draw it where the team placed it, and its read decides.
+  // Realtime has no range to count over, so it keeps its place and draws nothing there, as the tiles do.
+  {
+    id: 'bots', name: 'Bots', blurb: 'The page views Pulse kept out of your numbers, day by day, and why.', icon: Robot, group: 'blocks', sizes: ['s', 'm'], size: 'm',
+    shown: botsShown,
+    render: (c, size) => <BotsWidget ctx={c} size={size} />,
   },
 ]
 

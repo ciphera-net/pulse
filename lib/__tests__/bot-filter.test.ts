@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { BOT_FILTER_ROWS, OTHER_CHECKS, countText, pageViews, rowsToShow, visits, windowOf } from '@/lib/bot-filter'
+import { BOT_FILTER_ROWS, OTHER_CHECKS, OTHER_REASON, countText, keptOut, pageViews, rowsToShow, topReasons, visits, windowOf } from '@/lib/bot-filter'
 import type { BotFilterSummary, BotFilterWindow } from '@/lib/api/quarantine'
+import type { BotFilterRangeRule } from '@/lib/api/botFilterRange'
 
 /**
  * What Settings → General says about the bot filter's counts (Cerberus v2). The rule names are the server's own
@@ -69,5 +70,35 @@ describe('the words', () => {
         expect(s, rule).not.toMatch(/[—–“”‘’]/)
       }
     }
+  })
+})
+
+describe('the Bots widget\'s reasons', () => {
+  const rule = (name: string, page_views: number, visit_page_views: number, visits = 0): BotFilterRangeRule => ({ rule: name, page_views, visits, visit_page_views })
+
+  it('counts page views kept out in one unit: turned away as they arrived, plus those of filtered visits', () => {
+    expect(keptOut({ page_views: 5300, visits: 569, visit_page_views: 1085 })).toBe(6385)
+  })
+
+  it('lists the biggest first, at most as many as asked, and leaves out a reason that kept nothing out', () => {
+    const rows = topReasons([rule('automation', 40, 0), rule('known_bot', 4760, 0), rule('clock_mismatch', 0, 0, 0), rule('no_sign_of_life', 0, 339, 339)], 2)
+    expect(rows.map((r) => [r.key, r.pageViews])).toEqual([['known_bot', 4760], ['no_sign_of_life', 339]])
+    expect(rows[0]).toMatchObject({ label: BOT_FILTER_ROWS.known_bot.label, caption: BOT_FILTER_ROWS.known_bot.caption })
+  })
+
+  it('makes every rule it does not know one "Other checks" row, so no name shows twice and the rows add up', () => {
+    const rows = topReasons([rule('a_newer_rule', 100, 0), rule('known_bot', 50, 0), rule('another_newer_rule', 0, 152, 10)], 10)
+    expect(rows.map((r) => [r.key, r.label, r.pageViews])).toEqual([[OTHER_REASON, OTHER_CHECKS, 252], ['known_bot', 'Known bot', 50]])
+    expect(rows.reduce((n, r) => n + r.pageViews, 0)).toBe(302)
+  })
+
+  it('gives every reason a name of its own, so two rows never read the same', () => {
+    const names = [...Object.values(BOT_FILTER_ROWS).map((w) => w.label), OTHER_CHECKS]
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('keeps the server\'s order between two reasons with the same count', () => {
+    const rows = topReasons([rule('automation', 9, 0), rule('known_bot', 9, 0)], 4)
+    expect(rows.map((r) => r.key)).toEqual(['automation', 'known_bot'])
   })
 })

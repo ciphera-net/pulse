@@ -16,6 +16,7 @@ import Gallery from './Gallery'
 import { AddSlot, editChrome } from './chrome'
 import { CHART_VARIANTS_CSS } from './chartVariants'
 import { WIDGET, type FrameCtx } from './registry'
+import { useBotsWidgetBeta } from '@/lib/dashboard/botsWidgetBeta'
 import { useDashboardWidgets, useWidgetsState, widgets, type Placed } from './store'
 import CopyLayout from './CopyLayout'
 import { Button } from '@ciphera-net/facet'
@@ -51,7 +52,8 @@ export default function WidgetsFrame({ layout, canCustomize, ...props }: FrameCt
 
   const editing = s.editing === props.siteId && canCustomize
   const list = drawable(editing && s.draft ? s.draft : layout)
-  const ctx: FrameCtx = { ...props, layoutIds: list.map((p) => p.id.split(':')[0]) }
+  const botsWidget = useBotsWidgetBeta()
+  const ctx: FrameCtx = { ...props, layoutIds: list.map((p) => p.id.split(':')[0]), botsWidget }
 
   const body = !editing && list.length === 0 ? (
     // Everything removed: the dashboard says so, in Pulse's one empty state, and offers the way back.

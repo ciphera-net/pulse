@@ -32,6 +32,7 @@ import * as goals from '../goals'
 import * as dataWindow from '../dataWindow'
 import * as quarantine from '../quarantine'
 import * as visitors from '../visitors'
+import * as botFilterRange from '../botFilterRange'
 
 const D1 = '2026-10-01'
 const D2 = '2026-10-07'
@@ -48,7 +49,7 @@ interface ReadCase {
 }
 
 const READS: ReadCase[] = [
-  // The five routes a share link is served (route class 'customer').
+  // The six routes a share link is served (route class 'customer').
   { name: 'stats.getStats', call: (s) => stats.getStats(s, D1, D2), rest: `/stats?${RANGE}` },
   { name: 'stats.getStats#period', call: (s) => stats.getStats(s, undefined, undefined, undefined, '7d'), rest: '/stats?period=7d' },
   { name: 'stats.getRealtime', call: (s) => stats.getRealtime(s), rest: '/realtime' },
@@ -57,6 +58,9 @@ const READS: ReadCase[] = [
   { name: 'stats.getDashboard#live', call: (s) => stats.getDashboard(s, D1, D1, 10, 'minute', undefined, undefined, 5), rest: '/dashboard?minutes=5&limit=10&interval=minute' },
   // The scroll-depth card's capture: the member route lives under /performance, the public one is the dashboard's.
   { name: 'performance.getPagePreview', call: (s) => performance.getPagePreview(s), rest: '/performance/page-preview', publicRest: '/page-preview' },
+  // The Bots widget's (the beta bots-widget): a share link is answered only while the site's team has the beta.
+  { name: 'botFilterRange.getBotFilterRange', call: (s) => botFilterRange.getBotFilterRange(s, D1, D2), rest: `/bot-filter/range?${RANGE}` },
+  { name: 'botFilterRange.getBotFilterRange#period', call: (s) => botFilterRange.getBotFilterRange(s, D1, D2, '7d'), rest: '/bot-filter/range?period=7d' },
 
   // Every other public route (class 'demo').
   { name: 'sites.getSite', call: (s) => sites.getSite(s), rest: '' },
@@ -270,7 +274,7 @@ describe('every function of the site API modules is classified', () => {
     ...MEMBER_ONLY_READS.map((r) => r.name),
     ...WRITES_AND_OTHERS,
   ])
-  const modules = { stats, sites, journeys, funnels, uptime, performance, bing, bunny, gsc, goals, dataWindow, quarantine, visitors }
+  const modules = { stats, sites, journeys, funnels, uptime, performance, bing, bunny, gsc, goals, dataWindow, quarantine, visitors, botFilterRange }
 
   it('leaves no exported function unclassified', () => {
     const unclassified: string[] = []
