@@ -9,7 +9,10 @@ import type { BotFilterSummary } from '@/lib/api/quarantine'
  */
 
 const hook = vi.fn()
-vi.mock('@/lib/swr/dashboard', () => ({ useBotFilterSummary: () => hook() }))
+vi.mock('@/lib/swr/dashboard', () => ({ useBotFilterSummary: (...a: unknown[]) => hook(...a) }))
+// The beta bots-widget: off for the tests above (today's section), on and unanswered below.
+const feature = vi.fn<(flag: string) => boolean | null>()
+vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => feature(flag) }))
 vi.mock('@ciphera-net/facet', () => ({
   cn: (...a: unknown[]) => a.filter(Boolean).join(' '),
   Button: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }) => (
@@ -43,6 +46,7 @@ const section = () => document.querySelector('section[data-kit-section="Kept out
 
 beforeEach(() => {
   hook.mockReset()
+  feature.mockReset().mockReturnValue(false)
 })
 
 describe('the two figures, then each rule', () => {
@@ -80,5 +84,32 @@ describe('loading and failure', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(mutate).toHaveBeenCalled()
     expect(screen.getByText("Couldn't load these numbers.")).toBeTruthy()
+  })
+})
+
+describe('with the beta bots-widget', () => {
+  it('is one line pointing at the Bots widget, and reads no counts', () => {
+    feature.mockReturnValue(true)
+    hook.mockReturnValue({ data: undefined, error: undefined, mutate: vi.fn() })
+    render(<KeptOutSection siteId="s" />)
+    expect(feature).toHaveBeenCalledWith('bots-widget')
+    expect(within(section()).getByText("Pulse filters bots out of this site's numbers on its own, and the Bots widget on the dashboard shows what it kept out.")).toBeTruthy()
+    expect(within(section()).queryByText('Page views turned away as they arrived')).toBeNull()
+    expect(hook).toHaveBeenCalledWith(undefined)
+    expect(hook).not.toHaveBeenCalledWith('s')
+  })
+
+  it('draws nothing and reads nothing until /me says whether the team has it', () => {
+    feature.mockReturnValue(null)
+    hook.mockReturnValue({ data: undefined, error: undefined, mutate: vi.fn() })
+    render(<KeptOutSection siteId="s" />)
+    expect(section()).toBeNull()
+    expect(hook).not.toHaveBeenCalledWith('s')
+  })
+
+  it('reads the counts for a team without it', () => {
+    hook.mockReturnValue({ data: summary(true), error: undefined, mutate: vi.fn() })
+    render(<KeptOutSection siteId="s" />)
+    expect(hook).toHaveBeenCalledWith('s')
   })
 })

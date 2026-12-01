@@ -1,4 +1,5 @@
 import type { BotFilterRuleCount, BotFilterSummary, BotFilterWindow } from '@/lib/api/quarantine'
+import type { BotFilterRangeRule, BotFilterRangeTotals } from '@/lib/api/botFilterRange'
 
 /**
  * What Settings → General says about each row of the bot filter's counts (Cerberus v2): its name and what it
@@ -72,6 +73,42 @@ export function rowsToShow(w: BotFilterWindow | undefined): { key: string; label
       const words = BOT_FILTER_ROWS[r.rule]
       return { key: r.rule, label: words?.label ?? OTHER_CHECKS, caption: words?.caption, count: countText(r) }
     })
+}
+
+/**
+ * The Bots widget's one unit: page views kept out, turned away as they arrived or part of a visit filtered after it
+ * ended. Both are page views the dashboard does not count, so they add up and compare with its page views.
+ */
+export const keptOut = (t: BotFilterRangeTotals) => t.page_views + t.visit_page_views
+
+/** One of the Bots widget's reasons: a row key, its words and the page views it kept out. */
+export interface BotReason {
+  key: string
+  label: string
+  caption?: string
+  pageViews: number
+}
+
+/** The row key every rule the dashboard does not know shares (not a rule name: those are snake_case words). */
+export const OTHER_REASON = '_other'
+
+/**
+ * The biggest reasons over a range, at most `max`, biggest first (ties in the server's order). A reason that kept
+ * nothing out is left out, and the rules the dashboard does not know yet (a newer server's) are one "Other checks"
+ * row, so no two rows carry the same name and the rows still add up.
+ */
+export function topReasons(rules: readonly BotFilterRangeRule[], max: number): BotReason[] {
+  const rows = new Map<string, BotReason>()
+  for (const r of rules) {
+    const n = keptOut(r)
+    if (n <= 0) continue
+    const words = BOT_FILTER_ROWS[r.rule]
+    const key = words ? r.rule : OTHER_REASON
+    const row = rows.get(key) ?? { key, label: words?.label ?? OTHER_CHECKS, caption: words?.caption, pageViews: 0 }
+    row.pageViews += n
+    rows.set(key, row)
+  }
+  return [...rows.values()].sort((a, b) => b.pageViews - a.pageViews).slice(0, max)
 }
 
 /** One of the three windows the server answers, or undefined while loading or if it is missing. */
