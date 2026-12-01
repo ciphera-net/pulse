@@ -180,7 +180,9 @@ function buildCsp(frameAncestors: "'none'" | "'self'"): string {
     // * regresses to loading them from Google directly.
     "img-src 'self' data: blob: https://ciphera.net https://captcha.ciphera.net https://*.cartocdn.com https://cdn.ciphera.net",
     // next/font emits its woff2 files under /_next/static/media, so they move with the rest.
-    `font-src 'self' ${ASSET_CDN}`,
+    // cdn.ciphera.net (01-12-2026): the copy of Geist the boot message uses when the static host is what failed
+    // (lib/boot-recovery.ts, BOOT_MESSAGE_FONT). Fonts only: this zone stays out of script-src (see above).
+    `font-src 'self' ${ASSET_CDN} https://cdn.ciphera.net`,
     `connect-src 'self' https://*.ciphera.net wss://*.ciphera.net https://ciphera.net https://cdn.jsdelivr.net https://*.cartocdn.com ${ASSET_CDN}${process.env.NODE_ENV === 'development' ? ' http://localhost:* ws://localhost:*' : ''}`,
     "worker-src 'self' blob:",
     // 🔴 FRAMING NEEDS PERMISSION ON BOTH SIDES, AND MISSING EITHER IS SILENT.

@@ -7,11 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   BOOT_CHECK_AFTER_LOAD_MS,
   BOOT_CHECK_LATEST_MS,
+  BOOT_MESSAGE_FONT,
   BOOT_PROBE_FIRST_WAIT_MS,
+  BOOT_PROBE_MAX_TRIES,
   BOOT_RELOAD_KEY,
   BOOT_RELOAD_LIMIT,
   BOOT_RELOAD_WINDOW_MS,
+  bootMessageLight,
+  bootMessageWords,
   bootRecoveryScript,
+  hostOf,
   isStaticFile,
   probeUrl,
   recentReloads,
@@ -20,6 +25,7 @@ import {
 
 const CHUNK = 'https://ciphera-app-static.b-cdn.net/pulse/_next/static/chunks/app-123.js'
 const SHEET = 'https://ciphera-app-static.b-cdn.net/pulse/_next/static/css/abc.css'
+const STATIC_CHUNK = 'https://static.ciphera.net/pulse/_next/static/chunks/app-456.js'
 
 type Fakes = { reload: ReturnType<typeof vi.fn>; fetch: ReturnType<typeof vi.fn>; navigator: { onLine: boolean } }
 
@@ -67,7 +73,10 @@ const realAdd = window.addEventListener.bind(window)
 beforeEach(() => {
   vi.useFakeTimers()
   document.head.innerHTML = ''
+  document.body.innerHTML = ''
   document.body.removeAttribute('style')
+  document.documentElement.className = 'dark'
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })
   sessionStorage.clear()
   listeners = []
   // Keep track of what each run adds to the shared window, so runs cannot hear each other.
@@ -112,6 +121,33 @@ describe('the helpers', () => {
   it('makes a request no cache holds', () => {
     expect(probeUrl(CHUNK, 7)).toBe(`${CHUNK}?boot-probe=7`)
     expect(probeUrl(`${CHUNK}?v=1`, 7)).toBe(`${CHUNK}?v=1&boot-probe=7`)
+  })
+
+  it('reads the host a file came from', () => {
+    expect(hostOf(STATIC_CHUNK)).toBe('static.ciphera.net')
+    expect(hostOf('https://pulse.ciphera.net:8443/manifest.json')).toBe('pulse.ciphera.net:8443')
+    expect(hostOf('/_next/static/a.js')).toBe('')
+    expect(hostOf('')).toBe('')
+  })
+
+  it('words the two states, and names the host only once it has stopped', () => {
+    const [title, before, host, after] = bootMessageWords('trying', 'static.ciphera.net')
+    expect(title).toBe("Pulse couldn't load")
+    expect(before + host + after).toBe("Your browser couldn't reach the files Pulse runs on. It keeps trying, and the page opens by itself once they load.")
+    expect(host).toBe('')
+    const stopped = bootMessageWords('stopped', 'static.ciphera.net')
+    expect(stopped[0]).toBe("Pulse still can't load")
+    expect(stopped.slice(1).join('')).toBe("Your browser can't reach static.ciphera.net, where Pulse's files are. Check your connection, or allow that address in your ad blocker or company network, then reload.")
+    expect(stopped[2]).toBe('static.ciphera.net')
+  })
+
+  it('reads the theme as the theme boot script left it', () => {
+    expect(bootMessageLight('font-a font-b light', false)).toBe(true)
+    expect(bootMessageLight('dark', true)).toBe(false)
+    expect(bootMessageLight('theme-system', true)).toBe(true)
+    expect(bootMessageLight('theme-system', false)).toBe(false)
+    expect(bootMessageLight('lightbox', true)).toBe(false)
+    expect(bootMessageLight('', true)).toBe(false)
   })
 })
 
@@ -239,6 +275,195 @@ describe('the recovery', () => {
     load()
     await settle(60_000)
     expect(f.reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('the message (option A, 01-12-2026)', () => {
+  const message = () => document.getElementById('pulse-boot-message')
+  /** A page whose script failed, its body coloured as if the styles loaded (the probe is what decides). */
+  function broken(url = STATIC_CHUNK) {
+    document.body.innerHTML = '<a href="#main">Skip to content</a><div id="app"></div>'
+    document.body.style.backgroundColor = 'rgb(10, 10, 10)'
+    fail(addFile('script', url))
+  }
+  const ALL_TRIES_MS = BOOT_CHECK_AFTER_LOAD_MS + 2_000 + 4_000 + 8_000 + 16_000 + 30_000 * (BOOT_PROBE_MAX_TRIES - 3) + 60_000
+
+  it('a page that loaded well shows none', async () => {
+    document.body.style.backgroundColor = 'rgb(10, 10, 10)'
+    addFile('script', STATIC_CHUNK)
+    run()
+    load()
+    await settle(BOOT_CHECK_LATEST_MS + 60_000)
+    expect(message()).toBeNull()
+  })
+
+  it('says nothing while the first retry is on its way, and "trying" once it fails', async () => {
+    const f = run({ fetchOk: [false] })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS / 2)
+    expect(f.fetch).not.toHaveBeenCalled()
+    expect(message()).toBeNull()
+    await settle(BOOT_PROBE_FIRST_WAIT_MS)
+    expect(f.fetch).toHaveBeenCalledTimes(1)
+    expect(message()?.getAttribute('data-state')).toBe('trying')
+    const plate = message()!.querySelector('[role="alert"]')!
+    expect(plate.textContent).toContain("Pulse couldn't load")
+    expect(plate.textContent).toContain('It keeps trying, and the page opens by itself once they load.')
+    expect(plate.textContent).not.toContain('static.ciphera.net')
+  })
+
+  it('control: a first retry that answers reloads, and no message is ever drawn', async () => {
+    const f = run({ fetchOk: [true] })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+    expect(f.reload).toHaveBeenCalledTimes(1)
+    expect(message()).toBeNull()
+  })
+
+  it('turns to "stopped" in place once the tries run out, naming the host of the file that failed', async () => {
+    const f = run({ fetchOk: [false] })
+    broken()
+    load()
+    await settle(ALL_TRIES_MS)
+    expect(f.fetch).toHaveBeenCalledTimes(BOOT_PROBE_MAX_TRIES)
+    expect(document.querySelectorAll('#pulse-boot-message')).toHaveLength(1)
+    expect(message()?.getAttribute('data-state')).toBe('stopped')
+    const plate = message()!.querySelector('[role="alert"]')!
+    expect(plate.textContent).toContain("Pulse still can't load")
+    expect(plate.textContent).toContain("Your browser can't reach static.ciphera.net, where Pulse's files are.")
+    expect(f.reload).not.toHaveBeenCalled()
+  })
+
+  it(`"stopped" at once after ${BOOT_RELOAD_LIMIT} reloads in the window, with no probe`, async () => {
+    const now = Date.now()
+    sessionStorage.setItem(BOOT_RELOAD_KEY, JSON.stringify(Array.from({ length: BOOT_RELOAD_LIMIT }, (_, i) => now - i * 1000)))
+    const f = run()
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + 100)
+    expect(message()?.getAttribute('data-state')).toBe('stopped')
+    expect(f.fetch).not.toHaveBeenCalled()
+  })
+
+  it('"stopped" without sessionStorage: it cannot reload by itself, so the person is told to', async () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    const f = run()
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + 100)
+    expect(message()?.getAttribute('data-state')).toBe('stopped')
+    expect(f.reload).not.toHaveBeenCalled()
+  })
+
+  it('offline: "trying" while it waits for the network', async () => {
+    const f = run({ online: false })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+    expect(f.fetch).not.toHaveBeenCalled()
+    expect(message()?.getAttribute('data-state')).toBe('trying')
+  })
+
+  it('the plate is the alert, with Reload and the status page; the frame around it is hidden from screen readers', async () => {
+    const f = run({ fetchOk: [false] })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+    const root = message()!
+    const plate = root.querySelector('[role="alert"]')!
+    expect(plate.closest('[aria-hidden="true"]')).toBeNull()
+    expect(root.querySelectorAll('[aria-hidden="true"]').length).toBeGreaterThanOrEqual(3)
+    const status = plate.querySelector('a')!
+    expect(status.textContent).toBe('Status page')
+    expect(status.getAttribute('href')).toBe('https://status.ciphera.net')
+    expect(status.getAttribute('target')).toBe('_blank')
+    const reload = plate.querySelector('button')!
+    expect(reload.textContent).toBe('Reload')
+    reload.click()
+    expect(f.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('makes what sits under it inert, the bare skip link included', async () => {
+    run({ fetchOk: [false] })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+    const skip = document.querySelector('a[href="#main"]')!
+    expect(skip.hasAttribute('inert')).toBe(true)
+    expect(document.getElementById('app')!.hasAttribute('inert')).toBe(true)
+    expect(message()!.hasAttribute('inert')).toBe(false)
+  })
+
+  it('carries its own Geist from cdn.ciphera.net, with the system font behind it', async () => {
+    run({ fetchOk: [false] })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+    const face = message()!.querySelector('style')!.textContent!
+    expect(face).toContain(`src:url(${BOOT_MESSAGE_FONT}) format("woff2")`)
+    expect(face).toContain('font-weight:100 900')
+    expect(BOOT_MESSAGE_FONT.startsWith('https://cdn.ciphera.net/')).toBe(true)
+    expect(message()!.style.fontFamily.startsWith('PulseBootGeist, Geist, system-ui')).toBe(true)
+  })
+
+  it('hides the logo if it cannot load either, keeping its place', async () => {
+    run({ fetchOk: [false] })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+    const logo = message()!.querySelector('img')!
+    expect(logo.getAttribute('src')).toBe('https://cdn.ciphera.net/pulse/pulse_icon_no_margins.png')
+    logo.dispatchEvent(new Event('error'))
+    expect(logo.style.visibility).toBe('hidden')
+  })
+
+  it('follows the theme: dark by default, light from the light class or a light device under theme-system', async () => {
+    const cases: [string, boolean, string, string][] = [
+      ['dark', false, 'dark', 'rgb(10, 10, 10)'],
+      ['light', false, 'light', 'rgb(244, 244, 244)'],
+      ['theme-system', true, 'light', 'rgb(244, 244, 244)'],
+      ['theme-system', false, 'dark', 'rgb(10, 10, 10)'],
+    ]
+    for (const [cls, deviceLight, theme, ground] of cases) {
+      document.documentElement.className = cls
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: () => ({ matches: deviceLight }) })
+      const f = run({ fetchOk: [false] })
+      broken()
+      load()
+      await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+      expect(message()?.getAttribute('data-theme'), cls).toBe(theme)
+      expect(message()!.style.backgroundColor, cls).toBe(ground)
+      for (const l of listeners) window.removeEventListener(l.type, l.fn, l.capture)
+      listeners = []
+      expect(f.fetch).toHaveBeenCalled()
+      message()!.remove()
+    }
+    delete (window as { matchMedia?: unknown }).matchMedia
+  })
+
+  it('draws the desktop frame (rail, header with the sidebar toggle) and the phone bar under 768 px', async () => {
+    run({ fetchOk: [false] })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+    expect(message()!.querySelector('svg')).not.toBeNull()
+    expect(message()!.querySelector('img')!.style.width).toBe('36px')
+    for (const l of listeners) window.removeEventListener(l.type, l.fn, l.capture)
+    listeners = []
+    message()!.remove()
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    run({ fetchOk: [false] })
+    broken()
+    load()
+    await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
+    expect(message()!.style.flexDirection).toBe('column')
+    expect(message()!.querySelector('svg')).toBeNull()
+    expect(message()!.querySelector('img')!.style.width).toBe('28px')
   })
 })
 

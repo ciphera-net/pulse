@@ -23,6 +23,7 @@
   "components/ui/sparkline.tsx": 1,
   "components/uptime/uptimeMetrics.ts": 3,
   "components/visitors/list/parts.tsx": 1,
+  "lib/boot-recovery.ts": 21,
   "lib/chunk-recovery.ts": 1,
   "lib/dashboard/heatmapGrid.ts": 5,
   "lib/skeleton/band.ts": 4,
