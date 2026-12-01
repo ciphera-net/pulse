@@ -1,7 +1,7 @@
 'use client'
 
 import useSWR, { type useSWRConfig } from 'swr'
-import { getMe, type MeResponse } from '@/lib/api/me'
+import { getMe, type MeBeta, type MeResponse } from '@/lib/api/me'
 import { useAuth } from '@/lib/auth/context'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 
@@ -32,6 +32,40 @@ export function useFeature(flag: string): boolean | null {
   if (!data) return null
   const team = data.teams.find((t) => t.id === user.org_id)
   return Boolean(team?.features?.includes(flag))
+}
+
+/**
+ * Every Pulse feature in beta, in pulse-backend's order (/me's `betas`, from its internal/features/betas.json). The
+ * list is the same for every team; whether the active team HAS a beta is useFeature. Read from the same cached /me,
+ * so it asks nothing more, and a public page asks nothing.
+ *
+ * Returns `null` until /me has answered, when it fails, and when the answer carries no list it can read (betasOf): a
+ * screen that names the betas leaves them out while it is `null`, so it never shows a list of its own making.
+ */
+export function useBetas(): readonly MeBeta[] | null {
+  const { user } = useAuth()
+  const isPublic = useOptionalSiteScope()?.mode === 'public'
+  const { data } = useSWR(user && !isPublic ? ME_KEY : null, () => getMe(), {
+    revalidateOnFocus: false,
+    dedupingInterval: 300_000,
+  })
+  return data ? betasOf(data) : null
+}
+
+/**
+ * Pure: /me's list of betas in its order, or `null` when it is not known: an answer from a backend older than the
+ * list, or one whose list is not an array of `{ flag, name }` with both non-empty strings. One bad entry makes the
+ * whole list unknown, so a screen leaves it out instead of naming part of it or printing "undefined".
+ */
+export function betasOf(me: MeResponse): readonly MeBeta[] | null {
+  const list: unknown = me.betas
+  return Array.isArray(list) && list.every(isBeta) ? list : null
+}
+
+function isBeta(entry: unknown): entry is MeBeta {
+  if (typeof entry !== 'object' || entry === null) return false
+  const { flag, name } = entry as Record<string, unknown>
+  return typeof flag === 'string' && flag.trim() !== '' && typeof name === 'string' && name.trim() !== ''
 }
 
 /**

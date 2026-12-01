@@ -74,8 +74,9 @@ function useOneSite(): boolean {
   return !isLoading && !error && sites.filter((s) => !s.is_demo).length <= 1
 }
 
-// The yearly and daily summaries are betas (lib/betas.ts): each row shows only once /me says its beta is on for the
-// team, so nobody is offered a switch for an email their team does not get. null (not known yet) hides it.
+// The yearly and daily summaries are betas (pulse-backend's internal/features/betas.json): each row shows only once
+// /me says its beta is on for the team, so nobody is offered a switch for an email their team does not get. null (not
+// known yet) hides it.
 const YEARLY_SUMMARY_BETA = 'yearly-summary'
 const DAILY_SUMMARY_BETA = 'daily-summary'
 
