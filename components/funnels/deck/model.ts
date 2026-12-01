@@ -2,7 +2,8 @@
 // apart from the page. A funnel's numbers come from the server as each step's visitors; everything here derives from
 // them and never rounds a rate back into a count.
 
-import type { CreateFunnelRequest, Funnel, FunnelStats, FunnelStep, FunnelStepStats } from '@/lib/api/funnels'
+import type { CreateFunnelRequest, Funnel, FunnelBreakdownEntry, FunnelStats, FunnelStep, FunnelStepStats } from '@/lib/api/funnels'
+import { groupSameRows } from '@/lib/dashboard/sameRows'
 import { guardedPctChange, guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
 
 /** The step's own name, or its target while the name is still the default "Step N". */
@@ -163,4 +164,49 @@ export function copyableSteps(funnel: Pick<Funnel, 'steps'>): CreateFunnelReques
     ...(s.category ? { category: s.category } : {}),
     ...(s.property_filters ? { property_filters: s.property_filters } : {}),
   }))
+}
+
+/** One row of the Who block: every stored value that reads as `name`, with their counts added up. */
+export interface WhoRow {
+  /** What the row reads, and its key: no two rows read the same. */
+  name: string
+  /** Every stored value the row stands for, the leading one first: a press filters by all of them. */
+  values: string[]
+  entrants: number
+  visitors: number
+  /** Visitors of entrants, in percent: the server's own rate for a row of one value, worked out the same way for more. */
+  conversion: number | null
+}
+
+/**
+ * A breakdown's entries with every set that reads the same made one row (lib/dashboard/sameRows.ts): device `mobile`
+ * beside `Mobile`, country `BE` beside `BEL`. Their counts are added and the rate is worked out from the sums, as the
+ * server works out each entry's (visitors over entrants), never as a mean of rates. A row of one value keeps the
+ * server's numbers as they came. The order is the server's: by visitors, then entrants.
+ */
+export function whoRows(entries: readonly FunnelBreakdownEntry[], readsAs: (value: string) => string): WhoRow[] {
+  return groupSameRows(entries, (e) => readsAs(e.value))
+    .map((parts) => {
+      const lead = parts.reduce((a, b) => ((b.visitors ?? 0) - (a.visitors ?? 0) || b.entrants - a.entrants) > 0 ? b : a)
+      const entrants = parts.reduce((n, p) => n + (p.entrants ?? 0), 0)
+      const visitors = parts.reduce((n, p) => n + (p.visitors ?? 0), 0)
+      return {
+        name: readsAs(lead.value),
+        values: [lead.value, ...parts.filter((p) => p !== lead).map((p) => p.value)],
+        entrants,
+        visitors,
+        conversion: parts.length === 1 ? lead.conversion : entrants > 0 ? (visitors / entrants) * 100 : null,
+      }
+    })
+    .sort((a, b) => b.visitors - a.visitors || b.entrants - a.entrants)
+}
+
+/**
+ * The moves (step i to step i + 1, by i) that read the same as another move of the funnel. A funnel may repeat a step
+ * (`/a`, `/b`, `/a`, `/b`), and its first and last moves both read "/a to /b": each such move is drawn with its steps'
+ * numbers, as the deck's columns number every step, so two moves never read alike. Every other move reads as before.
+ */
+export function repeatedMoves(steps: readonly Pick<FunnelStep, 'name' | 'value'>[]): Set<number> {
+  const reading = steps.slice(0, -1).map((st, i) => `${stepName(st)}\u0000${stepName(steps[i + 1])}`)
+  return new Set(reading.flatMap((r, i) => (reading.indexOf(r) !== reading.lastIndexOf(r) ? [i] : [])))
 }

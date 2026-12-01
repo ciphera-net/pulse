@@ -30,7 +30,7 @@ import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
 import { guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
 import { cn } from '@/lib/utils'
 import { LeftBlock, WhoBlock, type BlockRange } from './FunnelBlocks'
-import { completedSeries, figuresOf, formatDuration, share, stepName, stepTarget } from './model'
+import { completedSeries, figuresOf, formatDuration, repeatedMoves, share, stepName, stepTarget } from './model'
 
 const DASH = '—'
 const LINE = 'border-white/[0.08]'
@@ -310,8 +310,24 @@ function StepRows({ stats, step, onStep, onLeft }: { stats: FunnelStats; step: n
   )
 }
 
+/**
+ * A step's name in a move's row. Where two moves of the funnel would read alike (a repeated step: repeatedMoves), each
+ * of their names carries its step's number before it, as the deck's columns draw it, so no two rows read the same.
+ */
+function MoveStep({ step, n, numbered }: { step: FunnelStep; n: number; numbered: boolean }) {
+  const name = <span className="truncate">{stepName(step)}</span>
+  if (!numbered) return name
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" data-move-step={n}>
+      <span className="text-xs tabular-nums text-neutral-500">{n}</span>
+      {name}
+    </span>
+  )
+}
+
 /** Time to convert, until round 4 is decided: each move's median wait on one scale, the slowest named. */
-function StepWaits({ stats }: { stats: FunnelStats }) {
+export function StepWaits({ stats }: { stats: FunnelStats }) {
+  const numbered = repeatedMoves(stats.steps.map((st) => st.step))
   const gaps = stats.steps.slice(1).map((st, i) => ({ from: stats.steps[i], to: st, secs: st.median_step_seconds ?? null }))
   const max = Math.max(1, ...gaps.map((g) => g.secs ?? 0))
   const slow = gaps.reduce((b, g, i) => (g.secs != null && (b < 0 || g.secs > (gaps[b].secs ?? 0)) ? i : b), -1)
@@ -327,10 +343,10 @@ function StepWaits({ stats }: { stats: FunnelStats }) {
             <div className={cn('interactive-row', DIMENSION_ROW, 'h-12')}>
               <RowBar width={g.secs != null ? (g.secs / max) * 70 : 0} index={i} />
               <span className="relative flex min-w-0 flex-1 flex-col text-sm text-white cq-[550px]:flex-row cq-[550px]:items-center cq-[550px]:gap-2">
-                <span className="truncate">{stepName(g.from.step)}</span>
+                <MoveStep step={g.from.step} n={i + 1} numbered={numbered.has(i)} />
                 <span className="flex min-w-0 items-center gap-2">
                   <ArrowRight className="h-3 w-3 shrink-0 text-neutral-500" aria-hidden="true" />
-                  <span className="truncate">{stepName(g.to.step)}</span>
+                  <MoveStep step={g.to.step} n={i + 2} numbered={numbered.has(i)} />
                   {i === slow && gaps.length > 1 && <span className="ml-1 shrink-0 text-[11px] font-medium text-brand-ink">slowest</span>}
                 </span>
               </span>
@@ -349,7 +365,8 @@ function StepWaits({ stats }: { stats: FunnelStats }) {
 }
 
 /** Biggest drop, until round 4 is decided: each move's leavers, the biggest first, with the change. */
-function RankedDrops({ stats, before, step, onStep }: { stats: FunnelStats; before?: FunnelStats; step: number | null; onStep: (i: number) => void }) {
+export function RankedDrops({ stats, before, step, onStep }: { stats: FunnelStats; before?: FunnelStats; step: number | null; onStep: (i: number) => void }) {
+  const numbered = repeatedMoves(stats.steps.map((st) => st.step))
   const rows = stats.steps.slice(0, -1).map((st, i) => {
     const next = stats.steps[i + 1]
     const lost = Math.max(0, st.visitors - next.visitors)
@@ -376,8 +393,8 @@ function RankedDrops({ stats, before, step, onStep }: { stats: FunnelStats; befo
               <RowBar width={(r.lost / max) * 55} index={i} />
               <span className="relative flex min-w-0 flex-1 flex-col text-sm text-white cq-[550px]:flex-row cq-[550px]:items-center cq-[550px]:gap-2">
                 <span className="flex min-w-0 flex-col cq-[550px]:flex-row cq-[550px]:items-center cq-[550px]:gap-2">
-                  <span className="truncate">{stepName(r.from.step)}</span>
-                  <span className="flex min-w-0 items-center gap-2"><ArrowRight className="h-3 w-3 shrink-0 text-neutral-500" aria-hidden="true" /><span className="truncate">{stepName(r.to.step)}</span></span>
+                  <MoveStep step={r.from.step} n={r.at + 1} numbered={numbered.has(r.at)} />
+                  <span className="flex min-w-0 items-center gap-2"><ArrowRight className="h-3 w-3 shrink-0 text-neutral-500" aria-hidden="true" /><MoveStep step={r.to.step} n={r.at + 2} numbered={numbered.has(r.at)} /></span>
                 </span>
                 <span className="text-[11px] tabular-nums text-neutral-500 cq-[550px]:hidden">{formatNumber(r.lost)} left</span>
                 {i === 0 && rows.length > 1 && <span className="ml-1 hidden shrink-0 text-[11px] font-medium text-brand-ink cq-[550px]:inline">biggest</span>}

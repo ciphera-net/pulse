@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { FunnelStats, FunnelStepStats } from '@/lib/api/funnels'
-import { biggestDrop, completedSeries, conversionChange, copyableSteps, figuresOf, formatDuration, share, siteFiguresOf, stepName, stepTarget } from '../model'
+import { biggestDrop, completedSeries, conversionChange, copyableSteps, figuresOf, formatDuration, repeatedMoves, share, siteFiguresOf, stepName, stepTarget, whoRows } from '../model'
 
 const step = (visitors: number, conversion: number | null, name = 'A step', value = '/a'): FunnelStepStats => ({
   step: { order: 0, name, value, type: 'exact', category: 'page' },
@@ -111,5 +111,56 @@ describe('copyableSteps', () => {
       { name: 'Gravel bike added to cart', value: 'add_to_cart', type: '', category: 'event', property_filters: [{ key: 'category', operator: 'is', value: 'gravel' }] },
     ])
     expect(steps.every((s) => !('order' in s))).toBe(true)
+  })
+})
+
+describe('whoRows: the Who block draws no row twice', () => {
+  const capital = (v: string) => (v ? v[0].toUpperCase() + v.slice(1) : 'Unknown')
+  const entry = (value: string, entrants: number, visitors: number) => ({ value, entrants, visitors, conversion: entrants ? (visitors / entrants) * 100 : null })
+
+  it('makes stored values that read the same one row, with their counts added and the rate from the sums', () => {
+    const rows = whoRows([entry('desktop', 50, 20), entry('mobile', 30, 6), entry('Mobile', 10, 6)], capital)
+    expect(rows.map((r) => r.name)).toEqual(['Desktop', 'Mobile'])
+    const mobile = rows[1]
+    expect(mobile).toMatchObject({ entrants: 40, visitors: 12, conversion: 30 })
+    // The leading value (most visitors, then entrants) first; a press filters by every one of them.
+    expect(mobile.values).toEqual(['mobile', 'Mobile'])
+  })
+
+  it('keeps a row of one value exactly as the server sent it, its own rate included', () => {
+    const rows = whoRows([{ value: 'desktop', entrants: 3, visitors: 1, conversion: 33.3333 }], capital)
+    expect(rows).toEqual([{ name: 'Desktop', values: ['desktop'], entrants: 3, visitors: 1, conversion: 33.3333 }])
+  })
+
+  it('orders the rows as the server does, by visitors then entrants, after merging', () => {
+    const rows = whoRows([entry('desktop', 40, 10), entry('tablet', 9, 9), entry('mobile', 20, 6), entry('Mobile', 20, 6)], capital)
+    expect(rows.map((r) => r.name)).toEqual(['Mobile', 'Desktop', 'Tablet'])
+  })
+
+  it('reads an empty value and the stored word for it as one Unknown row', () => {
+    const rows = whoRows([entry('', 5, 1), entry('Unknown', 5, 1)], (v) => (v === '' || v === 'Unknown' ? 'Unknown' : v))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ name: 'Unknown', entrants: 10, visitors: 2, conversion: 20 })
+  })
+
+  it('has no rate for a merged row nobody entered', () => {
+    expect(whoRows([entry('mobile', 0, 0), entry('Mobile', 0, 0)], capital)[0].conversion).toBeNull()
+  })
+})
+
+describe('repeatedMoves: two moves of one funnel never read alike', () => {
+  const st = (value: string, name = 'Step 1') => ({ name, value })
+  it('names the moves whose steps read the same as another move\'s', () => {
+    // /a to /b, /b to /a, /a to /b: the first and the last read alike.
+    expect([...repeatedMoves([st('/a'), st('/b'), st('/a'), st('/b')])].sort()).toEqual([0, 2])
+  })
+  it('names none in a funnel whose moves all read apart, a repeated step included', () => {
+    expect(repeatedMoves([st('/a'), st('/b'), st('/c')]).size).toBe(0)
+    expect(repeatedMoves([st('/a'), st('/b'), st('/a')]).size).toBe(0)
+  })
+  it('reads a step by the name it is drawn with', () => {
+    // Two different targets drawn under one name read alike; one target under two names reads apart.
+    expect([...repeatedMoves([st('/a', 'Home'), st('/b'), st('/c', 'Home'), st('/b')])].sort()).toEqual([0, 2])
+    expect(repeatedMoves([st('/a', 'Home'), st('/b'), st('/a', 'Landing'), st('/b')]).size).toBe(0)
   })
 })

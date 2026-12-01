@@ -21,7 +21,7 @@ import { useFunnelBreakdown } from '@/lib/swr/dashboard'
 import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import { getFilterValueIcon } from '@/lib/utils/icons'
 import { cn } from '@/lib/utils'
-import { share, stepName } from './model'
+import { share, stepName, whoRows } from './model'
 
 const DASH = '—'
 const PER = 6
@@ -61,16 +61,20 @@ export function WhoBlock({ range, funnelId, stats, step, onFilter }: { range: Bl
   // the next one loads, which drew one dimension's values under another's icons and presses.
   const data = read.data && read.data.dimension === dim && read.data.step === at ? read.data : undefined
   const prior = before.data && before.data.dimension === dim && before.data.step === Math.max(0, at - 1) ? before.data : undefined
+  // A row is what it reads (whoRows): stored values that read the same, `mobile` beside `Mobile`, are one row with their
+  // counts added, and the step before is grouped the same way, so a row is compared with its own reading there.
   const rows = useMemo(() => {
-    const all = data?.entries ?? []
-    const total = all.reduce((n, e) => n + (e.entrants ?? 0), 0)
-    return all.map((e) => {
-      if (step == null) return { value: e.value, from: e.entrants as number | null, reached: e.visitors ?? 0, rate: e.conversion }
-      if (at === 0) return { value: e.value, from: null, reached: e.visitors ?? 0, rate: share(e.visitors ?? 0, total) }
-      const p = prior?.entries.find((b) => b.value === e.value)?.visitors ?? null
-      return { value: e.value, from: p, reached: e.visitors ?? 0, rate: p ? share(e.visitors ?? 0, p) : null }
+    const name = (value: string) => valueName(dim, value)
+    const now = whoRows(data?.entries ?? [], name)
+    const total = now.reduce((n, r) => n + r.entrants, 0)
+    const before = new Map(whoRows(prior?.entries ?? [], name).map((r) => [r.name, r.visitors]))
+    return now.map((r) => {
+      if (step == null) return { ...r, from: r.entrants as number | null, reached: r.visitors, rate: r.conversion }
+      if (at === 0) return { ...r, from: null, reached: r.visitors, rate: share(r.visitors, total) }
+      const p = before.get(r.name) ?? null
+      return { ...r, from: p, reached: r.visitors, rate: p ? share(r.visitors, p) : null }
     })
-  }, [data, prior, at, step])
+  }, [data, prior, at, step, dim])
   const pages = Math.max(1, Math.ceil(rows.length / PER))
   const [page, setPage] = useCardPage(`funnel-who:${funnelId}:${at}:${dim}`, pages)
   const shown = rows.slice((page - 1) * PER, page * PER)
@@ -107,8 +111,8 @@ export function WhoBlock({ range, funnelId, stats, step, onFilter }: { range: Bl
                 <>
                   <RowBar width={max > 0 ? ((r.from ?? r.reached) / max) * 55 : 0} index={i} />
                   <span className="relative flex min-w-0 flex-1 items-center gap-3 truncate text-sm text-white">
-                    <span className="shrink-0 [&_img]:h-4 [&_img]:w-4 [&_svg]:h-4 [&_svg]:w-4">{getFilterValueIcon(dim, r.value)}</span>
-                    <span className="truncate">{valueName(dim, r.value)}</span>
+                    <span className="shrink-0 [&_img]:h-4 [&_img]:w-4 [&_svg]:h-4 [&_svg]:w-4">{getFilterValueIcon(dim, r.values[0])}</span>
+                    <span className="truncate">{r.name}</span>
                   </span>
                   <span className="relative ml-4 flex items-center gap-2">
                     <span className="hidden w-16 text-right text-sm tabular-nums text-neutral-500 cq-[550px]:w-[84px]">{r.from == null ? DASH : formatCompactNumber(r.from)}</span>
@@ -118,9 +122,9 @@ export function WhoBlock({ range, funnelId, stats, step, onFilter }: { range: Bl
                 </>
               )
               return (
-                <CascadeRow key={r.value} index={i}>
+                <CascadeRow key={r.name} index={i}>
                   {onFilter ? (
-                    <button type="button" onClick={() => onFilter({ dimension: dim, operator: 'is', values: [r.value] })} title={`Filter the page by ${valueName(dim, r.value)}`} className={`interactive-row ${DIMENSION_ROW} w-full cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange`}>
+                    <button type="button" onClick={() => onFilter({ dimension: dim, operator: 'is', values: r.values })} title={`Filter the page by ${r.name}`} className={`interactive-row ${DIMENSION_ROW} w-full cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange`}>
                       {inner}
                     </button>
                   ) : (

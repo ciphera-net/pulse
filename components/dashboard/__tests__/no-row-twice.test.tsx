@@ -9,6 +9,9 @@ import TechSpecs from '@/components/dashboard/TechSpecs'
 import ContentStats from '@/components/dashboard/ContentStats'
 import ContentSignals from '@/components/dashboard/ContentSignals'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
+import { WhoBlock } from '@/components/funnels/deck/FunnelBlocks'
+import { RankedDrops, StepWaits } from '@/components/funnels/deck/OpenedFunnel'
+import type { FunnelStats } from '@/lib/api/funnels'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A LIST NEVER DRAWS THE SAME ROW TWICE (lib/dashboard/sameRows.ts).
@@ -36,6 +39,9 @@ const h = vi.hoisted(() => ({
   useOutboundUrls: vi.fn(),
   useEventPropertyKeys: vi.fn(),
   useEventPropertyValues: vi.fn(),
+  useFunnelBreakdown: vi.fn(),
+  useFunnelStats: vi.fn(),
+  useFunnelTrends: vi.fn(),
 }))
 
 vi.mock('@/lib/swr/dashboard', () => ({
@@ -45,6 +51,9 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useOutboundUrls: (...a: unknown[]) => h.useOutboundUrls(...a),
   useEventPropertyKeys: (...a: unknown[]) => h.useEventPropertyKeys(...a),
   useEventPropertyValues: (...a: unknown[]) => h.useEventPropertyValues(...a),
+  useFunnelBreakdown: (...a: unknown[]) => h.useFunnelBreakdown(...a),
+  useFunnelStats: (...a: unknown[]) => h.useFunnelStats(...a),
+  useFunnelTrends: (...a: unknown[]) => h.useFunnelTrends(...a),
 }))
 vi.mock('@/lib/hooks/usePreloadImages', () => ({ usePreloadImages: () => {} }))
 // Data behaviour, not motion: the cascade renders plain so no exit animation holds a row in jsdom.
@@ -73,6 +82,9 @@ beforeEach(() => {
   h.useOutboundUrls.mockReset().mockReturnValue(idle)
   h.useEventPropertyKeys.mockReset().mockReturnValue({ ...idle, data: [], available: true })
   h.useEventPropertyValues.mockReset().mockReturnValue({ ...idle, available: true })
+  h.useFunnelBreakdown.mockReset().mockReturnValue(idle)
+  h.useFunnelStats.mockReset().mockReturnValue(idle)
+  h.useFunnelTrends.mockReset().mockReturnValue(idle)
 })
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('.interactive-row')]
@@ -287,6 +299,47 @@ describe('Events, in the new frame', () => {
   })
 })
 
+describe('Funnels, the new page', () => {
+  const step = (value: string, visitors: number, name = 'Step 1') => ({ step: { order: 0, name, value, type: 'exact' as const, category: 'page' as const }, visitors, dropoff: null, conversion: null, exit_pages: [] })
+  const range = { siteId: 'site-1', start: dateRange.start, end: dateRange.end }
+
+  it('Who completes: stored devices that read the same are one row with both counts, and a press filters by both', () => {
+    h.useFunnelBreakdown.mockReturnValue({ ...idle, data: { step: 1, dimension: 'device', entries: [
+      { value: 'desktop', entrants: 50, visitors: 20, conversion: 40 },
+      { value: 'mobile', entrants: 30, visitors: 6, conversion: 20 },
+      { value: 'Mobile', entrants: 10, visitors: 6, conversion: 60 },
+    ] } })
+    const onFilter = vi.fn()
+    const stats: FunnelStats = { funnel_id: 'f1', steps: [step('/pricing', 100, 'Pricing'), step('/signup', 40, 'Signup')] }
+    render(<WhoBlock range={range} funnelId="f1" stats={stats} step={null} onFilter={onFilter} />)
+    expectNoRowTwice()
+    expect(drawn()).toEqual(['Desktop', 'Mobile'])
+    const mobile = rowReading('Mobile')
+    // Entered 30 + 10, completed 6 + 6, and the rate from those sums (30%), never the mean of 20% and 60%.
+    expect(mobile.textContent).toContain('40')
+    expect(mobile.textContent).toContain('12')
+    expect(mobile.textContent).toContain('30')
+    fireEvent.click(mobile)
+    expect(onFilter).toHaveBeenCalledWith({ dimension: 'device', operator: 'is', values: ['mobile', 'Mobile'] })
+  })
+
+  // A funnel may repeat a step: /a, /b, /a, /b. Its first and last moves both go from /a to /b.
+  const repeating: FunnelStats = { funnel_id: 'f2', steps: [step('/a', 100), step('/b', 60), step('/a', 40), step('/b', 10)] }
+  /** What a move's row reads: its steps' names, with their numbers where it carries them. */
+  const moveReadings = () => rows().map((row) => [...row.querySelectorAll('.truncate, [data-move-step] > span:first-child')].map((e) => e.textContent?.trim()).join(' '))
+
+  it('Biggest drop, every drop: the two moves that read alike carry their steps\' numbers, the rest read as before', () => {
+    render(<RankedDrops stats={repeating} step={null} onStep={() => {}} />)
+    // By the visitors who left: 40 from the first move, 30 from the last, 20 from the middle one.
+    expect(moveReadings()).toEqual(['1 /a 2 /b', '3 /a 4 /b', '/b /a'])
+  })
+
+  it('Time to convert, step by step: the same, in the funnel\'s own order', () => {
+    render(<StepWaits stats={repeating} />)
+    expect(moveReadings()).toEqual(['1 /a 2 /b', '/b /a', '3 /a 4 /b'])
+  })
+})
+
 // ─── The source: every block that draws dimension rows says how its rows stay apart ───────────────────────────
 
 const ROOT = process.cwd()
@@ -306,6 +359,8 @@ const HOW_ROWS_STAY_APART: Record<string, { by: string[] | null; why: string }> 
   'components/dashboard/widgets/tiles.tsx': { by: null, why: 'The Funnels tile: a row is one step of one funnel, so two steps stay two rows.' },
   'components/dashboard/widgets/BotsWidget.tsx': { by: ['topReasons('], why: 'A row is one reason, each with a name of its own; every rule this build does not know is one Other checks row (topReasons).' },
   'components/pages/list/PagesList.tsx': { by: null, why: 'The Pages list: a page is drawn as the path that is stored, so the stored value is the row.' },
+  'components/funnels/deck/FunnelBlocks.tsx': { by: ['whoRows('], why: 'The new Funnels page\'s blocks: Who merges stored values that read the same into one row with their counts added (whoRows); Where draws a page as the path that is stored.' },
+  'components/funnels/deck/OpenedFunnel.tsx': { by: ['repeatedMoves('], why: 'A row is one move between two steps of one funnel, so two moves stay two rows; moves that would read alike (a repeated step) each carry their steps\' numbers (repeatedMoves).' },
 }
 
 function components(dir: string, out: string[] = []): string[] {
@@ -333,7 +388,7 @@ describe('the source: no block draws dimension rows without saying how they stay
   })
 
   it('the merge itself lives in one module, and the row builders use it', () => {
-    for (const file of ['lib/dashboard/campaignRows.ts', 'lib/dashboard/outbound.ts', 'lib/dashboard/events.ts']) {
+    for (const file of ['lib/dashboard/campaignRows.ts', 'lib/dashboard/outbound.ts', 'lib/dashboard/events.ts', 'components/funnels/deck/model.ts']) {
       expect(readFileSync(join(ROOT, file), 'utf8')).toContain("from '@/lib/dashboard/sameRows'")
     }
   })
