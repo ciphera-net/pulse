@@ -21,6 +21,7 @@ import { RailDelta } from '@/components/funnels/FunnelRail'
 import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { PREV_DASH, PREV_INK } from '@/components/pages/list/PageTrend'
 import { SkeletonLine } from '@/components/skeletons'
+import { beforeLine, beforeState, NOT_MEASURED_BEFORE, type BeforeState } from '@/components/pages/list/before'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import type { DimensionFilter } from '@/lib/filters'
 import type { Funnel, FunnelStats, FunnelStep } from '@/lib/api/funnels'
@@ -61,14 +62,16 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
   const st = now.data
   // A pressed step that no longer exists (the funnel was edited) counts as none, rather than pointing past the end.
   const step = picked != null && st && picked < st.steps.length ? picked : null
-  const beforeStats = prev ? before.data : undefined
+  // The period before, as the Pages page keeps it: loading draws the loading mark, a failed read says so.
+  const beforeIs = beforeState(Boolean(prev), before.data, before.error)
+  const beforeStats = beforeIs === 'ready' ? before.data : undefined
   const f = figuresOf(st, beforeStats)
   const pick = (m: Metric) => { setMetric(m); if (m === 'drop' && f.drop) setStep(f.drop.at + 1) }
   const leftAt = step != null && st && step > 0 ? step - 1 : f.drop?.at ?? 0
-  const rail: { key: Metric; icon: ReactNode; name: string; value: string; change?: PctChangeResult; invert?: boolean; context: string }[] = [
+  const rail: { key: Metric; icon: ReactNode; name: string; value: string; change?: PctChangeResult; invert?: boolean; context: string | null }[] = [
     { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, name: 'Conversion', value: f.conversion == null ? DASH : formatFunnelPct(f.conversion), change: f.conversionChange, context: f.entered != null && f.completed != null ? `${formatNumber(f.completed)} of ${formatNumber(f.entered)} completed` : DASH },
-    { key: 'entered', icon: <SignIn aria-hidden="true" />, name: 'Entered', value: f.entered == null ? DASH : formatNumber(f.entered), change: f.enteredChange, context: beforeLine(prev, beforeStats?.steps[0]?.visitors) },
-    { key: 'completed', icon: <Target aria-hidden="true" />, name: 'Completed', value: f.completed == null ? DASH : formatNumber(f.completed), change: f.completedChange, context: beforeLine(prev, beforeStats ? beforeStats.steps[beforeStats.steps.length - 1]?.visitors : undefined) },
+    { key: 'entered', icon: <SignIn aria-hidden="true" />, name: 'Entered', value: f.entered == null ? DASH : formatNumber(f.entered), change: f.enteredChange, context: railBefore(beforeIs, beforeStats?.steps[0]?.visitors) },
+    { key: 'completed', icon: <Target aria-hidden="true" />, name: 'Completed', value: f.completed == null ? DASH : formatNumber(f.completed), change: f.completedChange, context: railBefore(beforeIs, beforeStats ? beforeStats.steps[beforeStats.steps.length - 1]?.visitors : undefined) },
     { key: 'time', icon: <Timer aria-hidden="true" />, name: 'Time to convert', value: formatDuration(st?.median_convert_seconds), context: 'median, first step to last' },
     { key: 'drop', icon: <TrendDown aria-hidden="true" />, name: 'Biggest drop', value: f.drop ? `${f.drop.pct}%` : DASH, invert: true, context: f.drop && st ? `${formatNumber(f.drop.lost)} left after ${stepName(st.steps[f.drop.at].step)}` : 'nobody left between steps' },
   ]
@@ -96,7 +99,7 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
                   <span className="text-xl font-semibold tabular-nums text-white">{st ? r.value : <SkeletonLine className="h-6 w-16" />}</span>
                   {r.change !== undefined && <span className="shrink-0 cq-[550px]:hidden"><RailDelta change={r.change ?? null} invert={r.invert} /></span>}
                 </span>
-                <span className="mt-0.5 block text-[11px] text-neutral-500">{st ? r.context : ''}</span>
+                <span className="mt-0.5 block text-[11px] text-neutral-500">{st ? r.context ?? <SkeletonLine className="mt-1 h-2.5 w-24 max-w-full" /> : ''}</span>
               </button>
             )
           })}
@@ -136,9 +139,12 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
   )
 }
 
-function beforeLine(prev: { start: string; end: string } | null, v: number | undefined): string {
-  if (!prev) return 'no period before'
-  return v == null ? DASH : `${formatNumber(v)} in the period before`
+/**
+ * The line under a rail figure about the period before, in the Pages page's words (components/pages/list/before.ts):
+ * null while it loads, where the loading mark is drawn, and never a dash in a sentence.
+ */
+function railBefore(state: BeforeState, v: number | undefined): string | null {
+  return beforeLine(state, v == null ? null : formatNumber(v), 'no period before', NOT_MEASURED_BEFORE)
 }
 
 // ── The actions: once per funnel, above the deck (round 4's X1) ─────────────────────────────────────────────────
@@ -251,9 +257,9 @@ function Columns({ stats, step, onStep }: { stats: FunnelStats; step: number | n
               </span>
               <span className="flex min-w-0 items-center gap-1.5 pt-2">
                 <span className={cn('text-xs tabular-nums', on ? 'text-brand-ink' : 'text-neutral-500')}>{i + 1}</span>
-                <span className="truncate text-sm text-white">{stepName(st.step)}</span>
+                <span className="truncate text-sm text-white" title={stepName(st.step)}>{stepName(st.step)}</span>
               </span>
-              <span className="truncate pl-4 text-[11px] text-neutral-500">{stepTarget(st.step)}</span>
+              <span className="truncate pl-4 text-[11px] text-neutral-500" title={stepTarget(st.step)}>{stepTarget(st.step)}</span>
             </button>
             {next && i < n - 1 && (
               <span className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 text-center">
@@ -283,8 +289,8 @@ function StepRows({ stats, step, onStep, onLeft }: { stats: FunnelStats; step: n
               <span className={cn('w-4 shrink-0 text-right text-xs tabular-nums', on ? 'text-brand-ink' : 'text-neutral-500')}>{i + 1}</span>
               <span className="shrink-0 text-neutral-500 [&>svg]:h-4 [&>svg]:w-4">{glyphOf(st.step)}</span>
               <span className="flex w-[34%] min-w-0 shrink-0 flex-col cqmax-[479.98px]:w-[42%]">
-                <span className="truncate text-sm text-white">{stepName(st.step)}</span>
-                <span className="truncate text-[11px] text-neutral-500">{stepTarget(st.step)}</span>
+                <span className="truncate text-sm text-white" title={stepName(st.step)}>{stepName(st.step)}</span>
+                <span className="truncate text-[11px] text-neutral-500" title={stepTarget(st.step)}>{stepTarget(st.step)}</span>
               </span>
               <span className="relative h-2.5 min-w-0 flex-1 bg-white/[0.05]">
                 <span className="absolute inset-y-0 left-0 bg-brand-orange/80" style={{ width: `${Math.max(0.6, share(st.visitors, first))}%` }} />
@@ -315,7 +321,7 @@ function StepRows({ stats, step, onStep, onLeft }: { stats: FunnelStats; step: n
  * of their names carries its step's number before it, as the deck's columns draw it, so no two rows read the same.
  */
 function MoveStep({ step, n, numbered }: { step: FunnelStep; n: number; numbered: boolean }) {
-  const name = <span className="truncate">{stepName(step)}</span>
+  const name = <span className="truncate" title={stepName(step)}>{stepName(step)}</span>
   if (!numbered) return name
   return (
     <span className="flex min-w-0 items-center gap-1.5" data-move-step={n}>

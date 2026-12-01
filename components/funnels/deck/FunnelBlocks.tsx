@@ -173,7 +173,7 @@ export function LeftBlock({ stats, step }: { stats: FunnelStats; step: number })
                 <RowBar width={max > 0 ? (p.visitors / max) * 75 : 0} index={i} />
                 <span className="relative flex min-w-0 flex-1 items-center gap-3 truncate text-sm text-white">
                   {p.path === '/' ? <House className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" /> : <FileText className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />}
-                  <span className="truncate">{p.path}</span>
+                  <span className="truncate" title={p.path}>{p.path}</span>
                 </span>
                 <span className={cn('relative ml-4 w-16 text-right tabular-nums cq-[550px]:w-[84px]', ROW_NUMBER)}>{formatNumber(p.visitors)}</span>
               </div>
