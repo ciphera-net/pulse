@@ -54,6 +54,8 @@ export interface LearnedDynamicParent {
 }
 
 export interface Site {
+  /** The team that owns the site (pulse-api sends it on every site). Optional so an older answer reads as unknown. */
+  organization_id?: string | null
   id: string
   /**
    * Absent from a PUBLIC read of the record (see PublicSite): the public view names no owner. Nothing

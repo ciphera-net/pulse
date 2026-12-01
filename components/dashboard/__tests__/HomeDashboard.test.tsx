@@ -42,8 +42,9 @@ vi.mock('@/lib/api/sites', () => ({
   permanentDeleteSite: (...a: unknown[]) => permanentDeleteSite(...a),
 }))
 
-vi.mock('@/lib/api/billing', () => ({
-  getSubscription: vi.fn().mockResolvedValue(null),
+// The plan and the header's count are HomeDashboard.team-switch.test.tsx's (the real header and hooks run there).
+vi.mock('@/lib/swr/dashboard', () => ({
+  useSubscription: () => ({ data: { plan_id: 'free' }, error: undefined }),
 }))
 
 vi.mock('@/components/sites/FleetHeader', () => ({

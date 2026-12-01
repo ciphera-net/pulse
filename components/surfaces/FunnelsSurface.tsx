@@ -25,6 +25,8 @@ import { useCan } from '@/lib/auth/permissions'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { usePendingKeys } from '@/lib/hold/pending'
 import { canWrite, scopeHref, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
+import { useFeature } from '@/lib/features'
+import FunnelsPage from '@/components/funnels/deck/FunnelsPage'
 
 // * ?prefill=<encodeURIComponent(JSON)> seeds the create modal (journeys lens
 // * cross-link). Parsed defensively — malformed input just opens nothing.
@@ -72,8 +74,30 @@ function FunnelsUnavailable() {
 
 export default function FunnelsSurface() {
   const scope = useSiteScope()
+  // The new Funnels page (beta new-funnels, plan Pulse/docs/plans/24-11-2026-funnels-overhaul-plan.md). Null until /me
+  // answers, so neither page flashes; a public page (the demo, a share link) is never offered a beta and keeps today's.
+  const beta = useFeature('new-funnels')
   if (!servesPage(scope, 'funnels')) return <NotShared scope={scope} />
+  if (beta === null) return <FunnelsListSkeleton />
+  if (beta) return <NewFunnels scope={scope} />
   return <FunnelsList scope={scope} />
+}
+
+/** The new page, given what today's takes from the address: a funnel to start from (the Journeys page) or ?create=1. */
+function NewFunnels({ scope }: { scope: SiteScope }) {
+  const searchParams = useSearchParams()
+  const [prefill] = useState<FunnelPrefill | null>(() => parsePrefill(searchParams.get('prefill')))
+  const [create] = useState(() => searchParams.get('create') === '1')
+  // Consumed once: the editor is open and the address is clean, as on today's page.
+  useEffect(() => {
+    if (!searchParams.get('prefill') && !searchParams.get('create')) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete('prefill')
+    url.searchParams.delete('create')
+    window.history.replaceState({}, '', url.toString())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return <FunnelsPage scope={scope} prefill={prefill} createOnArrival={create} />
 }
 
 function FunnelsList({ scope }: { scope: SiteScope }) {
