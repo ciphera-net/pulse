@@ -27,6 +27,8 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * tracker v1.9.0 (14-11-2026) a save takes effect on the site at once, so the row dates the change.
  * `saved_filter_created` and `saved_filter_deleted` are one row each time a team saves the filters that are on under
  * a name, or deletes such a set (16-11-2026, saved filters): `site_id`, `saved_filter_id` and `name`.
+ * `admin_offer_made` and `admin_offer_withdrawn` are one row each time Ciphera makes the team an offer (a price agreed
+ * with it, accepted at checkout) or withdraws one, from Warden (02-12-2026, PUL-105).
  * `AuditAction` is derived from this list, and `ACTION_LABELS` below closes
  * with `satisfies Record<AuditAction, string>`, so a future action added to
  * either without a label fails to build.
@@ -39,6 +41,8 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  */
 export const AUDIT_ACTIONS = [
   // Written today.
+  'admin_offer_made',
+  'admin_offer_withdrawn',
   'admin_plan_granted',
   'admin_refund_failed',
   'admin_refund_issued',
@@ -119,6 +123,8 @@ export type AuditAction = typeof AUDIT_ACTIONS[number]
  * own alone-mode override below rather than a second entry here.
  */
 export const ACTION_LABELS = {
+  admin_offer_made: 'Made offer (by Ciphera)',
+  admin_offer_withdrawn: 'Withdrew offer (by Ciphera)',
   admin_plan_granted: 'Granted plan (by Ciphera)',
   admin_refund_failed: 'Refund failed (by Ciphera)',
   admin_refund_issued: 'Issued refund (by Ciphera)',

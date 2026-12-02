@@ -36,6 +36,7 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
     // site_analyst_memories_changed (14-11-2026, Analyst's memories turned on or off), plus
     // saved_filter_created and saved_filter_deleted (16-11-2026, saved filters).
     const writtenToday = [
+      'admin_offer_made', 'admin_offer_withdrawn',
       'admin_plan_granted', 'admin_refund_failed', 'admin_refund_issued', 'admin_verdict_revoked',
       'billing_checkout_started', 'billing_payment_method_update_started', 'billing_refund_failed',
       'bunny_connected', 'bunny_disconnected',
@@ -57,7 +58,8 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
       'subscription_cancel_at_period_end', 'subscription_canceled_immediate', 'subscription_plan_changed',
       'subscription_resumed',
     ]
-    expect(writtenToday).toHaveLength(58)
+    // 60 since 02-12-2026: the two offer actions (admin_offer_made, admin_offer_withdrawn).
+    expect(writtenToday).toHaveLength(60)
     // History only (9): no code writes these any more, but production still
     // holds rows carrying them.
     const historyOnly = [
@@ -238,5 +240,14 @@ describe('owner-ruled labels (PULSE-73)', () => {
   it('names an MCP connection as an AI assistant', () => {
     expect(ACTION_LABELS.mcp_connection_created).toBe('Connected AI assistant')
     expect(ACTION_LABELS.mcp_connection_revoked).toBe('Disconnected AI assistant')
+  })
+})
+
+// The two offer rows (02-12-2026) follow the rule the owner ruled for every row done by Ciphera staff (PULSE-73):
+// verb first, and "(by Ciphera)".
+describe('offer labels', () => {
+  it('reads as the other rows done by Ciphera staff', () => {
+    expect(ACTION_LABELS.admin_offer_made).toBe('Made offer (by Ciphera)')
+    expect(ACTION_LABELS.admin_offer_withdrawn).toBe('Withdrew offer (by Ciphera)')
   })
 })

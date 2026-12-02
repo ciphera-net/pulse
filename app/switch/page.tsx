@@ -8,7 +8,8 @@ import { CheckCircle, ClockCountdown, ArrowRight, WarningCircle, Prohibit } from
 import { toast, Button, Spinner, LoadingOverlay, Switcher } from '@ciphera-net/facet'
 import { useAuth } from '@/lib/auth/context'
 import { useSubscription } from '@/lib/swr/dashboard'
-import { getCatalog, getSubscription, changePlan, estimatePlanChange, type PlanChangeEstimate } from '@/lib/api/billing'
+import { getBillingOffer, getCatalog, getSubscription, changePlan, estimatePlanChange, type PlanChangeEstimate } from '@/lib/api/billing'
+import { calendarDay } from '@/components/settings/pages/billing/planState'
 import { PLAN_CATALOG, TRAFFIC_TIERS, eventMeter, getPlanPricing, formatPlanName } from '@/lib/plans'
 import PlanChoiceCard from '@/components/billing/PlanChoiceCard'
 import TierSlider from '@/components/billing/TierSlider'
@@ -50,6 +51,15 @@ function formatEstimateDate(value?: string): string {
 
 function isValidTier(limit: number): boolean {
   return TRAFFIC_TIERS.some((t) => t.value === limit)
+}
+
+/** The calendar day ("YYYY-MM-DD", UTC) a first period paid today ends: the server starts the subscription one
+ *  interval after the payment, so this is what the summary shows as the renewal day. */
+function renewalDayIfPaidToday(interval: string, now: Date): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  if (interval === 'year') d.setUTCFullYear(d.getUTCFullYear() + 1)
+  else d.setUTCMonth(d.getUTCMonth() + 1)
+  return d.toISOString().slice(0, 10)
 }
 
 /**
@@ -110,6 +120,14 @@ function SwitchPlanContent() {
   const searchParams = useSearchParams()
   const { loading: authLoading } = useAuth()
   const { data: subscription, isLoading, mutate: mutateSubscription } = useSubscription()
+  // ?offer=<id> (Settings → Billing's Accept offer, ruling D5 B1): this page opens on its checkout step with the
+  // offer's plan, size and interval fixed, and the checkout charges the offer's first price.
+  const offerParam = searchParams.get('offer')
+  const { data: openOffer, error: offerError, isValidating: offerValidating, mutate: mutateOffer } = useSWR(
+    offerParam ? 'billing-offer' : null,
+    getBillingOffer,
+  )
+  const offer = offerParam && openOffer && openOffer.id === offerParam ? openOffer : null
   const { data: catalog, isLoading: pricesLoading } = useSWR('plan-catalog', getCatalog)
 
   const [step, setStep] = useState(0)
@@ -209,6 +227,8 @@ function SwitchPlanContent() {
   const initialized = useRef(false)
   useEffect(() => {
     if (!subscription || initialized.current) return
+    // With ?offer, wait for the offer: it decides the plan, size and interval.
+    if (offerParam && openOffer === undefined && !offerError) return
     initialized.current = true
 
     const paramInterval = searchParams.get('interval')
@@ -239,6 +259,14 @@ function SwitchPlanContent() {
     if (subscription.tax_id?.country) setCountry(subscription.tax_id.country)
     if (subscription.tax_id?.value) setVatId(subscription.tax_id.value)
 
+    if (offer) {
+      setSelectedPlan(offer.plan_id)
+      setIsYearly(offer.billing_interval === 'year')
+      setSelectedLimit(offer.event_limit)
+      setStep(1)
+      return
+    }
+
     // A valid ?plan deep link (from /pricing) carries a full, deliberate
     // choice — honor it by going straight to the review step.
     if (
@@ -251,13 +279,13 @@ function SwitchPlanContent() {
       setStep(1)
       runEstimate(paramPlan, interval === 'year' ? 'year' : 'month', limit)
     }
-  }, [subscription, searchParams, runEstimate])
+  }, [subscription, searchParams, runEstimate, offerParam, openOffer, offerError, offer])
 
   // * useSubscription's SWR key is null until the auth user resolves, so its
   // * isLoading is FALSE with no data during auth load — redirecting on
   // * !subscription at that moment bounces users with perfectly active
   // * subscriptions (a race observed live). Wait for auth first.
-  if (authLoading || isLoading) {
+  if (authLoading || isLoading || (offerParam && openOffer === undefined && !offerError)) {
     return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
   }
 
@@ -279,6 +307,27 @@ function SwitchPlanContent() {
     )
   }
 
+  // The offer could not be read: an error, never a silent fall back to the price list.
+  if (offerParam && offerError) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
+        <div className="w-full max-w-lg">
+          <SettingsErrorState
+            title="Couldn't load your offer"
+            message="Your plan itself is fine. Try again."
+            onRetry={() => mutateOffer()}
+            retrying={offerValidating}
+          />
+        </div>
+      </div>
+    )
+  }
+  // No open offer with this id any more (withdrawn, accepted or past its last day): Billing shows what holds now.
+  if (offerParam && !offer) {
+    router.replace('/settings/organization/billing')
+    return null
+  }
+
   const status = subscription.subscription_status
   if (status === 'past_due') {
     // past_due: the fix is the payment method, not a new plan — send the user
@@ -292,7 +341,7 @@ function SwitchPlanContent() {
   // cancelled org) means /switch collects billing details and hands off to
   // Mollie, returning HERE — never to the onboarding wizard.
   const canChargeInPlace =
-    Boolean(subscription.has_payment_method) && (status === 'active' || status === 'trialing')
+    !offer && Boolean(subscription.has_payment_method) && (status === 'active' || status === 'trialing')
 
   const currentPlan = subscription.plan_id
   const currentInterval = subscription.billing_interval
@@ -451,8 +500,8 @@ function SwitchPlanContent() {
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 pb-24 sm:pb-12 sm:px-6 lg:px-10">
-      <SwitchStepper currentStep={step} />
-      <div className="w-full max-w-lg">
+      {!offer && <SwitchStepper currentStep={step} />}
+      <div className="w-full max-w-lg" data-offer-checkout={offer ? '' : undefined}>
         <AnimatePresence mode="wait">
 
           {/* Step 1: Select plan */}
@@ -705,11 +754,12 @@ function SwitchPlanContent() {
             >
               <div className="text-center mb-2">
                 <h1 className="text-2xl font-bold tracking-tight text-white">
-                  Complete your subscription
+                  {offer ? 'Accept your offer' : 'Complete your subscription'}
                 </h1>
                 <p className="mt-2 text-sm text-neutral-400 max-w-sm mx-auto">
-                  Review your plan and billing details before paying. You&apos;ll
-                  return here when the payment is done.
+                  {offer
+                    ? 'Check the offer and your billing details, then pay. Mollie sends you back to Billing when the payment is done.'
+                    : <>Review your plan and billing details before paying. You&apos;ll return here when the payment is done.</>}
                 </p>
               </div>
               <div className="relative z-10">
@@ -735,6 +785,12 @@ function SwitchPlanContent() {
                   postalCode={postalCode}
                   onPostalCodeChange={(v) => { setPostalCode(v); setMissingFields((f) => f.filter((k) => k !== 'postal_code')) }}
                   missingFields={missingFields}
+                  offer={offer ? {
+                    id: offer.id,
+                    firstBusinessPrice: offer.first.business_price,
+                    renewal: offer.renewal,
+                    renewsOn: calendarDay(renewalDayIfPaidToday(offer.billing_interval, new Date()), new Date()),
+                  } : undefined}
                 />
               </div>
               <div className="relative z-0">
@@ -751,15 +807,16 @@ function SwitchPlanContent() {
                   city={city}
                   postalCode={postalCode}
                   onMissingFields={setMissingFields}
-                  returnTo="switch"
+                  returnTo={offer ? 'billing' : 'switch'}
+                  offerId={offer?.id}
                 />
               </div>
               <button
                 type="button"
-                onClick={() => setStep(0)}
+                onClick={() => (offer ? router.push('/settings/organization/billing') : setStep(0))}
                 className="w-full text-center text-sm text-neutral-500 hover:text-neutral-400 transition-colors"
               >
-                Back to plan selection
+                {offer ? 'Back to Billing' : 'Back to plan selection'}
               </button>
             </motion.div>
           )}
