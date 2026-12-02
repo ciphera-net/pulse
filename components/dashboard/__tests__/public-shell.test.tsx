@@ -314,12 +314,11 @@ describe('the bars in public mode', () => {
 })
 
 describe('the demo, and only the demo', () => {
-  it('says "Live demo" in the top bar and on the phone, at every width', async () => {
+  it('carries no "Live demo" label in either bar (removed 02-12-2026: the bars look as the product\'s do)', async () => {
     renderPublic(demoScope(), '/demo/uptime')
     await railLinks()
-    // One in the desktop bar, one in the phone's header: the CSS decides which is on screen.
-    expect(screen.getAllByText('Live demo')).toHaveLength(2)
-    for (const el of screen.getAllByText('Live demo')) expect(el.closest('span')?.querySelector('span[aria-hidden="true"]')).not.toBeNull()
+    expect(screen.queryByText('Live demo')).toBeNull()
+    expect(screen.queryByTitle('This is the live demo of Pulse Analytics.')).toBeNull()
   })
 
   it('offers "Try Pulse free" to /signup, in the top window, in both bars', async () => {
@@ -340,7 +339,7 @@ describe('the demo, and only the demo', () => {
     expect(screen.queryByRole('link', { name: 'Try Pulse free' })).toBeNull()
   })
 
-  it('says it on every page of the demo', async () => {
+  it('offers the way out, and no label, on every page of the demo', async () => {
     // One shell, the address changing under it, as it does when somebody navigates.
     const scope = demoScope()
     const tree = () => (
@@ -361,7 +360,7 @@ describe('the demo, and only the demo', () => {
       view.rerender(tree())
       // The crumb follows the address, so the bar has really been drawn again for this one.
       expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent, path).toMatch(new RegExp(`${crumbEnd}$`))
-      expect(screen.getAllByText('Live demo'), path).toHaveLength(2)
+      expect(screen.queryByText('Live demo'), path).toBeNull()
       expect(screen.getAllByRole('link', { name: 'Try Pulse free' }), path).toHaveLength(2)
     }
   })
