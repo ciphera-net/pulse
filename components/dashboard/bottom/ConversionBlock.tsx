@@ -3,15 +3,19 @@
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import { ArrowRight, CaretRight, Funnel as FunnelIcon, Path } from '@phosphor-icons/react'
+import { ArrowRight, CaretRight, Funnel as FunnelIcon, Path, SignIn, Target } from '@phosphor-icons/react'
 import { buttonVariants, Switcher } from '@ciphera-net/facet'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SkeletonLine } from '@/components/skeleton/primitives'
 import { MetricUnitLabel } from '@/components/dashboard/MetricRowStat'
 import { TabMenu } from '@/components/dashboard/TabMenu'
-import { FunnelColumns } from '@/components/funnels/FunnelColumns'
+import { FunnelColumns, formatFunnelPct } from '@/components/funnels/FunnelColumns'
+import { FigureCell, railBefore, StepColumns, type Figure } from '@/components/funnels/deck/DeckParts'
+import { figuresOf } from '@/components/funnels/deck/model'
+import { beforeState, type BeforeState } from '@/components/pages/list/before'
 import { CardFooter, FRAME_CARD, FRAME_CARD_BODY } from '@/lib/dashboard/frame'
+import { useFeature } from '@/lib/features'
 import { parseFiltersFromURL } from '@/lib/filters'
 import { chainThroughLink, chainThroughNode, pathOfNode } from '@/lib/journeys/chain'
 import { layoutSankey, NODE_WIDTH, type SankeyLink } from '@/lib/journeys/sankeyLayout'
@@ -19,8 +23,8 @@ import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { canWrite, memberScope, scopeHref, useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { useFunnelListStats, useFunnels, useJourneyFlow } from '@/lib/swr/dashboard'
 import { cn } from '@/lib/utils'
-import { formatCompactNumber } from '@/lib/utils/format'
-import type { Funnel, FunnelStepStats } from '@/lib/api/funnels'
+import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
+import type { Funnel, FunnelStats, FunnelStepStats } from '@/lib/api/funnels'
 import type { JourneyFlow } from '@/lib/api/journeys'
 
 // ---------------------------------------------------------------------------
@@ -31,7 +35,9 @@ import type { JourneyFlow } from '@/lib/api/journeys'
 // further"):
 //   Funnels   ONE funnel, drawn with the Funnels page's own chart (FunnelColumns), the one most visitors enter
 //             first. A button made as the date button is picks another (R49, R53). A press on the chart opens
-//             that funnel.
+//             that funnel. With the beta new-funnels (ruling R152, 02-12-2026) the funnel is drawn as an opened
+//             funnel's Conversion view on the new Funnels page: its three figures against the period before, then
+//             its step columns (components/funnels/deck/DeckParts, the same code the page draws them with).
 //   Journeys  the Journeys page's flow (lib/journeys/sankeyLayout), small: three steps, four pages each. A hover
 //             on a page or on a path lights its route, as on the Journeys page (R50). A press opens Journeys.
 // Every number is the read the Funnels and the Journeys pages make themselves.
@@ -58,8 +64,40 @@ interface ConversionBlockProps {
   dateRange: { start: string; end: string }
   /** The API period token for a window the server resolves (today, 24h). */
   period?: string
+  /** The period before the dashboard compares with (none for All time, live or a reader with no comparison). */
+  prevRange?: { start: string; end: string } | null
   /** The page's filters, as the page sends them. */
   filters?: string
+}
+
+/**
+ * One funnel as an opened funnel's Conversion view draws it on the new Funnels page (beta new-funnels, R152): its
+ * figures as the page draws a figure, then its step columns. The whole drawing is one link to that funnel.
+ */
+function OneFunnel({ href, name, stats, before, beforeIs }: { href: string; name: string; stats: FunnelStats; before?: FunnelStats; beforeIs: BeforeState }) {
+  const f = figuresOf(stats, before)
+  const figures: Figure[] = [
+    { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: f.conversion == null ? null : formatFunnelPct(f.conversion), change: f.conversionChange, context: f.entered != null && f.completed != null ? `${formatNumber(f.completed)} of ${formatNumber(f.entered)} completed` : '' },
+    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: f.entered == null ? null : formatNumber(f.entered), change: f.enteredChange, context: railBefore(beforeIs, before?.steps[0]?.visitors) },
+    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: f.completed == null ? null : formatNumber(f.completed), change: f.completedChange, context: railBefore(beforeIs, before ? before.steps[before.steps.length - 1]?.visitors : undefined) },
+  ]
+  return (
+    <Link
+      href={href}
+      aria-label={`Open ${name}`}
+      className="flex h-full flex-col overflow-hidden [container-type:inline-size] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange"
+      data-testid="conversion-funnel"
+    >
+      <div className="grid shrink-0 grid-cols-3 border-b border-white/[0.08]" data-conversion-figures="">
+        {figures.map((figure, i) => (
+          <FigureCell key={figure.key} figure={figure} fit="cell" className={cn('px-4 pb-3 pt-0', i === 0 ? 'pl-0' : 'border-l')} />
+        ))}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col pt-3">
+        <StepColumns stats={stats} className="min-h-0" />
+      </div>
+    </Link>
+  )
 }
 
 /**
@@ -85,7 +123,7 @@ function FunnelPicker({ value, options, onChange }: { value: string; options: { 
           data-testid="funnel-picker"
         >
           <FunnelIcon className="text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 truncate">{current?.label}</span>
+          <span className="min-w-0 truncate" title={current?.label}>{current?.label}</span>
           <CaretRight weight="bold" className={cn('text-muted-foreground/70 transition-transform', open && 'rotate-90')} aria-hidden="true" />
         </button>
       </span>
@@ -269,13 +307,29 @@ function MiniFlow({ flow, href }: { flow: JourneyFlow; href: string }) {
   )
 }
 
-/** The loading state at the loaded body's own parts: the chart's four columns, or the flow's three steps. */
-function Loading({ tab }: { tab: Tab }) {
+/**
+ * The loading state at the loaded body's own parts: the chart's four columns (under the beta's three figures), or
+ * the flow's three steps.
+ */
+function Loading({ tab, figures = false }: { tab: Tab; figures?: boolean }) {
   return tab === 'funnels' ? (
-    <div className="flex h-full items-end gap-[8%] px-[6%] pb-12 pt-10" aria-busy="true" data-testid="conversion-loading">
-      {[100, 62, 41, 23].map((height) => (
-        <SkeletonLine key={height} className="flex-1" style={{ height: `${height}%` }} />
-      ))}
+    <div className="flex h-full flex-col" aria-busy="true" data-testid="conversion-loading">
+      {figures && (
+        <div className="grid shrink-0 grid-cols-3 border-b border-white/[0.08] pb-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={cn('flex flex-col gap-2 px-4', i === 0 ? 'pl-0' : 'border-l border-white/[0.08]')}>
+              <SkeletonLine className="h-3 w-20" />
+              <SkeletonLine className="h-6 w-14" />
+              <SkeletonLine className="h-2.5 w-24 max-w-full" />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={cn('flex flex-1 items-end gap-[8%] px-[6%]', figures ? 'pb-10 pt-6' : 'pb-12 pt-10')}>
+        {[100, 62, 41, 23].map((height) => (
+          <SkeletonLine key={height} className="flex-1" style={{ height: `${height}%` }} />
+        ))}
+      </div>
     </div>
   ) : (
     <div className="flex h-full justify-between pt-6" aria-busy="true" data-testid="conversion-loading">
@@ -290,11 +344,20 @@ function Loading({ tab }: { tab: Tab }) {
   )
 }
 
-export default function ConversionBlock({ siteId, dateRange, period, filters }: ConversionBlockProps) {
+export default function ConversionBlock({ siteId, dateRange, period, prevRange, filters }: ConversionBlockProps) {
   const scope = useOptionalSiteScope() ?? memberScope(siteId)
   const [tab, setTab] = useState<Tab>('funnels')
   const { data: funnels, error: funnelsError, mutate: retryFunnels } = useFunnels(siteId)
   const { data: funnelStats, error: statsError, mutate: retryStats } = useFunnelListStats(siteId, dateRange.start, dateRange.end, filters, period)
+  // The beta new-funnels draws the funnel as the new Funnels page does (R152). Null until /me answers: the block
+  // waits rather than flash today's chart. A public page (the demo, a share link) is offered no beta.
+  const beta = useFeature('new-funnels')
+  // The period before, for the figures' changes: asked only with the beta on and a period the dashboard compares
+  // with, and kept as the Funnels page keeps it (loading draws the loading mark, a failed read says so).
+  const asksBefore = beta === true && Boolean(prevRange)
+  const { data: prevListRead, error: prevListError } = useFunnelListStats(asksBefore ? siteId : '', prevRange?.start ?? '', prevRange?.end ?? '', filters)
+  const beforeIs = beforeState(asksBefore, prevListRead, prevListError)
+  const prevList = beforeIs === 'ready' ? prevListRead : undefined
 
   // Journeys: asked for only once its tab has been opened (the widest read of the block), and never under a
   // filter it cannot apply.
@@ -329,8 +392,8 @@ export default function ConversionBlock({ siteId, dateRange, period, filters }: 
   if (tab === 'funnels') {
     if (funnelsError || statsError) {
       failed = { title: "Couldn't load funnels", retry: () => { void retryFunnels(); void retryStats() } }
-    } else if (!ranked) {
-      body = <Loading tab="funnels" />
+    } else if (!ranked || beta === null) {
+      body = <Loading tab="funnels" figures={beta === true} />
     } else if (ranked.length === 0 || !current) {
       empty = {
         icon: <FunnelIcon />,
@@ -344,9 +407,13 @@ export default function ConversionBlock({ siteId, dateRange, period, filters }: 
       right = ranked.length > 1
         ? <FunnelPicker value={current.funnel.id} options={ranked.map((r) => ({ value: r.funnel.id, label: r.funnel.name }))} onChange={setPicked} />
         : <span className="min-w-0 max-w-[240px] truncate text-xs text-neutral-400" data-testid="funnel-name">{current.funnel.name}</span>
-      if (current.entered > 0) {
+      const href = scopeHref(scope, 'funnels', `/${current.funnel.id}`)
+      const stats = funnelStats?.[current.funnel.id]
+      if (current.entered > 0 && beta && stats) {
+        body = <OneFunnel href={href} name={current.funnel.name} stats={stats} before={prevList?.[current.funnel.id]} beforeIs={beforeIs} />
+      } else if (current.entered > 0) {
         body = (
-          <Link href={scopeHref(scope, 'funnels', `/${current.funnel.id}`)} aria-label={`Open ${current.funnel.name}`} className="block h-full overflow-hidden" data-testid="conversion-chart">
+          <Link href={href} aria-label={`Open ${current.funnel.name}`} className="block h-full overflow-hidden" data-testid="conversion-chart">
             <FunnelColumns steps={current.steps} />
           </Link>
         )

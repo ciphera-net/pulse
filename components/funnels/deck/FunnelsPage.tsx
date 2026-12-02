@@ -47,6 +47,7 @@ import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { siteDaysCaption } from '@/lib/utils/timezones'
 import { cn } from '@/lib/utils'
+import { FigureCell, type Figure } from './DeckParts'
 import OpenedFunnel from './OpenedFunnel'
 import { completed, conversion, conversionChange, entered, siteFiguresOf, stepName } from './model'
 
@@ -348,7 +349,7 @@ function Strip({ list, prevList, before, funnels }: { list?: Record<string, Funn
   const said = (v: number, none: string) => (before === 'ready' ? `${formatNumber(v)} the period before` : before === 'failed' ? BEFORE_DID_NOT_LOAD : before === 'loading' ? null : none)
   const pIn = prevList ? Object.values(prevList).reduce((n, x) => n + (entered(x) ?? 0), 0) : 0
   const pOut = prevList ? Object.values(prevList).reduce((n, x) => n + (completed(x) ?? 0), 0) : 0
-  const figures: { key: string; icon: React.ReactNode; label: string; value: string | null; change: PctChangeResult; invert?: boolean; context: string | null }[] = [
+  const figures: Figure[] = [
     { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, change: s?.enteredChange ?? null, context: s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
     { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, change: s?.completedChange ?? null, context: s ? said(pOut, 'the funnels completed') : null },
     { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), change: s?.conversionChange ?? null, context: s ? 'of every visitor who entered a funnel' : null },
@@ -358,20 +359,7 @@ function Strip({ list, prevList, before, funnels }: { list?: Record<string, Funn
     <div className="[container-type:inline-size]">
       <section className={`${FRAME_SURFACE} grid grid-cols-2 cq-[880px]:grid-cols-4`} aria-label="Every funnel at a glance" data-funnels-strip="">
         {figures.map((f, i) => (
-          <div key={f.key} className={cn('min-w-0 border-white/[0.08] px-5 py-4', 'cqmax-[879.98px]:odd:border-r cqmax-[879.98px]:[&:nth-child(-n+2)]:border-b', i > 0 && 'cq-[880px]:border-l')}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 text-[13px] text-neutral-400">
-                <span className="shrink-0 [&>svg]:h-4 [&>svg]:w-4">{f.icon}</span>
-                <span className="truncate">{f.label}</span>
-              </span>
-              <span className="shrink-0 cqmax-[479.98px]:hidden"><RailDelta change={f.change} invert={f.invert} /></span>
-            </div>
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <span className="text-xl font-semibold tabular-nums text-white">{f.value ?? <span className="text-neutral-600">{DASH}</span>}</span>
-              <span className="hidden shrink-0 cqmax-[479.98px]:inline"><RailDelta change={f.change} invert={f.invert} /></span>
-            </div>
-            <div className="mt-0.5 min-h-4 text-[11px] text-neutral-500">{f.context ?? <SkeletonLine className="mt-1 h-2.5 w-24 max-w-full" />}</div>
-          </div>
+          <FigureCell key={f.key} figure={f} className={cn('cqmax-[879.98px]:odd:border-r cqmax-[879.98px]:[&:nth-child(-n+2)]:border-b', i > 0 && 'cq-[880px]:border-l')} />
         ))}
       </section>
     </div>

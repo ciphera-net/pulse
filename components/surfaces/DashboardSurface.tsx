@@ -724,6 +724,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
           // One denominator for every block's % (F9): the range's true totals, filtered exactly as the rows are.
           rangeTotals={{ pageviews: stats.pageviews, visitors: stats.visitors }}
           previousVisitors={prevStats?.visitors ?? null}
+          prevRange={prevRange}
           filtersParam={filtersParam}
           onCardFilter={onCardFilter}
           outboundOff={outboundOff}

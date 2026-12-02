@@ -1,8 +1,9 @@
 'use client'
 
 // An opened funnel on the new Funnels page (beta new-funnels, 01-12-2026, rulings R140, R141, R144, R145): B, the
-// deck. A rail of five figures switches the view beside it; two blocks under it break the funnel down. The funnel's
-// actions sit once, in a line above the deck (round 4's X1, the recommended answer, until round 4 is decided).
+// deck. A rail of four figures switches the view beside it; two blocks under it break the funnel down. The funnel's
+// actions sit once, in a line above the deck (X1, ruling R150). The Conversion view's columns are shared with the
+// dashboard's Funnels block (DeckParts, R152).
 //
 // No Biggest drop here or in the strip (R147, 02-12-2026). Time to convert draws round 4's T2 (Step by step) until
 // its options round (R148) is decided, then the picked view.
@@ -21,7 +22,7 @@ import { RailDelta } from '@/components/funnels/FunnelRail'
 import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { PREV_DASH, PREV_INK } from '@/components/pages/list/PageTrend'
 import { SkeletonLine } from '@/components/skeletons'
-import { beforeLine, beforeState, NOT_MEASURED_BEFORE, type BeforeState } from '@/components/pages/list/before'
+import { beforeState } from '@/components/pages/list/before'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import type { DimensionFilter } from '@/lib/filters'
 import type { Funnel, FunnelStats, FunnelStep } from '@/lib/api/funnels'
@@ -30,6 +31,7 @@ import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
 import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { cn } from '@/lib/utils'
+import { railBefore, StepColumns } from './DeckParts'
 import { LeftBlock, WhoBlock, type BlockRange } from './FunnelBlocks'
 import { completedSeries, figuresOf, formatDuration, repeatedMoves, share, stepName, stepTarget } from './model'
 
@@ -117,7 +119,7 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
                 : metric === 'time' ? <StepWaits stats={st} />
                     : (
                       <>
-                        <div className="hidden flex-1 flex-col cq-[960px]:flex"><Columns stats={st} step={step} onStep={(i) => setStep(step === i ? null : i)} /></div>
+                        <div className="hidden flex-1 flex-col cq-[960px]:flex"><StepColumns stats={st} step={step} onStep={(i) => setStep(step === i ? null : i)} /></div>
                         <div className="cq-[960px]:hidden"><StepRows stats={st} step={step} onStep={(i) => setStep(step === i ? null : i)} onLeft={(i) => setStep(i + 1)} /></div>
                       </>
                     )}
@@ -133,14 +135,6 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
       )}
     </div>
   )
-}
-
-/**
- * The line under a rail figure about the period before, in the Pages page's words (components/pages/list/before.ts):
- * null while it loads, where the loading mark is drawn, and never a dash in a sentence.
- */
-function railBefore(state: BeforeState, v: number | undefined): string | null {
-  return beforeLine(state, v == null ? null : formatNumber(v), 'no period before', NOT_MEASURED_BEFORE)
 }
 
 // ── The actions: once per funnel, above the deck (round 4's X1) ─────────────────────────────────────────────────
@@ -226,45 +220,6 @@ function Trend({ metric, trends, prevTrends }: { metric: 'entered' | 'completed'
         }}
       />
     </AreaChart>
-  )
-}
-
-/** Conversion: one column a step, its share of those who entered; between two columns, the drop and the time. */
-function Columns({ stats, step, onStep }: { stats: FunnelStats; step: number | null; onStep: (i: number) => void }) {
-  const first = stats.steps[0]?.visitors ?? 0
-  const n = stats.steps.length
-  return (
-    <div className="flex min-h-[300px] flex-1 items-stretch" data-funnel-columns="">
-      {stats.steps.map((st, i) => {
-        const h = share(st.visitors, first)
-        const next = stats.steps[i + 1]
-        const on = step === i
-        return (
-          <div key={i} className="flex min-w-0 flex-1 items-stretch">
-            <button type="button" onClick={() => onStep(i)} aria-pressed={on} className="group flex min-w-0 flex-1 flex-col rounded-none px-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange" data-funnel-column={i}>
-              <span className="flex items-baseline gap-1.5 pb-1.5">
-                <span className="text-lg font-semibold tabular-nums text-white">{formatCompactNumber(st.visitors)}</span>
-                <span className="text-xs tabular-nums text-neutral-500">{formatFunnelPct(h)}</span>
-              </span>
-              <span className={cn('relative flex-1 transition-colors duration-fast ease-apple', on ? 'bg-white/[0.08]' : 'bg-white/[0.04] group-hover:bg-white/[0.06]')}>
-                <span className={cn('absolute inset-x-0 bottom-0', on ? 'bg-brand-orange' : 'bg-brand-orange/75')} style={{ height: `${Math.max(0.8, h)}%` }} />
-              </span>
-              <span className="flex min-w-0 items-center gap-1.5 pt-2">
-                <span className={cn('text-xs tabular-nums', on ? 'text-brand-ink' : 'text-neutral-500')}>{i + 1}</span>
-                <span className="truncate text-sm text-white" title={stepName(st.step)}>{stepName(st.step)}</span>
-              </span>
-              <span className="truncate pl-4 text-[11px] text-neutral-500" title={stepTarget(st.step)}>{stepTarget(st.step)}</span>
-            </button>
-            {next && i < n - 1 && (
-              <span className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 text-center">
-                <span className="text-xs font-medium tabular-nums text-red-400">−{formatFunnelPct(share(st.visitors - next.visitors, st.visitors))}</span>
-                <span className="text-[10px] tabular-nums text-neutral-500">{formatDuration(next.median_step_seconds)}</span>
-              </span>
-            )}
-          </div>
-        )
-      })}
-    </div>
   )
 }
 

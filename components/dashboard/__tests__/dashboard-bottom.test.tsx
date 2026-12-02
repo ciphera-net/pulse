@@ -43,6 +43,10 @@ vi.mock('@/lib/swr/dashboard', () => ({
   usePerformanceLatest: (...a: unknown[]) => h.usePerformanceLatest(...a),
   usePerformanceConfig: (...a: unknown[]) => h.usePerformanceConfig(...a),
 }))
+// The beta new-funnels (R152): off unless a test says otherwise. Not in `h`, whose reset answers every hook with an
+// object, which a flag would read as on.
+const flags = vi.hoisted(() => ({ useFeature: vi.fn() }))
+vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => flags.useFeature(flag) }))
 vi.mock('@/lib/skeleton/band', () => ({ registerBar: () => () => undefined }))
 // Data behaviour, not motion: the cascade renders plain so no exit animation holds a row in jsdom.
 vi.mock('@/components/dashboard/Cascade', () => ({
@@ -51,8 +55,10 @@ vi.mock('@/components/dashboard/Cascade', () => ({
   RowBar: ({ width }: { width: number }) => <div data-testid="row-bar" data-width={width} />,
 }))
 // The dial and the trace draw themselves; here only what they are handed matters.
-// The funnel is drawn with the Funnels page's own chart; here only the steps it is handed matter.
-vi.mock('@/components/funnels/FunnelColumns', () => ({
+// The funnel is drawn with the Funnels page's own chart; here only the steps it is handed matter. Its percentage rule
+// stays the real one: the beta's figures and columns print with it.
+vi.mock('@/components/funnels/FunnelColumns', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/funnels/FunnelColumns')>()),
   FunnelColumns: ({ steps }: { steps: { visitors: number }[] }) => <div data-testid="funnel-columns" data-visitors={steps.map((s) => s.visitors).join(',')} />,
 }))
 // The funnel picker's menu (components/dashboard/TabMenu) enters as the date menu does: the shared stand-in lets a
@@ -77,6 +83,7 @@ const inFrame = (ui: React.ReactElement, scope?: SiteScope) =>
 
 beforeEach(() => {
   for (const hook of Object.values(h)) hook.mockReset().mockReturnValue(idle)
+  flags.useFeature.mockReset().mockReturnValue(false)
 })
 
 // ─── What converts ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -206,6 +213,85 @@ describe('ConversionBlock: Funnels (R47, R49, R53)', () => {
   it('has no Goals tab: a goal is an event with a name, and its row is the Events block\'s (R37)', () => {
     inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} />)
     expect(screen.getAllByRole('radio').map((t) => t.textContent)).toEqual(['Funnels', 'Journeys'])
+  })
+})
+
+describe('ConversionBlock: one funnel as the Funnels page draws it (beta new-funnels, R152)', () => {
+  const step = (name: string, value: string) => ({ name, value, category: 'page', type: 'exact' }) as never
+  /** A funnel's stats with named steps and the median wait before each step after the first. */
+  const named = (...rows: [string, number, number | null][]) => ({
+    funnel_id: '',
+    steps: rows.map(([name, visitors, wait], i) => ({ step: step(name, `/${name.toLowerCase()}`), visitors, dropoff: null, conversion: i === 0 ? 100 : (visitors / rows[0][1]) * 100, exit_pages: [], median_step_seconds: wait })),
+  })
+  const funnels = [funnel('f-a', 'Signup'), funnel('f-b', 'Checkout')]
+  const now = { 'f-a': named(['Pricing', 200, null], ['Form', 80, 90], ['Done', 20, 30]), 'f-b': named(['Cart', 50, null], ['Paid', 40, 60]) }
+  const before = { 'f-a': named(['Pricing', 250, null], ['Form', 90, 90], ['Done', 25, 30]), 'f-b': named(['Cart', 40, null], ['Paid', 30, 60]) }
+  const prevRange = { start: '2026-09-16', end: '2026-10-15' }
+  /** The list read answers the range it is asked for: the period before's dates get the period before. */
+  const loaded = () => {
+    h.useFunnels.mockReturnValue(answer(funnels))
+    h.useFunnelListStats.mockImplementation((site: string, start: string) => (!site ? idle : start === prevRange.start ? answer(before) : answer(now)))
+  }
+  const figure = (key: string) => document.querySelector(`[data-conversion-figures] [data-funnel-figure="${key}"]`)?.textContent ?? null
+
+  it('draws the funnel most visitors enter as an opened funnel\'s Conversion view: three figures, then a column a step', () => {
+    flags.useFeature.mockReturnValue(true)
+    loaded()
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} prevRange={prevRange} />)
+    expect(flags.useFeature).toHaveBeenCalledWith('new-funnels')
+    expect(chartSteps()).toBeNull()
+    expect([...document.querySelectorAll('[data-conversion-figures] [data-funnel-figure]')].map((f) => f.getAttribute('data-funnel-figure'))).toEqual(['conversion', 'entered', 'completed'])
+    expect(figure('conversion')).toContain('10%')
+    expect(figure('conversion')).toContain('20 of 200 completed')
+    expect(figure('entered')).toContain('200')
+    expect(figure('completed')).toContain('20')
+    const link = screen.getByRole('link', { name: 'Open Signup' })
+    expect(link.getAttribute('href')).toBe('/sites/site-1/funnels/f-a')
+    // The deck's own columns, one a step, inside the one link: none of them is a button of its own.
+    const columns = link.querySelectorAll('[data-funnel-column]')
+    expect([...columns].map((c) => c.textContent)).toEqual([expect.stringContaining('Pricing'), expect.stringContaining('Form'), expect.stringContaining('Done')])
+    expect(within(link).queryAllByRole('button')).toHaveLength(0)
+    // Between two steps, the drop and the median wait, as the deck draws them.
+    expect(link.textContent).toContain('−60%')
+    expect(link.textContent).toContain('1m 30s')
+    expect(link.textContent).toContain('−75%')
+    expect(link.textContent).toContain('30s')
+  })
+
+  it('compares with the period before the dashboard compares with, under the same filters', () => {
+    flags.useFeature.mockReturnValue(true)
+    loaded()
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} prevRange={prevRange} filters="device==mobile" />)
+    expect(h.useFunnelListStats).toHaveBeenCalledWith(SITE, prevRange.start, prevRange.end, 'device==mobile')
+    expect(figure('entered')).toContain('250 in the period before')
+    expect(figure('completed')).toContain('25 in the period before')
+    // 200 against 250: down a fifth.
+    expect(figure('entered')).toContain('20%')
+  })
+
+  it('asks for no period before when the dashboard compares with none, and says so', () => {
+    flags.useFeature.mockReturnValue(true)
+    loaded()
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} prevRange={null} />)
+    expect(h.useFunnelListStats.mock.calls.filter(([site]) => site).every(([, start]) => start === dateRange.start)).toBe(true)
+    expect(figure('entered')).toContain('no period before')
+  })
+
+  it('waits for the answer on betas rather than flash today\'s chart', () => {
+    flags.useFeature.mockReturnValue(null)
+    loaded()
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} prevRange={prevRange} />)
+    expect(screen.getByTestId('conversion-loading')).toBeTruthy()
+    expect(chartSteps()).toBeNull()
+    expect(screen.queryByTestId('conversion-funnel')).toBeNull()
+  })
+
+  it('keeps today\'s chart without the beta, and asks for no period before', () => {
+    loaded()
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} prevRange={prevRange} />)
+    expect(chartSteps()).toBe('200,80,20')
+    expect(screen.queryByTestId('conversion-funnel')).toBeNull()
+    expect(h.useFunnelListStats.mock.calls.some(([site, start]) => site && start === prevRange.start)).toBe(false)
   })
 })
 

@@ -24,15 +24,17 @@ interface DashboardBottomProps {
   dateRange: { start: string; end: string }
   /** The API period token for a window the server resolves (today, 24h). */
   period?: string
+  /** The period before the dashboard compares with (none for All time, live or a reader with no comparison). */
+  prevRange?: { start: string; end: string } | null
   /** The page's filters, as the page sends them. */
   filters?: string
 }
 
-export default function DashboardBottom({ siteId, dateRange, period, filters }: DashboardBottomProps) {
+export default function DashboardBottom({ siteId, dateRange, period, prevRange, filters }: DashboardBottomProps) {
   return (
     <>
       <div className="grid gap-3 lg:grid-cols-2 [&>*]:min-w-0" data-dashboard-bottom="pair">
-        <ConversionBlock siteId={siteId} dateRange={dateRange} period={period} filters={filters} />
+        <ConversionBlock siteId={siteId} dateRange={dateRange} period={period} prevRange={prevRange} filters={filters} />
         <WeekHeat siteId={siteId} dateRange={dateRange} filters={filters} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0" data-dashboard-bottom="tiles">
