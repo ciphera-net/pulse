@@ -2,9 +2,11 @@ import type { Invoice, PriceCatalog, SubscriptionDetails } from '@/lib/api/billi
 import { ApiError } from '@/lib/api/client'
 import {
   FREE_EVENT_LIMIT,
+  FREE_SITE_LIMIT,
   eventMeter,
   formatPlanName,
   formatRetentionMonths,
+  formatSiteCount,
   getMaxRetentionMonthsForPlan,
   getPeriodPriceCents,
 } from '@/lib/plans'
@@ -44,7 +46,7 @@ export const formatCount = (n: number) => n.toLocaleString('en-GB')
 export const FREE_RETENTION = formatRetentionMonths(getMaxRetentionMonthsForPlan('free'))
 
 /** The free plan's facts, in every line that names it (copy deck §10.9, R26). */
-export const FREE_FACTS = `${formatCount(FREE_EVENT_LIMIT)} events a month, 1 site, and data kept for ${FREE_RETENTION}`
+export const FREE_FACTS = `${formatCount(FREE_EVENT_LIMIT)} events a month, ${formatSiteCount(FREE_SITE_LIMIT)}, and data kept for ${FREE_RETENTION}`
 
 /**
  * ONE state for the plan, and one message for it (copy deck §10.2). The order is the rule: a payment that is past due

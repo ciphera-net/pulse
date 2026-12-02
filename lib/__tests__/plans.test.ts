@@ -3,7 +3,12 @@ import type { PriceCatalog } from '@/lib/api/billing'
 import {
   formatPlanName,
   FREE_EVENT_LIMIT,
+  FREE_PLAN,
+  FREE_SITE_LIMIT,
+  BUSINESS_SITE_LIMIT,
   PLAN_CATALOG,
+  PLAN_FEATURE_MATRIX,
+  formatSiteCount,
   getPeriodPriceCents,
   getPlanPricing,
   getSitesLimitForPlan,
@@ -92,23 +97,66 @@ describe('PLAN_CATALOG (11-09-2026: one purchasable plan)', () => {
 })
 
 describe('business plan limits (inherits the former team tier)', () => {
-  it('gets 5 sites, 24 months max retention, and retention options topping out at 24', () => {
-    expect(getSitesLimitForPlan('business')).toBe(5)
+  it('gets 25 sites, 24 months max retention, and retention options topping out at 24', () => {
+    expect(getSitesLimitForPlan('business')).toBe(25)
     expect(getMaxRetentionMonthsForPlan('business')).toBe(24)
     const options = getRetentionOptionsForPlan('business')
     expect(Math.max(...options.map((o) => o.value))).toBe(24)
   })
 
-  it('resolves startups like team: 5 sites, 24 months max retention', () => {
-    expect(getSitesLimitForPlan('startups')).toBe(5)
+  it('resolves startups like team: 25 sites, 24 months max retention', () => {
+    expect(getSitesLimitForPlan('startups')).toBe(25)
+    expect(getSitesLimitForPlan('startups')).toBe(getSitesLimitForPlan('team'))
     expect(getMaxRetentionMonthsForPlan('startups')).toBe(24)
   })
 
-  it('resolves nonprofit like open source: 5 sites, 24 months max retention, named "Nonprofit"', () => {
-    expect(getSitesLimitForPlan('nonprofit')).toBe(5)
+  it('resolves nonprofit like open source: 25 sites, 24 months max retention, named "Nonprofit"', () => {
+    expect(getSitesLimitForPlan('nonprofit')).toBe(25)
+    expect(getSitesLimitForPlan('nonprofit')).toBe(getSitesLimitForPlan('opensource'))
     expect(getMaxRetentionMonthsForPlan('nonprofit')).toBe(24)
     expect(Math.max(...getRetentionOptionsForPlan('nonprofit').map((o) => o.value))).toBe(24)
     expect(formatPlanName('nonprofit')).toBe('Nonprofit')
+  })
+})
+
+describe('site limits (raised 02-12-2026: free 1 to 5, business 5 to 25)', () => {
+  it('pins every plan, as the server\'s own table has them', () => {
+    expect(getSitesLimitForPlan('free')).toBe(5)
+    expect(getSitesLimitForPlan(null)).toBe(5)
+    expect(getSitesLimitForPlan(undefined)).toBe(5)
+    expect(getSitesLimitForPlan('solo')).toBe(5)
+    expect(getSitesLimitForPlan('pioneer')).toBe(25)
+    expect(getSitesLimitForPlan('team')).toBe(25)
+    expect(getSitesLimitForPlan('opensource')).toBe(25)
+    expect(getSitesLimitForPlan('startups')).toBe(25)
+    expect(getSitesLimitForPlan('nonprofit')).toBe(25)
+    expect(getSitesLimitForPlan('business')).toBe(25)
+    // A legacy Stripe plan id stays uncapped, as on the server.
+    expect(getSitesLimitForPlan('price_1abc')).toBeNull()
+  })
+
+  it('keeps every granted plan above free and level with business, and solo level with free', () => {
+    const free = getSitesLimitForPlan('free') as number
+    for (const plan of ['pioneer', 'team', 'opensource', 'startups', 'nonprofit']) {
+      expect(getSitesLimitForPlan(plan)).toBe(getSitesLimitForPlan('business'))
+      expect(getSitesLimitForPlan(plan) as number).toBeGreaterThan(free)
+    }
+    expect(getSitesLimitForPlan('solo')).toBe(free)
+  })
+
+  it('names the two sold plans\' limits once, and every plan line reads them', () => {
+    expect(FREE_SITE_LIMIT).toBe(getSitesLimitForPlan('free'))
+    expect(BUSINESS_SITE_LIMIT).toBe(getSitesLimitForPlan('business'))
+    expect(FREE_PLAN.highlights[0]).toBe('5 sites')
+    expect(PLAN_CATALOG[0].highlights[0]).toBe('Up to 25 sites')
+    const sites = PLAN_FEATURE_MATRIX[0].rows.find((r) => r.label === 'Sites')
+    expect(sites?.values).toEqual({ free: '5', business: 'Up to 25' })
+  })
+
+  it('words a count of sites', () => {
+    expect(formatSiteCount(1)).toBe('1 site')
+    expect(formatSiteCount(5)).toBe('5 sites')
+    expect(formatSiteCount(25)).toBe('25 sites')
   })
 })
 

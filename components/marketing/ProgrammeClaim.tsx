@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ArrowRightIcon, Button } from '@ciphera-net/facet'
 import apiRequest, { ApiError } from '@/lib/api/client'
+import { formatSiteCount, getSitesLimitForPlan } from '@/lib/plans'
 import { useTeamState } from '@/lib/hooks/useTeamState'
 
 // The claim leg of the free programmes' plans (open source, startups, nonprofits) (design doc §4c): the approval email
@@ -23,25 +24,33 @@ import { useTeamState } from '@/lib/hooks/useTeamState'
 // following /startups/claim must never read "Open Source plan".
 export type Programme = 'opensource' | 'startups' | 'nonprofit'
 
+// A granted plan's sites, read from the plan table so this page cannot state a limit the plan does not have. A
+// programme the table does not cap is a fault in the table, and it fails here instead of printing a wrong number.
+function sitesOf(programme: Programme): string {
+  const limit = getSitesLimitForPlan(programme)
+  if (limit === null) throw new Error(`the ${programme} plan has no site limit`)
+  return formatSiteCount(limit)
+}
+
 const PROGRAMME_COPY: Record<Programme, { eyebrow: string; plan: string; heading: string; terms: string }> = {
   opensource: {
     eyebrow: 'Open source',
     plan: 'Open Source plan',
     heading: 'open-source',
-    terms: 'five sites, 100,000 events a month, 2-year retention, every feature, €0.',
+    terms: `${sitesOf('opensource')}, 100,000 events a month, 2-year retention, every feature, €0.`,
   },
   startups: {
     eyebrow: 'Startups',
     plan: 'Startups plan',
     heading: 'startups',
-    terms: 'five sites, 100,000 events a month, 2-year retention, every feature, €0 for a year.',
+    terms: `${sitesOf('startups')}, 100,000 events a month, 2-year retention, every feature, €0 for a year.`,
   },
   nonprofit: {
     eyebrow: 'Nonprofits',
     plan: 'Nonprofit plan',
     heading: 'nonprofit',
     terms:
-      'five sites, 100,000 events a month, 2-year retention, every feature, €0 for as long as your organisation qualifies, with a yearly check-in.',
+      `${sitesOf('nonprofit')}, 100,000 events a month, 2-year retention, every feature, €0 for as long as your organisation qualifies, with a yearly check-in.`,
   },
 }
 

@@ -87,7 +87,7 @@ import { toast } from '@ciphera-net/facet'
 import { deferred, resetDeferred, commitLast, undoLast } from '@/lib/hold/__tests__/facetHoldStandIn'
 import BillingPage from '../BillingPage'
 
-const FREE = '10,000 events a month, 1 site, and data kept for 6 months'
+const FREE = '10,000 events a month, 5 sites, and data kept for 6 months'
 
 // GET /api/billing/catalog, three tiers of list A+ (07-11-2026): cents with VAT, the year the server's own figure.
 const tier = (limit: number, month: number, monthBusiness: number, yearBusiness: number) => ({

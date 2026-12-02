@@ -1,7 +1,7 @@
 /**
  * Shared plan and traffic tier definitions for pricing and billing (Change plan).
  * Two plans are sold since 11-09-2026: free (Personal) and business (Business).
- * business inherits the former team plan's entitlements (5 sites, 24 months). solo and
+ * business inherits the former team plan's entitlements (24 months; 25 sites since 02-12-2026). solo and
  * team are retired as purchasable but stay valid ids for existing rows; their constants
  * remain exported for the legacy switch arms below. limit 10k–10M; month/year interval.
  */
@@ -36,19 +36,35 @@ export function formatPlanName(planId?: string | null): string {
   return planId.charAt(0).toUpperCase() + planId.slice(1)
 }
 
-/** Sites limit per plan. */
+/**
+ * How many sites the two sold plans allow (raised 02-12-2026: Personal was 1, Business was 5). Every line that states
+ * one of them reads it from here, as FREE_EVENT_LIMIT is read: do not write "5 sites" or "25 sites" at a call site.
+ */
+export const FREE_SITE_LIMIT = 5
+export const BUSINESS_SITE_LIMIT = 25
+
+/** A count of sites as the plan lines word it: "1 site", "5 sites". */
+export function formatSiteCount(count: number): string {
+  return `${count} ${count === 1 ? 'site' : 'sites'}`
+}
+
+/**
+ * Sites limit per plan, mirroring the server's own table (the server is what enforces it, when a site is added).
+ * Raised 02-12-2026: free 1 to 5 and business 5 to 25. The granted plans and the retired team plan follow business at
+ * 25, since left at 5 and 3 they would have sat at or below free; the retired solo plan follows free.
+ */
 export function getSitesLimitForPlan(planId: string | null | undefined): number | null {
-  if (!planId || planId === 'free') return 1
+  if (!planId || planId === 'free') return FREE_SITE_LIMIT
   switch (planId) {
-    case 'solo': return 1
-    case 'pioneer': return 3
-    // business inherits team's 5-site cap (11-09-2026). Each grant tier gets its
+    case 'solo': return 5
+    case 'pioneer': return 25
+    // business inherits team's cap (11-09-2026). Each grant tier gets its
     // own arm so a future edit to one can't silently move the others.
-    case 'business': return 5
-    case 'team': return 5
-    case 'opensource': return 5
-    case 'startups': return 5
-    case 'nonprofit': return 5
+    case 'business': return BUSINESS_SITE_LIMIT
+    case 'team': return 25
+    case 'opensource': return 25
+    case 'startups': return 25
+    case 'nonprofit': return 25
     default: return null
   }
 }
@@ -81,7 +97,7 @@ export const FREE_PLAN: PlanCatalogEntry = {
   name: 'Personal',
   description: 'For personal sites and side projects',
   highlights: [
-    '1 site',
+    formatSiteCount(FREE_SITE_LIMIT),
     `${FREE_EVENT_LIMIT.toLocaleString('en-US')} events/mo`,
     '6-month data retention',
     'Every feature included',
@@ -101,7 +117,7 @@ export const PLAN_CATALOG: PlanCatalogEntry[] = [
     description: 'For larger organizations',
     popular: true,
     highlights: [
-      'Up to 5 sites',
+      `Up to ${formatSiteCount(BUSINESS_SITE_LIMIT)}`,
       'Your event tier',
       '2-year data retention',
       'Email replies within one working day',
@@ -151,7 +167,7 @@ export const PLAN_FEATURE_MATRIX: PlanFeatureGroup[] = [
       // paid-plan cells read the live tier slider, so it can't be static here.
       {
         label: 'Sites',
-        values: { free: '1', business: 'Up to 5' },
+        values: { free: String(FREE_SITE_LIMIT), business: `Up to ${BUSINESS_SITE_LIMIT}` },
       },
       {
         label: 'Data retention',
