@@ -4,6 +4,7 @@
 
 import type { FunnelStep, StepPropertyFilter } from '@/lib/api/funnels'
 import type { JourneyFlow } from '@/lib/api/journeys'
+import { eventName, isAutomatic } from '@/lib/dashboard/events'
 
 export type Kind = 'page' | 'event' | 'outbound'
 export type Match = 'exact' | 'contains' | 'regex'
@@ -40,7 +41,8 @@ export function draftOf(st: StepIn, id: number): Draft {
 export function defaultName(d: Pick<Draft, 'kind' | 'match' | 'value'>, events: Suggestion[]): string {
   const v = d.value.trim()
   if (!v) return ''
-  if (d.kind === 'event') return events.find((e) => e.value === v)?.label || v
+  // An event by the name the dashboard gives it: its own name, or the stored name in words ("Add to cart").
+  if (d.kind === 'event') return events.find((e) => e.value === v)?.label || eventName({ event_name: v, display_name: null })
   if (d.kind === 'outbound') return `Went to ${hostOf(v)}`
   if (d.match === 'regex') return v
   if (v === '/') return 'Home'
@@ -101,7 +103,9 @@ const pageStep = (path: string, events: Suggestion[]): Omit<FunnelStep, 'order'>
  * Up to three ready-made funnels from the site's own data (R141 (6)):
  *   - the most common path: from the busiest first page of a visit, the busiest next page at each step (Journeys'
  *     flow, two or three pages, none twice);
- *   - for each of the site's two busiest events, the busiest first page of a visit, then that event;
+ *   - for each of the site's two busiest events of its own (never one Pulse writes by itself: an outbound click, a
+ *     download, a page not found, the interactions script's clicks, copies and forms), the busiest first page of a
+ *     visit, then that event;
  *   - with fewer than two events, the most common path from the second busiest first page too.
  * Named by their steps ("Home → Pricing → Signup"); identical step lists are offered once.
  */
@@ -132,8 +136,8 @@ export function readyMadeFunnels(flow: JourneyFlow | null, events: Suggestion[],
   }
   add(pathFrom(0).map((p) => pageStep(p, events)))
   const entry = firsts[0]?.[0] ?? pages[0]?.value ?? '/'
-  const busiest = events.filter((e) => e.value !== OUTBOUND_EVENT).slice().sort((a, b) => b.count - a.count).slice(0, 2)
-  for (const e of busiest) add([pageStep(entry, events), { name: e.label || e.value, category: 'event', type: 'exact', value: e.value }])
+  const busiest = events.filter((e) => !isAutomatic(e.value)).slice().sort((a, b) => b.count - a.count).slice(0, 2)
+  for (const e of busiest) add([pageStep(entry, events), { name: defaultName({ kind: 'event', match: 'exact', value: e.value }, events), category: 'event', type: 'exact', value: e.value }])
   if (busiest.length < 2) add(pathFrom(1).map((p) => pageStep(p, events)))
   return out
 }

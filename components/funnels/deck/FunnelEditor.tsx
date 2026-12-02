@@ -18,6 +18,7 @@ import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { previewFunnel, type CreateFunnelRequest, type Funnel, type FunnelStats, type StepPropertyFilter } from '@/lib/api/funnels'
 import { getJourneyFlow, type JourneyFlow } from '@/lib/api/journeys'
 import { getEventPropertyValues, getGoalStats, getTopPages } from '@/lib/api/stats'
+import { eventName } from '@/lib/dashboard/events'
 import { getDateRange } from '@/lib/utils/dateRanges'
 import { formatNumber } from '@/lib/utils/format'
 import { cn } from '@/lib/utils'
@@ -110,7 +111,8 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
       .then((ps) => { if (alive) setPages(ps.map((p) => ({ value: p.path, count: p.pageviews }))) })
       .catch(fail('pages', setPages))
     getGoalStats(siteId, r.start, r.end, 50)
-      .then((gs) => { if (alive) setEvents(gs.filter((g) => g.event_name !== OUTBOUND_EVENT).map((g) => ({ value: g.event_name, label: g.display_name ?? undefined, count: g.count }))) })
+      // Named as the dashboard names them ("Welcome step view", "Clicks"); a link to another site has its own Type.
+      .then((gs) => { if (alive) setEvents(gs.filter((g) => g.event_name !== OUTBOUND_EVENT).map((g) => ({ value: g.event_name, label: eventName(g), count: g.count }))) })
       .catch(fail('events', setEvents))
     getEventPropertyValues(siteId, OUTBOUND_EVENT, 'url', r.start, r.end, 50)
       .then((vs) => {
