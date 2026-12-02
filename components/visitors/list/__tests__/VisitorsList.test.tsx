@@ -210,6 +210,10 @@ describe('VisitorsList', () => {
     expect(headOf('Place').className).toContain('cq-[700px]:block')
     expect(headOf('Device').className).toContain('cq-[700px]:block')
     expect(headOf('Source').className).toContain('cq-[760px]:block')
+    // 02-12-2026: Place takes 160 px once the list has room for it (the folded panel's list at 1440 px), so a long
+    // place shows whole: its head and every row's cell together.
+    expect(headOf('Place').className).toContain('cq-[808px]:w-40')
+    expect(document.querySelector('[data-visitor-line="key-1"] [data-place]')?.closest('[class*="cq-[700px]:block"]')?.className).toContain('cq-[808px]:w-40')
     // Events steps out of the list (the panel counts it), on every width the list has beside the panel.
     expect(document.querySelector('[data-visitor-events]')?.className).toMatch(/(^|\s)hidden(\s|$)/)
     expect(document.querySelector('[data-visitor-events]')?.className).not.toContain('cq-[960px]:inline-flex')
