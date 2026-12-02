@@ -92,7 +92,7 @@ describe('planLine: the deck\'s words for each state', () => {
       `The plan ends on 3 Dec. Then the team moves to the free Personal plan: ${FREE_FACTS}.`,
     )
     expect(planLine(paid, 'cancelled', owner)).toEqual({ tone: 'off', word: 'Cancelled', line: `The team is on the free Personal plan: ${FREE_FACTS}.` })
-    expect(planLine(paid, 'free', owner).line).toBe('10,000 events a month, 1 site, and data kept for 6 months.')
+    expect(planLine(paid, 'free', owner).line).toBe('10,000 events a month, 5 sites, and data kept for 6 months.')
     expect(planLine({ ...paid, plan_id: 'pioneer' }, 'granted', owner).line).toBe('Ciphera gave this team the Pioneer plan, so nothing is billed.')
   })
 
