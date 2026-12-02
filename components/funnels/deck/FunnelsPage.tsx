@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useSWRConfig } from 'swr'
 import { motion } from 'framer-motion'
-import { CaretRight, Funnel as FunnelIcon, MagnifyingGlass, Plus, SignIn, Target, TrendDown, Trophy } from '@phosphor-icons/react'
+import { CaretRight, Funnel as FunnelIcon, MagnifyingGlass, Plus, SignIn, Target, Trophy } from '@phosphor-icons/react'
 import { Button, Input, toast } from '@ciphera-net/facet'
 import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import SearchFilter from '@/components/dashboard/filter/search/SearchFilter'
@@ -370,13 +370,12 @@ function Strip({ list, prevList, before, funnels }: { list?: Record<string, Funn
     { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, change: s?.completedChange ?? null, context: s ? said(pOut, 'the funnels completed') : null },
     { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), change: s?.conversionChange ?? null, context: s ? 'of every visitor who entered a funnel' : null },
     { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, change: null, context: s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
-    { key: 'drop', icon: <TrendDown aria-hidden="true" />, label: 'Biggest drop', value: s?.worst ? `${s.worst.drop.pct}%` : null, change: null, invert: true, context: s ? (s.worst && list ? `${formatCompactNumber(s.worst.drop.lost)} left after ${stepName(list[s.worst.id].steps[s.worst.drop.at].step)}, ${name(s.worst.id)}` : 'nobody left between steps') : null },
   ]
   return (
     <div className="[container-type:inline-size]">
-      <section className={`${FRAME_SURFACE} grid grid-cols-2 cq-[880px]:grid-cols-5`} aria-label="Every funnel at a glance" data-funnels-strip="">
+      <section className={`${FRAME_SURFACE} grid grid-cols-2 cq-[880px]:grid-cols-4`} aria-label="Every funnel at a glance" data-funnels-strip="">
         {figures.map((f, i) => (
-          <div key={f.key} className={cn('min-w-0 border-white/[0.08] px-5 py-4', 'cqmax-[879.98px]:odd:border-r cqmax-[879.98px]:[&:nth-child(-n+4)]:border-b cqmax-[879.98px]:last:col-span-2 cqmax-[879.98px]:last:border-r-0', i > 0 && 'cq-[880px]:border-l')}>
+          <div key={f.key} className={cn('min-w-0 border-white/[0.08] px-5 py-4', 'cqmax-[879.98px]:odd:border-r cqmax-[879.98px]:[&:nth-child(-n+2)]:border-b', i > 0 && 'cq-[880px]:border-l')}>
             <div className="flex items-center justify-between gap-2">
               <span className="flex min-w-0 items-center gap-2 text-[13px] text-neutral-400">
                 <span className="shrink-0 [&>svg]:h-4 [&>svg]:w-4">{f.icon}</span>

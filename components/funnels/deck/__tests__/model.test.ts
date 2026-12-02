@@ -61,13 +61,12 @@ describe('figures', () => {
 })
 
 describe('siteFiguresOf', () => {
-  it('sums every funnel, names the best conversion and the funnel that lost the most', () => {
+  it('sums every funnel and names the best conversion', () => {
     const s = siteFiguresOf({ a: stats('a', 1000, 10), b: stats('b', 100, 50) }, undefined)!
     expect(s.entered).toBe(1100)
     expect(s.completed).toBe(60)
     expect(s.conversion).toBeCloseTo(share(60, 1100))
     expect(s.best).toEqual({ id: 'b', conversion: 50 })
-    expect(s.worst?.id).toBe('a')
   })
   it('is null until the list has answered, and has no conversion while nobody entered', () => {
     expect(siteFiguresOf(undefined, undefined)).toBeNull()

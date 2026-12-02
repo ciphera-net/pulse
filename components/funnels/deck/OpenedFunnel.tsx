@@ -4,19 +4,19 @@
 // deck. A rail of five figures switches the view beside it; two blocks under it break the funnel down. The funnel's
 // actions sit once, in a line above the deck (round 4's X1, the recommended answer, until round 4 is decided).
 //
-// Time to convert and Biggest drop draw round 4's answers that need no new read (T2 Step by step, D2 Every drop,
-// ranked) until rounds 4 and 5 are decided: each is one component, swapped when the choice is made.
+// No Biggest drop here or in the strip (R147, 02-12-2026). Time to convert draws round 4's T2 (Step by step) until
+// its options round (R148) is decided, then the picked view.
 
 import { useMemo, useState, type ReactNode } from 'react'
 import { curveLinear } from 'd3-shape'
 import {
   ArrowDown, ArrowRight, Copy, CopySimple, FileText, Funnel as FunnelIcon, House, Lightning, Path, PencilSimple,
-  SignIn, Target, Timer, Trash, TrendDown,
+  SignIn, Target, Timer, Trash,
 } from '@phosphor-icons/react'
 import { buttonVariants } from '@ciphera-net/facet'
 import { AreaChart, Area, Grid, XAxis, YAxis, ChartTooltip } from '@/components/ui/area-chart'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
-import { DIMENSION_ROW, ROW_NUMBER } from '@/components/dashboard/MetricRowStat'
+import { DIMENSION_ROW } from '@/components/dashboard/MetricRowStat'
 import { RailDelta } from '@/components/funnels/FunnelRail'
 import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { PREV_DASH, PREV_INK } from '@/components/pages/list/PageTrend'
@@ -28,7 +28,7 @@ import type { Funnel, FunnelStats, FunnelStep } from '@/lib/api/funnels'
 import { useFunnelStats, useFunnelTrends } from '@/lib/swr/dashboard'
 import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
-import { guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
+import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { cn } from '@/lib/utils'
 import { LeftBlock, WhoBlock, type BlockRange } from './FunnelBlocks'
 import { completedSeries, figuresOf, formatDuration, repeatedMoves, share, stepName, stepTarget } from './model'
@@ -44,7 +44,7 @@ export interface FunnelActions {
   journeysHref?: string | null
 }
 
-type Metric = 'conversion' | 'entered' | 'completed' | 'time' | 'drop'
+type Metric = 'conversion' | 'entered' | 'completed' | 'time'
 
 export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }: {
   range: BlockRange
@@ -66,16 +66,15 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
   const beforeIs = beforeState(Boolean(prev), before.data, before.error)
   const beforeStats = beforeIs === 'ready' ? before.data : undefined
   const f = figuresOf(st, beforeStats)
-  const pick = (m: Metric) => { setMetric(m); if (m === 'drop' && f.drop) setStep(f.drop.at + 1) }
+  const pick = (m: Metric) => setMetric(m)
   const leftAt = step != null && st && step > 0 ? step - 1 : f.drop?.at ?? 0
   const rail: { key: Metric; icon: ReactNode; name: string; value: string; change?: PctChangeResult; invert?: boolean; context: string | null }[] = [
     { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, name: 'Conversion', value: f.conversion == null ? DASH : formatFunnelPct(f.conversion), change: f.conversionChange, context: f.entered != null && f.completed != null ? `${formatNumber(f.completed)} of ${formatNumber(f.entered)} completed` : DASH },
     { key: 'entered', icon: <SignIn aria-hidden="true" />, name: 'Entered', value: f.entered == null ? DASH : formatNumber(f.entered), change: f.enteredChange, context: railBefore(beforeIs, beforeStats?.steps[0]?.visitors) },
     { key: 'completed', icon: <Target aria-hidden="true" />, name: 'Completed', value: f.completed == null ? DASH : formatNumber(f.completed), change: f.completedChange, context: railBefore(beforeIs, beforeStats ? beforeStats.steps[beforeStats.steps.length - 1]?.visitors : undefined) },
     { key: 'time', icon: <Timer aria-hidden="true" />, name: 'Time to convert', value: formatDuration(st?.median_convert_seconds), context: 'median, first step to last' },
-    { key: 'drop', icon: <TrendDown aria-hidden="true" />, name: 'Biggest drop', value: f.drop ? `${f.drop.pct}%` : DASH, invert: true, context: f.drop && st ? `${formatNumber(f.drop.lost)} left after ${stepName(st.steps[f.drop.at].step)}` : 'nobody left between steps' },
   ]
-  const heading = metric === 'conversion' ? 'The steps' : metric === 'entered' ? 'Entered a day' : metric === 'completed' ? 'Completed a day' : metric === 'time' ? 'Each move between steps' : 'Every drop, the biggest first'
+  const heading = metric === 'conversion' ? 'The steps' : metric === 'entered' ? 'Entered a day' : metric === 'completed' ? 'Completed a day' : 'Each move between steps'
 
   if (now.error && !st) {
     // F5: the error card only with nothing to show.
@@ -89,7 +88,7 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
           {rail.map((r, i) => {
             const on = metric === r.key
             return (
-              <button key={r.key} type="button" onClick={() => pick(r.key)} aria-pressed={on} className={cn('relative min-w-0 border-white/[0.08] px-4 py-3 text-left transition-colors duration-fast ease-apple hover:bg-white/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange', i < rail.length - 1 && 'border-b', on && 'bg-white/[0.04]')} data-funnel-rail-cell={r.key}>
+              <button key={r.key} type="button" onClick={() => pick(r.key)} aria-pressed={on} className={cn('relative min-w-0 border-white/[0.08] px-4 py-3 text-left transition-colors duration-fast ease-apple hover:bg-white/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange', i < rail.length - 2 && 'border-b', i === rail.length - 2 && 'cq-[800px]:border-b', on && 'bg-white/[0.04]')} data-funnel-rail-cell={r.key}>
                 {on && <span className="absolute inset-y-0 left-0 w-0.5 bg-brand-orange" aria-hidden="true" />}
                 <span className="flex items-center justify-between gap-2">
                   <span className={cn('flex min-w-0 items-center gap-2 text-[13px] [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0', on ? 'text-white' : 'text-neutral-400')}>{r.icon}<span className="truncate">{r.name}</span></span>
@@ -118,7 +117,6 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
                 </div>
               )
                 : metric === 'time' ? <StepWaits stats={st} />
-                  : metric === 'drop' ? <RankedDrops stats={st} before={beforeStats} step={step} onStep={setStep} />
                     : (
                       <>
                         <div className="hidden flex-1 flex-col cq-[960px]:flex"><Columns stats={st} step={step} onStep={(i) => setStep(step === i ? null : i)} /></div>
@@ -366,55 +364,6 @@ export function StepWaits({ stats }: { stats: FunnelStats }) {
         <span className="text-xl font-semibold tabular-nums text-white">{formatDuration(stats.median_convert_seconds)}</span>
       </div>
       <p className="mt-1 text-[11px] text-neutral-500">Each time is the median of the visitors who made that move. Medians do not add up, so the moves need not sum to the whole.</p>
-    </div>
-  )
-}
-
-/** Biggest drop, until round 4 is decided: each move's leavers, the biggest first, with the change. */
-export function RankedDrops({ stats, before, step, onStep }: { stats: FunnelStats; before?: FunnelStats; step: number | null; onStep: (i: number) => void }) {
-  const numbered = repeatedMoves(stats.steps.map((st) => st.step))
-  const rows = stats.steps.slice(0, -1).map((st, i) => {
-    const next = stats.steps[i + 1]
-    const lost = Math.max(0, st.visitors - next.visitors)
-    const rate = share(lost, st.visitors)
-    const p = before?.steps[i], pn = before?.steps[i + 1]
-    const prate = p && pn && p.visitors > 0 ? share(p.visitors - pn.visitors, p.visitors) : null
-    return { at: i, from: st, to: next, lost, rate, change: st.visitors > 0 && prate != null && p ? guardedPointChange(rate, prate, p.visitors) : null }
-  }).sort((a, b) => b.lost - a.lost)
-  const max = Math.max(1, ...rows.map((r) => r.lost))
-  return (
-    <div className="flex min-h-[300px] flex-1 flex-col" data-funnel-view="drop">
-      <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-medium text-neutral-500">
-        <span>Left between</span>
-        <span className="flex items-center gap-2">
-          <span className="hidden w-[84px] text-right cq-[550px]:inline">Left</span>
-          <span className="w-12 text-right cq-[550px]:w-[84px]"><span className="cq-[550px]:hidden">Share</span><span className="hidden cq-[550px]:inline">Of those there</span></span>
-          <span className="w-14 text-right">Change</span>
-        </span>
-      </div>
-      <CascadeGroup flipKey={stats.funnel_id} className="space-y-2">
-        {rows.map((r, i) => (
-          <CascadeRow key={r.at} index={i}>
-            <button type="button" onClick={() => onStep(r.at + 1)} aria-pressed={step === r.at + 1} className={cn('interactive-row', DIMENSION_ROW, 'h-auto w-[calc(100%+1rem)] cursor-pointer py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange cq-[550px]:h-12 cq-[550px]:py-0', step === r.at + 1 && 'bg-white/[0.04]')}>
-              <RowBar width={(r.lost / max) * 55} index={i} />
-              <span className="relative flex min-w-0 flex-1 flex-col text-sm text-white cq-[550px]:flex-row cq-[550px]:items-center cq-[550px]:gap-2">
-                <span className="flex min-w-0 flex-col cq-[550px]:flex-row cq-[550px]:items-center cq-[550px]:gap-2">
-                  <MoveStep step={r.from.step} n={r.at + 1} numbered={numbered.has(r.at)} />
-                  <span className="flex min-w-0 items-center gap-2"><ArrowRight className="h-3 w-3 shrink-0 text-neutral-500" aria-hidden="true" /><MoveStep step={r.to.step} n={r.at + 2} numbered={numbered.has(r.at)} /></span>
-                </span>
-                <span className="text-[11px] tabular-nums text-neutral-500 cq-[550px]:hidden">{formatNumber(r.lost)} left</span>
-                {i === 0 && rows.length > 1 && <span className="ml-1 hidden shrink-0 text-[11px] font-medium text-brand-ink cq-[550px]:inline">biggest</span>}
-              </span>
-              <span className="relative ml-3 flex items-center gap-2">
-                <span className={cn('hidden w-[84px] text-right tabular-nums cq-[550px]:inline', ROW_NUMBER)}>{formatNumber(r.lost)}</span>
-                <span className="w-12 text-right text-sm font-semibold tabular-nums text-white cq-[550px]:w-[84px]">{formatFunnelPct(r.rate)}</span>
-                <span className="flex w-14 justify-end">{r.change == null ? <span className="text-sm text-neutral-600">{DASH}</span> : <RailDelta change={r.change} invert />}</span>
-              </span>
-            </button>
-          </CascadeRow>
-        ))}
-      </CascadeGroup>
-      <p className="mt-auto pt-3 text-[11px] text-neutral-500">Press a row to see who left there and where they went, in the blocks below.</p>
     </div>
   )
 }

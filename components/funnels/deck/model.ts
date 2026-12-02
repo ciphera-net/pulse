@@ -92,11 +92,9 @@ export interface SiteFigures {
   conversionChange: PctChangeResult
   /** The funnel with the highest conversion among those somebody entered. */
   best: { id: string; conversion: number } | null
-  /** The funnel whose biggest drop lost the most visitors. */
-  worst: { id: string; drop: Drop } | null
 }
 
-/** The strip's five figures over every funnel of the site. */
+/** The strip's four figures over every funnel of the site. */
 export function siteFiguresOf(list: Record<string, FunnelStats> | undefined, before: Record<string, FunnelStats> | undefined): SiteFigures | null {
   if (!list) return null
   const all = Object.entries(list)
@@ -108,12 +106,9 @@ export function siteFiguresOf(list: Record<string, FunnelStats> | undefined, bef
   const rate = inN > 0 ? share(outN, inN) : null
   const pRate = pIn > 0 ? share(pOut, pIn) : null
   let best: SiteFigures['best'] = null
-  let worst: SiteFigures['worst'] = null
   for (const [id, s] of all) {
     const c = conversion(s)
     if ((entered(s) ?? 0) > 0 && c != null && (!best || c > best.conversion)) best = { id, conversion: c }
-    const d = biggestDrop(s.steps)
-    if (d && (!worst || d.lost > worst.drop.lost)) worst = { id, drop: d }
   }
   return {
     entered: inN,
@@ -123,7 +118,6 @@ export function siteFiguresOf(list: Record<string, FunnelStats> | undefined, bef
     completedChange: before ? guardedPctChange(outN, pOut, pOut) : null,
     conversionChange: before && rate != null && pRate != null ? guardedPointChange(rate, pRate, pIn) : null,
     best,
-    worst,
   }
 }
 
