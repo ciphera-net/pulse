@@ -3,7 +3,7 @@
 // remove button on top, its sizes and the two move buttons in the middle (the press alternative to a drag, WCAG 2.2
 // SC 2.5.7). The widget's own controls cannot be pressed while it is being arranged.
 import { ArrowLeft, ArrowRight, DotsSixVertical, Plus, X } from '@phosphor-icons/react'
-import { Select, Switcher } from '@ciphera-net/facet'
+import { Select, Switcher, toast } from '@ciphera-net/facet'
 import { useFunnels } from '@/lib/swr/dashboard'
 import { FRAME_SURFACE } from '@/lib/dashboard/frame'
 import { WIDGET, SPAN, sizeName } from './registry'
@@ -21,7 +21,28 @@ const own = {
   onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(),
 }
 
-const iconButton = 'inline-flex h-7 w-7 items-center justify-center text-neutral-400 transition-colors duration-fast ease-apple hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:pointer-events-none disabled:text-neutral-700'
+// The move arrows at the end of the list are aria-disabled, never disabled (W25, 02-12-2026): a disabled button lets
+// go of focus, so a keyboard user who pressed an arrow to the first or last place was thrown to the top of the page
+// (measured in Chromium, WebKit and Firefox). An end arrow keeps focus, looks the same, and does nothing.
+const iconButton = 'inline-flex h-7 w-7 items-center justify-center text-neutral-400 transition-colors duration-fast ease-apple hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange aria-disabled:pointer-events-none aria-disabled:text-neutral-700'
+
+/**
+ * What an arrow press says (W24, 02-12-2026): "Chart moved to place 2 of 11", the words keyboard dragging speaks
+ * (WidgetGrid's announcements), with the total, so the reader knows where the widget went without looking for it.
+ */
+export const movedTo = (name: string, place: number, of: number) => `${name} moved to place ${place} of ${of}`
+
+/** The toast an arrow press shows (W26): one at a time, so a run of presses updates it instead of stacking. */
+export const MOVE_TOAST_ID = 'widget-move'
+
+/**
+ * An arrow press: the move, then Pulse's toast with where the widget went. The toaster is a polite live region, so a
+ * screen reader hears the same sentence.
+ */
+function pressMove(from: number, to: number, text: string) {
+  widgets.move(from, to)
+  toast.success(text, { id: MOVE_TOAST_ID })
+}
 
 export const editChrome: Chrome = ({ placed, index, count, dragging, siteId, ctx }) => {
   const def = WIDGET.get(placed.id)
@@ -45,7 +66,7 @@ export const editChrome: Chrome = ({ placed, index, count, dragging, siteId, ctx
           <span className="truncate">{def.name}</span>
         </span>
         <div className="flex flex-wrap items-center justify-center gap-2" {...own}>
-          <button type="button" className={iconButton} aria-label={`Move ${def.name} earlier`} disabled={index === 0} onClick={() => widgets.move(index, index - 1)}>
+          <button type="button" className={iconButton} aria-label={`Move ${def.name} earlier`} aria-disabled={index === 0} onClick={() => { if (index > 0) pressMove(index, index - 1, movedTo(def.name, index, count)) }}>
             <ArrowLeft className="h-4 w-4" weight="bold" />
           </button>
           {def.sizes.length > 1 && (
@@ -57,7 +78,7 @@ export const editChrome: Chrome = ({ placed, index, count, dragging, siteId, ctx
               onChange={(v) => widgets.setSize(placed.id, v as WidgetSize)}
             />
           )}
-          <button type="button" className={iconButton} aria-label={`Move ${def.name} later`} disabled={index === count - 1} onClick={() => widgets.move(index, index + 1)}>
+          <button type="button" className={iconButton} aria-label={`Move ${def.name} later`} aria-disabled={index === count - 1} onClick={() => { if (index < count - 1) pressMove(index, index + 1, movedTo(def.name, index + 2, count)) }}>
             <ArrowRight className="h-4 w-4" weight="bold" />
           </button>
         </div>
