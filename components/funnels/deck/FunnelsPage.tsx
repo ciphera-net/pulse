@@ -25,6 +25,7 @@ import { DeleteFunnelDialog } from '@/components/funnels/DeleteFunnelDialog'
 import FunnelModal, { type FunnelPrefill } from '@/components/funnels/FunnelModal'
 import DayBars from '@/components/pages/list/DayBars'
 import { FunnelsListSkeleton, SkeletonLine } from '@/components/skeletons'
+import { BEFORE_DID_NOT_LOAD, beforeState, type BeforeState } from '@/components/pages/list/before'
 import { CompactNumber } from '@/components/ui/compact-number'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
@@ -119,8 +120,13 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const fetchSuggestions = useFilterSuggestions(siteId, range.start && range.end ? range : null, filtersParam || undefined, apiPeriod)
 
   const { data: list, error: listError, mutate: retryList } = useFunnelListStats(siteId, range.start, range.end, filtersParam || undefined, apiPeriod)
-  const { data: prevListRead } = useFunnelListStats(siteId, prevRange?.start ?? '', prevRange?.end ?? '', filtersParam || undefined)
-  const prevList = prevRange ? prevListRead : undefined
+  const { data: prevListRead, error: prevListError } = useFunnelListStats(siteId, prevRange?.start ?? '', prevRange?.end ?? '', filtersParam || undefined)
+  // What the page knows of the period before, as the Pages page keeps it (components/pages/list/before.ts): while it
+  // loads, what depends on it shows the loading mark, never the dash that says there is nothing to compare; a failed
+  // read says so. Measured on production 01-12-2026: nine new funnels' first period before took seconds to compute,
+  // and every Change cell read "—" until it came.
+  const before = beforeState(Boolean(prevRange), prevListRead, prevListError)
+  const prevList = before === 'ready' ? prevListRead : undefined
 
   // The editor (today's popup until round 5 is decided) and the dialogs.
   const [prefill, setPrefill] = useState<FunnelPrefill | null>(initialPrefill)
@@ -234,7 +240,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
         </section>
       ) : (
         <>
-          <Strip list={list} prevList={prevList} funnels={funnels ?? []} />
+          <Strip list={list} prevList={prevList} before={before} funnels={funnels ?? []} />
           <section className={`${FRAME_SURFACE} min-w-0 p-6 [container-type:inline-size]`} data-funnels-list="">
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="flex items-center gap-1.5">
@@ -277,7 +283,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
                         <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
                           <CaretRight weight="bold" className={cn('h-3 w-3 shrink-0 transition-[transform,color] duration-fast ease-apple', isOpen ? 'rotate-90 text-brand-ink' : 'text-neutral-600 group-hover:text-neutral-300')} aria-hidden="true" />
                           <FunnelIcon className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
-                          <span className="min-w-0 shrink-[0.1] truncate text-sm text-white">{l.funnel.name}</span>
+                          <span className="min-w-0 shrink-[0.1] truncate text-sm text-white" title={l.funnel.name}>{l.funnel.name}</span>
                           <span className="hidden shrink-0 text-[11px] text-neutral-500 cq-[550px]:inline">{l.funnel.steps.length} steps</span>
                         </div>
                         {/* Above the row's button, as the Pages rows' bars are, so a bar answers a hover (R145); a press on
@@ -298,8 +304,8 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
                             <CompactNumber value={entered(l.stats)} className={cn(cls('entered'), ROW_NUMBER, 'justify-end')} />
                             <CompactNumber value={completed(l.stats)} className={cn(cls('completed'), ROW_NUMBER, 'justify-end')} />
                             <span className={`${cls('conversion')} justify-end text-sm font-semibold tabular-nums text-white`}>{conversion(l.stats) == null ? DASH : formatFunnelPct(conversion(l.stats)!)}</span>
-                            <span className={`${cls('change')} items-center justify-end`}>
-                              {l.change == null ? <span className="text-sm text-neutral-600">{DASH}</span> : <RailDelta change={l.change} />}
+                            <span className={`${cls('change')} items-center justify-end`} data-funnel-change={l.funnel.id}>
+                              {before === 'loading' ? <SkeletonLine className="h-2.5 w-8" /> : l.change == null ? <span className="text-sm text-neutral-600">{DASH}</span> : <RailDelta change={l.change} />}
                             </span>
                           </div>
                         )}
@@ -351,15 +357,17 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
 }
 
 /** The five figures over every funnel of the site: the dashboard's strip. */
-function Strip({ list, prevList, funnels }: { list?: Record<string, FunnelStats>; prevList?: Record<string, FunnelStats>; funnels: Funnel[] }) {
+function Strip({ list, prevList, before, funnels }: { list?: Record<string, FunnelStats>; prevList?: Record<string, FunnelStats>; before: BeforeState; funnels: Funnel[] }) {
   const s = useMemo(() => siteFiguresOf(list, prevList), [list, prevList])
   const name = (id: string) => funnels.find((f) => f.id === id)?.name ?? 'A funnel'
-  const said = (v: number) => (prevList ? `${formatNumber(v)} the period before` : null)
+  // The line under a figure: the period before when in hand, the loading mark while it loads (null), the failure in
+  // words, and the figure's own words where there is no period before.
+  const said = (v: number, none: string) => (before === 'ready' ? `${formatNumber(v)} the period before` : before === 'failed' ? BEFORE_DID_NOT_LOAD : before === 'loading' ? null : none)
   const pIn = prevList ? Object.values(prevList).reduce((n, x) => n + (entered(x) ?? 0), 0) : 0
   const pOut = prevList ? Object.values(prevList).reduce((n, x) => n + (completed(x) ?? 0), 0) : 0
   const figures: { key: string; icon: React.ReactNode; label: string; value: string | null; change: PctChangeResult; invert?: boolean; context: string | null }[] = [
-    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, change: s?.enteredChange ?? null, context: s ? said(pIn) ?? `across ${funnels.length} funnels` : null },
-    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, change: s?.completedChange ?? null, context: s ? said(pOut) ?? 'the funnels completed' : null },
+    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, change: s?.enteredChange ?? null, context: s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
+    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, change: s?.completedChange ?? null, context: s ? said(pOut, 'the funnels completed') : null },
     { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), change: s?.conversionChange ?? null, context: s ? 'of every visitor who entered a funnel' : null },
     { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, change: null, context: s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
     { key: 'drop', icon: <TrendDown aria-hidden="true" />, label: 'Biggest drop', value: s?.worst ? `${s.worst.drop.pct}%` : null, change: null, invert: true, context: s ? (s.worst && list ? `${formatCompactNumber(s.worst.drop.lost)} left after ${stepName(list[s.worst.id].steps[s.worst.drop.at].step)}, ${name(s.worst.id)}` : 'nobody left between steps') : null },
