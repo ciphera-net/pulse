@@ -5,10 +5,10 @@
 // actions sit once, in a line above the deck (X1, ruling R150). The Conversion view's columns are shared with the
 // dashboard's Funnels block (DeckParts, R152).
 //
-// No Biggest drop here or in the strip (R147, 02-12-2026). Time to convert draws round 4's T2 (Step by step) until
-// its options round (R148) is decided, then the picked view.
+// No Biggest drop here or in the strip (R147, 02-12-2026). Time to convert draws T1, "How long it took" (R156): the
+// completions by how long they took, from the server's convert_times.
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { curveLinear } from 'd3-shape'
 import {
   ArrowDown, ArrowRight, FileText, Funnel as FunnelIcon, House, Lightning, Path, PencilSimple,
@@ -16,10 +16,9 @@ import {
 } from '@phosphor-icons/react'
 import { buttonVariants } from '@ciphera-net/facet'
 import { AreaChart, Area, Grid, XAxis, YAxis, ChartTooltip } from '@/components/ui/area-chart'
-import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
-import { DIMENSION_ROW } from '@/components/dashboard/MetricRowStat'
 import { RailDelta } from '@/components/funnels/FunnelRail'
 import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
+import DayBars from '@/components/pages/list/DayBars'
 import { PREV_DASH, PREV_INK } from '@/components/pages/list/PageTrend'
 import { SkeletonLine } from '@/components/skeletons'
 import { beforeState } from '@/components/pages/list/before'
@@ -33,7 +32,7 @@ import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { cn } from '@/lib/utils'
 import { railBefore, StepColumns } from './DeckParts'
 import { LeftBlock, WhoBlock, type BlockRange } from './FunnelBlocks'
-import { completedSeries, figuresOf, formatDuration, repeatedMoves, share, stepName, stepTarget } from './model'
+import { completedSeries, figuresOf, formatDuration, share, stepName, stepTarget } from './model'
 
 const DASH = '—'
 const LINE = 'border-white/[0.08]'
@@ -74,7 +73,7 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
     { key: 'completed', icon: <Target aria-hidden="true" />, name: 'Completed', value: f.completed == null ? DASH : formatNumber(f.completed), change: f.completedChange, context: railBefore(beforeIs, beforeStats ? beforeStats.steps[beforeStats.steps.length - 1]?.visitors : undefined) },
     { key: 'time', icon: <Timer aria-hidden="true" />, name: 'Time to convert', value: formatDuration(st?.median_convert_seconds), context: 'median, first step to last' },
   ]
-  const heading = metric === 'conversion' ? 'The steps' : metric === 'entered' ? 'Entered a day' : metric === 'completed' ? 'Completed a day' : 'Each move between steps'
+  const heading = metric === 'conversion' ? 'The steps' : metric === 'entered' ? 'Entered a day' : metric === 'completed' ? 'Completed a day' : 'How long completing took'
 
   if (now.error && !st) {
     // F5: the error card only with nothing to show.
@@ -116,7 +115,7 @@ export default function OpenedFunnel({ range, prev, funnel, actions, onFilter }:
                   <Trend metric={metric} trends={trends.data} prevTrends={prev ? prevTrends.data : undefined} />
                 </div>
               )
-                : metric === 'time' ? <StepWaits stats={st} />
+                : metric === 'time' ? <TimeHistogram stats={st} />
                     : (
                       <>
                         <div className="hidden flex-1 flex-col cq-[960px]:flex"><StepColumns stats={st} step={step} onStep={(i) => setStep(step === i ? null : i)} /></div>
@@ -265,56 +264,60 @@ function StepRows({ stats, step, onStep, onLeft }: { stats: FunnelStats; step: n
   )
 }
 
-/**
- * A step's name in a move's row. Where two moves of the funnel would read alike (a repeated step: repeatedMoves), each
- * of their names carries its step's number before it, as the deck's columns draw it, so no two rows read the same.
- */
-function MoveStep({ step, n, numbered }: { step: FunnelStep; n: number; numbered: boolean }) {
-  const name = <span className="truncate" title={stepName(step)}>{stepName(step)}</span>
-  if (!numbered) return name
-  return (
-    <span className="flex min-w-0 items-center gap-1.5" data-move-step={n}>
-      <span className="text-xs tabular-nums text-neutral-500">{n}</span>
-      {name}
-    </span>
-  )
+// Round durations the axis may name, from ten seconds to two days.
+const NICE = [10, 20, 30, 60, 120, 180, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800]
+
+/** The element's height, kept as it resizes: the bars fill the deck's height (R145). */
+function useHeight<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [h, setH] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const fit = () => setH(el.clientHeight)
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  return [ref, h] as const
 }
 
-/** Time to convert, until round 4 is decided: each move's median wait on one scale, the slowest named. */
-export function StepWaits({ stats }: { stats: FunnelStats }) {
-  const numbered = repeatedMoves(stats.steps.map((st) => st.step))
-  const gaps = stats.steps.slice(1).map((st, i) => ({ from: stats.steps[i], to: st, secs: st.median_step_seconds ?? null }))
-  const max = Math.max(1, ...gaps.map((g) => g.secs ?? 0))
-  const slow = gaps.reduce((b, g, i) => (g.secs != null && (b < 0 || g.secs > (gaps[b].secs ?? 0)) ? i : b), -1)
+/**
+ * Time to convert, T1 "How long it took" (R156): the completions by how long they took, in the twelve bins the server
+ * sends (evenly spaced on a log scale between the 2nd and the 98th percentile, the tails in the end bins). Drawn by the
+ * Pages rows' own DayBars, taller, so a bar answers a hover with its range and its visitors; the median is marked.
+ */
+export function TimeHistogram({ stats }: { stats: FunnelStats }) {
+  const t = stats.convert_times
+  const [box, h] = useHeight<HTMLDivElement>()
+  if (!t || t.counts.length < 2 || t.edges_seconds.length !== t.counts.length + 1) {
+    return <div className="flex min-h-[300px] flex-1 items-center justify-center text-xs text-neutral-500" data-funnel-view="time">Not enough completions in this period to show how long they took.</div>
+  }
+  const edges = t.edges_seconds
+  const n = t.counts.length
+  const labels = t.counts.map((_, i) => (i === 0 ? `Under ${formatDuration(edges[1])}` : i === n - 1 ? `${formatDuration(edges[n - 1])} or longer` : `${formatDuration(edges[i])} to ${formatDuration(edges[i + 1])}`))
+  const lo = Math.log(edges[0]), hi = Math.log(edges[n])
+  const at = (s: number) => Math.min(1, Math.max(0, (Math.log(Math.max(s, edges[0])) - lo) / (hi - lo)))
+  const ticks = NICE.filter((x) => x > edges[1] && x < edges[n - 1])
+  const med = at(t.p50_seconds)
   return (
     <div className="flex min-h-[300px] flex-1 flex-col" data-funnel-view="time">
-      <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-neutral-500">
-        <span>From one step to the next</span>
-        <span className="w-[84px] text-right">Median wait</span>
+      <div className="relative h-6 shrink-0">
+        <span className={cn('absolute top-0 whitespace-nowrap text-xs font-medium text-white', med > 0.8 ? '-translate-x-full' : med > 0.2 ? '-translate-x-1/2' : '')} style={{ left: `${med * 100}%` }} data-time-median="">
+          Half within {formatDuration(t.p50_seconds)}
+        </span>
       </div>
-      <CascadeGroup flipKey={stats.funnel_id} className="space-y-2">
-        {gaps.map((g, i) => (
-          <CascadeRow key={i} index={i}>
-            <div className={cn('interactive-row', DIMENSION_ROW, 'h-12')}>
-              <RowBar width={g.secs != null ? (g.secs / max) * 70 : 0} index={i} />
-              <span className="relative flex min-w-0 flex-1 flex-col text-sm text-white cq-[550px]:flex-row cq-[550px]:items-center cq-[550px]:gap-2">
-                <MoveStep step={g.from.step} n={i + 1} numbered={numbered.has(i)} />
-                <span className="flex min-w-0 items-center gap-2">
-                  <ArrowRight className="h-3 w-3 shrink-0 text-neutral-500" aria-hidden="true" />
-                  <MoveStep step={g.to.step} n={i + 2} numbered={numbered.has(i)} />
-                  {i === slow && gaps.length > 1 && <span className="ml-1 shrink-0 text-[11px] font-medium text-brand-ink">slowest</span>}
-                </span>
-              </span>
-              <span className="relative ml-4 w-[84px] text-right text-sm font-semibold tabular-nums text-white">{formatDuration(g.secs)}</span>
-            </div>
-          </CascadeRow>
-        ))}
-      </CascadeGroup>
-      <div className={`mt-auto flex items-baseline justify-between gap-4 border-t pt-3 ${LINE}`}>
-        <span className="text-sm text-neutral-400">From the first step to the last</span>
-        <span className="text-xl font-semibold tabular-nums text-white">{formatDuration(stats.median_convert_seconds)}</span>
+      <div ref={box} className="relative min-h-[200px] flex-1">
+        {h > 0 && <DayBars values={t.counts} hours={labels} kind="day" buckets={[]} live={false} height={h} unit={{ one: 'visitor', many: 'visitors' }} className="w-full" />}
+        <span className="pointer-events-none absolute inset-y-0 w-px bg-white/70" style={{ left: `${med * 100}%` }} aria-hidden="true" />
       </div>
-      <p className="mt-1 text-[11px] text-neutral-500">Each time is the median of the visitors who made that move. Medians do not add up, so the moves need not sum to the whole.</p>
+      <div className="relative mt-1.5 h-4 shrink-0 text-[11px] tabular-nums text-neutral-500" aria-hidden="true">
+        {ticks.map((x) => <span key={x} className="absolute -translate-x-1/2" style={{ left: `${at(x) * 100}%` }}>{formatDuration(x)}</span>)}
+      </div>
+      <p className="mt-3 text-[11px] text-neutral-500">
+        Half of the {formatNumber(t.count)} who completed took less than {formatDuration(t.p50_seconds)}, and nine in ten less than {formatDuration(t.p90_seconds)}.
+      </p>
     </div>
   )
 }

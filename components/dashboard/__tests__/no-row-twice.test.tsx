@@ -10,7 +10,6 @@ import ContentStats from '@/components/dashboard/ContentStats'
 import ContentSignals from '@/components/dashboard/ContentSignals'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
 import { WhoBlock } from '@/components/funnels/deck/FunnelBlocks'
-import { StepWaits } from '@/components/funnels/deck/OpenedFunnel'
 import type { FunnelStats } from '@/lib/api/funnels'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -322,16 +321,6 @@ describe('Funnels, the new page', () => {
     fireEvent.click(mobile)
     expect(onFilter).toHaveBeenCalledWith({ dimension: 'device', operator: 'is', values: ['mobile', 'Mobile'] })
   })
-
-  // A funnel may repeat a step: /a, /b, /a, /b. Its first and last moves both go from /a to /b.
-  const repeating: FunnelStats = { funnel_id: 'f2', steps: [step('/a', 100), step('/b', 60), step('/a', 40), step('/b', 10)] }
-  /** What a move's row reads: its steps' names, with their numbers where it carries them. */
-  const moveReadings = () => rows().map((row) => [...row.querySelectorAll('.truncate, [data-move-step] > span:first-child')].map((e) => e.textContent?.trim()).join(' '))
-
-  it('Time to convert, step by step: the two moves that read alike carry their steps\' numbers, the rest read as before', () => {
-    render(<StepWaits stats={repeating} />)
-    expect(moveReadings()).toEqual(['1 /a 2 /b', '/b /a', '3 /a 4 /b'])
-  })
 })
 
 // ─── The source: every block that draws dimension rows says how its rows stay apart ───────────────────────────
@@ -354,7 +343,6 @@ const HOW_ROWS_STAY_APART: Record<string, { by: string[] | null; why: string }> 
   'components/dashboard/widgets/BotsWidget.tsx': { by: ['topReasons('], why: 'A row is one reason, each with a name of its own; every rule this build does not know is one Other checks row (topReasons).' },
   'components/pages/list/PagesList.tsx': { by: null, why: 'The Pages list: a page is drawn as the path that is stored, so the stored value is the row.' },
   'components/funnels/deck/FunnelBlocks.tsx': { by: ['whoRows('], why: 'The new Funnels page\'s blocks: Who merges stored values that read the same into one row with their counts added (whoRows); Where draws a page as the path that is stored.' },
-  'components/funnels/deck/OpenedFunnel.tsx': { by: ['repeatedMoves('], why: 'A row is one move between two steps of one funnel, so two moves stay two rows; moves that would read alike (a repeated step) each carry their steps\' numbers (repeatedMoves).' },
 }
 
 function components(dir: string, out: string[] = []): string[] {
