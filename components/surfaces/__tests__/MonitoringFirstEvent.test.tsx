@@ -41,7 +41,7 @@ vi.mock('@/components/performance/ScoreGauge', () => ({ default: () => null }))
 import UptimeSurface from '../UptimeSurface'
 import PerformanceSurface from '../PerformanceSurface'
 import { ApiError } from '@/lib/api/client'
-import { MEMBER, SITE, SITE_ID, DATA_WINDOW, recorder, renderInScope, type Recorder, type Routes } from './integrationHarness'
+import { DEMO, MEMBER, SITE, SITE_ID, DATA_WINDOW, recorder, renderInScope, type Recorder, type Routes } from './integrationHarness'
 
 /** A site of the team that has sent no event yet, with uptime off. */
 const NO_EVENT_YET = { ...SITE, uptime_enabled: false, first_event_at: null, last_event_at: null }
@@ -60,7 +60,8 @@ const NO_CHECKS = { checks: [], attempts: [] }
 function routes(overrides: Routes = {}): Routes {
   return {
     '': NO_EVENT_YET,
-    '/data-window': DATA_WINDOW,
+    // The Uptime page's range waits on its own window (a public page holds its skeleton until the range is known).
+    '/data-window': { surfaces: { ...DATA_WINDOW.surfaces, uptime: DATA_WINDOW.surfaces.search } },
     '/uptime/status': { status: 'operational', monitors: [], total_monitors: 0 },
     '/uptime/incidents': { incidents: [] },
     '/performance/config': NO_CONFIG,
@@ -167,6 +168,20 @@ describe('Uptime keeps its "is off" state wherever it does not start by itself',
     rec = recorder(routes({ '/monitoring-default': new ApiError('boom', 500) }))
     renderInScope(<UptimeSurface />, MEMBER)
     await expectTodaysOffState()
+  })
+})
+
+describe('a public page (the demo) never asks', () => {
+  it('makes no monitoring-default read on either page, even with a flag read that says yes', async () => {
+    // useFeature answers false on a public page; the mock says yes to prove the hook checks the scope itself.
+    const uptime = renderInScope(<UptimeSurface />, DEMO)
+    expect(await screen.findByText('No uptime data yet')).toBeInTheDocument()
+    uptime.unmount()
+    renderInScope(<PerformanceSurface />, DEMO)
+    expect(await screen.findByText('No performance checks yet')).toBeInTheDocument()
+    expect(readsOf('/monitoring-default')).toEqual([])
+    expect(rec.prefixes()).toEqual(new Set(['public']))
+    expect(screen.queryByText(PERF_TITLE)).toBeNull()
   })
 })
 

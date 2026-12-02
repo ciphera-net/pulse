@@ -34,7 +34,8 @@ import { canWrite, servesPage, useSiteRef, useSiteScope, type SiteScope } from '
 import { NotShared } from '@/components/public/states'
 import { useFeature } from '@/lib/features'
 import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
-import { MONITORING_DEFAULT_FLAG, useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
+import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
+import { MONITORING_DEFAULT_FLAG } from '@/lib/monitoringDefaultBeta'
 
 type Strategy = 'mobile' | 'desktop'
 

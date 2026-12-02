@@ -2,11 +2,10 @@
 
 import useSWR from 'swr'
 import { useFeature } from '@/lib/features'
+import { MONITORING_DEFAULT_FLAG } from '@/lib/monitoringDefaultBeta'
+import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { getMonitoringDefault, NEITHER_STARTS, type MonitoringDefault } from '@/lib/api/monitoring-default'
 import type { Site } from '@/lib/api/sites'
-
-/** The beta's Unleash flag (pulse-backend internal/features). */
-export const MONITORING_DEFAULT_FLAG = 'monitoring-on-by-default'
 
 /**
  * Whether this site's uptime monitoring and performance checks start by themselves at its first event, for the
@@ -17,15 +16,21 @@ export const MONITORING_DEFAULT_FLAG = 'monitoring-on-by-default'
  * (`first_event_at` is null; the member record always carries the field). Anywhere else the answer is known without
  * a request: neither. A failed read claims nothing either, and the page shows its "is off" state, which is still true:
  * the feature is off, and its button still turns it on.
+ *
+ * 🔴 Never asked on a public page (/demo, a share link): the route is member-only and the public surface has no copy of
+ * it, so a read there would 404. useFeature already answers false there; this hook checks the scope itself as well, so
+ * the pages' public-reads guards can rely on it (MonitoringFirstEvent.test.tsx renders the demo to prove it).
  */
 export function useStartsAtFirstEvent(site: Site | undefined): MonitoringDefault | null {
   const beta = useFeature(MONITORING_DEFAULT_FLAG)
+  const isPublic = useOptionalSiteScope()?.mode === 'public'
   const noEventYet = site?.first_event_at === null
   const { data, error } = useSWR<MonitoringDefault>(
-    site && noEventYet && beta === true ? ['monitoring-default', site.id] : null,
+    !isPublic && site && noEventYet && beta === true ? ['monitoring-default', site.id] : null,
     () => getMonitoringDefault(site!.id),
     { revalidateOnFocus: false },
   )
+  if (isPublic) return NEITHER_STARTS
   if (!site) return null
   if (!noEventYet || beta === false) return NEITHER_STARTS
   if (beta === null) return null
