@@ -102,3 +102,59 @@ describe('checkView', () => {
     expect(all).not.toMatch(/[–—]/)
   })
 })
+
+// The dashboard's install banner (option A, 02-12-2026): no script under it, so the two fixes that live on Settings
+// become links there, and a pass says what happens next. Settings keeps its own words (the cases above).
+describe('checkView in the banner', () => {
+  const pass4: InstallCheckStep[] = [
+    { key: 'page', state: 'pass', status: 200, ms: 1200 },
+    { key: 'tag', state: 'pass' },
+    { key: 'script', state: 'pass' },
+    { key: 'visit', state: 'pass' },
+  ]
+
+  it('says a pass leaves the banner until real visits arrive', () => {
+    const v = checkView(done(pass4, true), 'example.com', NOW, 'banner')!
+    expect(v.head).toBe("Checked just now. The script works, so new visits show here as they arrive. Test visits aren't counted.")
+    expect(v.lines.map((l) => l.caption)).toEqual(checkView(done(pass4, true), 'example.com', NOW)!.lines.map((l) => l.caption))
+    // A failed check names no such thing.
+    const failed = checkView(done([{ key: 'page', state: 'pass' }, { key: 'tag', state: 'fail', cause: 'missing' }]), 'example.com', NOW, 'banner')!
+    expect(failed.head).toBe("Checked just now. Test visits aren't counted.")
+  })
+
+  it('sends a missing script to Settings instead of "below"', () => {
+    const line = checkView(done([{ key: 'tag', state: 'fail', cause: 'missing' }]), 'example.com', NOW, 'banner')!.lines[0]
+    expect(line).toMatchObject({
+      tone: 'fail',
+      fix: 'script',
+      caption: "Pulse found no script on your homepage. A script that loads only after a cookie banner is accepted can't be seen by this check.",
+    })
+  })
+
+  it('sends a policy block to the directives on Settings', () => {
+    const line = checkView(done([{ key: 'script', state: 'fail', cause: 'blocked_csp' }]), 'example.com', NOW, 'banner')!.lines[0]
+    expect(line).toMatchObject({ tone: 'fail', fix: 'directives', caption: "Your site's Content Security Policy blocks js.ciphera.net." })
+  })
+
+  it('keeps every other sentence as Settings says it', () => {
+    const causes: InstallCheckStep[] = [
+      { key: 'page', state: 'fail', cause: 'unreachable' },
+      { key: 'tag', state: 'fail', cause: 'wrong_domain', found: 'other.com' },
+      { key: 'script', state: 'fail', cause: 'not_loaded' },
+      { key: 'visit', state: 'fail', cause: 'not_sent' },
+    ]
+    for (const step of causes) {
+      expect(checkView(done([step]), 'example.com', NOW, 'banner')!.lines[0]).toEqual(checkView(done([step]), 'example.com', NOW)!.lines[0])
+    }
+  })
+
+  it('says nothing "below" and no dashes anywhere in the banner', () => {
+    const all = JSON.stringify([
+      checkView(done(pass4, true), 'example.com', NOW, 'banner'),
+      checkView(done([{ key: 'tag', state: 'fail', cause: 'missing' }, { key: 'script', state: 'fail', cause: 'blocked_csp' }]), 'example.com', NOW, 'banner'),
+      checkView({ status: 'running' }, 'example.com', NOW, 'banner'),
+    ])
+    expect(all).not.toMatch(/below/)
+    expect(all).not.toMatch(/[–—]/)
+  })
+})

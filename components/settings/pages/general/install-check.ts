@@ -4,7 +4,15 @@ import { ago } from './status'
 /**
  * The install check's words (option B, 16-11-2026; plan Pulse/docs/plans/16-11-2026-verify-installation-plan.md).
  * The server sends codes and facts; every sentence a customer reads is here, pure, so each one is pinned by a test.
+ *
+ * Two places show them: Settings → General → Tracking script, and the dashboard's install banner (option A,
+ * 02-12-2026, plan Pulse/docs/plans/01-12-2026-ask-29-recovery-install-check-score-watch.md §2). Two sentences point
+ * at what sits under the check on Settings ("the script below", "the two directives below"); in the banner those
+ * become a link to Settings instead, and a passed check says that new visits show on the dashboard as they arrive.
  */
+
+/** Where the check is shown: Settings, with the script under it, or the dashboard's banner, which links there. */
+export type CheckPlace = 'settings' | 'banner'
 
 export const STEP_LABELS: Record<InstallCheckStepKey, string> = {
   page: 'Your homepage opens',
@@ -21,8 +29,11 @@ export interface CheckLine {
   /** pass: orange check. fail: coral warning. waiting: grey dot. */
   tone: 'pass' | 'fail' | 'waiting'
   caption: string
-  /** The docs page the "How to fix it" link after the caption opens, or null for no link. */
-  fix: 'csp' | 'troubleshooting' | null
+  /**
+   * The link after the caption, or null for none: a docs page ("How to fix it"), or, in the banner, Settings, where the
+   * script ('script': "Add the script →") or its two directives ('directives': "Add the directives →") are shown.
+   */
+  fix: 'csp' | 'troubleshooting' | 'script' | 'directives' | null
 }
 
 export interface CheckView {
@@ -52,8 +63,18 @@ function passCaption(s: InstallCheckStep, domain: string): string {
   }
 }
 
-function failCaption(s: InstallCheckStep, domain: string): { caption: string; fix: CheckLine['fix'] } {
+function failCaption(s: InstallCheckStep, domain: string, place: CheckPlace): { caption: string; fix: CheckLine['fix'] } {
   const why = s.reason ? ` The browser said ${s.reason}.` : ''
+  // The banner has no script under it: the two fixes that live on Settings become a link there.
+  if (place === 'banner' && s.cause === 'missing') {
+    return {
+      caption: "Pulse found no script on your homepage. A script that loads only after a cookie banner is accepted can't be seen by this check.",
+      fix: 'script',
+    }
+  }
+  if (place === 'banner' && s.cause === 'blocked_csp') {
+    return { caption: "Your site's Content Security Policy blocks js.ciphera.net.", fix: 'directives' }
+  }
   switch (s.cause) {
     case 'unreachable':
       return { caption: `Your homepage didn't answer. Check that https://${domain} opens in a browser.${why}`, fix: null }
@@ -87,7 +108,12 @@ function failCaption(s: InstallCheckStep, domain: string): { caption: string; fi
 }
 
 /** What the checklist shows for a state, or null when there is nothing to show (no check yet). */
-export function checkView(st: InstallCheckState | undefined, domain: string, now: number = Date.now()): CheckView | null {
+export function checkView(
+  st: InstallCheckState | undefined,
+  domain: string,
+  now: number = Date.now(),
+  place: CheckPlace = 'settings',
+): CheckView | null {
   if (!st || st.status === 'none') return null
   if (st.status === 'running') {
     return {
@@ -108,10 +134,12 @@ export function checkView(st: InstallCheckState | undefined, domain: string, now
     const label = STEP_LABELS[s.key] ?? s.key
     if (s.state === 'pass') return { key: s.key, label, tone: 'pass', caption: passCaption(s, domain), fix: null }
     if (s.state === 'skipped') return { key: s.key, label, tone: 'waiting', caption: 'Not checked', fix: null }
-    return { key: s.key, label, tone: 'fail', ...failCaption(s, domain) }
+    return { key: s.key, label, tone: 'fail', ...failCaption(s, domain, place) }
   })
+  // The banner stays until real visits arrive (a test visit never reaches the numbers), so a pass says what happens next.
+  const works = place === 'banner' && st.passed === true ? ' The script works, so new visits show here as they arrive.' : ''
   return {
-    head: `${when} Test visits aren't counted.`,
+    head: `${when}${works} Test visits aren't counted.`,
     lines,
     openScript: (st.steps ?? []).some((s) => s.state === 'fail' && (s.cause === 'blocked_csp' || s.cause === 'missing')),
   }
