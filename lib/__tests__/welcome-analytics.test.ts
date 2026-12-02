@@ -12,6 +12,9 @@ import {
   trackWelcomeSiteAdded,
   trackWelcomeSiteSkipped,
   trackWelcomeCompleted,
+  trackWelcomeScriptCopied,
+  trackWelcomePlatformPicked,
+  trackWelcomeInstallContinued,
   trackOnboardingChipOpened,
   trackOnboardingItemClicked,
   trackOnboardingDismissed,
@@ -49,6 +52,19 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenNthCalledWith(1, 'welcome_site_added', { added_site: 'true' }, undefined)
     expect(track).toHaveBeenNthCalledWith(2, 'welcome_site_skipped', undefined, undefined)
     expect(track).toHaveBeenNthCalledWith(3, 'welcome_completed', { added_site: 'false' }, undefined)
+  })
+
+  // The install step's three counters. The names and the stringified props are
+  // the funnel's schema, like every name in this file.
+  it('install step events carry the platform id and the installed flag as strings', () => {
+    trackWelcomeScriptCopied()
+    trackWelcomePlatformPicked('wordpress')
+    trackWelcomeInstallContinued(false)
+    trackWelcomeInstallContinued(true)
+    expect(track).toHaveBeenNthCalledWith(1, 'welcome_script_copied', undefined, undefined)
+    expect(track).toHaveBeenNthCalledWith(2, 'welcome_platform_picked', { platform: 'wordpress' }, undefined)
+    expect(track).toHaveBeenNthCalledWith(3, 'welcome_install_continued', { installed: 'false' }, undefined)
+    expect(track).toHaveBeenNthCalledWith(4, 'welcome_install_continued', { installed: 'true' }, undefined)
   })
 
   it('chip events carry item key and completed count', () => {

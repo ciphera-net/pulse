@@ -139,6 +139,8 @@ interface ScriptSetupBlockProps {
   onPrivacySignalsChange?: (signals: { respect_dnt: boolean; respect_gpc: boolean }) => void
   /** Called after the platform has been persisted, so the parent can revalidate. */
   onFrameworkPersisted?: () => void
+  /** Called with the integration's id on every platform pick, saved or not (the setup install step counts it). */
+  onPlatformPick?: (platform: string) => void
   /** Show framework picker. Default true. */
   showFrameworkPicker?: boolean
   /** Optional class for the root wrapper. */
@@ -162,6 +164,7 @@ export default function ScriptSetupBlock({
   onFeaturesChange,
   onPrivacySignalsChange,
   onFrameworkPersisted,
+  onPlatformPick,
   showFrameworkPicker = true,
   className = '',
   disabled = false,
@@ -228,6 +231,7 @@ export default function ScriptSetupBlock({
   const selectFramework = useCallback((next: string) => {
     const previous = framework
     setFramework(next)
+    onPlatformPick?.(next)
     if (!siteId) return
     setSiteFramework(siteId, next)
       .then(() => onFrameworkPersisted?.())
@@ -235,7 +239,7 @@ export default function ScriptSetupBlock({
         setFramework(previous)
         toast.error(getAuthErrorMessage(err as Error) || 'Could not save your platform')
       })
-  }, [framework, siteId, onFrameworkPersisted])
+  }, [framework, siteId, onFrameworkPersisted, onPlatformPick])
 
   const toggleFeature = (key: FeatureKey) => {
     setFeatures((prev) => {

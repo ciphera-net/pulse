@@ -20,6 +20,9 @@ type WelcomeEventName =
   | 'welcome_site_added'
   | 'welcome_site_skipped'
   | 'welcome_install_skipped'
+  | 'welcome_script_copied'
+  | 'welcome_platform_picked'
+  | 'welcome_install_continued'
   | 'welcome_completed'
   | 'site_created_from_dashboard'
   | 'site_created_script_copied'
@@ -41,6 +44,10 @@ interface WelcomeEventPayload {
   item?: string
   /** For onboarding_dismissed / chip_opened: completed steps at that moment. */
   completed_count?: number
+  /** For welcome_platform_picked: the integration's registry id (wordpress, nextjs, …). */
+  platform?: string
+  /** For welcome_install_continued: whether the install step had seen the site's first event. */
+  installed?: boolean
 }
 
 const STORAGE_KEY = 'pulse_welcome_events'
@@ -56,6 +63,8 @@ function emit(event: WelcomeEventName, payload: Omit<WelcomeEventPayload, 'event
     if (payload.added_site !== undefined) props.added_site = String(payload.added_site)
     if (payload.item !== undefined) props.item = payload.item
     if (payload.completed_count !== undefined) props.completed_count = String(payload.completed_count)
+    if (payload.platform !== undefined) props.platform = payload.platform
+    if (payload.installed !== undefined) props.installed = String(payload.installed)
     track(event, Object.keys(props).length > 0 ? props : undefined)
 
     window.dispatchEvent(
@@ -94,6 +103,27 @@ export function trackWelcomeSiteSkipped() {
 // activation funnel needs to see (a skipped install is the dead-account path).
 export function trackWelcomeInstallSkipped() {
   emit('welcome_install_skipped')
+}
+
+// What people do on the install step. Until 02-12-2026 nothing on that screen was
+// counted, so the funnel showed how many reached it and how many reached "done",
+// and nothing in between: whether the script was copied, which platform was
+// picked, and whether Continue was pressed with the site reporting or without
+// (a third of the sites added in setup never sent a first event). Three events,
+// each fired from the setup install page only; /sites/new keeps its own
+// site_created_script_copied.
+export function trackWelcomeScriptCopied() {
+  emit('welcome_script_copied')
+}
+
+/** `platform` is the integration's registry id, never free text. */
+export function trackWelcomePlatformPicked(platform: string) {
+  emit('welcome_platform_picked', { platform })
+}
+
+/** `installed` says whether the step had seen the site's first event when Continue was pressed. */
+export function trackWelcomeInstallContinued(installed: boolean) {
+  emit('welcome_install_continued', { installed })
 }
 
 export function trackWelcomeCompleted(addedSite: boolean) {
