@@ -40,7 +40,7 @@ const footerColumns: { heading: string; links: FooterLink[] }[] = [
       { name: 'Analytics without cookies', href: '/cookieless-analytics' },
       { name: 'GDPR-compliant analytics', href: '/gdpr-compliant-analytics' },
       { name: 'GA alternative', href: '/google-analytics-alternative' },
-      { name: 'No cookie banner', href: '/analytics-without-cookie-banner' },
+      { name: 'Cookie banner rules', href: '/analytics-without-cookie-banner' },
       { name: 'EU web analytics', href: '/eu-web-analytics' },
     ],
   },

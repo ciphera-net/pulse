@@ -85,7 +85,7 @@ const guidesLinks: LinkItem[] = [
   { title: 'Analytics without cookies', href: '/cookieless-analytics', icon: Cookie, description: 'Counting without cookies' },
   { title: 'GDPR-compliant analytics', href: '/gdpr-compliant-analytics', icon: ShieldCheck, description: 'Compliance by architecture' },
   { title: 'GA alternative', href: '/google-analytics-alternative', icon: Swap, description: 'Switching from Google Analytics' },
-  { title: 'No cookie banner', href: '/analytics-without-cookie-banner', icon: Prohibit, description: 'Analytics with no consent UI' },
+  { title: 'Cookie banner rules', href: '/analytics-without-cookie-banner', icon: Prohibit, description: 'Whether your country needs one' },
   { title: 'EU web analytics', href: '/eu-web-analytics', icon: GlobeHemisphereWest, description: 'Data that stays in Europe' },
 ]
 

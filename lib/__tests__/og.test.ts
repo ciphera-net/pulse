@@ -55,7 +55,7 @@ describe('lib/og.ts', () => {
       },
     ])
     expect(shareCardImages('home')[0].alt).toBe(
-      'Analytics without the surveillance. Privacy-first web analytics, with no cookies and no consent banner.'
+      'Analytics without the surveillance. Privacy-first web analytics with no cookies and, in many countries, no consent banner.'
     )
   })
 
