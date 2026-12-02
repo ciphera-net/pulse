@@ -13,9 +13,11 @@ import SettingsLoadingState from '@/components/settings/SettingsLoadingState'
 import { useSubscription } from '@/lib/swr/dashboard'
 import {
   cancelSubscription,
+  getBillingOffer,
   getCatalog,
   getInvoices,
   getPaymentMethodUpdate,
+  getSubscription,
   resumeSubscription,
   type SubscriptionDetails,
 } from '@/lib/api/billing'
@@ -28,6 +30,7 @@ import { cn } from '@/lib/utils'
 import { BillingDetailsSection } from './BillingDetailsSection'
 import { CancelPlanDialog } from './CancelPlanDialog'
 import { InvoicesSection } from './InvoicesSection'
+import { agreedPriceFigure, OFFER_RETURN_WORDS, offerLine } from './offer'
 import { PaymentMethodDialog } from './PaymentMethodDialog'
 import { CHECK_TIMING, checkPaymentMethodUpdate, RETURN_WORDS } from './paymentMethodReturn'
 import {
@@ -70,6 +73,9 @@ export default function BillingPage() {
   const { data: catalog } = useSWR('plan-catalog', getCatalog)
   // Read beside the plan, not after it: loading, empty and failed are three different states of the list.
   const invoices = useSWR('billing-invoices', getInvoices)
+  // An offer Ciphera made the team (PUL-105, D5 A3). A failed read shows the page without one, as before offers.
+  const offerRead = useSWR('billing-offer', getBillingOffer)
+  const mutateOffer = offerRead.mutate
   const { defer } = useUndo()
   const cancelWaiting = usePendingKeys().has(CANCEL_KEY)
   const [dialog, setDialog] = React.useState<'method' | 'cancel' | null>(null)
@@ -81,6 +87,28 @@ export default function BillingPage() {
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const clearFlag = () => window.history.replaceState({}, '', window.location.pathname)
+    // Back from accepting an offer at checkout. Its cancel address means nothing was charged. Its return address means
+    // only that the person came back: the page asks the server until the agreed price is on the subscription.
+    if (params.get('canceled') === 'true') {
+      toast.info(OFFER_RETURN_WORDS.cancelled)
+      clearFlag()
+      return
+    }
+    if (params.get('from') === 'checkout') {
+      const controller = new AbortController()
+      void checkPaymentMethodUpdate(async () => ((await getSubscription()).agreed_price ? 'updated' : 'pending'), {
+        signal: controller.signal,
+        timing: CHECK_TIMING,
+        onSlow: (last) => (last === 'pending' ? toast.info(OFFER_RETURN_WORDS.notConfirmed) : toast.error(OFFER_RETURN_WORDS.couldntCheck)),
+      }).then((result) => {
+        if (result !== 'updated') return
+        toast.success(OFFER_RETURN_WORDS.confirmed)
+        void mutate()
+        void mutateOffer()
+        clearFlag()
+      })
+      return () => controller.abort()
+    }
     if (params.get('payment_update_canceled') === 'true') {
       toast.info(RETURN_WORDS.cancelled)
       clearFlag()
@@ -114,7 +142,7 @@ export default function BillingPage() {
       }
     })
     return () => controller.abort()
-  }, [mutate])
+  }, [mutate, mutateOffer])
 
   if (!sub) {
     // A failed read is never "the free plan": that told a paying team it had none.
@@ -141,6 +169,8 @@ export default function BillingPage() {
   const planName = formatPlanName(sub.plan_id)
   // R36: no Cancel plan while a payment is past due, as today; "at the end of the period" means nothing then.
   const offerCancel = manage && paid && !pastDue
+  // A3: an open offer, while the team does not pay through a subscription (only then can checkout accept it).
+  const offer = offerRead.data && !paid ? offerRead.data : null
 
   // Every event counts since 07-11-2026. The ceiling is the only point where counting stops; absent means unknown.
   const { usage, limit, ceiling } = eventMeter(sub)
@@ -151,7 +181,7 @@ export default function BillingPage() {
   const pricing = paid ? getPlanPricing(catalog, sub.plan_id, limit) : null
   const yearly = sub.billing_interval === 'year'
 
-  const figures: { label: string; value: React.ReactNode }[] = []
+  const figures: { label: string; value: React.ReactNode; note?: React.ReactNode }[] = []
   if (usage !== null && limit > 0) {
     const ratio = Math.min(1, usage / limit)
     figures.push({
@@ -168,7 +198,10 @@ export default function BillingPage() {
     })
   }
   if (typeof sub.sites_count === 'number') figures.push({ label: 'Sites', value: formatCount(sub.sites_count) })
-  if (pricing) {
+  if (paid && sub.agreed_price) {
+    // C1: a price agreed with the team, never the catalog's for its size.
+    figures.push(agreedPriceFigure(sub.agreed_price, sub.billing_interval, next))
+  } else if (pricing) {
     figures.push({
       label: 'Price',
       value: (
@@ -242,8 +275,12 @@ export default function BillingPage() {
       {/* The page's one main button. Not while past due: Update payment method is the way out of that state. */}
       {manage && !pastDue && (
         <MastheadAction>
-          <Button variant="default" data-billing-main="" onClick={() => router.push('/switch')}>
-            {state === 'cancelled' ? 'Subscribe again' : state === 'free' ? 'Upgrade' : 'Change plan'}
+          <Button
+            variant="default"
+            data-billing-main=""
+            onClick={() => router.push(offer ? `/switch?offer=${encodeURIComponent(offer.id)}` : '/switch')}
+          >
+            {offer ? 'Accept offer' : state === 'cancelled' ? 'Subscribe again' : state === 'free' ? 'Upgrade' : 'Change plan'}
           </Button>
         </MastheadAction>
       )}
@@ -260,6 +297,7 @@ export default function BillingPage() {
             {!manage && !pastDue && (
               <span data-billing-owner-only="" className="mt-0.5 block">Only the owner can change billing.</span>
             )}
+            {offer && <span data-billing-offer="" className="mt-0.5 block">{offerLine(offer, now, alone)}</span>}
           </>
         }
         icon={<Package />}

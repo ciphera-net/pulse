@@ -51,10 +51,12 @@ interface PaymentFormProps {
   onMissingFields?: (fields: string[]) => void
   /** Which surface hosts this form — the server maps it to Mollie's return
    *  URLs. Defaults to the onboarding wizard (the historical behaviour). */
-  returnTo?: 'setup' | 'switch'
+  returnTo?: 'setup' | 'switch' | 'billing'
+  /** Accepts this open offer: the checkout charges its first price (plan, interval and limit are the offer's). */
+  offerId?: string
 }
 
-export default function PaymentForm({ plan, interval, limit, country, vatId, verifiedVatId, businessName, billingEmail, address, city, postalCode, onMissingFields, returnTo }: PaymentFormProps) {
+export default function PaymentForm({ plan, interval, limit, country, vatId, verifiedVatId, businessName, billingEmail, address, city, postalCode, onMissingFields, returnTo, offerId }: PaymentFormProps) {
   const [selectedMethod, setSelectedMethod] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -128,6 +130,7 @@ export default function PaymentForm({ plan, interval, limit, country, vatId, ver
         city,
         postal_code: postalCode,
         return_to: returnTo,
+        ...(offerId ? { offer_id: offerId } : {}),
       })
 
       window.location.href = url

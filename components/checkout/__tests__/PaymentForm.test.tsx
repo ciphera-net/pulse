@@ -86,3 +86,25 @@ describe('PaymentForm', () => {
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1))
   })
 })
+
+describe('PaymentForm for an offer (PUL-105)', () => {
+  it('sends the offer and returns to Billing', async () => {
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.example/x' })
+    renderForm({ plan: 'business', interval: 'year', limit: 250000, returnTo: 'billing', offerId: '6f1c2b3a-0000-4000-8000-000000000001' })
+    fireEvent.click(screen.getByRole('radio', { name: 'Cards' }))
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to payment/i }))
+    await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1))
+    expect(createCheckoutSession.mock.calls[0][0]).toMatchObject({
+      plan_id: 'business', interval: 'year', limit: 250000, return_to: 'billing', offer_id: '6f1c2b3a-0000-4000-8000-000000000001',
+    })
+  })
+
+  it('sends no offer_id for a checkout at the price list', async () => {
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.example/x' })
+    renderForm()
+    fireEvent.click(screen.getByRole('radio', { name: 'Cards' }))
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to payment/i }))
+    await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1))
+    expect(createCheckoutSession.mock.calls[0][0]).not.toHaveProperty('offer_id')
+  })
+})
