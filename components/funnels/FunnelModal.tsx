@@ -70,12 +70,16 @@ interface FunnelModalProps {
 }
 
 // ─── Suggestion input ───────────────────────────────────────────────
+// Also the beta editor's Value field (deck/FunnelEditor.tsx), which passes its own `id` and messages.
 
-function SuggestInput({
+export function SuggestInput({
   value,
   onChange,
   placeholder,
   ariaLabel,
+  id,
+  emptyText = 'No matches — free text is fine.',
+  failedText = 'Couldn’t load suggestions — you can still type freely.',
   invalid,
   items,
   failed,
@@ -87,6 +91,11 @@ function SuggestInput({
   onChange: (v: string) => void
   placeholder: string
   ariaLabel: string
+  /** For a visible label's htmlFor. */
+  id?: string
+  /** What the panel says when nothing matches, and when the suggestions failed to load. */
+  emptyText?: string
+  failedText?: string
   invalid?: boolean
   /** null while the once-per-open fetch is in flight. */
   items: SuggestItem[] | null
@@ -176,6 +185,7 @@ function SuggestInput({
     <div className="relative w-full min-w-0 sm:w-auto sm:flex-1">
       <input
         ref={registerRef}
+        id={id}
         value={value}
         onChange={(e) => {
           onChange(e.target.value)
@@ -212,9 +222,7 @@ function SuggestInput({
               <CircleNotch className="h-4 w-4 animate-spin text-neutral-500" />
             </div>
           ) : failed ? (
-            <p className="px-3 py-2 text-xs text-neutral-500">
-              Couldn&rsquo;t load suggestions — you can still type freely.
-            </p>
+            <p className="px-3 py-2 text-xs text-neutral-500">{failedText}</p>
           ) : filtered.length > 0 ? (
             filtered.slice(0, 50).map((it, i) => (
               <button
@@ -242,9 +250,7 @@ function SuggestInput({
               </button>
             ))
           ) : items !== null ? (
-            <p className="px-3 py-2 text-xs text-neutral-500">
-              No matches — free text is fine.
-            </p>
+            <p className="px-3 py-2 text-xs text-neutral-500">{emptyText}</p>
           ) : null}
         </div>
       )}

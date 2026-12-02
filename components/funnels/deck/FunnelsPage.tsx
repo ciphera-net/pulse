@@ -22,7 +22,7 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { RailDelta } from '@/components/funnels/FunnelRail'
 import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { DeleteFunnelDialog } from '@/components/funnels/DeleteFunnelDialog'
-import FunnelModal, { type FunnelPrefill } from '@/components/funnels/FunnelModal'
+import type { FunnelPrefill } from '@/components/funnels/FunnelModal'
 import DayBars from '@/components/pages/list/DayBars'
 import { FunnelsListSkeleton, SkeletonLine } from '@/components/skeletons'
 import { BEFORE_DID_NOT_LOAD, beforeState, type BeforeState } from '@/components/pages/list/before'
@@ -47,7 +47,9 @@ import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { siteDaysCaption } from '@/lib/utils/timezones'
 import { cn } from '@/lib/utils'
+import { choicesFrom } from '@/lib/tracking-script'
 import { FigureCell, type Figure } from './DeckParts'
+import FunnelEditor from './FunnelEditor'
 import OpenedFunnel from './OpenedFunnel'
 import { completed, conversion, conversionChange, entered, siteFiguresOf, stepName } from './model'
 
@@ -126,7 +128,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const before = beforeState(Boolean(prevRange), prevListRead, prevListError)
   const prevList = before === 'ready' ? prevListRead : undefined
 
-  // The editor (today's popup until round 5 is decided) and the dialogs.
+  // The editor (R155: a card for each step, ./FunnelEditor.tsx) and the dialogs.
   const [prefill, setPrefill] = useState<FunnelPrefill | null>(initialPrefill)
   const [modalOpen, setModalOpen] = useState(initialPrefill !== null || createOnArrival)
   const [editing, setEditing] = useState<Funnel | null>(null)
@@ -325,7 +327,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
         <DeleteFunnelDialog open={!!deleting} funnelName={deleting?.name ?? ''} onCancel={() => setDeleting(null)} onConfirm={remove} />
       )}
       {modalOpen && canManage && (
-        <FunnelModal
+        <FunnelEditor
           isOpen={modalOpen}
           siteId={siteId}
           dateRange={range}
@@ -334,6 +336,8 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
           initialData={editing ?? undefined}
           prefill={!editing ? prefill ?? undefined : undefined}
           onSubmit={save}
+          onDelete={editing ? () => setDeleting(editing) : undefined}
+          outboundOn={choicesFrom(site?.script_features).features.outbound}
         />
       )}
     </div>

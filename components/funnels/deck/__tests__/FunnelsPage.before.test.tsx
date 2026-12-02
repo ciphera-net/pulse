@@ -51,6 +51,7 @@ vi.mock('@/components/dashboard/filter/search/FiltersBox', () => ({ default: () 
 vi.mock('@/components/ui/DateRangePicker', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/MetricInfoTip', () => ({ TermInfoTip: () => null }))
 vi.mock('@/components/funnels/FunnelModal', () => ({ default: () => null }))
+vi.mock('../FunnelEditor', () => ({ default: () => null }))
 vi.mock('@ciphera-net/facet-hold', async () => (await import('@/lib/hold/__tests__/facetHoldStandIn')).facetHoldStandIn())
 
 import FunnelsPage from '../FunnelsPage'
