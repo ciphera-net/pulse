@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { FunnelStats, FunnelStepStats } from '@/lib/api/funnels'
-import { biggestDrop, completedSeries, conversionChange, copyableSteps, figuresOf, formatDuration, repeatedMoves, share, siteFiguresOf, stepName, stepTarget, whoRows } from '../model'
+import { biggestDrop, completedSeries, conversionChange, figuresOf, formatDuration, repeatedMoves, share, siteFiguresOf, stepName, stepTarget, whoRows } from '../model'
 
 const step = (visitors: number, conversion: number | null, name = 'A step', value = '/a'): FunnelStepStats => ({
   step: { order: 0, name, value, type: 'exact', category: 'page' },
@@ -61,13 +61,12 @@ describe('figures', () => {
 })
 
 describe('siteFiguresOf', () => {
-  it('sums every funnel, names the best conversion and the funnel that lost the most', () => {
+  it('sums every funnel and names the best conversion', () => {
     const s = siteFiguresOf({ a: stats('a', 1000, 10), b: stats('b', 100, 50) }, undefined)!
     expect(s.entered).toBe(1100)
     expect(s.completed).toBe(60)
     expect(s.conversion).toBeCloseTo(share(60, 1100))
     expect(s.best).toEqual({ id: 'b', conversion: 50 })
-    expect(s.worst?.id).toBe('a')
   })
   it('is null until the list has answered, and has no conversion while nobody entered', () => {
     expect(siteFiguresOf(undefined, undefined)).toBeNull()
@@ -97,20 +96,6 @@ describe('formatDuration', () => {
   it('draws an unmeasured time as a dash, never 0s', () => {
     expect(formatDuration(null)).toBe('—')
     expect(formatDuration(undefined)).toBe('—')
-  })
-})
-
-describe('copyableSteps', () => {
-  it('keeps every step as it is, without its order, for a copy', () => {
-    const steps = copyableSteps({ steps: [
-      { order: 0, name: 'Gravel category', value: '/bikes/gravel', type: 'exact', category: 'page' },
-      { order: 1, name: 'Gravel bike added to cart', value: 'add_to_cart', type: '', category: 'event', property_filters: [{ key: 'category', operator: 'is', value: 'gravel' }] },
-    ] })
-    expect(steps).toEqual([
-      { name: 'Gravel category', value: '/bikes/gravel', type: 'exact', category: 'page' },
-      { name: 'Gravel bike added to cart', value: 'add_to_cart', type: '', category: 'event', property_filters: [{ key: 'category', operator: 'is', value: 'gravel' }] },
-    ])
-    expect(steps.every((s) => !('order' in s))).toBe(true)
   })
 })
 

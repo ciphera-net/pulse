@@ -2,7 +2,7 @@
 // apart from the page. A funnel's numbers come from the server as each step's visitors; everything here derives from
 // them and never rounds a rate back into a count.
 
-import type { CreateFunnelRequest, Funnel, FunnelBreakdownEntry, FunnelStats, FunnelStep, FunnelStepStats } from '@/lib/api/funnels'
+import type { FunnelBreakdownEntry, FunnelStats, FunnelStep, FunnelStepStats } from '@/lib/api/funnels'
 import { groupSameRows } from '@/lib/dashboard/sameRows'
 import { guardedPctChange, guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
 
@@ -92,11 +92,9 @@ export interface SiteFigures {
   conversionChange: PctChangeResult
   /** The funnel with the highest conversion among those somebody entered. */
   best: { id: string; conversion: number } | null
-  /** The funnel whose biggest drop lost the most visitors. */
-  worst: { id: string; drop: Drop } | null
 }
 
-/** The strip's five figures over every funnel of the site. */
+/** The strip's four figures over every funnel of the site. */
 export function siteFiguresOf(list: Record<string, FunnelStats> | undefined, before: Record<string, FunnelStats> | undefined): SiteFigures | null {
   if (!list) return null
   const all = Object.entries(list)
@@ -108,12 +106,9 @@ export function siteFiguresOf(list: Record<string, FunnelStats> | undefined, bef
   const rate = inN > 0 ? share(outN, inN) : null
   const pRate = pIn > 0 ? share(pOut, pIn) : null
   let best: SiteFigures['best'] = null
-  let worst: SiteFigures['worst'] = null
   for (const [id, s] of all) {
     const c = conversion(s)
     if ((entered(s) ?? 0) > 0 && c != null && (!best || c > best.conversion)) best = { id, conversion: c }
-    const d = biggestDrop(s.steps)
-    if (d && (!worst || d.lost > worst.drop.lost)) worst = { id, drop: d }
   }
   return {
     entered: inN,
@@ -123,7 +118,6 @@ export function siteFiguresOf(list: Record<string, FunnelStats> | undefined, bef
     completedChange: before ? guardedPctChange(outN, pOut, pOut) : null,
     conversionChange: before && rate != null && pRate != null ? guardedPointChange(rate, pRate, pIn) : null,
     best,
-    worst,
   }
 }
 
@@ -153,17 +147,6 @@ export function formatDuration(s: number | null | undefined): string {
   const h = Math.floor(s / 3600)
   const m = Math.round((s % 3600) / 60)
   return m === 60 ? `${h + 1}h` : m ? `${h}h ${m}m` : `${h}h`
-}
-
-/** A funnel's steps as a create request takes them (Make a copy, Copy to another site): each kept, its order dropped. */
-export function copyableSteps(funnel: Pick<Funnel, 'steps'>): CreateFunnelRequest['steps'] {
-  return funnel.steps.map((s) => ({
-    name: s.name,
-    value: s.value,
-    type: s.type,
-    ...(s.category ? { category: s.category } : {}),
-    ...(s.property_filters ? { property_filters: s.property_filters } : {}),
-  }))
 }
 
 /** One row of the Who block: every stored value that reads as `name`, with their counts added up. */

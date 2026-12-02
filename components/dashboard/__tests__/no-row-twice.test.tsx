@@ -10,7 +10,7 @@ import ContentStats from '@/components/dashboard/ContentStats'
 import ContentSignals from '@/components/dashboard/ContentSignals'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
 import { WhoBlock } from '@/components/funnels/deck/FunnelBlocks'
-import { RankedDrops, StepWaits } from '@/components/funnels/deck/OpenedFunnel'
+import { StepWaits } from '@/components/funnels/deck/OpenedFunnel'
 import type { FunnelStats } from '@/lib/api/funnels'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -328,13 +328,7 @@ describe('Funnels, the new page', () => {
   /** What a move's row reads: its steps' names, with their numbers where it carries them. */
   const moveReadings = () => rows().map((row) => [...row.querySelectorAll('.truncate, [data-move-step] > span:first-child')].map((e) => e.textContent?.trim()).join(' '))
 
-  it('Biggest drop, every drop: the two moves that read alike carry their steps\' numbers, the rest read as before', () => {
-    render(<RankedDrops stats={repeating} step={null} onStep={() => {}} />)
-    // By the visitors who left: 40 from the first move, 30 from the last, 20 from the middle one.
-    expect(moveReadings()).toEqual(['1 /a 2 /b', '3 /a 4 /b', '/b /a'])
-  })
-
-  it('Time to convert, step by step: the same, in the funnel\'s own order', () => {
+  it('Time to convert, step by step: the two moves that read alike carry their steps\' numbers, the rest read as before', () => {
     render(<StepWaits stats={repeating} />)
     expect(moveReadings()).toEqual(['1 /a 2 /b', '/b /a', '3 /a 4 /b'])
   })

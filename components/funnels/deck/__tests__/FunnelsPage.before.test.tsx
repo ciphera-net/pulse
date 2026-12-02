@@ -108,3 +108,13 @@ describe('the Funnels page and the period before', () => {
     for (const c of cells()) expect(c.querySelector('.skeleton')).toBeNull()
   })
 })
+
+describe('the strip (R147)', () => {
+  it('holds four figures, Entered, Completed, Conversion and Best funnel, and no Biggest drop', () => {
+    prevState = { data: PREV, error: undefined, mutate: vi.fn() }
+    renderPage()
+    expect(strip().children).toHaveLength(4)
+    expect(strip().textContent).toMatch(/Entered.*Completed.*Conversion.*Best funnel/)
+    expect(document.body.textContent).not.toContain('Biggest drop')
+  })
+})
