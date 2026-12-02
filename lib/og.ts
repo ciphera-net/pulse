@@ -34,10 +34,10 @@ interface ShareCard {
 
 const CARDS = {
   home: {
-    file: 'share/26ba70ca9dfeb371.png',
+    file: 'share/f03c37e0a2ffd5e6.png',
     label: '',
     title: 'Analytics without the surveillance.',
-    lead: 'Privacy-first web analytics, with no cookies and no consent banner.',
+    lead: 'Privacy-first web analytics with no cookies and, in many countries, no consent banner.',
   },
   demo: {
     file: 'share/e9f5895ddb750f97.png',
