@@ -492,11 +492,13 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
       return (
         <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6">
           <PageHeader domain={site.domain} frequency={null} />
+          {/* The ruled line ends "and emails you each report"; that part waits until the report emails go out
+              (ruled 02-12-2026), so the line never promises an email that does not exist yet. */}
           <StartsAtFirstEvent
             siteId={site.id}
             icon={<Gauge />}
             title="Performance checks turn on by themselves"
-            line={`As soon as ${site.domain} sends its first event, Pulse checks its speed every week and emails you each report.`}
+            line={`As soon as ${site.domain} sends its first event, Pulse checks its speed every week.`}
           />
         </div>
       )
