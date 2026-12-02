@@ -31,6 +31,14 @@ const HOOK_READS: Record<string, string> = {
   usePerformanceHistory: 'GET /public/sites/:id/performance/history',
 }
 
+/**
+ * Reads a public scope never makes, each with why. They have no public route, so the hook itself must stay silent on
+ * a public page; components/surfaces/__tests__/MonitoringFirstEvent.test.tsx renders the demo and asserts no such read.
+ */
+const MEMBER_ONLY_HOOKS: Record<string, string> = {
+  useStartsAtFirstEvent: 'GET /sites/:id/monitoring-default (the beta monitoring-on-by-default), never asked under a public scope',
+}
+
 /** Reads the page makes itself, through a site reference (useSiteRef), with the route that answers each. */
 const API_READS: Record<string, string> = {
   getPerformanceCheck: 'GET /public/sites/:id/performance/checks/:checkId',
@@ -63,7 +71,7 @@ const allImports = (from: RegExp) => [...new Set(SOURCES.flatMap((f) => valueImp
 
 describe('Performance page — what it reads', () => {
   it('reads only through hooks that have a public route', () => {
-    expect(allImports(/^@\/lib\/swr\//)).toEqual(Object.keys(HOOK_READS).sort())
+    expect(allImports(/^@\/lib\/swr\//)).toEqual([...Object.keys(HOOK_READS), ...Object.keys(MEMBER_ONLY_HOOKS)].sort())
   })
 
   it('makes only the direct API calls it has accounted for', () => {

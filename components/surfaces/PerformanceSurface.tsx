@@ -32,6 +32,10 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { TERMS } from '@/lib/dashboard/terms'
 import { canWrite, servesPage, useSiteRef, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { NotShared } from '@/components/public/states'
+import { useFeature } from '@/lib/features'
+import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
+import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
+import { MONITORING_DEFAULT_FLAG } from '@/lib/monitoringDefaultBeta'
 
 type Strategy = 'mobile' | 'desktop'
 
@@ -45,6 +49,19 @@ type Strategy = 'mobile' | 'desktop'
 // identified this as the page's fault rather than the shell's.
 const CARD = 'min-w-0 rounded-none border border-border bg-card'
 const SECTION_LABEL = 'text-xs font-semibold uppercase tracking-wider text-neutral-400'
+
+type Frequency = 'daily' | 'weekly' | 'monthly'
+
+/**
+ * The check frequencies a select offers. A team with the beta monitoring-on-by-default gets weekly and monthly only:
+ * daily goes (02-12-2026), and the server refuses a change to it. A site of such a team that already checks daily
+ * keeps "Daily" in the list while that is its setting, so the select names what really runs instead of reading blank;
+ * once changed, it is gone. `stored` is the setting the server holds, or undefined where none counts (the off state).
+ */
+function frequencyOptions(weeklyOrMonthly: boolean, stored: string | undefined, labels: Record<Frequency, string>) {
+  const values: Frequency[] = weeklyOrMonthly && stored !== 'daily' ? ['weekly', 'monthly'] : ['daily', 'weekly', 'monthly']
+  return values.map((value) => ({ value, label: labels[value] }))
+}
 
 // * The "good" boundary, spelled out under each metric. A number with no
 // * threshold beside it asks the reader to already know what good looks like.
@@ -125,6 +142,10 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const strategy: Strategy = searchParams.get('strategy') === 'desktop' ? 'desktop' : 'mobile'
 
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
+  // Before the site's first event, in a team with the beta, checks start by themselves: the off state says so.
+  const startsAtFirstEvent = useStartsAtFirstEvent(site)
+  // The same beta takes daily checks away (frequencyOptions).
+  const weeklyOrMonthly = useFeature(MONITORING_DEFAULT_FLAG) === true
   // Check STAMPS are instants and follow the person's display preference; the
   // trend's axis days stay the site's calendar (PerformanceTrend keeps site.timezone).
   const displayZone = useDisplayZone(site?.timezone)
@@ -282,10 +303,10 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
     if (config?.frequency) setFrequency(config.frequency)
   }, [config?.frequency])
 
-  const handleToggle = async (enabled: boolean) => {
+  const handleToggle = async (enabled: boolean, chosen: string = frequency) => {
     setToggling(true)
     try {
-      await updatePerformanceConfig(siteId, { enabled, frequency })
+      await updatePerformanceConfig(siteId, { enabled, frequency: chosen })
       mutateConfig()
       mutateLatest()
       void mutateHistory()
@@ -465,6 +486,25 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
         </div>
       )
     }
+    // Not known yet whether checks start by themselves: hold the skeleton rather than show "is off" and swap it.
+    if (startsAtFirstEvent === null) return <PerformanceSkeleton />
+    if (startsAtFirstEvent.performance) {
+      return (
+        <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6">
+          <PageHeader domain={site.domain} frequency={null} />
+          {/* The ruled line ends "and emails you each report"; that part waits until the report emails go out
+              (ruled 02-12-2026), so the line never promises an email that does not exist yet. */}
+          <StartsAtFirstEvent
+            siteId={site.id}
+            icon={<Gauge />}
+            title="Performance checks turn on by themselves"
+            line={`As soon as ${site.domain} sends its first event, Pulse checks its speed every week.`}
+          />
+        </div>
+      )
+    }
+    // A team with the beta chooses weekly or monthly; a stored "daily" (checks switched off while daily) starts weekly.
+    const offFrequency = weeklyOrMonthly && frequency === 'daily' ? 'weekly' : frequency
     return (
       <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6">
         <PageHeader domain={site.domain} frequency={null} />
@@ -481,20 +521,16 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
               <Select
                 variant="input"
                 className="min-w-[120px]"
-                value={frequency}
+                value={offFrequency}
                 onChange={value => setFrequency(value)}
-                options={[
-                  { value: 'daily', label: 'Daily' },
-                  { value: 'weekly', label: 'Weekly' },
-                  { value: 'monthly', label: 'Monthly' },
-                ]}
+                options={frequencyOptions(weeklyOrMonthly, undefined, { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' })}
               />
             </div>
           }
           canAct={canEdit}
           action={{
             label: toggling ? 'Enabling…' : 'Enable performance monitoring',
-            onClick: () => handleToggle(true),
+            onClick: () => handleToggle(true, offFrequency),
             disabled: toggling,
           }}
         />
@@ -601,11 +637,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
                 value={frequency}
                 onChange={(value) => void handleFrequency(value)}
                 disabled={savingFrequency}
-                options={[
-                  { value: 'daily', label: 'Daily checks' },
-                  { value: 'weekly', label: 'Weekly checks' },
-                  { value: 'monthly', label: 'Monthly checks' },
-                ]}
+                options={frequencyOptions(weeklyOrMonthly, config?.frequency, { daily: 'Daily checks', weekly: 'Weekly checks', monthly: 'Monthly checks' })}
               />
               <Button size="toolbar" onClick={handleRunCheck} isLoading={running}>
                 {running ? 'Running…' : 'Run Check'}
