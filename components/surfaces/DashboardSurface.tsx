@@ -65,6 +65,7 @@ import { useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { postEmbedReady } from '@/lib/scope/embed'
 import { dashboardCapabilities, type DashboardCapabilities } from '@/lib/dashboard/capabilities'
 import { isLockedShare, liveListKeyMatcher } from '@/lib/dashboard/publicView'
+import { isOtherTeamError } from '@/lib/api/siteErrors'
 
 
 
@@ -482,9 +483,12 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   )
   const dailyStats: DailyStat[] = dashboard?.daily_stats ?? []
 
-  // Show error toast on fetch failure
+  // Show error toast on fetch failure. Never for a site from another of the reader's teams: the site layout replaces
+  // this page with the other-team state for that error, so a toast over it reads as a second fault (02-12-2026: it
+  // showed beside "This site is in <team>" when this page's request, which the realtime view sends without waiting
+  // for the site record, was refused before the layout's).
   useEffect(() => {
-    if (dashboardError) {
+    if (dashboardError && !isOtherTeamError(dashboardError)) {
       toast.error('Failed to load dashboard analytics')
     }
   }, [dashboardError])
