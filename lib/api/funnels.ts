@@ -55,10 +55,26 @@ export interface FunnelStepStats {
   median_step_seconds?: number | null
 }
 
+/**
+ * How long one funnel's completions took (one funnel's stats only): every completion's seconds from its first step to
+ * its last, in twelve bins evenly spaced on a log scale between the 2nd and the 98th percentile, the tails folded into
+ * the end bins. `p50_seconds` equals `median_convert_seconds`. Absent under two completions.
+ */
+export interface ConvertTimes {
+  count: number
+  p50_seconds: number
+  p90_seconds: number
+  /** Thirteen ascending edges, in seconds. */
+  edges_seconds: number[]
+  /** Twelve counts; they sum to `count`. */
+  counts: number[]
+}
+
 export interface FunnelStats {
   funnel_id: string
   steps: FunnelStepStats[]
   median_convert_seconds?: number | null
+  convert_times?: ConvertTimes | null
 }
 
 export interface CreateFunnelRequest {

@@ -184,12 +184,3 @@ export function whoRows(entries: readonly FunnelBreakdownEntry[], readsAs: (valu
     .sort((a, b) => b.visitors - a.visitors || b.entrants - a.entrants)
 }
 
-/**
- * The moves (step i to step i + 1, by i) that read the same as another move of the funnel. A funnel may repeat a step
- * (`/a`, `/b`, `/a`, `/b`), and its first and last moves both read "/a to /b": each such move is drawn with its steps'
- * numbers, as the deck's columns number every step, so two moves never read alike. Every other move reads as before.
- */
-export function repeatedMoves(steps: readonly Pick<FunnelStep, 'name' | 'value'>[]): Set<number> {
-  const reading = steps.slice(0, -1).map((st, i) => `${stepName(st)}\u0000${stepName(steps[i + 1])}`)
-  return new Set(reading.flatMap((r, i) => (reading.indexOf(r) !== reading.lastIndexOf(r) ? [i] : [])))
-}
