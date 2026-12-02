@@ -55,6 +55,8 @@ interface DashboardFrameProps {
   /** The range's true totals, filtered as the rows are: the one denominator of every block's share. */
   rangeTotals: { pageviews: number; visitors: number }
   previousVisitors: number | null
+  /** The period before the dashboard compares with, as the surface decides it (none for All time, live or a reader with no comparison). */
+  prevRange?: { start: string; end: string } | null
   filtersParam: string
   onCardFilter: ((filter: DimensionFilter) => void) | undefined
   /** The site's "Outbound links" option is switched off: the Pages block's Outbound tab then says so in place of its rows. */
@@ -73,6 +75,7 @@ export default function DashboardFrame({
   period,
   rangeTotals: totals,
   previousVisitors,
+  prevRange,
   filtersParam,
   onCardFilter,
   outboundOff,
@@ -85,7 +88,7 @@ export default function DashboardFrame({
     return (
       <WidgetsFrame
         deck={deck} dashboard={dashboard} site={site} siteId={siteId} caps={caps} isLive={isLive} liveMinutes={liveMinutes}
-        dateRange={dateRange} period={period} rangeTotals={totals} previousVisitors={previousVisitors}
+        dateRange={dateRange} period={period} rangeTotals={totals} previousVisitors={previousVisitors} prevRange={prevRange}
         filtersParam={filtersParam} onCardFilter={onCardFilter} outboundOff={outboundOff}
         layout={widgets.layout} canCustomize={widgets.canCustomize}
       />
@@ -197,7 +200,7 @@ export default function DashboardFrame({
             no week to draw, and no funnel worth a rate) and not on a share link, which is served neither hour
             buckets nor any of the bottom's own reads. */}
         {!isLive && caps.hourlyBuckets && caps.fullReads && (
-          <DashboardBottom siteId={siteId} dateRange={dateRange} period={period} filters={filtersParam || undefined} />
+          <DashboardBottom siteId={siteId} dateRange={dateRange} period={period} prevRange={prevRange} filters={filtersParam || undefined} />
         )}
       </div>
     </DashboardFrameProvider>

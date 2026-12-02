@@ -43,6 +43,11 @@ export interface FrameCtx {
   period: string | undefined
   rangeTotals: { pageviews: number; visitors: number }
   previousVisitors: number | null
+  /**
+   * The period before the dashboard compares with, as the surface decides it (none for All time, live or a reader
+   * with no comparison). Optional: a place that does not pass it compares nothing.
+   */
+  prevRange?: { start: string; end: string } | null
   filtersParam: string
   onCardFilter: ((filter: DimensionFilter) => void) | undefined
   outboundOff: boolean
@@ -208,7 +213,7 @@ export const WIDGETS: WidgetDef[] = [
   },
   {
     id: 'conversion', name: 'Funnels and Journeys', blurb: 'What converts: your top funnel and the paths people take.', icon: FunnelIcon, group: 'blocks', sizes: ['l', 'xl'], size: 'l', shown: bottomShown,
-    render: (c) => <ConversionBlock siteId={c.siteId} dateRange={c.dateRange} period={c.period} filters={c.filtersParam || undefined} />,
+    render: (c) => <ConversionBlock siteId={c.siteId} dateRange={c.dateRange} period={c.period} prevRange={c.prevRange} filters={c.filtersParam || undefined} />,
   },
   {
     id: 'week', name: 'When people come', blurb: 'Visits by weekday and hour, as a heat map.', icon: CalendarDots, group: 'blocks', sizes: ['l', 'xl'], size: 'l', shown: bottomShown,

@@ -48,9 +48,12 @@ describe('the new dashboard frame: every block is wired as on today\'s page', ()
     expect(frame.indexOf('<DashboardBottom ')).toBeGreaterThan(order[order.length - 1])
   })
 
-  it('closes with the bottom (R35) in place of the heat map across the page, with the page\'s window and filters', () => {
-    // What converts beside the week, then Search, Uptime and Performance: components/dashboard/DashboardBottom.tsx.
-    expect(frame).toContain('<DashboardBottom siteId={siteId} dateRange={dateRange} period={period} filters={filtersParam || undefined} />')
+  it('closes with the bottom (R35) in place of the heat map across the page, with the page\'s window, the period before and filters', () => {
+    // What converts beside the week, then Search, Uptime and Performance: components/dashboard/DashboardBottom.tsx. The
+    // period before is the surface's own (R152: the Funnels block's figures compare with it, as the page does).
+    expect(frame).toContain('<DashboardBottom siteId={siteId} dateRange={dateRange} period={period} prevRange={prevRange} filters={filtersParam || undefined} />')
+    // The widgets' layout (every member's dashboard) is handed the same period before.
+    expect(frame).toContain('previousVisitors={previousVisitors} prevRange={prevRange}')
     // Today's heat map across the page is today's arrangement's alone.
     expect(frame).not.toContain('PeakHours')
     // Not in realtime, and not on a share link, which is served neither hour buckets nor the bottom's own reads.
