@@ -11,7 +11,7 @@ import { useSites } from '@/lib/swr/sites'
 import OnboardingChip from '@/components/onboarding/OnboardingChip'
 import WhatsNewButton from '@/components/whats-new/WhatsNewButton'
 import ThemeMenuSwitch from '@/components/theme/ThemeMenuSwitch'
-import { DemoLabel, TryPulseFreeButton } from '@/components/public/chrome'
+import { TryPulseFreeButton } from '@/components/public/chrome'
 import { usePublicSiteIdentity } from '@/lib/swr/public-site-identity'
 import { useOptionalSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 
@@ -54,7 +54,6 @@ function PublicContentHeader({ onMobileMenuOpen, scope }: { onMobileMenuOpen: ()
 
       <div className="flex min-w-0 flex-1 flex-col px-2">
         {site?.name && <span className="truncate text-sm font-medium text-white">{site.name}</span>}
-        {scope.demo && <DemoLabel />}
       </div>
 
       {scope.demo && <TryPulseFreeButton />}
