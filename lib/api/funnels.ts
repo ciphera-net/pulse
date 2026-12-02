@@ -131,12 +131,14 @@ export async function deleteFunnel(siteId: string, funnelId: string, send: SendO
 }
 
 /** Run the funnel engine over an UNSAVED definition — the modal's live preview. */
-export async function previewFunnel(siteId: string, steps: Omit<FunnelStep, 'order'>[], startDate: string, endDate: string, period?: string): Promise<FunnelStats> {
+/** `signal` lets an editor drop a measurement it no longer needs: the server stops its day queries (F13). */
+export async function previewFunnel(siteId: string, steps: Omit<FunnelStep, 'order'>[], startDate: string, endDate: string, period?: string, signal?: AbortSignal): Promise<FunnelStats> {
   const params = new URLSearchParams()
   appendRange(params, startDate, endDate, period)
   return apiRequest<FunnelStats>(`/sites/${siteId}/funnels/preview?${params.toString()}`, {
     method: 'POST',
     body: JSON.stringify({ steps: steps.map((s, i) => ({ ...s, order: i })) }),
+    ...(signal ? { signal } : {}),
   })
 }
 
