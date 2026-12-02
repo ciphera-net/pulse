@@ -37,6 +37,8 @@ import {
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { canWrite, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { NotShared } from '@/components/public/states'
+import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
+import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 
 // ---------------------------------------------------------------------------
 // Uptime — the instrument-panel layout. One range control (the view switcher's
@@ -256,6 +258,8 @@ function UptimePage({ scope }: { scope: SiteScope }) {
   const siteId = scope.siteId
 
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
+  // Before the site's first event, in a team with the beta, monitoring starts by itself: the off state says so.
+  const startsAtFirstEvent = useStartsAtFirstEvent(site)
   const dataWindow = useDataWindow(siteId, 'uptime')
   const { period, dateRange, periodReady, picker } = useUrlDateRange({
     surface: 'uptime',
@@ -366,6 +370,21 @@ function UptimePage({ scope }: { scope: SiteScope }) {
         <div className={`mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6 ${fadeClass}`}>
           <UptimeTitle />
           <UptimeNothingYet reason="Uptime monitoring is off for this site." />
+        </div>
+      )
+    }
+    // Not known yet whether it starts by itself: hold the skeleton rather than show "is off" and swap it.
+    if (startsAtFirstEvent === null) return <UptimeSkeleton />
+    if (startsAtFirstEvent.uptime) {
+      return (
+        <div className={`mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6 ${fadeClass}`}>
+          <UptimeTitle />
+          <StartsAtFirstEvent
+            siteId={site.id}
+            icon={<Heartbeat />}
+            title="Uptime monitoring turns on by itself"
+            line={`As soon as ${site.domain} sends its first event, Pulse starts checking https://${site.domain} every 5 minutes and emails you if it goes down.`}
+          />
         </div>
       )
     }

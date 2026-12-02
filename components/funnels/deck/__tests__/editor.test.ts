@@ -46,7 +46,8 @@ describe('draftOf and apiStepOf', () => {
     expect(defaultName({ kind: 'page', match: 'exact', value: '/' }, [])).toBe('Home')
     expect(defaultName({ kind: 'page', match: 'exact', value: '/bikes/e-bikes' }, [])).toBe('E bikes')
     expect(defaultName({ kind: 'page', match: 'regex', value: '^/docs/.*' }, [])).toBe('^/docs/.*')
-    expect(defaultName({ kind: 'event', match: 'exact', value: 'add_to_cart' }, [])).toBe('add_to_cart')
+    // An event without a name of its own reads as the dashboard names it.
+    expect(defaultName({ kind: 'event', match: 'exact', value: 'add_to_cart' }, [])).toBe('Add to cart')
     expect(hostOf('HTTPS://www.Komoot.com/tour/1?x=1')).toBe('Komoot.com')
   })
 })
@@ -84,16 +85,18 @@ describe('readyMadeFunnels', () => {
     ],
     links: [[0, 0, 0, 40], [0, 0, 1, 20], [0, 1, 1, 15], [0, 1, -1, 9], [1, 0, 0, 25], [1, 0, 1, 5]],
   }
-  const events = [{ value: 'outbound_link', count: 900 }, { value: 'signup', label: 'Signed up', count: 50 }, { value: 'purchase', count: 80 }, { value: 'newsletter', count: 5 }]
+  // The busiest events are the ones Pulse writes by itself (the interactions script's clicks, downloads, outbound
+  // clicks): never a ready-made funnel's goal.
+  const events = [{ value: 'pulse_click', count: 5000 }, { value: 'file_download', count: 1200 }, { value: 'outbound_link', count: 900 }, { value: 'signup', label: 'Signed up', count: 50 }, { value: 'purchase', count: 80 }, { value: 'newsletter', count: 5 }]
 
-  it('offers the most common path and the busiest page of entry before each of the two busiest events', () => {
+  it('offers the most common path and the busiest page of entry before each of the two busiest events of the site\'s own', () => {
     expect(readyMadeFunnels(flow, events, [])).toEqual([
       { name: 'Home → Pricing → Signup', steps: [
         { name: 'Home', category: 'page', type: 'exact', value: '/' },
         { name: 'Pricing', category: 'page', type: 'exact', value: '/pricing' },
         { name: 'Signup', category: 'page', type: 'exact', value: '/signup' },
       ] },
-      { name: 'Home → purchase', steps: [{ name: 'Home', category: 'page', type: 'exact', value: '/' }, { name: 'purchase', category: 'event', type: 'exact', value: 'purchase' }] },
+      { name: 'Home → Purchase', steps: [{ name: 'Home', category: 'page', type: 'exact', value: '/' }, { name: 'Purchase', category: 'event', type: 'exact', value: 'purchase' }] },
       { name: 'Home → Signed up', steps: [{ name: 'Home', category: 'page', type: 'exact', value: '/' }, { name: 'Signed up', category: 'event', type: 'exact', value: 'signup' }] },
     ])
   })
@@ -104,7 +107,7 @@ describe('readyMadeFunnels', () => {
     const r = readyMadeFunnels(flow, [], [])
     expect(r.map((x) => x.name)).toEqual(['Home → Pricing → Signup'])
     const noFlow = readyMadeFunnels(null, [{ value: 'signup', count: 3 }], [{ value: '/start', count: 9 }])
-    expect(noFlow.map((x) => x.name)).toEqual(['Start → signup'])
+    expect(noFlow.map((x) => x.name)).toEqual(['Start → Signup'])
   })
 
   it('offers nothing for a site without visits or events', () => {

@@ -84,6 +84,8 @@ const inFrame = (ui: React.ReactElement, scope?: SiteScope) =>
 beforeEach(() => {
   for (const hook of Object.values(h)) hook.mockReset().mockReturnValue(idle)
   flags.useFeature.mockReset().mockReturnValue(false)
+  // The Funnels block keeps a pick in this browser (R157): every test starts with none.
+  localStorage.clear()
 })
 
 // ─── What converts ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -137,6 +139,43 @@ describe('ConversionBlock: Funnels (R47, R49, R53)', () => {
     expect(chartSteps()).toBe('50,40')
     expect(picker()?.textContent).toBe('Checkout')
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  // R157: leaving the dashboard (another page, another team) unmounts the block; coming back mounts it again.
+  const pickCheckout = () => {
+    fireEvent.click(picker() as HTMLElement)
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Funnel' })).getAllByRole('menuitemradio')[1])
+  }
+
+  it('keeps the funnel picked when the block comes back (R157)', () => {
+    loaded()
+    const first = inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} />)
+    pickCheckout()
+    expect(picker()?.textContent).toBe('Checkout')
+    first.unmount()
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} />)
+    expect(picker()?.textContent).toBe('Checkout')
+    expect(chartSteps()).toBe('50,40')
+  })
+
+  it('keeps a pick per site: another site opens on its own busiest funnel', () => {
+    loaded()
+    const first = inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} />)
+    pickCheckout()
+    first.unmount()
+    const other = inFrame(<ConversionBlock siteId="site-2" dateRange={dateRange} />)
+    expect(picker()?.textContent).toBe('Signup')
+    other.unmount()
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} />)
+    expect(picker()?.textContent).toBe('Checkout')
+  })
+
+  it('a remembered funnel that is gone falls back to the busiest', () => {
+    loaded()
+    localStorage.setItem(`pulse_funnel_block:${SITE}`, 'f-deleted')
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} />)
+    expect(picker()?.textContent).toBe('Signup')
+    expect(chartSteps()).toBe('200,80,20')
   })
 
   it('a funnel nobody entered says so, and draws no chart', () => {

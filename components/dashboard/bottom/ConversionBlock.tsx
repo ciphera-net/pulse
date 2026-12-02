@@ -12,6 +12,7 @@ import { MetricUnitLabel } from '@/components/dashboard/MetricRowStat'
 import { TabMenu } from '@/components/dashboard/TabMenu'
 import { FunnelColumns, formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { FigureCell, railBefore, StepColumns, type Figure } from '@/components/funnels/deck/DeckParts'
+import { useFunnelPick } from '@/lib/dashboard/funnelPick'
 import { figuresOf } from '@/components/funnels/deck/model'
 import { beforeState, type BeforeState } from '@/components/pages/list/before'
 import { CardFooter, FRAME_CARD, FRAME_CARD_BODY } from '@/lib/dashboard/frame'
@@ -380,7 +381,9 @@ export default function ConversionBlock({ siteId, dateRange, period, prevRange, 
       })
       .sort((a, b) => b.entered - a.entered)
   }, [funnels, funnelStats])
-  const [picked, setPicked] = useState<string | null>(null)
+  // The funnel picked here stays picked for this site in this browser (lib/dashboard/funnelPick.ts); one that is gone
+  // falls back to the busiest.
+  const [picked, setPicked] = useFunnelPick(siteId)
   const current = ranked?.find((r) => r.funnel.id === picked) ?? ranked?.[0] ?? null
 
   let body: ReactNode = null
