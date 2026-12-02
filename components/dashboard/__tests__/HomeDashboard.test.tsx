@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { SWRConfig } from 'swr'
-import type { ReactNode } from 'react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { SWRConfig, useSWRConfig } from 'swr'
+import { useState, type ReactNode } from 'react'
 
 // Every render gets its OWN SWR cache (a fresh Map provider): the module-level
 // default cache would otherwise carry a site list or a deleted list from one
@@ -19,10 +19,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, replace }),
 }))
 
+// The entry redirect's decision, set per test (null: the session has entered, or nothing is remembered).
+const lastSite = vi.hoisted(() => ({ target: null as string | null }))
 vi.mock('@/lib/last-site', () => ({
   getLastSiteId: () => null,
   markSessionEntered: () => true,
-  entryRedirectTarget: () => null,
+  entryRedirectTarget: () => lastSite.target,
 }))
 
 const listSites = vi.fn()
@@ -78,6 +80,8 @@ vi.mock('@ciphera-net/facet', () => ({
 }))
 
 import HomeDashboard from '../HomeDashboard'
+import { beginTeamSwitch } from '@/lib/auth/teamSwitchPending'
+import { useSites, useDeletedSites } from '@/lib/swr/sites'
 import { toast } from '@ciphera-net/facet'
 import { resetDeferred, commitLast, undoLast } from '@/lib/hold/__tests__/facetHoldStandIn'
 
@@ -87,6 +91,7 @@ const scheduled = { id: 's2', name: 'Old Co', domain: 'old.co', deleted_at: '202
 beforeEach(() => {
   push.mockClear()
   replace.mockClear()
+  lastSite.target = null
   listSites.mockReset().mockResolvedValue([activeSite])
   listDeletedSites.mockReset().mockResolvedValue([scheduled])
   restoreSite.mockClear().mockResolvedValue(undefined)
@@ -235,3 +240,116 @@ describe('HomeDashboard, Your Sites (R124, 24-11-2026; every team since 30-11-20
   })
 })
 
+/** Stands in for AuthProvider.refresh's purge inside a switch: every key cleared, the mounted ones refetched. */
+function Purge() {
+  const { mutate } = useSWRConfig()
+  return <button onClick={() => void mutate(() => true, undefined, { revalidate: true })}>purge</button>
+}
+
+/**
+ * The menu's path: a site page whose sidebar has read both lists (so they are cached), then Your Sites, opened by the
+ * menu before it switches (pulse#1154).
+ */
+function SitePageThenYourSites() {
+  const [home, setHome] = useState(false)
+  useSites()
+  useDeletedSites()
+  return (
+    <>
+      <button onClick={() => setHome(true)}>your sites</button>
+      <Purge />
+      {home && <HomeDashboard />}
+    </>
+  )
+}
+
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+
+// The signal is module state: every switch a case starts is ended after it, even when an expectation failed first.
+const started: Array<() => void> = []
+const startSwitch = () => { const end = beginTeamSwitch(); started.push(end); return end }
+afterEach(() => { started.splice(0).forEach((end) => end()) })
+
+/** On the site page with both lists read, start the menu's switch and open Your Sites. Returns the switch's end. */
+async function switchFromSitePage() {
+  render(withFreshCache(<SitePageThenYourSites />))
+  await waitFor(() => expect(listDeletedSites).toHaveBeenCalled())
+  await settle()
+  const end = startSwitch()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'your sites' })) })
+  return end
+}
+
+const sitesOfB = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}`, name: `B ${i + 1}`, domain: `b${i + 1}.io` }))
+
+// 02-12-2026: the account menu passes through this page before it switches (pulse#1154), so the page renders under the
+// team being LEFT, its lists still cached. The one-site rule opened that team's only site, the switch landed on it,
+// and the reader got "This site is in <team>" with the dashboard's toast (measured on production; audit
+// Pulse/docs/audits/01-12-2026-dashboard-error-after-team-switch.md, "02-12"). Each case below fails without the gate.
+describe('HomeDashboard while the account menu switches teams (02-12-2026)', () => {
+  it('opens no site from the lists of the team being left', async () => {
+    listDeletedSites.mockReset().mockResolvedValue([])
+    const end = await switchFromSitePage()
+    expect(screen.getByTestId('sites-deck').textContent).toBe('s1')
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+
+    // Control: the same lists with no switch under way are a one-site team's, sent to its site.
+    act(() => end())
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/s1'))
+  })
+
+  it('lands on the new team\'s list: the switch clears the old lists before it ends', async () => {
+    listDeletedSites.mockReset().mockResolvedValue([])
+    const end = await switchFromSitePage()
+
+    listSites.mockReset().mockResolvedValue(sitesOfB(2))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'purge' })) })
+    act(() => end())
+
+    await waitFor(() => expect(screen.getByTestId('sites-deck').textContent).toBe('b1,b2'))
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('a new team with one site still opens it, once its own lists are in', async () => {
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
+    listDeletedSites.mockReset().mockResolvedValue([])
+    const end = await switchFromSitePage()
+
+    listSites.mockReset().mockResolvedValue(sitesOfB(1))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'purge' })) })
+    act(() => end())
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/b1'))
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('makes no entry redirect from the team being left either; it decides once the switch has ended', async () => {
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
+    listDeletedSites.mockReset().mockResolvedValue([])
+    lastSite.target = 's1'
+    const end = await switchFromSitePage()
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+
+    // Control: decided when the switch ends (in the app the cache is cleared first, so on the new team's list).
+    act(() => end())
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/s1'))
+  })
+
+  it('opened before any list was read, it holds its skeleton through the switch and then shows the list', async () => {
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
+    listDeletedSites.mockReset().mockResolvedValue([])
+    const end = startSwitch()
+    render(withFreshCache(<HomeDashboard />))
+    await waitFor(() => expect(listDeletedSites).toHaveBeenCalled())
+    await settle()
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument()
+
+    // A switch that ends without clearing anything (it failed) must not leave the skeleton behind.
+    act(() => end())
+    expect((await screen.findByTestId('sites-deck')).textContent).toBe('s1,s3')
+    expect(replace).not.toHaveBeenCalled()
+  })
+})

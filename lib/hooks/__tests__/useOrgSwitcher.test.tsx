@@ -41,6 +41,7 @@ vi.mock('@/lib/api/client', () => ({ setActiveTeam: h.setActiveTeam }))
 vi.mock('@/lib/utils/logger', () => ({ logger: { error: h.error, warn: h.warn, info: vi.fn(), debug: vi.fn() } }))
 
 import { useOrgSwitcher, LEAVE_PAGE_TIMEOUT_MS } from '@/lib/hooks/useOrgSwitcher'
+import { isTeamSwitchPending } from '@/lib/auth/teamSwitchPending'
 
 const SWITCH = (id: string) => [`setActiveTeam ${id}`, 'setActiveTeamAction', 'auth.refresh']
 
@@ -165,5 +166,60 @@ describe('useOrgSwitcher.switchOrganization on a site page', () => {
     expect(h.setActiveTeam).toHaveBeenCalledTimes(1)
     expect(h.setActiveTeam).toHaveBeenCalledWith('org_c')
     expect(h.order).toEqual(['router.push /sites', 'router.push /sites', ...SWITCH('org_c')])
+  })
+})
+
+// 02-12-2026: Your Sites rendered under the team being LEFT and its one-site rule opened that team's only site, where
+// the switch then landed ("This site is in <team>" with the dashboard's toast). The menu announces its switch from the
+// click until the switch has settled, and Your Sites makes no redirect while it is announced
+// (lib/auth/teamSwitchPending.ts; Pulse/docs/audits/01-12-2026-dashboard-error-after-team-switch.md, "02-12").
+describe('useOrgSwitcher announces its switch to Your Sites', () => {
+  it('from the click, through the leave and the purge, until the switch has settled', async () => {
+    h.pathname = '/sites/00000000-0000-4000-8000-000000000001'
+    const seen: string[] = []
+    h.push.mockImplementationOnce((path: string) => { h.order.push(`router.push ${path}`); seen.push(`push ${isTeamSwitchPending()}`) })
+    h.refresh.mockImplementationOnce(async () => { h.order.push('auth.refresh'); seen.push(`purge ${isTeamSwitchPending()}`) })
+    const { result, rerender } = renderHook(() => useOrgSwitcher())
+
+    let done: Promise<void> | undefined
+    await act(async () => { done = result.current.switchOrganization('org_b') })
+    expect(isTeamSwitchPending()).toBe(true)
+
+    h.pathname = '/sites'
+    await act(async () => { rerender() })
+    await act(async () => { await done })
+
+    // Up when Your Sites is opened and still up when the cache is cleared; down once the switch has settled.
+    expect(seen).toEqual(['push true', 'purge true'])
+    expect(isTeamSwitchPending()).toBe(false)
+  })
+
+  it('comes down when the switch fails', async () => {
+    h.setActiveTeamAction.mockImplementationOnce(async () => { throw new Error('cookie store unavailable') })
+    const { result } = renderHook(() => useOrgSwitcher())
+
+    await act(async () => { await result.current.switchOrganization('org_b') })
+
+    expect(h.error).toHaveBeenCalledTimes(1)
+    expect(isTeamSwitchPending()).toBe(false)
+  })
+
+  it('stays up while a superseded click hands over to the next one, then comes down', async () => {
+    vi.useFakeTimers()
+    h.pathname = '/sites/00000000-0000-4000-8000-000000000001'
+    const { result, rerender } = renderHook(() => useOrgSwitcher())
+
+    let first: Promise<void> | undefined
+    let second: Promise<void> | undefined
+    await act(async () => { first = result.current.switchOrganization('org_b') })
+    await act(async () => { second = result.current.switchOrganization('org_c') })
+    await act(async () => { await first })
+    // The first click is over, the second is still on its way to Your Sites.
+    expect(isTeamSwitchPending()).toBe(true)
+
+    h.pathname = '/sites'
+    await act(async () => { rerender() })
+    await act(async () => { await second })
+    expect(isTeamSwitchPending()).toBe(false)
   })
 })
