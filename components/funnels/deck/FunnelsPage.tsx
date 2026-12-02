@@ -200,7 +200,11 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
     setDeleting(null)
   }
 
-  if (isLoading && !funnels) return <FunnelsListSkeleton />
+  // The busiest funnel opens on arrival, and the busiest is known only once the counts answer: until then the page keeps
+  // its loading state. Drawn earlier, it opened the first funnel of the list (its stats, days and breakdown were read)
+  // and closed it for the busiest when the counts came (measured on production 02-12-2026). The counts keep their last
+  // answer while another range loads, so this waits on arrival only; a failed read does not hold the page.
+  if ((isLoading && !funnels) || (funnels?.length && !list && !listError)) return <FunnelsListSkeleton />
   const openCreate = () => { setEditing(null); setModalOpen(true) }
   const blockRange = { siteId, start: range.start, end: range.end, filters: filtersParam || undefined, period: apiPeriod }
 
