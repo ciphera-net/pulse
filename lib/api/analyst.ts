@@ -19,8 +19,12 @@ export interface AnalystStep {
   ms: number
 }
 
-/** answered: there is an answer. limit: the lookups or the budget ran out first. cut_off: a reply hit its cap. */
-export type AnalystOutcome = 'answered' | 'limit' | 'cut_off' | 'error'
+/**
+ * answered: there is an answer. limit: the lookups or the budget ran out first. cut_off: a reply hit its cap.
+ * off_topic: the question was not about the site or Pulse, so Analyst did not answer it and it was given back to the
+ * team's allowance (02-12-2026).
+ */
+export type AnalystOutcome = 'answered' | 'limit' | 'cut_off' | 'error' | 'off_topic'
 
 export interface AnalystTurn {
   id: string

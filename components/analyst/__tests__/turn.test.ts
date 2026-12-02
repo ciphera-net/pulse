@@ -103,6 +103,7 @@ describe('turnParts', () => {
     expect(turnParts(turn({ outcome: 'limit', answer: null }))).toEqual([{ type: 'text', text: OUTCOME_TEXT.limit }])
     expect(turnParts(turn({ outcome: 'cut_off', answer: null }))).toEqual([{ type: 'text', text: OUTCOME_TEXT.cut_off }])
     expect(turnParts(turn({ outcome: 'error', answer: null }))).toEqual([{ type: 'text', text: OUTCOME_TEXT.error }])
+    expect(turnParts(turn({ outcome: 'off_topic', answer: null }))).toEqual([{ type: 'text', text: OUTCOME_TEXT.off_topic }])
   })
 
   it('never shows a partial answer that came with an outcome other than answered', () => {
