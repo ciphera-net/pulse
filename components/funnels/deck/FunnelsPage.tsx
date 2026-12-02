@@ -43,14 +43,12 @@ import { useUrlDateRange } from '@/lib/hooks/useUrlDateRange'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { canWrite, scopeHref, type SiteScope } from '@/lib/scope/SiteScope'
 import { useDataWindow, useFunnelListStats, useFunnels, useSite } from '@/lib/swr/dashboard'
-import { useSites } from '@/lib/swr/sites'
 import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { siteDaysCaption } from '@/lib/utils/timezones'
 import { cn } from '@/lib/utils'
-import CopyFunnel from './CopyFunnel'
 import OpenedFunnel from './OpenedFunnel'
-import { completed, conversion, conversionChange, copyableSteps, entered, siteFiguresOf, stepName } from './model'
+import { completed, conversion, conversionChange, entered, siteFiguresOf, stepName } from './model'
 
 const DASH = '—'
 const NO_PAGE_VALUES = {}
@@ -83,7 +81,6 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const refresh = useCallback(() => mutateAll((key) => Array.isArray(key) && FUNNEL_KEYS.has(key[0] as string)), [mutateAll])
 
   const { data: site } = useSite(siteId)
-  const { sites: teamSites } = useSites()
   const { data: funnels, error: funnelsError, isLoading, mutate } = useFunnels(siteId)
   const dataWindow = useDataWindow(siteId, 'funnels')
   const { period, dateRange, periodReady, picker } = useUrlDateRange({
@@ -133,7 +130,6 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const [modalOpen, setModalOpen] = useState(initialPrefill !== null || createOnArrival)
   const [editing, setEditing] = useState<Funnel | null>(null)
   const [deleting, setDeleting] = useState<Funnel | null>(null)
-  const [copying, setCopying] = useState<Funnel | null>(null)
   const removeLater = useDeferredRemoval()
   const pendingKeys = usePendingKeys()
 
@@ -187,16 +183,6 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
       setOpen(made.id)
     }
     await refresh()
-  }
-  const duplicate = async (f: Funnel) => {
-    try {
-      const made = await createFunnel(siteId, { name: `Copy of ${f.name}`, description: f.description, steps: copyableSteps(f) })
-      toast.success('Copy made')
-      await refresh()
-      setOpen(made.id)
-    } catch {
-      toast.error(`Couldn't copy "${f.name}". Try again.`)
-    }
   }
   const remove = () => {
     if (!deleting) return
@@ -319,8 +305,6 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
                             onFilter={caps.filters ? addFilter : undefined}
                             actions={{
                               onEdit: canManage ? () => { setEditing(l.funnel); setModalOpen(true) } : undefined,
-                              onDuplicate: canManage ? () => { void duplicate(l.funnel) } : undefined,
-                              onCopy: canManage && teamSites.length > 1 ? () => setCopying(l.funnel) : undefined,
                               onDelete: canManage ? () => setDeleting(l.funnel) : undefined,
                               journeysHref: firstStep && firstStep.category !== 'event' && firstStep.type === 'exact' ? scopeHref(scope, 'journeys', `?entry=${encodeURIComponent(firstStep.value)}`) : null,
                             }}
@@ -339,7 +323,6 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
       {canManage && (
         <DeleteFunnelDialog open={!!deleting} funnelName={deleting?.name ?? ''} onCancel={() => setDeleting(null)} onConfirm={remove} />
       )}
-      {canManage && <CopyFunnel siteId={siteId} funnel={copying} onClose={() => setCopying(null)} />}
       {modalOpen && canManage && (
         <FunnelModal
           isOpen={modalOpen}

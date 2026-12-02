@@ -2,7 +2,7 @@
 // apart from the page. A funnel's numbers come from the server as each step's visitors; everything here derives from
 // them and never rounds a rate back into a count.
 
-import type { CreateFunnelRequest, Funnel, FunnelBreakdownEntry, FunnelStats, FunnelStep, FunnelStepStats } from '@/lib/api/funnels'
+import type { FunnelBreakdownEntry, FunnelStats, FunnelStep, FunnelStepStats } from '@/lib/api/funnels'
 import { groupSameRows } from '@/lib/dashboard/sameRows'
 import { guardedPctChange, guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
 
@@ -147,17 +147,6 @@ export function formatDuration(s: number | null | undefined): string {
   const h = Math.floor(s / 3600)
   const m = Math.round((s % 3600) / 60)
   return m === 60 ? `${h + 1}h` : m ? `${h}h ${m}m` : `${h}h`
-}
-
-/** A funnel's steps as a create request takes them (Make a copy, Copy to another site): each kept, its order dropped. */
-export function copyableSteps(funnel: Pick<Funnel, 'steps'>): CreateFunnelRequest['steps'] {
-  return funnel.steps.map((s) => ({
-    name: s.name,
-    value: s.value,
-    type: s.type,
-    ...(s.category ? { category: s.category } : {}),
-    ...(s.property_filters ? { property_filters: s.property_filters } : {}),
-  }))
 }
 
 /** One row of the Who block: every stored value that reads as `name`, with their counts added up. */

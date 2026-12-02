@@ -10,7 +10,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { curveLinear } from 'd3-shape'
 import {
-  ArrowDown, ArrowRight, Copy, CopySimple, FileText, Funnel as FunnelIcon, House, Lightning, Path, PencilSimple,
+  ArrowDown, ArrowRight, FileText, Funnel as FunnelIcon, House, Lightning, Path, PencilSimple,
   SignIn, Target, Timer, Trash,
 } from '@phosphor-icons/react'
 import { buttonVariants } from '@ciphera-net/facet'
@@ -38,8 +38,6 @@ const LINE = 'border-white/[0.08]'
 
 export interface FunnelActions {
   onEdit?: () => void
-  onDuplicate?: () => void
-  onCopy?: () => void
   onDelete?: () => void
   journeysHref?: string | null
 }
@@ -152,8 +150,6 @@ const glyphOf = (step: FunnelStep) => (step.category === 'event' ? <Lightning ar
 function ActionsLine({ funnel, actions }: { funnel: Funnel; actions: FunnelActions }) {
   const items: { key: string; icon: ReactNode; label: string; hint: string; run?: () => void; href?: string; danger?: boolean }[] = [
     ...(actions.onEdit ? [{ key: 'edit', icon: <PencilSimple aria-hidden="true" />, label: 'Edit funnel', hint: 'Change its name and its steps', run: actions.onEdit }] : []),
-    ...(actions.onDuplicate ? [{ key: 'copy', icon: <Copy aria-hidden="true" />, label: 'Make a copy', hint: 'A copy on this site, to try a change and keep this one as it is', run: actions.onDuplicate }] : []),
-    ...(actions.onCopy ? [{ key: 'site', icon: <CopySimple aria-hidden="true" />, label: 'Copy to another site', hint: 'The same steps on another site of your team', run: actions.onCopy }] : []),
     ...(actions.journeysHref ? [{ key: 'journeys', icon: <Path aria-hidden="true" />, label: 'Journeys from here', hint: 'Where visitors go from the first step, on the Journeys page', href: actions.journeysHref }] : []),
     ...(actions.onDelete ? [{ key: 'delete', icon: <Trash aria-hidden="true" />, label: 'Delete', hint: 'Delete this funnel', run: actions.onDelete, danger: true }] : []),
   ]

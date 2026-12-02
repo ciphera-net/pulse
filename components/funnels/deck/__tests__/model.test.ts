@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { FunnelStats, FunnelStepStats } from '@/lib/api/funnels'
-import { biggestDrop, completedSeries, conversionChange, copyableSteps, figuresOf, formatDuration, repeatedMoves, share, siteFiguresOf, stepName, stepTarget, whoRows } from '../model'
+import { biggestDrop, completedSeries, conversionChange, figuresOf, formatDuration, repeatedMoves, share, siteFiguresOf, stepName, stepTarget, whoRows } from '../model'
 
 const step = (visitors: number, conversion: number | null, name = 'A step', value = '/a'): FunnelStepStats => ({
   step: { order: 0, name, value, type: 'exact', category: 'page' },
@@ -96,20 +96,6 @@ describe('formatDuration', () => {
   it('draws an unmeasured time as a dash, never 0s', () => {
     expect(formatDuration(null)).toBe('—')
     expect(formatDuration(undefined)).toBe('—')
-  })
-})
-
-describe('copyableSteps', () => {
-  it('keeps every step as it is, without its order, for a copy', () => {
-    const steps = copyableSteps({ steps: [
-      { order: 0, name: 'Gravel category', value: '/bikes/gravel', type: 'exact', category: 'page' },
-      { order: 1, name: 'Gravel bike added to cart', value: 'add_to_cart', type: '', category: 'event', property_filters: [{ key: 'category', operator: 'is', value: 'gravel' }] },
-    ] })
-    expect(steps).toEqual([
-      { name: 'Gravel category', value: '/bikes/gravel', type: 'exact', category: 'page' },
-      { name: 'Gravel bike added to cart', value: 'add_to_cart', type: '', category: 'event', property_filters: [{ key: 'category', operator: 'is', value: 'gravel' }] },
-    ])
-    expect(steps.every((s) => !('order' in s))).toBe(true)
   })
 })
 
