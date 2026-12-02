@@ -37,3 +37,19 @@ export function siteCreateError(err: unknown): SiteCreateError {
   // Thrown before any response (fetch TypeError, aborted) — transient.
   return { message: TRANSIENT_NETWORK }
 }
+
+/**
+ * A site from another of the reader's teams: the server's plain cross-team 403, `{"error":"Access denied"}` with NO
+ * code. Every other 403 on a site route carries one (ORG_REQUIRED: no team in the session; ORGANIZATION_DELETED and
+ * ACCOUNT_DELETED: a token outliving its team or account, EnsureMembership's tombstone path), and none of those is
+ * "another team" (review, 26-09-2026). Duck-typed, not instanceof: chunk-split bundles can hold two ApiError classes
+ * (the funnel detail page's measured lesson).
+ *
+ * The site layout (app/sites/[id]/SiteLayoutShell.tsx) answers this error with the other-team state, so a page must
+ * never also report it as its own failure: the dashboard's "Failed to load dashboard analytics" toast did, beside
+ * "This site is in <team>", whenever its own request was refused before the layout's (02-12-2026).
+ */
+export function isOtherTeamError(error: unknown): boolean {
+  const e = error as { status?: number; data?: { code?: unknown } } | undefined
+  return e?.status === 403 && e.data?.code === undefined
+}

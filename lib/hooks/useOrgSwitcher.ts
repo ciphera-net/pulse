@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth/context'
 import { switchOrganizationSession } from '@/lib/auth/switchOrganization'
+import { beginTeamSwitch } from '@/lib/auth/teamSwitchPending'
 import { useUserOrganizations } from '@/lib/swr/organizations'
 import { AUTHED_HOME } from '@/lib/routes'
 import { logger } from '@/lib/utils/logger'
@@ -87,9 +88,16 @@ export function useOrgSwitcher() {
    * inside it is the purge, and SWR discards a revalidation that started
    * before the key's latest mutation — a second purge threw away every refetch
    * and the app landed on /sites with no sites (lib/swr/org-switch.ts).
+   *
+   * 🔑 THE SWITCH IS ANNOUNCED FROM THE CLICK (02-12-2026). Your Sites renders under the team being left until the
+   * switch clears the cache, and its one-site rule opened that team's only site from the cached list: the switch then
+   * landed on it, and the reader got "This site is in <team>" with the dashboard's error toast. `beginTeamSwitch` is
+   * raised before the page is left and lowered only once the switch has settled, and Your Sites makes no redirect
+   * while it is up (lib/auth/teamSwitchPending.ts).
    */
   const switchOrganization = useCallback(async (orgId: string | null) => {
     if (!orgId) return
+    const switched = beginTeamSwitch()
     try {
       const left = await leaveForHome()
       if (left === 'superseded') return
@@ -98,6 +106,8 @@ export function useOrgSwitcher() {
       if (left === 'timeout') router.push('/')
     } catch (err) {
       logger.error('Failed to switch organization', err)
+    } finally {
+      switched()
     }
   }, [auth, router, leaveForHome])
 

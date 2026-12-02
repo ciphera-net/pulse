@@ -4,21 +4,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { rememberLastSite, markSessionEntered } from '@/lib/last-site'
 import { useSite } from '@/lib/swr/dashboard'
 import { SiteInAnotherTeam } from '@/components/sites/SiteInAnotherTeam'
+import { isOtherTeamError } from '@/lib/api/siteErrors'
 import { SiteScopeProvider, memberScope } from '@/lib/scope/SiteScope'
-
-/**
- * A site from another of the reader's teams: the server's plain cross-team 403,
- * `{"error":"Access denied"}` with NO code. Every other 403 on this route carries
- * one — ORG_REQUIRED (no team in the session), ORGANIZATION_DELETED and
- * ACCOUNT_DELETED (a token outliving its team or account, EnsureMembership's
- * tombstone path) — and none of those is "another team", so none gets that state
- * (review, 26-09-2026). Duck-typed, not instanceof: chunk-split bundles can hold
- * two ApiError classes (the funnel detail page's measured lesson).
- */
-function isOtherTeam(error: unknown): boolean {
-  const e = error as { status?: number; data?: { code?: unknown } } | undefined
-  return e?.status === 403 && e.data?.code === undefined
-}
 
 /**
  * The sites layout's client half. It no longer mounts the dashboard shell —
@@ -51,7 +38,8 @@ export default function SiteLayoutShell({
 }) {
   const { data: site, error } = useSite(siteId)
   const scope = useMemo(() => memberScope(siteId), [siteId])
-  const otherTeam = !site && isOtherTeam(error)
+  // A site from another of the reader's teams (lib/api/siteErrors.ts says how it is recognised).
+  const otherTeam = !site && isOtherTeamError(error)
 
   useEffect(() => {
     if (siteId) {

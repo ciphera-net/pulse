@@ -6,6 +6,7 @@ import { getLastSiteId, markSessionEntered, entryRedirectTarget } from '@/lib/la
 import { restoreSite, type Site } from '@/lib/api/sites'
 import { useSites, useSitesOverview, useDeletedSites, useRefreshSiteLists } from '@/lib/swr/sites'
 import { useSubscription } from '@/lib/swr/dashboard'
+import { useTeamSwitchPending } from '@/lib/auth/teamSwitchPending'
 import FleetHeader, { type SiteCap } from '@/components/sites/FleetHeader'
 import SitesDeck from '@/components/sites/SitesDeck'
 import DeletedSitesList from '@/components/sites/DeletedSitesList'
@@ -32,11 +33,18 @@ export default function HomeDashboard() {
   // * and mounted fresh (PUL-28).
   const { deletedSites, isLoading: deletedLoading } = useDeletedSites()
   const refreshSiteLists = useRefreshSiteLists()
+  // * The account menu's switch passes through this page before it switches (pulse#1154). While it is under way the
+  // * lists below are the team being LEFT, so neither redirect acts on them: the one-site rule opened the old team's
+  // * only site, and the switch landed on it (02-12-2026, lib/auth/teamSwitchPending.ts). Both decide once the switch
+  // * has cleared the cache and the new team's lists are in.
+  const switching = useTeamSwitchPending()
   // * The Your Sites page (24-11-2026, every team since 30-11-2026; plan
   // * Pulse/docs/plans/23-11-2026-your-sites-page-overhaul-plan.md).
   // * R124: a team with ONE site goes straight to its dashboard, decided once both lists are in (a site waiting to be
   // * deleted keeps the page, where it can be restored). Computed in render so the list never flashes before it.
-  const oneSite = !sitesLoading && !deletedLoading ? oneSiteTarget(sites.map((s) => s.id), deletedSites.length) : null
+  const oneSite = !switching && !sitesLoading && !deletedLoading
+    ? oneSiteTarget(sites.map((s) => s.id), deletedSites.length)
+    : null
   const deciding = sitesLoading || deletedLoading
   // * The plan, through its SWR key (01-12-2026): a team switch clears and refetches every mounted key, so the cap
   // * follows the new team. It was local state read once on mount, so a switch made while this page was open kept the
@@ -49,12 +57,13 @@ export default function HomeDashboard() {
   // * App entry lands on the last-visited site, once per browser session.
   // * The decision waits for the sites list so the remembered id is validated
   // * against current access (deleted site / revoked role shows the list).
+  // * Not while a team switch is under way (above): it decides when the switch ends, on the new team's list.
   useEffect(() => {
-    if (sitesLoading) return
+    if (sitesLoading || switching) return
     const target = entryRedirectTarget(getLastSiteId(), sites.map((s) => s.id), markSessionEntered())
     setEntryRedirect(target ?? false)
     if (target) router.replace(`/sites/${target}`)
-  }, [sitesLoading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sitesLoading, switching]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (oneSite) router.replace(`/sites/${oneSite}`)
