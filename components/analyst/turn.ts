@@ -39,6 +39,8 @@ export const OUTCOME_TEXT: Record<string, string> = {
   limit: 'This question needed more lookups than one answer allows. Try asking about one thing at a time.',
   cut_off: 'Analyst ran out of room before it could answer. Try a narrower question.',
   error: 'Analyst could not answer this time.',
+  // * A question that was not about the site or Pulse (02-12-2026): never sent on to be answered, never counted.
+  off_topic: "Analyst can only help with questions about this site and Pulse. It didn't count this one toward your team's questions.",
   // * A change Analyst noticed by itself (findings.ts): still being written, or one it could not write.
   pending: 'Analyst is still writing its explanation of this change. Look again in a few minutes.',
   finding_error: 'Analyst could not explain this change.',
