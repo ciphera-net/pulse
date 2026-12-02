@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 
 // The install step after the 11-09-2026 rebuild. Two things are pinned here
 // because both were the trap: (1) Continue goes to the DASHBOARD, not to a
@@ -25,8 +25,31 @@ vi.mock('@/lib/swr/sites', () => ({
   useSites: () => ({ sites: [], isLoading: false }),
 }))
 vi.mock('@/lib/api/sites', () => ({ verifySite: vi.fn().mockResolvedValue(undefined) }))
-vi.mock('@/components/sites/ScriptSetupBlock', () => ({ default: () => <div data-testid="script-block" /> }))
-vi.mock('@/components/setup/InstallStateBlock', () => ({ default: () => <div data-testid="install-state" /> }))
+// The two blocks are stubs that keep the props the page hands them, so the tests
+// below can press what the real blocks would press (a copy, a platform pick, the
+// first event arriving).
+let scriptBlockProps: { onScriptCopy?: () => void; onPlatformPick?: (platform: string) => void } = {}
+let installStateProps: { onFirstEvent?: () => void } = {}
+vi.mock('@/components/sites/ScriptSetupBlock', () => ({
+  default: (props: typeof scriptBlockProps) => {
+    scriptBlockProps = props
+    return <div data-testid="script-block" />
+  },
+}))
+vi.mock('@/components/setup/InstallStateBlock', () => ({
+  default: (props: typeof installStateProps) => {
+    installStateProps = props
+    return <div data-testid="install-state" />
+  },
+}))
+const trackScriptCopied = vi.fn()
+const trackPlatformPicked = vi.fn()
+const trackInstallContinued = vi.fn()
+vi.mock('@/lib/welcomeAnalytics', () => ({
+  trackWelcomeScriptCopied: () => trackScriptCopied(),
+  trackWelcomePlatformPicked: (platform: string) => trackPlatformPicked(platform),
+  trackWelcomeInstallContinued: (installed: boolean) => trackInstallContinued(installed),
+}))
 vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => <span data-testid="favicon" /> }))
 vi.mock('@ciphera-net/facet', async () => ({
   // EmptyState draws with Facet's own button classes and cn; anything stubbed below wins.
@@ -41,6 +64,11 @@ import { SETUP_COPY } from '@/lib/setup/copy'
 beforeEach(() => {
   mockPush.mockClear()
   completeStep.mockClear()
+  trackScriptCopied.mockClear()
+  trackPlatformPicked.mockClear()
+  trackInstallContinued.mockClear()
+  scriptBlockProps = {}
+  installStateProps = {}
   search = new URLSearchParams()
   site = { id: 's1', name: 'walltest.mubaig.com', domain: 'walltest.mubaig.com' }
   pendingPlan = null
@@ -87,5 +115,31 @@ describe('SetupInstallPage', () => {
     expect(screen.getByText(/no site is attached/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Back to site setup' }))
     expect(mockPush).toHaveBeenCalledWith('/setup/site')
+  })
+
+  // What people do on this screen was not counted until 02-12-2026: the funnel
+  // saw who reached the step and who reached "done", and nothing in between.
+  describe('counts what happens on the step', () => {
+    it('counts a copy of the script and a platform pick', () => {
+      render(<SetupInstallPage />)
+      scriptBlockProps.onScriptCopy?.()
+      scriptBlockProps.onPlatformPick?.('wordpress')
+      expect(trackScriptCopied).toHaveBeenCalledTimes(1)
+      expect(trackPlatformPicked).toHaveBeenCalledWith('wordpress')
+    })
+
+    it('counts Continue as not installed while no event has been seen', () => {
+      render(<SetupInstallPage />)
+      fireEvent.click(screen.getByRole('button', { name: SETUP_COPY.installContinue }))
+      expect(trackInstallContinued).toHaveBeenCalledTimes(1)
+      expect(trackInstallContinued).toHaveBeenCalledWith(false)
+    })
+
+    it('counts Continue as installed once the install state reported the first event', () => {
+      render(<SetupInstallPage />)
+      act(() => installStateProps.onFirstEvent?.())
+      fireEvent.click(screen.getByRole('button', { name: SETUP_COPY.installContinue }))
+      expect(trackInstallContinued).toHaveBeenCalledWith(true)
+    })
   })
 })

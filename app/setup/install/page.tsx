@@ -13,6 +13,11 @@ import InstallStateBlock from '@/components/setup/InstallStateBlock'
 import SiteChip from '@/components/setup/SiteChip'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Code } from '@phosphor-icons/react'
+import {
+  trackWelcomeInstallContinued,
+  trackWelcomePlatformPicked,
+  trackWelcomeScriptCopied,
+} from '@/lib/welcomeAnalytics'
 
 export default function SetupInstallPage() {
   const router = useRouter()
@@ -32,7 +37,13 @@ export default function SetupInstallPage() {
   // catalog). For them, checkout is what they came for, so Continue still
   // finishes there. Cutting this edge unconditionally would land a buyer on
   // /setup/done and never ask them to pay.
+  // Whether this screen has seen the site's first event. Continue is counted
+  // with it, so the funnel can tell "installed, then continued" from "continued
+  // with nothing installed", which looked the same until 02-12-2026.
+  const firstEventSeenRef = useRef(false)
+
   const handleContinue = () => {
+    trackWelcomeInstallContinued(firstEventSeenRef.current)
     completeStep('install')
     router.push(pendingPlan ? `/setup/plan${preservePlanParams(searchParams)}` : '/setup/done')
   }
@@ -44,6 +55,7 @@ export default function SetupInstallPage() {
   // just should not depend on someone noticing a button.
   const verifiedRef = useRef(false)
   const markVerified = useCallback(() => {
+    firstEventSeenRef.current = true
     if (!site || verifiedRef.current) return
     verifiedRef.current = true
     void verifySite(site.id).catch(() => {
@@ -91,7 +103,11 @@ export default function SetupInstallPage() {
               own InstallVerify panel when it gets one, and this page states
               the install state itself, below. Passing it here would put two
               live status panels on one screen. */}
-          <ScriptSetupBlock site={site} />
+          <ScriptSetupBlock
+            site={site}
+            onScriptCopy={trackWelcomeScriptCopied}
+            onPlatformPick={trackWelcomePlatformPicked}
+          />
         </div>
       )}
 
