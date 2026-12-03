@@ -18,8 +18,8 @@
  * what it never records. If you are auditing what Pulse collects, read both files — this one
  * is not the whole story once interactions are on.
  *
- * v1.12.0 (03-12-2026): an event carries the site's key when the tag has one (data-site, or
- * `site` in window.pulseConfig). It is the site's second name: Pulse reads it only when the
+ * v1.12.0 (03-12-2026): an event carries the site's key when the tag has one (data-site-key, or
+ * `site-key` in window.pulseConfig). It is the site's second name: Pulse reads it only when the
  * domain alone names no site that admits the page, so a tag keeps counting when its site's
  * address is corrected, and a tag without a domain counts on a subdomain. A tag without a key
  * sends exactly what it sent before. The key names a site, never a visitor, and it is no
@@ -73,8 +73,8 @@
 
   const globalConfig = window.pulseConfig || {};
 
-  // * The tag names the site and, if it wants, where to send: data-domain, data-site (the site's
-  // * key, v1.12.0) and data-api (domain, site and api in window.pulseConfig). Nothing else is
+  // * The tag names the site and, if it wants, where to send: data-domain, data-site-key (the
+  // * site's key, v1.12.0) and data-api (domain, site-key and api in window.pulseConfig). Nothing else is
   // * read from it since v1.9.0. Every option is the site's
   // * saved settings, which the server sends (see `cfg` below), so the tag is the same for every site
   // * and a setting never needs a new one. The flags earlier tags carry (data-no-scroll,
@@ -575,7 +575,7 @@
         domain: domain,
         // * The site's key, when the tag carries one (v1.12.0). Without one attr() gives undefined
         // * and the field is left out of the JSON, so the request is what it was before.
-        site: attr('site'),
+        site: attr('site-key'),
         url: location.href,
         title: document.title,
         referrer: document.referrer || '',

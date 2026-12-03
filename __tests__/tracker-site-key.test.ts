@@ -6,7 +6,7 @@ import { JSDOM } from 'jsdom'
 /**
  * The site key (script v1.12.0): an event carries the site's key when the tag has one.
  *
- * `data-site` on the tag, or `site` in window.pulseConfig, is sent as `site` in every event: the
+ * `data-site-key` on the tag, or `site-key` in window.pulseConfig, is sent as `site` in every event: the
  * pageview, a custom event, the script's own outbound-link event. A tag without a key sends
  * exactly what it sent before: the field is left out of the JSON, not sent empty. The engagement
  * report names an event id and never carries the key, and the settings request of a browser that
@@ -91,7 +91,7 @@ afterEach(async () => {
 
 describe('a tag that carries the site key', () => {
   it('sends it with the pageview, beside the domain', async () => {
-    installScript({ 'data-site': KEY })
+    installScript({ 'data-site-key': KEY })
     await flush(0)
 
     expect(events).toHaveLength(1)
@@ -100,7 +100,7 @@ describe('a tag that carries the site key', () => {
   })
 
   it('sends it with a custom event and with the outbound-link event the script records itself', async () => {
-    installScript({ 'data-site': KEY })
+    installScript({ 'data-site-key': KEY })
     await flush(0)
 
     win.pulse.track('signup_click', { plan: 'free' })
@@ -117,7 +117,7 @@ describe('a tag that carries the site key', () => {
   })
 
   it('reads the key from window.pulseConfig when the tag has no attributes (a tag manager)', async () => {
-    win.pulseConfig = { domain: 'smoke-test.invalid', api: 'http://api.invalid', site: KEY }
+    win.pulseConfig = { domain: 'smoke-test.invalid', api: 'http://api.invalid', 'site-key': KEY }
     const tag = doc.createElement('script')
     tag.setAttribute('src', 'https://js.ciphera.net/script.js')
     doc.head.appendChild(tag)
@@ -129,7 +129,7 @@ describe('a tag that carries the site key', () => {
   })
 
   it('sends the key from the tag when the tag has no domain, with the page host as the domain', async () => {
-    installScript({ 'data-domain': null, 'data-site': KEY })
+    installScript({ 'data-domain': null, 'data-site-key': KEY })
     await flush(0)
 
     expect(events).toHaveLength(1)
@@ -138,7 +138,7 @@ describe('a tag that carries the site key', () => {
   })
 
   it('never puts the key into the engagement report', async () => {
-    installScript({ 'data-site': KEY })
+    installScript({ 'data-site-key': KEY })
     await flush(0)
     win.dispatchEvent(new win.Event('scroll'))
     await flush(4000)
@@ -166,11 +166,11 @@ describe('a tag without a key', () => {
     )
   })
 
-  it('sends an empty or null pulseConfig.site as it stands, which the server reads as no key', async () => {
+  it("sends an empty or null pulseConfig['site-key'] as it stands, which the server reads as no key", async () => {
     for (const value of ['', null]) {
       events = []
       newWindow()
-      win.pulseConfig = { domain: 'smoke-test.invalid', api: 'http://api.invalid', site: value }
+      win.pulseConfig = { domain: 'smoke-test.invalid', api: 'http://api.invalid', 'site-key': value }
       const tag = doc.createElement('script')
       tag.setAttribute('src', 'https://js.ciphera.net/script.js')
       doc.head.appendChild(tag)
@@ -186,7 +186,7 @@ describe('a tag without a key', () => {
 describe('the settings request of a browser that sends a privacy signal', () => {
   it('still asks by domain, with or without a key on the tag', async () => {
     Object.defineProperty(win.navigator, 'doNotTrack', { configurable: true, value: '1' })
-    installScript({ 'data-site': KEY })
+    installScript({ 'data-site-key': KEY })
     await flush(0)
 
     const settings = asked.filter((u) => u.includes('/api/v1/script-settings/'))
