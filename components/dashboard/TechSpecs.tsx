@@ -18,7 +18,7 @@ import { DIMENSION_ROW, MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/co
 import { DimensionInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
-import { Switcher } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { SortHead, VISITORS_COLUMN, VISITORS_DESC, byVisitors, sortRows, type Sort } from '@/components/dashboard/SortHead'
 
 interface TechSpecsProps {
@@ -168,23 +168,19 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
   return (
     <div data-tour="dimension-card" data-tour-card="tech" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
       <div className="flex items-center justify-between mb-4">
-        {/* One Facet Switcher for every dimension card (owner pick C0, 06-09-2026);
-            the overflow wrapper keeps a narrow card scrollable, as the tab row was. */}
-        <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-          <Switcher
-            size="sm"
-            tone="solid"
-            aria-label="Technology view"
-            options={[
-              { value: 'browsers', label: 'Browsers' },
-              { value: 'os', label: 'OS' },
-              { value: 'devices', label: 'Devices' },
-              { value: 'screens', label: 'Screens' },
-            ]}
-            value={activeTab}
-            onChange={(v) => setActiveTab(v as Tab)}
-          />
-        </div>
+        {/* One Facet Switcher for every dimension card (pick C0, 06-09-2026), or one menu tab where the strip does
+            not fit (BlockTabs, R163). */}
+        <BlockTabs
+          aria-label="Technology view"
+          tabs={[
+            { value: 'browsers', label: 'Browsers' },
+            { value: 'os', label: 'OS' },
+            { value: 'devices', label: 'Devices' },
+            { value: 'screens', label: 'Screens' },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
         <DimensionInfoTip tab={activeTab} className="ms-2 me-auto" />
         <div className="flex min-w-0 shrink items-center gap-1.5">
           {frame ? <SortHead columns={VISITORS_COLUMN} sort={sort} onSort={setSort} /> : <MetricUnitLabel />}

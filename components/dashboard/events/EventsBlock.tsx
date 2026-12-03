@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { CaretRight, Target } from '@phosphor-icons/react'
-import { Switcher } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
@@ -117,19 +117,15 @@ export default function EventsBlock({ goalCounts, goalsImported, siteId, dateRan
     <div className={`grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] ${memberFeatures ? 'lg:grid-cols-2' : ''}`} data-events-block="">
       <section className={`${pane === 'detail' && picked ? 'hidden lg:flex' : 'flex'} min-h-0 min-w-0 flex-col ${memberFeatures ? 'lg:pr-5' : ''}`} data-events-pane="list">
         <div className="mb-4 flex items-center justify-between">
-          <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-            <Switcher
-              size="sm"
-              tone="solid"
-              aria-label="Events view"
-              options={[{ value: 'own', label: 'Your events' }, { value: 'automatic', label: 'Automatic' }]}
-              value={tab}
-              onChange={(v) => {
-                setTab(v as Tab)
-                setPressed(null)
-              }}
-            />
-          </div>
+          <BlockTabs
+            aria-label="Events view"
+            tabs={[{ value: 'own', label: 'Your events' }, { value: 'automatic', label: 'Automatic' }]}
+            value={tab}
+            onChange={(v) => {
+              setTab(v)
+              setPressed(null)
+            }}
+          />
           <DimensionInfoTip tab="events" className="ms-2 me-auto" />
           {all.length > 0 && (
             <span className={`inline-flex shrink-0 ${GAP}`}>

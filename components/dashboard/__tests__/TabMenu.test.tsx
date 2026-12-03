@@ -36,6 +36,16 @@ describe('placeTabMenu: under the tab, inside the window', () => {
     expect(placeTabMenu({ right: 400, top: 100, bottom: 132 }, menu, { width: 1280, height: 250 }).top).toBe(138)
   })
 
+  it('hangs from the tab\'s LEFT edge when asked (a block\'s one menu tab on a phone, R163), pushed in from both edges', () => {
+    const phone = { width: 390, height: 844 }
+    expect(placeTabMenu({ left: 29, right: 139, top: 100, bottom: 128 }, menu, phone, 'start')).toEqual({ left: 29, top: 134 })
+    expect(placeTabMenu({ left: 300, right: 380, top: 100, bottom: 128 }, menu, phone, 'start').left).toBe(390 - 176 - 8)
+    expect(placeTabMenu({ left: 2, right: 80, top: 100, bottom: 128 }, menu, phone, 'start').left).toBe(8)
+    // The default is the caret's edge, a left edge given or not.
+    expect(placeTabMenu({ left: 29, right: 139, top: 100, bottom: 128 }, menu, phone).left).toBe(8)
+    expect(placeTabMenu({ left: 250, right: 380, top: 100, bottom: 128 }, menu, phone)).toEqual({ left: 380 - 176, top: 134 })
+  })
+
   it('just fits: the last pixel under the tab counts as room', () => {
     // 232 + 6 + 180 = 418, and the window ends 8 px later.
     expect(placeTabMenu({ right: 400, top: 200, bottom: 232 }, menu, { width: 1280, height: 426 }).top).toBe(238)
@@ -151,6 +161,42 @@ describe('TabMenuLabel: the tab is the open view, with the caret in a part of it
     // The keyboard's press is on the button itself and is the tab's to hear.
     fireEvent.click(chosen.container.querySelector('button') as HTMLButtonElement)
     expect(onTab).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('TabMenuLabel on a menu tab of its own (a block\'s one tab on a phone, R163)', () => {
+  const ref = { current: null }
+  const namePart = (container: HTMLElement) => container.querySelector('[data-tab-menu-name]') as HTMLElement
+  const caretPart = (container: HTMLElement) => container.querySelector('[data-tab-menu-caret]') as HTMLElement
+
+  it('a press on the name opens the list as the caret does, and never reaches the tab', () => {
+    const onTab = vi.fn()
+    const onCaretPress = vi.fn()
+    const onNamePress = vi.fn()
+    const { container } = render(
+      <button type="button" role="radio" aria-checked onClick={onTab}>
+        <TabMenuLabel name="" choice="Countries" selected open={false} labelRef={ref} onCaretPress={onCaretPress} onNamePress={onNamePress} />
+      </button>,
+    )
+    fireEvent.click(namePart(container))
+    expect(onNamePress).toHaveBeenCalledTimes(1)
+    expect(onTab).not.toHaveBeenCalled()
+    fireEvent.click(caretPart(container))
+    expect(onCaretPress).toHaveBeenCalledTimes(1)
+    expect(onNamePress).toHaveBeenCalledTimes(1)
+    // The mark the menu reads, so a press on the name while it is open is not a press elsewhere.
+    expect(namePart(container).hasAttribute('data-tab-menu-toggle')).toBe(true)
+  })
+
+  it('is said as the view alone, then what a press does', () => {
+    const { container } = render(<TabMenuLabel name="" choice="Countries" selected open={false} labelRef={ref} onCaretPress={() => {}} onNamePress={() => {}} />)
+    expect(container.textContent).toBe('Countries, press to choose another view')
+    expect([...container.querySelectorAll('.sr-only')].map((n) => n.textContent)).toEqual([', press to choose another view'])
+  })
+
+  it('without it the name is no way to the list, as on the Sources block\'s Campaigns tab', () => {
+    const { container } = render(<TabMenuLabel name="Campaigns" choice="Medium" selected open={false} labelRef={ref} onCaretPress={() => {}} />)
+    expect(namePart(container).hasAttribute('data-tab-menu-toggle')).toBe(false)
   })
 })
 
@@ -358,5 +404,59 @@ describe('TabMenu: the menu', () => {
     }
     render(<Closed />)
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('TabMenu: views in a group (the Sources block\'s campaign views in its one menu tab, R164)', () => {
+  function Grouped() {
+    const ref = useRef<HTMLSpanElement>(null)
+    return (
+      <div>
+        <button type="button" role="radio" aria-checked="true">
+          <span ref={ref}>Source</span>
+        </button>
+        <TabMenu
+          open
+          anchorRef={ref}
+          label="Sources view"
+          value="campaigns:source"
+          onChange={() => {}}
+          onClose={() => {}}
+          options={[
+            { value: 'referrers', label: 'Referrers' },
+            { value: 'channels', label: 'Channels' },
+            { value: 'campaigns:source', label: 'Source', group: 'Campaigns' },
+            { value: 'campaigns:medium', label: 'Medium', group: 'Campaigns' },
+          ]}
+        />
+      </div>
+    )
+  }
+  const classes = (el: Element) => new Set((el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean))
+
+  it('names the group with a small grey heading over its first view, which is no menu item', () => {
+    render(<Grouped />)
+    const group = screen.getByRole('group', { name: 'Campaigns' })
+    expect(within(group).getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Source', 'Medium'])
+    const heading = group.querySelector('[data-tab-menu-heading]') as HTMLElement
+    expect(group.firstElementChild).toBe(heading)
+    expect(heading.textContent).toBe('Campaigns')
+    expect(heading.closest('[role="menuitemradio"]')).toBeNull()
+    // Smaller and greyer than a view that is not chosen (text-sm, text-muted-foreground).
+    expect(classes(heading).has('text-xs')).toBe(true)
+    expect(classes(heading).has('text-neutral-500')).toBe(true)
+    // Its word starts where the names do: the row's padding, then the tick's column and gap.
+    expect(classes(heading).has('px-3')).toBe(true)
+    expect(classes(heading).has('gap-2')).toBe(true)
+    expect(classes(heading.firstElementChild as Element).has('w-3.5')).toBe(true)
+    // The views outside the group come before it, as given.
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Referrers', 'Channels', 'Source', 'Medium'])
+    expect(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Channels' }).closest('[role="group"]')).toBeNull()
+  })
+
+  it('a menu with no groups draws no heading and no group (the Campaigns tab\'s own list, the funnel picker)', () => {
+    render(<Harness />)
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(document.querySelector('[data-tab-menu-heading]')).toBeNull()
   })
 })

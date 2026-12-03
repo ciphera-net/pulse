@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Switcher } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SkeletonLine } from '@/components/skeleton/primitives'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
@@ -229,9 +229,7 @@ export default function WeekHeat({ siteId, dateRange, filters }: WeekHeatProps) 
     <div data-bottom-block="week" className={FRAME_CARD}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1">
-          <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-            <Switcher size="sm" tone="solid" aria-label="When people come, by" options={METRICS} value={metric} onChange={(v) => setMetric(v as HeatMetric)} />
-          </div>
+          <BlockTabs aria-label="When people come, by" tabs={METRICS} value={metric} onChange={setMetric} />
           <TermInfoTip term="peak_hours" />
         </div>
         {recentYearOnly && <span className="shrink-0 text-xs text-muted-foreground">Last 12 months</span>}

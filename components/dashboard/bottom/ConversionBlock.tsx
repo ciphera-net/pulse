@@ -4,7 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type React
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { ArrowRight, CaretRight, Funnel as FunnelIcon, Path, SignIn, Target } from '@phosphor-icons/react'
-import { buttonVariants, Switcher } from '@ciphera-net/facet'
+import { buttonVariants } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SkeletonLine } from '@/components/skeleton/primitives'
@@ -443,16 +444,12 @@ export default function ConversionBlock({ siteId, dateRange, period, prevRange, 
   return (
     <div data-bottom-block="conversion" className={FRAME_CARD}>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-          <Switcher
-            size="sm"
-            tone="solid"
-            aria-label="Conversion view"
-            options={[{ value: 'funnels', label: 'Funnels' }, { value: 'journeys', label: 'Journeys' }]}
-            value={tab}
-            onChange={(v) => { setTab(v as Tab); if (v === 'journeys') setSeenJourneys(true) }}
-          />
-        </div>
+        <BlockTabs
+          aria-label="Conversion view"
+          tabs={[{ value: 'funnels', label: 'Funnels' }, { value: 'journeys', label: 'Journeys' }]}
+          value={tab}
+          onChange={(v) => { setTab(v); if (v === 'journeys') setSeenJourneys(true) }}
+        />
         <div className="ms-auto flex min-w-0 shrink items-center gap-1.5 pb-1">{right}</div>
       </div>
 
