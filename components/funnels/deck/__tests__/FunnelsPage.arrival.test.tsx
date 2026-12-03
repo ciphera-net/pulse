@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, fireEvent, within } from '@testing-library/react'
 
 // The new Funnels page on arrival (R140: the busiest funnel is open on arrival). What this pins:
 //   - the busiest is known only once the list's counts answer, so until then the page keeps its loading state and
@@ -90,5 +90,24 @@ describe('the Funnels page on arrival', () => {
     render(page())
     expect(document.querySelector('[data-funnels-page]')).not.toBeNull()
     expect(document.querySelectorAll('[data-funnel-line]')).toHaveLength(2)
+  })
+
+  // R161 (03-12-2026): a first read that failed says so, never a loading mark that waits forever: every row in F6's
+  // words with its Try again, and the strip's figures in the same words.
+  it('a failed first read: "Couldn\'t load" with Try again in every row, and the strip says it too', () => {
+    const retry = vi.fn()
+    counts = { ...idle, error: new Error('boom'), mutate: retry }
+    render(page())
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-funnel-line]')]
+    expect(rows).toHaveLength(2)
+    for (const r of rows) {
+      expect(r.textContent).toContain("Couldn't load")
+      expect(r.querySelector('.skeleton')).toBeNull()
+    }
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Try again' }))
+    expect(retry).toHaveBeenCalled()
+    const strip = document.querySelector<HTMLElement>('[data-funnels-strip]')!
+    expect(within(strip).getAllByText("Couldn't load")).toHaveLength(4)
+    expect(strip.querySelector('.skeleton')).toBeNull()
   })
 })

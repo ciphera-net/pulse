@@ -57,6 +57,8 @@ const DASH = '—'
 const NO_PAGE_VALUES = {}
 const PER_PAGE = 10
 const ROW = 'w-[calc(100%+1rem)] text-left relative flex items-center justify-between h-9 group rounded-none px-2 -mx-2'
+/** A funnel's numbers that did not load (F6), and the strip's when none did (R161). */
+const COULD_NOT_LOAD = "Couldn't load"
 /** Every read of a funnel's numbers, by the first part of its SWR key: one save refreshes them all (F2). */
 const FUNNEL_KEYS = new Set(['funnels', 'funnelListStats', 'funnelStats', 'funnelTrends', 'funnelBreakdown'])
 
@@ -205,6 +207,9 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   // and closed it for the busiest when the counts came (measured on production 02-12-2026). The counts keep their last
   // answer while another range loads, so this waits on arrival only; a failed read does not hold the page.
   if ((isLoading && !funnels) || (funnels?.length && !list && !listError)) return <FunnelsListSkeleton />
+  // R161 (03-12-2026): a first read of the numbers that failed (none ever loaded) says so in every row, in F6's words
+  // with its Try again, and on the strip; before, both kept their loading marks for good.
+  const firstReadFailed = list === undefined && Boolean(listError)
   const openCreate = () => { setEditing(null); setModalOpen(true) }
   const blockRange = { siteId, start: range.start, end: range.end, filters: filtersParam || undefined, period: apiPeriod }
 
@@ -233,7 +238,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
         </section>
       ) : (
         <>
-          <Strip list={list} prevList={prevList} before={before} funnels={funnels ?? []} />
+          <Strip list={list} prevList={prevList} before={before} funnels={funnels ?? []} failed={firstReadFailed} />
           <section className={`${FRAME_SURFACE} min-w-0 p-6 [container-type:inline-size]`} data-funnels-list="">
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="flex items-center gap-1.5">
@@ -266,7 +271,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
               <CascadeGroup flipKey={`${sort.key}-${sort.dir}-${q}-${page}`} className="space-y-2">
                 {shown.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((l, i) => {
                   const isOpen = open === l.funnel.id
-                  const missing = list !== undefined && !l.stats
+                  const missing = firstReadFailed || (list !== undefined && !l.stats)
                   const press = () => setOpen(isOpen ? null : l.funnel.id)
                   const firstStep = l.funnel.steps[0]
                   return (
@@ -289,7 +294,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
                         {missing ? (
                           // F6: a funnel the server could not measure says so where its numbers go, with a retry.
                           <span className="relative z-10 ml-4 flex shrink-0 items-center gap-2 text-[11px] text-neutral-500">
-                            {"Couldn't load"}
+                            {COULD_NOT_LOAD}
                             <button type="button" className="underline underline-offset-2 hover:text-white" onClick={() => { void retryList() }}>Try again</button>
                           </span>
                         ) : (
@@ -349,7 +354,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
 }
 
 /** The five figures over every funnel of the site: the dashboard's strip. */
-function Strip({ list, prevList, before, funnels }: { list?: Record<string, FunnelStats>; prevList?: Record<string, FunnelStats>; before: BeforeState; funnels: Funnel[] }) {
+function Strip({ list, prevList, before, funnels, failed }: { list?: Record<string, FunnelStats>; prevList?: Record<string, FunnelStats>; before: BeforeState; funnels: Funnel[]; failed: boolean }) {
   const s = useMemo(() => siteFiguresOf(list, prevList), [list, prevList])
   const name = (id: string) => funnels.find((f) => f.id === id)?.name ?? 'A funnel'
   // The line under a figure: the period before when in hand, the loading mark while it loads (null), the failure in
@@ -358,10 +363,10 @@ function Strip({ list, prevList, before, funnels }: { list?: Record<string, Funn
   const pIn = prevList ? Object.values(prevList).reduce((n, x) => n + (entered(x) ?? 0), 0) : 0
   const pOut = prevList ? Object.values(prevList).reduce((n, x) => n + (completed(x) ?? 0), 0) : 0
   const figures: Figure[] = [
-    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, change: s?.enteredChange ?? null, context: s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
-    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, change: s?.completedChange ?? null, context: s ? said(pOut, 'the funnels completed') : null },
-    { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), change: s?.conversionChange ?? null, context: s ? 'of every visitor who entered a funnel' : null },
-    { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, change: null, context: s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
+    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, change: s?.enteredChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
+    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, change: s?.completedChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pOut, 'the funnels completed') : null },
+    { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), change: s?.conversionChange ?? null, context: failed ? COULD_NOT_LOAD : s ? 'of every visitor who entered a funnel' : null },
+    { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, change: null, context: failed ? COULD_NOT_LOAD : s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
   ]
   return (
     <div className="[container-type:inline-size]">
