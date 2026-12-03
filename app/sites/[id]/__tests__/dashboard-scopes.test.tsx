@@ -230,6 +230,28 @@ const sectionTitles = () => screen.queryAllByTestId('section').map((n) => n.text
 const openSwitcher = () => fireEvent.click(screen.getByRole('button', { name: /^Date range:/ }))
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// R159 (b), audit 25-11-2026-dashboard-chart-empty-beside-numbers: the previous period's series is asked once the answer
+// it pairs with is in, in THAT answer's bucket; never first in the bucket the page asked for while the answer loads.
+describe('the previous period\'s series waits for the answer it pairs with (R159)', () => {
+  const prevSeriesCalls = () => h.useDailyStats.mock.calls.filter((c) => c[1] && c[2])
+
+  it('asks nothing while the dashboard answer loads, then only in the answer\'s own bucket', async () => {
+    mockSearchParams = new URLSearchParams('period=custom&start=2026-10-12&end=2026-10-14')
+    dashboardState = {}
+    const view = await mount(memberScope('site-1'))
+    expect(prevSeriesCalls()).toEqual([])
+    // The server answers in another bucket than the page asked for (it may: "All time" past a year, a young Today).
+    const answered = last().interval === 'hour' ? 'day' : 'hour'
+    dashboardState = { data: payload({ start: '2026-10-12', end: '2026-10-14' }, { interval: answered }) }
+    view.rerender(<SiteScopeProvider scope={memberScope('site-1')}><DashboardSurface /></SiteScopeProvider>)
+    await act(async () => {})
+    const calls = prevSeriesCalls()
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every((c) => c[3] === answered)).toBe(true)
+    expect([calls[0][1], calls[0][2]]).toEqual(['2026-10-09', '2026-10-11'])
+  })
+})
+
 describe('the member dashboard is the product, with the member\'s own affordances', () => {
   it('mounts the tour and the install banner, and the controls a member filters with', async () => {
     await mount(memberScope('site-1'))

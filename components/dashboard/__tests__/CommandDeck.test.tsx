@@ -196,6 +196,34 @@ describe('CommandDeck tooltip zero semantics (04-09-2026)', () => {
   })
 })
 
+// R159 (ask 7, audit 25-11-2026-dashboard-chart-empty-beside-numbers): the chart's "No visits in this range" says what
+// the RANGE holds, never the figure the rail has selected. A figure that is zero everywhere (a 0% bounce rate, no engaged
+// time yet) or never measured on a range WITH visits draws its chart beside the rail that counts them.
+describe('CommandDeck empty chart follows the visits (R159)', () => {
+  const noVisits = /No visits in this range/
+  const withRate = (bounce: number | null, duration: number | null) =>
+    baseProps.data.map((d) => ({ ...d, bounce_rate: bounce, avg_duration: duration }))
+
+  it('a figure zero everywhere on a range with visits draws its chart, never "No visits"', () => {
+    render(<CommandDeck {...baseProps} data={withRate(0, 60)} metric="bounce_rate" />)
+    expect(screen.queryByText(noVisits)).toBeNull()
+  })
+
+  it('a figure never measured on a range with visits draws its chart (its gaps), never "No visits"', () => {
+    render(<CommandDeck {...baseProps} data={withRate(50, null)} metric="avg_duration" />)
+    expect(screen.queryByText(noVisits)).toBeNull()
+  })
+
+  it('a range with no visits says so, whatever figure is selected', () => {
+    const empty = baseProps.data.map((d) => ({ ...d, visitors: 0, visits: 0, pageviews: 0, bounce_rate: null, avg_duration: null }))
+    const { unmount } = render(<CommandDeck {...baseProps} data={empty} metric="visitors" />)
+    expect(screen.getByText(noVisits)).toBeTruthy()
+    unmount()
+    render(<CommandDeck {...baseProps} data={empty} metric="bounce_rate" />)
+    expect(screen.getByText(noVisits)).toBeTruthy()
+  })
+})
+
 describe('CommandDeck large counts compact (owner ruling D11, PULSE-190)', () => {
   it('the KPI tile shows compact text with the exact value as its accessible name', () => {
     const { container } = render(
