@@ -20,6 +20,7 @@ import {
   sortRows,
   SortHorizonNote,
   SORT_FETCH,
+  barShares,
   type SortCol,
   type SortState,
 } from './rowPrimitives'
@@ -32,7 +33,8 @@ import {
 // upside in orange (never emerald — upside is data, not a good/bad delta).
 // ---------------------------------------------------------------------------
 
-const PAGE_SIZE = 50
+// 25 a page, as the Visitors list (03-12-2026).
+const PAGE_SIZE = 25
 
 interface RangeProps {
   siteId: string
@@ -68,7 +70,7 @@ export function CountriesView({ siteId, dateRange, page, setPage, sort, onSort }
   const rows = sorted ? sortRows(allRows, sort).slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : allRows
   const total = data?.total ?? 0
   useClampPage(page, PAGE_SIZE, sorted ? Math.min(total, SORT_FETCH) : total, !!data && !error, setPage)
-  const maxClicks = Math.max(...rows.map((r) => r.clicks), 0)
+  const shareOf = barShares(rows, sort)
   return (
     <>
       <StandardHeader label="Country" sort={sort} onSort={onSort} term="search_row_tables" />
@@ -81,7 +83,7 @@ export function CountriesView({ siteId, dateRange, page, setPage, sort, onSort }
         footer={
           <>
             {sorted && <SortHorizonNote total={total} label="countries" />}
-            <Pagination page={page} pageSize={PAGE_SIZE} total={sorted ? Math.min(total, SORT_FETCH) : total} onPage={setPage} />
+            <Pagination page={page} pageSize={PAGE_SIZE} total={sorted ? Math.min(total, SORT_FETCH) : total} onPage={setPage} label="countries" />
           </>
         }
         onRetry={() => { void mutate() }}
@@ -90,7 +92,7 @@ export function CountriesView({ siteId, dateRange, page, setPage, sort, onSort }
           // Search Console's alpha-3 code, named as every page names the country (lib/dimensions/valueName).
           const name = alpha3CountryName(row.country)
           return (
-            <StaticRow key={row.country} share={maxClicks > 0 ? row.clicks / maxClicks : 0}>
+            <StaticRow key={row.country} share={shareOf(row)}>
               <span className="relative flex min-w-0 flex-1 items-center gap-2 text-sm text-white" title={name}>
                 <CountryFlag alpha3={row.country} />
                 <span className="truncate">{name}</span>
@@ -108,7 +110,7 @@ export function DevicesView({ siteId, dateRange, sort, onSort }: RangeProps & So
   const { data, error, isLoading, mutate } = useGSCTopDevices(siteId, dateRange.start, dateRange.end)
   // * Three rows at most — the sort is purely local.
   const rows = sortRows(data?.devices ?? [], sort)
-  const maxClicks = Math.max(...rows.map((r) => r.clicks), 0)
+  const shareOf = barShares(rows, sort)
   return (
     <>
       <StandardHeader label="Device" sort={sort} onSort={onSort} term="search_row_tables" />
@@ -125,7 +127,7 @@ export function DevicesView({ siteId, dateRange, sort, onSort }: RangeProps & So
           // Search Console writes a device in capitals ("DESKTOP"): read as Pulse stores one, named as the dashboard names it.
           const label = dimensionValueName('device', row.device.toLowerCase())
           return (
-            <StaticRow key={row.device} share={maxClicks > 0 ? row.clicks / maxClicks : 0}>
+            <StaticRow key={row.device} share={shareOf(row)}>
               <span className="relative flex min-w-0 flex-1 items-center gap-2 text-sm text-white">
                 <Icon className="h-4 w-4 shrink-0 text-neutral-400" />
                 <span className="truncate">{label}</span>

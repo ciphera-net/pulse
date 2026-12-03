@@ -159,9 +159,8 @@ export default function BingPanel({
 
       {/* The limit, stated where someone would otherwise go looking for the missing tables. */}
       <p className="mt-2 text-xs text-neutral-500">
-        Site totals only. Bing&rsquo;s API does not expose per-query data by date, so there are no
-        query or page tables for this engine. Days are bucketed in Bing&rsquo;s own timezone and may
-        differ from Google&rsquo;s by up to a day.
+        Bing shares totals for the whole site, not its searches or pages, so this view has no lists. Bing counts
+        days in its own time zone, which can differ from Google&apos;s by up to a day.
       </p>
     </div>
   )

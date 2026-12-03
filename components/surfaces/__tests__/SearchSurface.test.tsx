@@ -111,13 +111,13 @@ describe('Search surface: a member (unchanged)', () => {
   it('keeps the reassurance on a failed status check', async () => {
     rec = recorder(searchRoutes({ '/integrations/gsc/status': new Error('down') }))
     renderInScope(<SearchSurface />, MEMBER)
-    expect(await screen.findByText(/Your data is intact — this is a loading problem, not a data problem\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Your data is intact\./)).toBeInTheDocument()
   })
 
   it('keeps the reassurance on a view that failed to load', async () => {
     rec = recorder(searchRoutes({ '/gsc/top-queries': new Error('down') }))
     renderInScope(<SearchSurface />, MEMBER)
-    expect(await screen.findByText(/Your data is safe — this is a loading problem\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Your data is safe\. Only loading it failed\./)).toBeInTheDocument()
   })
 })
 
@@ -126,7 +126,7 @@ describe('Search surface: the fixes of 03-12-2026', () => {
   it('opens on Bing when Bing is the only engine connected (S-F2)', async () => {
     rec = recorder(searchRoutes({ '/integrations/gsc/status': { connected: false } }))
     renderInScope(<SearchSurface />, MEMBER)
-    expect(await screen.findByText(/Site totals only\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Bing shares totals for the whole site/)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Connect Google Search Console' })).toBeNull()
     await waitFor(() => expect(rec.routes()).toEqual(expect.arrayContaining(['/bing/overview', '/bing/daily-totals'])))
   })
@@ -142,7 +142,7 @@ describe('Search surface: the fixes of 03-12-2026', () => {
   it('says the check failed when the Bing check fails and Google is not connected (S-F3)', async () => {
     rec = recorder(searchRoutes({ '/integrations/gsc/status': { connected: false }, '/integrations/bing/status': new Error('down') }))
     renderInScope(<SearchSurface />, MEMBER)
-    expect(await screen.findByText(/check the search connections/)).toBeInTheDocument()
+    expect(await screen.findByText("Couldn't check the search connections")).toBeInTheDocument()
   })
 
   it("says Bing's figures failed to load, with a way to try again (S-F4)", async () => {
@@ -228,7 +228,7 @@ describe('Search surface: the sample site at /demo (public, full fidelity)', () 
   it('words a failed status check for a visitor, who has no data of their own to be reassured about', async () => {
     rec = recorder(searchRoutes({ '/integrations/gsc/status': new Error('down') }))
     renderInScope(<SearchSurface />, DEMO)
-    expect(await screen.findByText('The connection status request failed.')).toBeInTheDocument()
+    expect(await screen.findByText('Pulse could not check the search connections.')).toBeInTheDocument()
     expect(screen.queryByText(/Your data/)).toBeNull()
   })
 
@@ -270,11 +270,11 @@ describe('Search surface: the sample site at /demo (public, full fidelity)', () 
   it('shows Bing from its overview and its daily totals', async () => {
     search = new URLSearchParams({ engine: 'bing' })
     renderInScope(<SearchSurface />, DEMO)
-    expect(await screen.findByText(/Site totals only\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Bing shares totals for the whole site/)).toBeInTheDocument()
     await waitFor(() => expect(rec.routes()).toEqual(expect.arrayContaining(['/bing/overview', '/bing/daily-totals'])))
     // Bing's rail: three metrics, no position.
     expect(screen.getByText('Clicks')).toBeInTheDocument()
-    expect(screen.queryByText('Avg position')).toBeNull()
+    expect(screen.queryByText('Position')).toBeNull()
   })
 })
 

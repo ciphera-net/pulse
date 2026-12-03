@@ -43,3 +43,20 @@ export function sortRows<T extends { clicks: number; impressions: number; ctr: n
     return (av - bv) * sign
   })
 }
+
+/**
+ * The figure a row's bar draws: the one its list is ordered by, clicks unless a column sorts it by impressions or
+ * click rate. A position is a place and not an amount, so a list sorted by position keeps the bar on clicks. Until
+ * 03-12-2026 the bars drew impressions while the rows were ordered by clicks (S pain point 6), so a row with fewer
+ * clicks could carry the longer bar.
+ */
+export function barFigure(sort: SortState | null): 'clicks' | 'impressions' | 'ctr' {
+  return sort?.col === 'impressions' || sort?.col === 'ctr' ? sort.col : 'clicks'
+}
+
+/** Each row's bar, against the largest of that figure among the rows. */
+export function barShares<R extends { clicks: number; impressions: number; ctr: number }>(rows: R[], sort: SortState | null): (row: R) => number {
+  const key = barFigure(sort)
+  const max = Math.max(...rows.map((r) => r[key]), 0)
+  return (row) => (max > 0 ? row[key] / max : 0)
+}

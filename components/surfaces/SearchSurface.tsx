@@ -148,7 +148,8 @@ function SearchConsolePage() {
   // Document title
   useEffect(() => {
     const domain = site?.domain
-    document.title = domain ? `Search Console · ${domain} | Pulse` : 'Search Console | Pulse'
+    // One name for the page, as the sidebar and the crumb say it (R139, 03-12-2026).
+    document.title = domain ? `Search · ${domain} | Pulse` : 'Search | Pulse'
   }, [site?.domain])
 
   // ─── Route-level state: a DEAD status check is a failure, stated as one ──
@@ -162,17 +163,17 @@ function SearchConsolePage() {
     return (
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pb-8">
         <div className="mb-6">
-          <h1 className="text-lg font-semibold text-white mb-1">Search Console</h1>
+          <h1 className="text-lg font-semibold text-white mb-1">Search</h1>
           <p className="text-sm text-neutral-400">
             Google Search performance, queries, and page rankings
           </p>
         </div>
         <ErrorCard
-          title="Couldn’t check the search connections"
+          title="Couldn't check the search connections"
           description={
             mayWrite
-              ? 'The connection status request failed. Your data is intact — this is a loading problem, not a data problem.'
-              : 'The connection status request failed.'
+              ? 'Pulse could not check the search connections. Your data is intact.'
+              : 'Pulse could not check the search connections.'
           }
           onRetry={() => {
             void retryGscStatus()
@@ -194,7 +195,7 @@ function SearchConsolePage() {
     return (
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pb-8">
         <div className="mb-6">
-          <h1 className="text-lg font-semibold text-white mb-1">Search Console</h1>
+          <h1 className="text-lg font-semibold text-white mb-1">Search</h1>
           <p className="text-sm text-neutral-400">
             Google Search performance, queries, and page rankings
           </p>
@@ -225,10 +226,10 @@ function SearchConsolePage() {
       {/* Header */}
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-white">Search Console</h1>
+          <h1 className="text-lg font-semibold text-white">Search</h1>
           <p className="mt-1 text-sm text-neutral-400">
             {engine === 'bing'
-              ? 'Bing, Yahoo and DuckDuckGo — daily clicks and impressions'
+              ? 'Daily clicks and impressions from Bing, Yahoo and DuckDuckGo.'
               : 'Google Search performance, queries, and page rankings'}
           </p>
           {/* The sync line follows the selected engine: showing Google's freshness beside Bing's
@@ -263,8 +264,8 @@ function SearchConsolePage() {
           {(engine === 'bing' ? bingStatus : gscStatus) && (
             <p className="mt-1 flex items-center gap-1 text-xs text-neutral-600">
               {engine === 'bing'
-                ? 'days are Bing’s'
-                : 'days are Google’s · reports lag ~2 days'}
+                ? 'Bing reports its own days.'
+                : 'Google reports its own days, about two days late.'}
               <TermInfoTip term={engine === 'bing' ? 'bing_timezone_days' : 'search_data_source_gate'} />
             </p>
           )}
@@ -316,7 +317,7 @@ function SearchConsolePage() {
             title="Couldn't load search data"
             description={
               mayWrite
-                ? 'The Search Console request failed for this period. Your data is safe — this is a loading problem.'
+                ? 'The Search Console request failed for this period. Your data is safe. Only loading it failed.'
                 : 'The Search Console request failed for this period.'
             }
             onRetry={() => { void retryOverview() }}

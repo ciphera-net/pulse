@@ -21,8 +21,8 @@ export const METRIC_ORDER: MetricKey[] = ['clicks', 'impressions', 'ctr', 'posit
 export const METRIC_LABEL: Record<MetricKey, string> = {
   clicks: 'Clicks',
   impressions: 'Impressions',
-  ctr: 'Avg CTR',
-  position: 'Avg position',
+  ctr: 'Click rate',
+  position: 'Position',
 }
 
 export const DEFAULT_ACTIVE: MetricKey[] = ['clicks', 'impressions']

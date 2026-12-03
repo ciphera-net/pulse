@@ -124,7 +124,7 @@ describe('Search InstrumentCore on the shared instrument', () => {
     const cards = container.querySelectorAll('.w-56')
     expect(cards.length).toBe(1)
     expect(cards[0].textContent).toContain('09/08/2026')
-    for (const label of ['Clicks', 'Impressions', 'Avg CTR', 'Avg position']) expect(cards[0].textContent).toContain(label)
+    for (const label of ['Clicks', 'Impressions', 'Click rate', 'Position']) expect(cards[0].textContent).toContain(label)
     fireEvent.mouseLeave(hit)
     expect(container.querySelector('.w-56')).toBeNull()
   })
