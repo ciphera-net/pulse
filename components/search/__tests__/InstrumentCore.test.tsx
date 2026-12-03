@@ -32,7 +32,7 @@ vi.mock('@/components/ui/animated-number', () => ({
 }))
 vi.mock('@/components/ui/UpdatingChip', () => ({ UpdatingChip: () => null }))
 
-import { InstrumentCore } from '@/components/search/InstrumentPanel'
+import { InstrumentCore, positionFrame } from '@/components/search/InstrumentPanel'
 import type { SeriesPoint, MetricKey } from '@/components/search/searchMetrics'
 import { STRIP_INK } from '@/components/ui/chart-stack'
 
@@ -139,5 +139,23 @@ describe('Search InstrumentCore on the shared instrument', () => {
   it('draws no dashed tail', async () => {
     const { container } = await renderCore()
     expect(container.querySelectorAll('path[stroke-dasharray="5 5"]').length).toBe(0)
+  })
+})
+
+// R175 (03-12-2026): the Position strip's scale starts at 1, the best place a search can have; it started at 0.0.
+describe('positionFrame: the Position scale runs from 1 to a round number past the worst position', () => {
+  const day = (position: number | null): SeriesPoint => ({ date: new Date('2026-11-04T00:00:00Z'), clicks: 1, impressions: 10, ctr: 0.1, position })
+  it('a range whose worst day is 13.4 (the demo shop) reads 1 to 15', () => {
+    expect(positionFrame([day(12.2), day(13.4), day(null)])).toEqual({ domain: [1, 15], ticks: [1, 5, 10, 15] })
+  })
+  it('a range whose worst day is 57 (ciphera.net) reads 1 to 60', () => {
+    expect(positionFrame([day(31), day(57)])).toEqual({ domain: [1, 60], ticks: [1, 20, 40, 60] })
+  })
+  it('a site always first still gets a scale, never a frame of one point', () => {
+    expect(positionFrame([day(1), day(1)])).toEqual({ domain: [1, 2.5], ticks: [1, 1.5, 2, 2.5] })
+  })
+  it('no day with a position: no frame (the strip says so instead of drawing)', () => {
+    expect(positionFrame([day(null), day(null)])).toBeNull()
+    expect(positionFrame([])).toBeNull()
   })
 })
