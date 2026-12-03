@@ -51,8 +51,8 @@ const UPTIME_TITLE = 'Uptime monitoring turns on by itself'
 const UPTIME_LINE =
   'As soon as shop.example sends its first event, Pulse starts checking https://shop.example every 5 minutes and emails you if it goes down.'
 const PERF_TITLE = 'Performance checks turn on by themselves'
-// The email part of the ruled line waits until the report emails go out (ruled 02-12-2026).
-const PERF_LINE = 'As soon as shop.example sends its first event, Pulse checks its speed every week.'
+// The ruled line (02-12-2026), with its email part back since the report emails went out to the beta (03-12-2026).
+const PERF_LINE = 'As soon as shop.example sends its first event, Pulse checks its speed every week and emails you each report.'
 
 /** The performance settings the server holds for a site with no row: its default answer. */
 const NO_CONFIG = { site_id: SITE_ID, enabled: false, frequency: 'weekly', next_check_at: null }
