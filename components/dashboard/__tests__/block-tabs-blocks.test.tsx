@@ -8,7 +8,7 @@ import Audience from '@/components/dashboard/Locations'
 import TechSpecs from '@/components/dashboard/TechSpecs'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
 import { CAMPAIGN_VIEW_KEY } from '@/lib/dashboard/campaignView'
-import { layout, useFakeTabLayout } from './fakeTabLayout'
+import { layout, installFakeTabLayout } from './fakeTabLayout'
 
 // ---------------------------------------------------------------------------
 // The blocks' tabs on a 390 px phone (R163, 03-12-2026): every block with tabs draws them with BlockTabs, so a strip
@@ -40,7 +40,7 @@ vi.stubGlobal('IntersectionObserver', class {
   disconnect() {}
 })
 
-useFakeTabLayout()
+installFakeTabLayout()
 
 const idle = { data: undefined, error: undefined, isLoading: false, mutate: vi.fn() }
 const totals = { pageviews: 453, visitors: 314 }

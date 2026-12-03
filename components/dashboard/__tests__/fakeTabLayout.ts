@@ -42,7 +42,7 @@ export const resized = (target: Element) =>
   })
 
 /** Installs the fake layout around every test of the file that calls it (at its top level). */
-export function useFakeTabLayout() {
+export function installFakeTabLayout() {
   const saved = {
     scrollWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth'),
     clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth'),

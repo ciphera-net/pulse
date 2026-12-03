@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { BlockTabs, roomOf, type BlockTabsMenu } from '@/components/dashboard/BlockTabs'
-import { FakeResizeObserver, layout, resized, useFakeTabLayout } from './fakeTabLayout'
+import { FakeResizeObserver, layout, resized, installFakeTabLayout } from './fakeTabLayout'
 
 // ---------------------------------------------------------------------------
 // A block's tabs on a phone (R163, 03-12-2026): the strip where it fits, ONE menu tab named after the open view
@@ -18,7 +18,7 @@ vi.mock('framer-motion', () => import('@/components/settings/__tests__/framer-mo
 const VIEWS = ['Map', 'Countries', 'Regions', 'Cities', 'Languages', 'Timezones']
 const TABS = VIEWS.map((label) => ({ value: label.toLowerCase(), label }))
 
-useFakeTabLayout()
+installFakeTabLayout()
 
 function Block({ onChange, menu, tabs = TABS, initial = 'countries' }: {
   onChange?: (v: string) => void
