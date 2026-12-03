@@ -26,6 +26,11 @@ vi.mock('framer-motion', () => ({
 
 // The chrome's neighbours are not under test; the shell is.
 vi.mock('@/components/VersionToast', () => ({ default: () => null }))
+// No real request may outlive the file: ThemeSync reads /me/preferences through SWR, which here goes to the fake API
+// host and fails only after the API client's one network retry; when the file has finished by then, SWR handles the
+// failure after jsdom is gone ("document is not defined", the unhandled error that failed main's test run on
+// 02-12-2026). The layout's routing is what this file tests (components/theme covers the theme).
+vi.mock('@/components/theme/ThemeSync', () => ({ default: () => null }))
 vi.mock('@/components/OfflineBanner', () => ({ OfflineBanner: () => null }))
 vi.mock('@/components/Footer', () => ({ Footer: () => null }))
 vi.mock('@/components/marketing/Header', () => ({ Header: () => null }))

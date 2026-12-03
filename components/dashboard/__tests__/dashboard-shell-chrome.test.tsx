@@ -82,6 +82,11 @@ vi.mock('@/lib/swr/sites', () => ({
 }))
 vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => null }))
 vi.mock('@/components/onboarding/OnboardingChip', () => ({ default: () => null }))
+// No real request may outlive the file: What's new reads /whats-new through SWR, which here goes to the fake API
+// host and fails only after the API client's one network retry; when the file has finished by then, SWR handles the
+// failure after jsdom is gone ("document is not defined", an unhandled error that failed main's test run on
+// 02-12-2026). The shell is what this file tests, not What's new (components/whats-new/__tests__ cover it).
+vi.mock('@/components/whats-new/WhatsNewButton', () => ({ default: () => null }))
 vi.mock('@/components/keyboard/ShortcutHandler', () => ({ ShortcutHandler: () => null }))
 vi.mock('@/components/keyboard/ShortcutsOverlay', () => ({ ShortcutsOverlay: () => null }))
 
