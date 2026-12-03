@@ -204,7 +204,9 @@ describe('PlanSummary for an offer', () => {
     renderOffer('BE')
     expect(screen.queryByRole('radiogroup', { name: 'Billing interval' })).toBeNull()
     expect(screen.getByText('Yearly')).toBeTruthy()
-    await waitFor(() => expect(screen.getByText('Total today')).toBeTruthy())
+    // Wait for the answered total: while the estimate is on its way, the summary already draws "Total today" with the
+    // price before VAT, so waiting for the label alone reads the loading state.
+    await waitFor(() => expect(screen.getByText('Total today').nextElementSibling!.textContent).toBe('€250.00'))
     expect(calculateVAT.mock.calls[0][0]).toMatchObject({ plan_id: 'business', interval: 'year', limit: 250000, country: 'BE', offer_id: OFFER.id })
     expect(screen.getByText('First year (250,000 events a month)').nextElementSibling!.textContent).toBe('€206.61')
     expect(screen.getByText('Total today').nextElementSibling!.textContent).toBe('€250.00')
