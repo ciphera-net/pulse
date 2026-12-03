@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { useGSCTopQueries, useGSCTopPages, useGSCDailyTotals, useGSCQueryPages } from '@/lib/swr/dashboard'
 import { SegmentedControl } from '@ciphera-net/facet'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { ErrorCard } from '@/components/ui/ErrorCard'
 import { NewQueriesChip } from './NewQueriesChip'
 import { QueryExpansion, PageExpansion } from './SearchExpansion'
 import { CountriesView, DevicesView, OpportunitiesView } from './SearchSimpleViews'
@@ -178,7 +179,14 @@ function ExpandableRows({
  * (03-12-2026, S-F6: the pick opened nothing unless the search was on the page in view).
  */
 function PickedQuery({ siteId, dateRange, query, toggleExpand }: RangeProps & { query: string; toggleExpand: (key: string) => void }) {
-  const { data } = useGSCQueryPages(siteId, query, dateRange.start, dateRange.end)
+  const { data, error, mutate } = useGSCQueryPages(siteId, query, dateRange.start, dateRange.end)
+  if (!data && error) {
+    return (
+      <div className="border-b border-border" data-search-picked="">
+        <ErrorCard title="Couldn't load this search" description={query} onRetry={() => { void mutate() }} className="py-6" />
+      </div>
+    )
+  }
   if (!data) return <ViewSkeleton rows={1} />
   const pages = data.pages ?? []
   const clicks = pages.reduce((n, p) => n + p.clicks, 0)

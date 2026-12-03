@@ -173,6 +173,13 @@ describe('Search surface: the fixes of 03-12-2026', () => {
     await waitFor(() => expect(rec.reads.some((r) => r.route === '/gsc/query-pages' && r.endpoint.includes('velo'))).toBe(true))
   })
 
+  it('says a picked search failed to load, with a way to try again, instead of loading for ever', async () => {
+    search = new URLSearchParams({ expand: 'velo shop' })
+    rec = recorder(searchRoutes({ '/gsc/query-pages': new Error('down') }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText("Couldn't load this search")).toBeInTheDocument()
+  })
+
   it('goes to the last page when the address names a page past the end (S-F7)', async () => {
     search = new URLSearchParams({ p: '9' })
     renderInScope(<SearchSurface />, MEMBER)
