@@ -445,7 +445,10 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // day or hour buckets. Rolling windows (30m, 1h, 6h, 24h) end at an instant,
   // not a day, so their previous window as two DATES is a different shape;
   // minute buckets (a young Today) are left out with them.
-  const seriesInterval = dashboard?.interval ?? interval
+  // Asked once the answer it pairs with is in, in THAT answer's bucket (R159, audit 25-11-2026-dashboard-chart-empty-
+  // beside-numbers): with the bucket the page requested as a stand-in while the answer loaded, it was read once in that
+  // bucket and again in the server's when they differed ("All time" past a year, a young Today).
+  const seriesInterval = dashboard?.interval
   const comparesSeries = prevRange !== null && !ROLLING_PERIODS.has(period) && (seriesInterval === 'day' || seriesInterval === 'hour')
   const { data: prevDaily } = useDailyStats(
     siteId,

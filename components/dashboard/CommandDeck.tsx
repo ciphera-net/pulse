@@ -323,7 +323,10 @@ export default function CommandDeck({
   const railImported = railIncludesImported(imported, prevImported)
 
   const hasData = data.length > 0
-  const hasAnyNonZero = hasData && chartData.some((d) => ((d[metric] as number | null) ?? 0) > 0)
+  // "No visits in this range" says what the RANGE holds, never the selected figure (R159, audit
+  // 25-11-2026-dashboard-chart-empty-beside-numbers): a figure that is zero everywhere (a 0% bounce rate) draws its line
+  // at zero, and one never measured its gaps, beside a rail that counts the visits.
+  const hasVisits = hasData && chartData.some((d) => ((d.visitors as number | null) ?? 0) > 0)
   const activeMetric = METRICS.find((m) => m.key === metric)
 
   // ─── Render ────────────────────────────────────────────────────────
@@ -469,7 +472,7 @@ export default function CommandDeck({
               same 500. Mobile keeps its smaller floor. fillParent (not
               aspectRatio) lets the plot use all of it. */}
           <div className={cn('min-h-[288px] flex-1 px-2.5 pb-2 pt-1', rail === 'none' && 'md:min-h-0')} data-deck-plot="">
-            {!hasData || !hasAnyNonZero ? (
+            {!hasData || !hasVisits ? (
               // One state for the chart with nothing to draw. In realtime it reads the realtime line (or, while
               // somebody is on the site, that the window has no visits), as every block does.
               <div className="flex h-full min-h-72 flex-col items-center justify-center">
