@@ -82,6 +82,22 @@ describe('BlockTabs: the strip where it fits, one menu tab where it does not (R1
     expect(menu()).toBeNull()
   })
 
+  // 03-12-2026: on production at 390 px the Events block's header was 16 px short even for one tab, which was cut
+  // through its caret. The one tab is at most its slot's width; its name gives way with "…", its caret never does.
+  it('keeps the one tab within its slot: the name gives way, the caret never does', () => {
+    render(<Block />)
+    const group = screen.getByRole('radiogroup')
+    expect(group.className).toContain('max-w-full')
+    expect(group.className).toContain('[&_[role=radio]]:min-w-0')
+    const choice = oneTab().querySelector('[data-tab-menu-choice]')
+    expect(choice?.textContent).toBe('Countries')
+    expect(choice?.className).toContain('truncate')
+    expect(choice?.className).toContain('min-w-0')
+    expect(oneTab().querySelector('[data-tab-menu-name]')?.className).toContain('min-w-0')
+    expect(oneTab().querySelector('[data-tab-menu-label]')?.className).toContain('min-w-0')
+    expect(caretPart()?.className).toContain('shrink-0')
+  })
+
   it('tells a screen reader the open view and what a press does', () => {
     render(<Block />)
     expect(oneTab().textContent).toBe('Countries, press to choose another view')

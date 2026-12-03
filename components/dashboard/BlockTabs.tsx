@@ -19,6 +19,10 @@ import { TabMenu, TabMenuLabel, type TabMenuOption } from '@/components/dashboar
 // and measures again in the same frame (flushSync in the ResizeObserver's callback), so a phone turned sideways gets
 // its tabs back and nothing flashes. The one tab is a Switcher of one option, so it is the strip's own orange thumb
 // and keeps the block's height (R145).
+//
+// THE ONE TAB GIVES WAY BEFORE IT IS CUT (03-12-2026): on production at 390 px the Events block's header is 16 px short
+// even for one tab (its info circle and two column names take the rest), and the tab was cut through its caret. The
+// one tab is at most its slot's width (ONE_TAB), so its name ends in "…" where it must and the caret always shows.
 // ---------------------------------------------------------------------------
 
 export interface BlockTab<V extends string> {
@@ -67,6 +71,9 @@ export function roomOf(wrap: HTMLElement): HTMLElement {
   }
   return el
 }
+
+/** The one tab is at most its slot's width, and its segment may shrink below its words (Facet's segment does not). */
+const ONE_TAB = 'max-w-full [&_[role=radio]]:min-w-0'
 
 export function BlockTabs<V extends string>({ 'aria-label': ariaLabel, tabs, value, onChange, menu, className }: BlockTabsProps<V>) {
   const frame = useDashboardFrame()
@@ -164,6 +171,7 @@ export function BlockTabs<V extends string>({ 'aria-label': ariaLabel, tabs, val
             key="menu"
             size="sm"
             tone="solid"
+            className={ONE_TAB}
             aria-label={ariaLabel}
             options={[
               {
