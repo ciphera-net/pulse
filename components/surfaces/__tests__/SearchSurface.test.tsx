@@ -34,9 +34,11 @@ vi.mock('@/components/ui/UpdatingChip', () => ({ UpdatingChip: () => null }))
 vi.mock('@/components/ui/animated-number', () => ({
   AnimatedNumber: ({ value, format }: { value: number; format: (v: number) => string }) => <span>{format(value)}</span>,
 }))
-vi.mock('@/components/ui/area-chart', () => ({
+vi.mock('@/components/ui/area-chart', async (importOriginal) => ({
   AreaChart: ({ children }: { children?: ReactNode }) => <div data-testid="strip">{children}</div>,
   Area: () => null, Grid: () => null, YAxis: () => null, ChartTooltip: () => null, ChartCrosshair: () => null,
+  // The Position strip's frame uses the chart's own round steps (R175).
+  niceYDomain: (await importOriginal<typeof import('@/components/ui/area-chart')>()).niceYDomain,
 }))
 vi.mock('@/components/ui/chart-stack', () => ({
   STRIP_INK: '#b3b1ad',

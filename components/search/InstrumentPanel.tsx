@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { MagnifyingGlass } from '@phosphor-icons/react'
 import { AnimatedNumber } from '@/components/ui/animated-number'
 import { CompactNumber } from '@/components/ui/compact-number'
-import { AreaChart, Area, Grid, YAxis, ChartTooltip } from '@/components/ui/area-chart'
+import { AreaChart, Area, Grid, YAxis, ChartTooltip, niceYDomain } from '@/components/ui/area-chart'
 import { ChartStack, ChartStackAxis, useChartStack, STRIP_INK, STRIP_MARKER } from '@/components/ui/chart-stack'
 import { guardedPctChange, guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
 import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
@@ -115,10 +115,23 @@ function dayTitle(p: SeriesPoint): string {
 // Every point is a whole day Google (or Bing) has reported, so no strip draws a dashed, still-filling last point: that
 // was for a week or a month the range cut short, and the chart draws days only (03-12-2026, R167).
 
+/**
+ * The Position strip's frame (R175, 03-12-2026): 1, the best place a search can have, at the top, down to a round
+ * number past the worst position the range shows, with the chart's own round steps between them. The scale started at
+ * 0.0, a place no search can have. Null when no day carries a position (the strip then says so instead of drawing).
+ */
+export function positionFrame(series: SeriesPoint[]): { domain: [number, number]; ticks: number[] } | null {
+  const worst = Math.max(0, ...series.map((p) => p.position ?? 0))
+  if (!(worst > 0)) return null
+  const { top, ticks } = niceYDomain(Math.max(worst, 2))
+  return { domain: [1, top], ticks: [1, ...ticks.filter((t) => t > 1)] }
+}
+
 function Strip({ series, metric }: { series: SeriesPoint[]; metric: MetricKey }) {
   const { hoverIndex, setHoverIndex } = useChartStack()
   const inverted = metric === 'position'
   const isCount = metric === 'clicks' || metric === 'impressions'
+  const frame = useMemo(() => (inverted ? positionFrame(series) : null), [inverted, series])
   return (
     <div style={{ height: STRIP_H }}>
       <AreaChart
@@ -131,6 +144,8 @@ function Strip({ series, metric }: { series: SeriesPoint[]; metric: MetricKey })
         margin={STRIP_MARGIN}
         onHoverChange={setHoverIndex}
         xDataKey="date"
+        yDomain={frame?.domain}
+        yTicks={frame?.ticks}
       >
         <Grid horizontal numTicksRows={3} stroke="var(--chart-grid)" vertical={false} />
         <Area
