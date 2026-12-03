@@ -125,12 +125,17 @@ export interface GSCOpportunityRow {
   clicks: number
   impressions: number
   position: number
-  potential_clicks: number
+  /** The clicks the search would get at the click rate this site gets in the top three places, less the clicks it gets
+   *  now (03-12-2026). Null when the site has too few impressions in the top three places to measure that rate. */
+  could_gain: number | null
 }
 
 export interface GSCOpportunityResponse {
   opportunities: GSCOpportunityRow[]
   total: number
+  /** The site's click rate in the top three places in the range, which Could gain is measured against; null when too
+   *  few impressions are there to measure it (then the list comes by impressions). */
+  top_click_rate: number | null
 }
 
 export async function getGSCDailyTotals(site: SiteRef, startDate: string, endDate: string): Promise<{ daily_totals: GSCDailyTotal[] }> {
@@ -149,8 +154,8 @@ export async function getGSCTopDevices(site: SiteRef, startDate: string, endDate
   return apiRequest<GSCDeviceResponse>(sitePath(site, `/gsc/top-devices?start_date=${startDate}&end_date=${endDate}`))
 }
 
-export async function getGSCOpportunities(site: SiteRef, startDate: string, endDate: string, limit = 50): Promise<GSCOpportunityResponse> {
-  return apiRequest<GSCOpportunityResponse>(sitePath(site, `/gsc/opportunities?start_date=${startDate}&end_date=${endDate}&limit=${limit}`))
+export async function getGSCOpportunities(site: SiteRef, startDate: string, endDate: string, limit = 50, offset = 0): Promise<GSCOpportunityResponse> {
+  return apiRequest<GSCOpportunityResponse>(sitePath(site, `/gsc/opportunities?start_date=${startDate}&end_date=${endDate}&limit=${limit}&offset=${offset}`))
 }
 
 export interface GSCQueryTrendPoint {

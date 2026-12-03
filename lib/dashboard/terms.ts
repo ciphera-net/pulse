@@ -296,81 +296,75 @@ export const TERMS: Record<string, GlossaryTerm> = {
 
   // ── search-console ──
   bing_clicks_impressions_ctr: {
-    title: 'Clicks / Impressions / CTR (Bing)',
+    title: "Bing's figures",
     definition:
-      'Site-level daily figures are all the synced endpoint returns — no average position. The per-query endpoint isn\'t synced: it carries no dates and could not honour the date picker.',
+      'Bing shares clicks and impressions for the whole site, day by day. It shares no position, and its figures for each search come without dates, so Pulse does not show them.',
     docs: 'search-console#bing-metrics',
   },
   bing_timezone_days: {
-    title: 'Bing\'s day, Bing\'s timezone',
+    title: "Bing's days",
     definition:
-      'Each daily row is bucketed in Bing\'s reporting day — a Pacific offset, stored verbatim — which can differ from a Google calendar day by up to 24 hours.',
+      "Bing counts each day in its own time zone (Pacific time), so one of its days can differ from one of Google's by up to a day.",
     docs: 'search-console#bing-day-timezone',
   },
   search_avg_ctr: {
-    title: 'Avg CTR (Search)',
+    title: 'Click rate (Search)',
     definition:
-      'Clicks divided by impressions across the whole period, recomputed from summed counts rather than averaged across daily CTRs — not an average of averages.',
+      "Pulse divides the period's clicks by its impressions, so a busy day counts for more than a quiet one.",
     docs: 'search-console#search-avg-ctr',
   },
   search_avg_position: {
-    title: 'Avg position (Search)',
+    title: 'Position (Search)',
     definition:
-      'Impression-weighted mean rank. Only the date-only sync carries a daily position; before backfill it shows an em dash, never a guess. The chart is inverted: higher is better.',
+      "Where the site appeared in Google's results on average, weighted by impressions. Lower is better, so the chart puts the best position at the top. Days from before Pulse had Google's daily totals show no position.",
     docs: 'search-console#search-avg-position',
   },
   search_clicks: {
     title: 'Clicks (Search)',
     definition:
-      'Tiles and chart read the date-only sync that matches Search Console; the tables read a query-dimensioned one that undercounts, so the two will not sum.',
+      "Clicks from Google's results to the site. The figures at the top come from Google's daily totals. The lists come from a report that leaves out rare searches, so they add up to less.",
     docs: 'search-console#search-clicks',
   },
   search_data_source_gate: {
-    title: 'Search data source (why tables and tiles differ)',
+    title: 'Why the lists add up to less',
     definition:
-      'Search Console drops anonymised queries when a query dimension is requested, so that sync undercounts. Tiles, the chart and the Days table switch to the date-only sync after a zero-error backfill; the query and page tables never do.',
+      "Google leaves rare searches out of any report broken down by search, to protect privacy. The figures, the chart and the Days list use Google's daily totals, which count them. The other lists cannot, so they add up to less.",
     docs: 'search-console#search-data-source-gate',
   },
   search_days_view: {
-    title: 'Days view',
+    title: 'Days',
     definition:
-      'Per-date breakdown, newest first, mirroring Search Console\'s own Dates table. CTR is recomputed from each row\'s clicks and impressions rather than trusted from the response.',
+      "The list shows each day's clicks, impressions, click rate and position, newest first, as Search Console's own list of dates does.",
     docs: 'search-console#search-days-view',
-  },
-  search_granularity_rollup: {
-    title: 'Weekly / monthly rollup',
-    definition:
-      'Clicks and impressions are summed; CTR is recomputed from those sums, never averaged. Position is impression-weighted, and a bucket where no day has one stays empty.',
-    docs: 'search-console#search-granularity-rollup',
   },
   search_impressions: {
     title: 'Impressions (Search)',
     definition:
-      'Same two sources as Clicks (Search): tiles from the date-only sync, tables from the query-dimensioned one that undercounts, so the two will not sum.',
+      "How often the site appeared in Google's results. The figures at the top come from Google's daily totals and the lists from a report that leaves out rare searches, so the lists add up to less.",
     docs: 'search-console#search-impressions',
   },
   search_new_queries_chip: {
     title: 'New queries',
     definition:
-      'Distinct queries absent from the preceding period of the same length. The count is exact; the list you can open is capped at 100. The chip hides at zero.',
+      "Queries that showed the site in Google's results this period and not in the period before, which has the same length. The count covers all of them, and the list shows the 100 most searched.",
     docs: 'search-console#search-new-queries',
   },
   search_opportunities: {
-    title: 'Opportunities (Search)',
+    title: 'Opportunities',
     definition:
-      'Queries averaging position 4–20 with at least 10 impressions, ranked by impressions. "Potential" is a model — impressions × 8.5% — not a Google figure or a measured gain.',
+      "Searches where the site ranks between 4 and 20 on average, just off the top of the first page, with at least 10 impressions. Could gain is the clicks a search would get at the click rate this site gets in the top three places, less the clicks it gets now. Pulse measures that rate over the same period and needs at least 100 impressions in the top three places to do so. It is an estimate, not a figure from Google.",
     docs: 'search-console#search-opportunities',
   },
   search_query_trend: {
-    title: 'Query position trend',
+    title: 'Position over time',
     definition:
-      'One query\'s daily average position, drawn inverted so a taller bar is a better rank. Fewer than two days of data says so instead of drawing a flat line.',
+      "The chart draws this query's average position each day, with a better position standing higher. With fewer than two days of data, it says so instead of drawing a flat line.",
     docs: 'search-console#search-query-trend',
   },
   search_row_tables: {
-    title: 'Queries / Pages / Countries / Devices tables',
+    title: 'The lists',
     definition:
-      'Read from the query-dimensioned source Google undercounts. Sorting runs in the browser over the top 200 rows by clicks; the table says so when the period holds more.',
+      "The lists come from Google's report by search and page, which leaves out rare searches. A sorted list orders the 200 rows with the most clicks, and it says so when the period has more.",
     docs: 'search-console#search-row-tables',
   },
 

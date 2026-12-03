@@ -1,14 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useQueryParamsWriter } from '@/lib/hooks/useQueryParamsWriter'
 import { motion, AnimatePresence } from 'framer-motion'
-import { CaretDown, MagnifyingGlass, FileText, GlobeHemisphereWest, Monitor, CalendarBlank, Target } from '@phosphor-icons/react'
+import { CaretDown, MagnifyingGlass, FileText, CalendarBlank } from '@phosphor-icons/react'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { useGSCTopQueries, useGSCTopPages, useGSCDailyTotals, useGSCQueryPages } from '@/lib/swr/dashboard'
-import { SegmentedControl } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { NewQueriesChip } from './NewQueriesChip'
@@ -28,6 +28,7 @@ import {
   sortRows,
   SortHorizonNote,
   SORT_FETCH,
+  barShares,
   type SortCol,
   type SortState,
 } from './rowPrimitives'
@@ -46,22 +47,22 @@ import {
 // 200-row page and paginates the sorted slice locally.
 // ---------------------------------------------------------------------------
 
-const PAGE_SIZE = 50
+// 25 a page, as the Visitors list: a page of 50 rows was up to 1,944 px of one table (03-12-2026).
+const PAGE_SIZE = 25
 
 const VIEWS = ['queries', 'pages', 'countries', 'devices', 'days', 'opportunities'] as const
 type View = (typeof VIEWS)[number]
 
-const viewLabel = (icon: ReactNode, text: string) => (
-  <span className="flex items-center gap-1.5">{icon}{text}</span>
-)
-
-const VIEW_OPTIONS = [
-  { value: 'queries', label: viewLabel(<MagnifyingGlass className="h-4 w-4" />, 'Queries') },
-  { value: 'pages', label: viewLabel(<FileText className="h-4 w-4" />, 'Pages') },
-  { value: 'countries', label: viewLabel(<GlobeHemisphereWest className="h-4 w-4" />, 'Countries') },
-  { value: 'devices', label: viewLabel(<Monitor className="h-4 w-4" />, 'Devices') },
-  { value: 'days', label: viewLabel(<CalendarBlank className="h-4 w-4" />, 'Days') },
-  { value: 'opportunities', label: viewLabel(<Target className="h-4 w-4" />, 'Opportunities') },
+// The views as the dashboard blocks' tabs (03-12-2026): words only, the open one orange, and one menu tab where the
+// strip does not fit (R163). They were the large control with an icon each, which scrolled 277 px on a phone with
+// three views out of sight.
+const VIEW_TABS: { value: View; label: string }[] = [
+  { value: 'queries', label: 'Queries' },
+  { value: 'pages', label: 'Pages' },
+  { value: 'countries', label: 'Countries' },
+  { value: 'devices', label: 'Devices' },
+  { value: 'days', label: 'Days' },
+  { value: 'opportunities', label: 'Opportunities' },
 ]
 
 function parseView(raw: string | null): View {
@@ -102,17 +103,19 @@ interface ExpRow {
 
 function ExpandableRows({
   rows,
+  shareOf,
   expand,
   toggleExpand,
   renderExpansion,
 }: {
   rows: ExpRow[]
+  /** Each row's bar (barShares): the figure the list is ordered by. */
+  shareOf: (row: ExpRow) => number
   expand: string | null
   toggleExpand: (key: string) => void
   renderExpansion: (row: ExpRow) => React.ReactNode
 }) {
   const listRef = useRef<HTMLDivElement>(null)
-  const maxImpr = Math.max(...rows.map((r) => r.impressions), 0)
 
   // ↑/↓ move focus between row buttons; the native <button> handles Enter/Space.
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -140,7 +143,7 @@ function ExpandableRows({
               onClick={() => toggleExpand(row.key)}
               className="relative flex h-9 w-full items-center px-3 text-left transition-colors duration-fast ease-apple hover:bg-neutral-800/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange"
             >
-              <RowBar share={maxImpr > 0 ? row.impressions / maxImpr : 0} />
+              <RowBar share={shareOf(row)} />
               <CaretDown
                 className={cn(
                   'relative mr-2 h-3.5 w-3.5 shrink-0 text-neutral-500 transition-transform duration-fast ease-apple',
@@ -197,6 +200,8 @@ function PickedQuery({ siteId, dateRange, query, toggleExpand }: RangeProps & { 
       <div className="px-3 pt-2 text-[11px] text-neutral-500">Picked search</div>
       <ExpandableRows
         rows={[{ key: query, label: query, title: query, clicks, impressions, ctr: impressions > 0 ? clicks / impressions : 0, position }]}
+        // One row has nothing to compare its bar with.
+        shareOf={() => 0}
         expand={query}
         toggleExpand={toggleExpand}
         renderExpansion={(row) => <QueryExpansion siteId={siteId} start={dateRange.start} end={dateRange.end} query={row.key} />}
@@ -233,13 +238,14 @@ function QueriesView({ siteId, dateRange, page, setPage, expand, toggleExpand, s
         footer={
           <>
             {sorted && <SortHorizonNote total={total} label="queries" />}
-            <Pagination page={page} pageSize={PAGE_SIZE} total={sorted ? Math.min(total, SORT_FETCH) : total} onPage={setPage} />
+            <Pagination page={page} pageSize={PAGE_SIZE} total={sorted ? Math.min(total, SORT_FETCH) : total} onPage={setPage} label="queries" />
           </>
         }
         onRetry={() => { void mutate() }}
       >
         <ExpandableRows
           rows={rows}
+          shareOf={barShares(rows, sort)}
           expand={expand}
           toggleExpand={toggleExpand}
           renderExpansion={(row) => <QueryExpansion siteId={siteId} start={dateRange.start} end={dateRange.end} query={row.key} />}
@@ -274,13 +280,14 @@ function PagesView({ siteId, dateRange, page, setPage, expand, toggleExpand, sor
         footer={
           <>
             {sorted && <SortHorizonNote total={total} label="pages" />}
-            <Pagination page={page} pageSize={PAGE_SIZE} total={sorted ? Math.min(total, SORT_FETCH) : total} onPage={setPage} />
+            <Pagination page={page} pageSize={PAGE_SIZE} total={sorted ? Math.min(total, SORT_FETCH) : total} onPage={setPage} label="pages" />
           </>
         }
         onRetry={() => { void mutate() }}
       >
         <ExpandableRows
           rows={rows}
+          shareOf={barShares(rows, sort)}
           expand={expand}
           toggleExpand={toggleExpand}
           renderExpansion={(row) => <PageExpansion siteId={siteId} start={dateRange.start} end={dateRange.end} page={row.key} />}
@@ -316,7 +323,7 @@ function DaysView({ siteId, dateRange, page, setPage, sort, onSort }: DaysProps)
 
   useClampPage(page, PAGE_SIZE, rows.length, !!data && !error, setPage)
   const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
-  const maxImpr = Math.max(...rows.map((r) => r.impressions), 0)
+  const shareOf = barShares(rows, sort)
 
   return (
     <>
@@ -327,7 +334,7 @@ function DaysView({ siteId, dateRange, page, setPage, sort, onSort }: DaysProps)
         error={error}
         isEmpty={rows.length === 0}
         emptyNode={<EmptyState icon={<CalendarBlank />} title="No days in this period" description="Google reports Search data about two days late. Try a wider range." className="py-10" />}
-        footer={<Pagination page={page} pageSize={PAGE_SIZE} total={rows.length} onPage={setPage} />}
+        footer={<Pagination page={page} pageSize={PAGE_SIZE} total={rows.length} onPage={setPage} label="days" />}
         onRetry={() => { void mutate() }}
       >
         {pageRows.map((row) => {
@@ -339,7 +346,7 @@ function DaysView({ siteId, dateRange, page, setPage, sort, onSort }: DaysProps)
               key={row.date}
               className="relative flex h-9 items-center px-3 transition-colors duration-fast ease-apple hover:bg-neutral-800/60"
             >
-              <RowBar share={maxImpr > 0 ? row.impressions / maxImpr : 0} />
+              <RowBar share={shareOf(row)} />
               <span className="relative min-w-0 flex-1 truncate text-sm text-white" title={row.date}>
                 {label}
               </span>
@@ -399,9 +406,7 @@ export default function SearchViews({ siteId, dateRange }: RangeProps) {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="max-w-full overflow-x-auto">
-          <SegmentedControl aria-label="Search view" value={view} onChange={(v) => setView(v as View)} options={VIEW_OPTIONS} />
-        </div>
+        <BlockTabs aria-label="Search view" tabs={VIEW_TABS} value={view} onChange={setView} className="min-w-0 flex-1" />
         <NewQueriesChip siteId={siteId} start={dateRange.start} end={dateRange.end} onPick={pickNewQuery} />
       </div>
 
@@ -411,7 +416,7 @@ export default function SearchViews({ siteId, dateRange }: RangeProps) {
         {view === 'countries' && <CountriesView siteId={siteId} dateRange={dateRange} page={page} setPage={setPage} sort={sort} onSort={onSort} />}
         {view === 'devices' && <DevicesView siteId={siteId} dateRange={dateRange} sort={sort} onSort={onSort} />}
         {view === 'days' && <DaysView siteId={siteId} dateRange={dateRange} page={page} setPage={setPage} sort={sort} onSort={onSort} />}
-        {view === 'opportunities' && <OpportunitiesView siteId={siteId} dateRange={dateRange} />}
+        {view === 'opportunities' && <OpportunitiesView siteId={siteId} dateRange={dateRange} page={page} setPage={setPage} />}
       </div>
     </div>
   )

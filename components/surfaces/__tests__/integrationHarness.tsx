@@ -149,8 +149,9 @@ export function searchRoutes(overrides: Routes = {}): Routes {
     '/gsc/top-countries': { countries: [{ country: 'NOR', clicks: 70, impressions: 1500, ctr: 0.046, position: 4.8 }], total: 1 },
     '/gsc/top-devices': { devices: [{ device: 'MOBILE', clicks: 80, impressions: 1700, ctr: 0.047, position: 5.1 }] },
     '/gsc/opportunities': {
-      opportunities: [{ query: 'bike lights', clicks: 4, impressions: 300, position: 11.2, potential_clicks: 25 } satisfies GSCOpportunityRow],
+      opportunities: [{ query: 'bike lights', clicks: 4, impressions: 300, position: 11.2, could_gain: 71 } satisfies GSCOpportunityRow],
       total: 1,
+      top_click_rate: 0.25,
     },
     '/gsc/query-pages': { pages: GSC_ROWS, total: GSC_ROWS.length },
     '/gsc/page-queries': { queries: GSC_ROWS, total: GSC_ROWS.length },

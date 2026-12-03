@@ -60,12 +60,10 @@ async function renderCore(active: MetricKey[] = ['clicks', 'impressions', 'ctr',
       emptyTitle=""
       error={false}
       errorTitle=""
-      granularity="daily"
       isLoading={false}
       isValidating={false}
       onRetry={() => {}}
       onToggle={() => {}}
-      rangeEnd="2026-08-12"
       rows={rows}
       series={series}
     />,
@@ -124,7 +122,7 @@ describe('Search InstrumentCore on the shared instrument', () => {
     const cards = container.querySelectorAll('.w-56')
     expect(cards.length).toBe(1)
     expect(cards[0].textContent).toContain('09/08/2026')
-    for (const label of ['Clicks', 'Impressions', 'Avg CTR', 'Avg position']) expect(cards[0].textContent).toContain(label)
+    for (const label of ['Clicks', 'Impressions', 'Click rate', 'Position']) expect(cards[0].textContent).toContain(label)
     fireEvent.mouseLeave(hit)
     expect(container.querySelector('.w-56')).toBeNull()
   })
@@ -137,28 +135,9 @@ describe('Search InstrumentCore on the shared instrument', () => {
     expect(container.querySelector('svg text')).toBeNull()
   })
 
-  it('daily buckets never carry a dashed tail; a partial week does', async () => {
-    const { container } = await renderCore(['clicks'])
+  // Days only (03-12-2026, R167): every point is a whole reported day, so no strip draws a dashed, still-filling tail.
+  it('draws no dashed tail', async () => {
+    const { container } = await renderCore()
     expect(container.querySelectorAll('path[stroke-dasharray="5 5"]').length).toBe(0)
-    const weekly: SeriesPoint[] = [0, 7, 14, 21].map((d, i) => ({ ...series[i], date: new Date(Date.UTC(2026, 7, 3 + d)) }))
-    const { container: c2 } = render(
-      <InstrumentCore
-        active={['clicks']}
-        emptyHint=""
-        emptyTitle=""
-        error={false}
-        errorTitle=""
-        granularity="weekly"
-        isLoading={false}
-        isValidating={false}
-        onRetry={() => {}}
-        onToggle={() => {}}
-        rangeEnd="2026-08-26"
-        rows={rows}
-        series={weekly}
-      />,
-    )
-    await act(() => new Promise((r) => setTimeout(r, 450)))
-    expect(c2.querySelectorAll('path[stroke-dasharray="5 5"]').length).toBe(1)
   })
 })

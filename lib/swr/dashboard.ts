@@ -934,12 +934,12 @@ export function useGSCTopDevices(siteId: string, start: string, end: string) {
 }
 
 // * Hook for GSC opportunities (striking-distance queries)
-export function useGSCOpportunities(siteId: string, start: string, end: string, limit = 50) {
+export function useGSCOpportunities(siteId: string, start: string, end: string, limit = 50, offset = 0) {
   const { data: status } = useGSCStatus(siteId)
   return useSiteSWR<GSCOpportunityResponse>(
     siteId, 'demo',
-    (siteKey) => status?.connected ? [`gsc-opportunities`, siteKey, start, end, limit] : null,
-    (ref) => getGSCOpportunities(ref, start, end, limit),
+    (siteKey) => status?.connected ? [`gsc-opportunities`, siteKey, start, end, limit, offset] : null,
+    (ref) => getGSCOpportunities(ref, start, end, limit, offset),
     { ...dashboardSWRConfig, keepPreviousData: true }
   )
 }
