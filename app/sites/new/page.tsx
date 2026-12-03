@@ -8,6 +8,7 @@ import { createSite, getSite, type Site } from '@/lib/api/sites'
 import { useSites, useSitesCache } from '@/lib/swr/sites'
 import { getSubscription } from '@/lib/api/billing'
 import { siteLimitOf, formatPlanName } from '@/lib/plans'
+import { AGREED_LIMIT_NOTICE, agreedLimitToast } from '@/components/settings/pages/billing/offer'
 import { trackSiteCreatedFromDashboard, trackSiteCreatedScriptCopied } from '@/lib/welcomeAnalytics'
 import { toast } from '@ciphera-net/facet'
 import { siteCreateError } from '@/lib/api/siteErrors'
@@ -52,6 +53,8 @@ export default function NewSitePage() {
   // DERIVED from it and the live list — never a stored flag — so it can never
   // lag a render behind `sites` (see the gate below).
   const [siteLimit, setSiteLimit] = useState<number | null>(null)
+  // The limit is the team's agreed offer's own (D16): worded with Ciphera as the remedy, not an upgrade.
+  const [limitAgreed, setLimitAgreed] = useState(false)
   const [limitsChecked, setLimitsChecked] = useState(false)
   const atLimit = siteLimit != null && sites.length >= siteLimit
   // True once THIS tab created a site here — set on a successful submit, or
@@ -124,9 +127,15 @@ export default function NewSitePage() {
       try {
         const subscription = await getSubscription()
         const limit = subscription?.plan_id ? siteLimitOf(subscription) : null
+        const agreed = typeof subscription?.agreed_price?.site_limit === 'number'
         setSiteLimit(limit)
+        setLimitAgreed(agreed)
         if (limit != null && sites.length >= limit && !createdHereRef.current) {
-          toast.error(`${formatPlanName(subscription.plan_id)} plan limit reached (${limit} site${limit === 1 ? '' : 's'}). Please upgrade to add more sites.`)
+          toast.error(
+            agreed
+              ? agreedLimitToast(limit)
+              : `${formatPlanName(subscription.plan_id)} plan limit reached (${limit} site${limit === 1 ? '' : 's'}). Please upgrade to add more sites.`,
+          )
           router.replace('/')
         }
       } catch (error) {
@@ -245,7 +254,7 @@ export default function NewSitePage() {
 
       {atLimit && limitsChecked && (
         <p className="mb-4 text-sm text-amber-400">
-          Plan limit reached. Upgrade to add more sites.
+          {limitAgreed ? AGREED_LIMIT_NOTICE : 'Plan limit reached. Upgrade to add more sites.'}
         </p>
       )}
 

@@ -10,7 +10,8 @@ import { useAuth } from '@/lib/auth/context'
 import { useSubscription } from '@/lib/swr/dashboard'
 import { getBillingOffer, getCatalog, getSubscription, changePlan, estimatePlanChange, type PlanChangeEstimate } from '@/lib/api/billing'
 import { calendarDay } from '@/components/settings/pages/billing/planState'
-import { PLAN_CATALOG, TRAFFIC_TIERS, eventMeter, getPlanPricing, formatPlanName, nearestListTier } from '@/lib/plans'
+import { PLAN_CATALOG, TRAFFIC_TIERS, eventMeter, getPlanPricing, formatPlanName, getSitesLimitForPlan, nearestListTier } from '@/lib/plans'
+import { agreedPriceEndsLine } from '@/components/settings/pages/billing/offer'
 import PlanChoiceCard from '@/components/billing/PlanChoiceCard'
 import TierSlider from '@/components/billing/TierSlider'
 import PlanSummary from '@/components/checkout/PlanSummary'
@@ -632,6 +633,14 @@ function SwitchPlanContent() {
                     </p>
                   </div>
                 </div>
+
+                {/* D17: a team paying an agreed price is told the change ends it (and, when its offer gave it its own
+                    site limit, that the new plan's applies), whether the change applies now or at the renewal. */}
+                {subscription.agreed_price ? (
+                  <p className="text-sm text-neutral-400">
+                    {agreedPriceEndsLine(subscription.agreed_price, getSitesLimitForPlan(selectedPlan))}
+                  </p>
+                ) : null}
 
                 {/* Cost breakdown */}
                 {estimateLoading && (

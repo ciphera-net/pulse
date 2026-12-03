@@ -100,8 +100,11 @@ export interface AgreedPrice {
   offer_id: string
   first: CatalogPrice
   renewal: CatalogPrice
-  /** The price list's price when the offer was made; null for a size the list does not hold. */
+  /** The price list's price when the offer was made; null for a custom offer (a size the list does not hold, or a site
+   *  limit), whose renewal price stands in for one. */
   list: CatalogPrice | null
+  /** The offer's own site limit while the team pays at it; null when it kept the plan's. Absent from an older server. */
+  site_limit?: number | null
   /** True while the team's last payment is the one that accepted the offer, so it is in the period its first price
    *  paid for; false from the first renewal on. */
   first_period: boolean
@@ -117,6 +120,8 @@ export interface BillingOffer {
   first: CatalogPrice
   renewal: CatalogPrice
   list: CatalogPrice | null
+  /** The site limit the team gets with this offer; null keeps the plan's. Absent from an older server. */
+  site_limit?: number | null
   accept_by: string
   status: string
   expired: boolean
