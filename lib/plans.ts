@@ -49,6 +49,16 @@ export function formatSiteCount(count: number): string {
 }
 
 /**
+ * How many sites the team may have, as the server enforces it: the subscription's `site_limit` (its plan's, or an
+ * accepted offer's own while it pays at it), else, from an older server, the plan's from the table below. null is no
+ * cap (the server's 0).
+ */
+export function siteLimitOf(sub: { plan_id?: string | null; site_limit?: number } | null | undefined): number | null {
+  if (typeof sub?.site_limit === 'number') return sub.site_limit > 0 ? sub.site_limit : null
+  return getSitesLimitForPlan(sub?.plan_id)
+}
+
+/**
  * Sites limit per plan, mirroring the server's own table (the server is what enforces it, when a site is added).
  * Raised 02-12-2026: free 1 to 5 and business 5 to 25. The granted plans and the retired team plan follow business at
  * 25, since left at 5 and 3 they would have sat at or below free; the retired solo plan follows free.
@@ -273,6 +283,13 @@ export const TRAFFIC_TIERS = [
   { label: '5M', value: 5000000 },
   { label: '10M', value: 10000000 },
 ] as const
+
+/** The list size to start a size picker at for a size the list does not hold (an offer's custom size): the largest
+ *  list size not above it, else the smallest. A list size is itself. */
+export function nearestListTier(limit: number): number {
+  const below = TRAFFIC_TIERS.filter((t) => t.value <= limit)
+  return below.length > 0 ? below[below.length - 1].value : TRAFFIC_TIERS[0].value
+}
 
 export function getTierIndexForLimit(limit: number): number {
   const idx = TRAFFIC_TIERS.findIndex((t) => t.value === limit)

@@ -59,7 +59,7 @@ vi.mock('@/components/sites/SitesDeck', () => ({
 }))
 
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => true }))
-vi.mock('@/lib/plans', () => ({ getSitesLimitForPlan: () => null }))
+vi.mock('@/lib/plans', () => ({ siteLimitOf: () => null }))
 vi.mock('@/components/skeletons', () => ({
   SitesListSkeleton: () => <div data-testid="skeleton" />,
   useMinimumLoading: (loading: boolean) => loading,
