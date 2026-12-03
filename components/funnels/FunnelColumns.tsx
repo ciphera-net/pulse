@@ -5,6 +5,7 @@ import { FileText, House, Lightning } from '@phosphor-icons/react'
 import type { FunnelStepStats, FunnelStep } from '@/lib/api/funnels'
 import { ParentSize } from '@/lib/charts/primitives'
 import { formatNumber, formatCompactNumber, formatConvertTime } from '@/lib/utils/format'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 
 // ---------------------------------------------------------------------------
 // FunnelColumns — the funnels hero, approved 31-08-2026 (options round 5,
@@ -31,7 +32,10 @@ const INK_TEXT = 'rgb(var(--instrument-ink))'
 /** House percentage rule: whole numbers from 10%, one decimal below — a 0.4%
  *  funnel must never print "0%". Zero itself is an honest "0%". */
 export function formatFunnelPct(pct: number): string {
-  return pct >= 10 || pct === 0 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`
+  if (pct === 0) return '0%'
+  // Decided after rounding to one decimal, so 9.96 reads "10%" and never "10.0%".
+  const one = pct.toFixed(1)
+  return Number(one) >= 10 ? `${Math.round(pct)}%` : `${one}%`
 }
 
 function stepGlyph(step: FunnelStep) {
@@ -40,6 +44,19 @@ function stepGlyph(step: FunnelStep) {
   if (step.value === '/') return <House className={cls} />
   return <FileText className={cls} />
 }
+
+/** A step's target as it reads: an event by the name the Events block gives it ("Add to cart"), a page by its path. */
+function stepTarget(step: FunnelStep): string {
+  return step.category === 'event' ? dimensionValueName('event_name', step.value) : step.value
+}
+
+/**
+ * The room the last step's label needs for its "completed" tag: the step's number, its icon and the tag with the
+ * gaps between them (measured 15-11-2026 at the labels' own text: 6.6 + 14 + 53.5 + three 6 px gaps = 92 px), and a
+ * little of the name for its ellipsis. With less, the tag ran past its label (on a phone, past the chart, where the
+ * dashboard's bottom block cut it); it is left out and the last column's glow marks the end.
+ */
+export const COMPLETED_TAG_ROOM = 104
 
 interface FunnelColumnsProps {
   steps: FunnelStepStats[]
@@ -233,23 +250,31 @@ export function FunnelColumns({ steps, selectedStep, onSelectStep, compact }: Fu
 
               {/* Step labels under the baseline, aligned to column left edges */}
               {!compact &&
-                steps.map((s, i) => (
-                  <div
-                    key={`label-${i}`}
-                    className="absolute flex min-w-0 items-baseline gap-1.5"
-                    style={{ left: colX(i), top: base + 12, maxWidth: slotW - 16 }}
-                  >
-                    <span className="text-[11px] tabular-nums text-neutral-500">{i + 1}</span>
-                    <span className="relative top-0.5">{stepGlyph(s.step)}</span>
-                    <span
-                      className={`truncate font-mono text-xs ${selectedStep === i + 1 ? 'text-white' : 'text-neutral-300'}`}
-                      title={s.step.value}
+                steps.map((s, i) => {
+                  // A label starts at its column, which sits inside its slot, so a slot's width from there runs
+                  // past the chart's right edge on the last step: where the chart is clipped (the dashboard's
+                  // bottom block) its "completed" tag was cut. Never past the chart.
+                  const room = Math.min(slotW - 16, w - colX(i))
+                  return (
+                    <div
+                      key={`label-${i}`}
+                      className="absolute flex min-w-0 items-baseline gap-1.5"
+                      style={{ left: colX(i), top: base + 12, maxWidth: room }}
+                      data-funnel-label={i + 1}
                     >
-                      {s.step.value}
-                    </span>
-                    {i === n - 1 && <span className="shrink-0 text-[11px] text-brand-ink">completed</span>}
-                  </div>
-                ))}
+                      <span className="text-[11px] tabular-nums text-neutral-500">{i + 1}</span>
+                      <span className="relative top-0.5">{stepGlyph(s.step)}</span>
+                      {/* A path is the address as stored, in mono; an event's name is words, in the sans. */}
+                      <span
+                        className={`truncate ${s.step.category === 'event' ? '' : 'font-mono '}text-xs ${selectedStep === i + 1 ? 'text-white' : 'text-neutral-300'}`}
+                        title={s.step.value}
+                      >
+                        {stepTarget(s.step)}
+                      </span>
+                      {i === n - 1 && room >= COMPLETED_TAG_ROOM && <span className="shrink-0 text-[11px] text-brand-ink">completed</span>}
+                    </div>
+                  )
+                })}
 
               {/* Step hit areas — real buttons, keyboard-rovable */}
               {!compact && onSelectStep && (
@@ -259,10 +284,13 @@ export function FunnelColumns({ steps, selectedStep, onSelectStep, compact }: Fu
                       key={`hit-${i}`}
                       ref={(el) => { hitRefs.current[i] = el }}
                       type="button"
-                      aria-label={`Step ${i + 1}: ${s.step.value}, ${formatNumber(s.visitors)} sessions`}
+                      aria-label={`Step ${i + 1}: ${stepTarget(s.step)}, ${formatNumber(s.visitors)} sessions`}
                       aria-pressed={selectedStep === i + 1}
                       onClick={() => onSelectStep(i + 1)}
                       onKeyDown={(e) => onKeyDown(e, i)}
+                      // The arrows step between the funnel's steps, and an end lets a press go by: the page's range
+                      // keys leave them alone here, so the range never moves under somebody stepping through.
+                      data-own-arrows=""
                       className="absolute bottom-0 top-0 rounded-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                       style={{ left: `${(i / n) * 100}%`, width: `${100 / n}%` }}
                     />

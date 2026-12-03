@@ -5,7 +5,7 @@ vi.mock('@ciphera-net/facet', () => ({
     (e as { status?: number })?.status === 403 ? 'Invalid credentials' : '',
 }))
 
-import { siteCreateError } from '../siteErrors'
+import { siteCreateError, isOtherTeamError } from '../siteErrors'
 import { ApiError } from '../client'
 
 describe('siteCreateError', () => {
@@ -48,5 +48,24 @@ describe('siteCreateError', () => {
   it('falls back to the auth message when the server sent no body message', () => {
     const err = new ApiError('x', 403, {})
     expect(siteCreateError(err).message).toBe('Invalid credentials')
+  })
+})
+
+describe('isOtherTeamError (02-12-2026: the site layout states it, so no page toasts it)', () => {
+  it('is the plain cross-team 403, with no code, whatever the error class', () => {
+    expect(isOtherTeamError({ status: 403, data: { error: 'Access denied' } })).toBe(true)
+    expect(isOtherTeamError({ status: 403 })).toBe(true)
+    expect(isOtherTeamError(Object.assign(new Error('Forbidden'), { status: 403, data: { error: 'Access denied' } }))).toBe(true)
+  })
+
+  it('is not a coded 403, nor any other failure: those still reach the page and its toast', () => {
+    for (const code of ['ORG_REQUIRED', 'ORGANIZATION_DELETED', 'ACCOUNT_DELETED', 'NOT_A_MEMBER']) {
+      expect(isOtherTeamError({ status: 403, data: { error: 'x', code } })).toBe(false)
+    }
+    expect(isOtherTeamError({ status: 404, data: { error: 'Site not found' } })).toBe(false)
+    expect(isOtherTeamError({ status: 500 })).toBe(false)
+    expect(isOtherTeamError(new TypeError('Failed to fetch'))).toBe(false)
+    expect(isOtherTeamError(undefined)).toBe(false)
+    expect(isOtherTeamError(null)).toBe(false)
   })
 })

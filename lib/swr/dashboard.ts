@@ -15,16 +15,20 @@ import {
   getVisitorProfile,
   getVisitorVisits,
   getVisitEvents,
+  getVisitorsSummary,
   type VisitorsResponse,
   type VisitorProfileResponse,
   type VisitsResponse,
   type VisitEventsResponse,
   type VisitorRange,
+  type VisitorOnly,
+  type VisitorsSummaryResponse,
 } from '@/lib/api/visitors'
 import { toast } from '@ciphera-net/facet'
 import {
   getDashboard,
   getPagesTable,
+  getPageScroll,
   getCampaigns,
   getRealtime,
   getStats,
@@ -43,7 +47,9 @@ import {
   getDevices,
   getScreenResolutions,
   getTimezones,
+  getEventPropertyKeys,
   getEventPropertyValues,
+  type EventPropertyKey,
   type EventPropertyValue,
   // /stats carries the provenance of the imported days it includes (PULSE-118).
   type StatsResponse,
@@ -54,8 +60,9 @@ import {
   type JourneyFlow,
   type EntryPoint,
 } from '@/lib/api/journeys'
-import { getSite, getSiteTeam, getInstallStatus, getIngestHealth, getTrafficStatus, type IngestHealthResponse, type TrafficStatusResponse } from '@/lib/api/sites'
+import { getSite, getSiteTeam, getInstallStatus, getIngestHealth, type IngestHealthResponse } from '@/lib/api/sites'
 import type { Site, InstallStatusResponse } from '@/lib/api/sites'
+import { noteInstallStatus } from '@/lib/welcomeAnalytics'
 import { listFunnels, getFunnel, getFunnelStats, getAllFunnelStats, getFunnelTrends, getFunnelBreakdown, type Funnel, type FunnelStats, type FunnelTrends, type FunnelBreakdown } from '@/lib/api/funnels'
 import {
   getUptimeStatus,
@@ -66,10 +73,11 @@ import {
   type UptimeIncidentsResponse,
   type UptimeResponseTimesResponse,
   type UptimeCheck,
+  type UptimePeriodToken,
 } from '@/lib/api/uptime'
 import { getPerformanceConfig, getPerformanceLatest, getPerformanceHistory, getPagePreview, getPublicPagePreview, type PerformanceConfig, type PerformanceCheck, type PerformanceLatest, type PagePreview as PagePreviewData } from '@/lib/api/performance'
 import { listGoals, type Goal } from '@/lib/api/goals'
-import { getQuarantineStats, type QuarantineStats } from '@/lib/api/quarantine'
+import { getBotFilterSummary, type BotFilterSummary } from '@/lib/api/quarantine'
 import { getGSCStatus, getGSCOverview, getGSCTopQueries, getGSCTopPages, getGSCDailyTotals, getGSCNewQueries, getGSCTopCountries, getGSCTopDevices, getGSCOpportunities, getGSCQueryPages, getGSCPageQueries, getGSCQueryTrend } from '@/lib/api/gsc'
 import type { GSCStatus, GSCOverview, GSCQueryResponse, GSCPageResponse, GSCDailyTotal, GSCNewQueries, GSCCountryResponse, GSCDeviceResponse, GSCOpportunityResponse, GSCQueryTrendPoint } from '@/lib/api/gsc'
 import { getBunnyStatus, getBunnyOverview, getBunnyDailyStats, getBunnyRegions, getBunnyLive } from '@/lib/api/bunny'
@@ -80,6 +88,8 @@ import type {
   CampaignStat,
   DashboardData,
   PagesTableData,
+  PageScrollBy,
+  PageScrollData,
 } from '@/lib/api/stats'
 
 // * SWR fetcher functions.
@@ -91,7 +101,6 @@ const fetchers = {
   site: (site: SiteRef) => getSite(site),
   installStatus: (siteId: string) => getInstallStatus(siteId),
   ingestHealth: (siteId: string) => getIngestHealth(siteId),
-  trafficStatus: (siteId: string) => getTrafficStatus(siteId),
   dashboard: (site: SiteRef, start: string, end: string, interval?: string, filters?: string, period?: string, minutes?: number) => getDashboard(site, start, end, 10, interval, filters, period, minutes),
   stats: (site: SiteRef, start: string, end: string, filters?: string) => getStats(site, start, end, filters),
   dailyStats: (site: SiteRef, start: string, end: string, interval: 'hour' | 'day' | 'minute') =>
@@ -104,9 +113,9 @@ const fetchers = {
   journeyEntryPoints: (site: SiteRef, start: string, end: string, filters?: string, period?: string) =>
     getJourneyEntryPoints(site, start, end, filters, period),
   funnels: (site: SiteRef) => listFunnels(site),
-  uptimeStatus: (site: SiteRef, start?: string, end?: string, period?: string) => getUptimeStatus(site, start, end, period),
-  uptimeIncidents: (site: SiteRef, start: string, end: string, period?: string) => getUptimeIncidents(site, start, end, 200, period),
-  uptimeResponseTimes: (site: SiteRef, monitorId: string, start: string, end: string, period?: string) =>
+  uptimeStatus: (site: SiteRef, start?: string, end?: string, period?: UptimePeriodToken) => getUptimeStatus(site, start, end, period),
+  uptimeIncidents: (site: SiteRef, start: string, end: string, period?: UptimePeriodToken) => getUptimeIncidents(site, start, end, 200, period),
+  uptimeResponseTimes: (site: SiteRef, monitorId: string, start: string, end: string, period?: UptimePeriodToken) =>
     getUptimeResponseTimes(site, monitorId, start, end, period),
   uptimeChecks: (site: SiteRef, monitorId: string, limit: number) => getMonitorChecks(site, monitorId, limit),
   performanceConfig: (site: SiteRef) => getPerformanceConfig(site),
@@ -270,6 +279,15 @@ export function useInstallStatus(siteId: string | undefined, options?: { poll?: 
       dedupingInterval: 2000,
     }
   )
+  // Each answer feeds the sign-up funnel's first-data event: a site this page
+  // saw with no event, then with one (noteInstallStatus, lib/welcomeAnalytics).
+  // An effect rather than an SWR onSuccess, so the read's own options stay
+  // exactly as member-reads-unchanged.golden.json records them. Several screens
+  // can hold this hook at once; the site still counts once.
+  const data = swr.data
+  useEffect(() => {
+    if (siteId) noteInstallStatus(siteId, data)
+  }, [siteId, data])
   return swr
 }
 
@@ -290,29 +308,6 @@ export function useIngestHealth(siteId: string | undefined) {
     siteId, 'member',
     (siteKey) => siteId ? ['ingest-health', siteKey] : null,
     () => fetchers.ingestHealth(siteId as string),
-    { ...dashboardSWRConfig, refreshInterval: 0, dedupingInterval: 60 * 1000 }
-  )
-}
-
-/**
- * The traffic watcher's current judgement for one site — the TRAFFIC panel's
- * one row.
- *
- * ⚠️ No polling, for the same reason as useIngestHealth above and a stronger
- * one: the answer is about YESTERDAY, on the site's own clock, so it cannot
- * change while somebody reads a settings tab. It moves once a day at most, after
- * the site's local 06:00.
- *
- * Returns undefined while loading; the consumer MUST render that as unresolved
- * and never as "normal" — three states, and only the last is a measurement.
- *
- * Route class `member`.
- */
-export function useTrafficStatus(siteId: string | undefined) {
-  return useSiteSWR<TrafficStatusResponse>(
-    siteId, 'member',
-    (siteKey) => siteId ? ['traffic-status', siteKey] : null,
-    () => fetchers.trafficStatus(siteId as string),
     { ...dashboardSWRConfig, refreshInterval: 0, dedupingInterval: 60 * 1000 }
   )
 }
@@ -460,12 +455,22 @@ export function usePagesTable(
   end: string,
   limit = 500,
   filters?: string,
-  period?: string
+  period?: string,
+  /** Extra parts of the answer, by name: `hours` (on a one-day range, each page's views by the hour). */
+  include?: string
 ) {
   return useSiteSWR<PagesTableData>(
     siteId, 'demo',
-    (siteKey) => siteId && (period || (start && end)) ? ['pagesTable', siteKey, period ?? '', start, end, limit, filters] : null,
-    (ref) => getPagesTable(ref, start, end, limit, filters, period),
+    // Without `include` the key and the call are what they were before it existed: other code revalidates this
+    // key, and a key that grew an element would leave it revalidating nothing. With it, the read is another answer
+    // and so another key.
+    (siteKey) => {
+      if (!siteId || !(period || (start && end))) return null
+      return include
+        ? ['pagesTable', siteKey, period ?? '', start, end, limit, filters, include]
+        : ['pagesTable', siteKey, period ?? '', start, end, limit, filters]
+    },
+    (ref) => (include ? getPagesTable(ref, start, end, limit, filters, period, include) : getPagesTable(ref, start, end, limit, filters, period)),
     {
       ...dashboardSWRConfig,
       refreshInterval: 60_000,
@@ -475,6 +480,29 @@ export function usePagesTable(
       // cadence as the surfaces above.
       revalidateOnFocus: true,
       focusThrottleInterval: 30_000,
+    }
+  )
+}
+
+// * One page's scroll depth, for every visit and split by a device, a source or a country, in ONE read (the Pages
+// * page's Scroll depth tab). Asked only once a page is opened on that tab: an empty path asks for nothing.
+// * Route class `demo`, as the pages read it belongs to.
+export function usePageScroll(
+  siteId: string,
+  path: string,
+  by: PageScrollBy,
+  start: string,
+  end: string,
+  filters?: string,
+  period?: string
+) {
+  return useSiteSWR<PageScrollData>(
+    siteId, 'demo',
+    (siteKey) => siteId && path && (period || (start && end)) ? ['pageScroll', siteKey, period ?? '', start, end, path, by, filters] : null,
+    (ref) => getPageScroll(ref, path, by, start, end, filters, period),
+    {
+      ...dashboardSWRConfig,
+      dedupingInterval: 10_000,
     }
   )
 }
@@ -497,7 +525,7 @@ export function useDailyStats(
       refreshInterval: 60_000,
       dedupingInterval: 10_000,
       // PULSE-226: same backgrounded-tab gap as useDashboard (see its
-      // comment). This is the dashboard's own trend chart (PeakHours), same
+      // comment). The dashboard's chart and the bottom's week read it, same
       // page, same 60s/10s cadence.
       revalidateOnFocus: true,
       focusThrottleInterval: 30_000,
@@ -740,7 +768,7 @@ export function useFunnelBreakdown(
 
 // * Hook for uptime status (refreshes every 30s to match original polling).
 // * start/end are UTC calendar days; omitted = the API's 90-day default.
-export function useUptimeStatus(siteId: string, start?: string, end?: string, period?: string) {
+export function useUptimeStatus(siteId: string, start?: string, end?: string, period?: UptimePeriodToken) {
   return useSiteSWR<UptimeStatusResponse>(
     siteId, 'demo',
     // 🔴 Requires the dates. This keyed on siteId ALONE, so a page withholding
@@ -758,7 +786,7 @@ export function useUptimeStatus(siteId: string, start?: string, end?: string, pe
 }
 
 // * Hook for uptime incident episodes overlapping the range
-export function useUptimeIncidents(siteId: string, start: string, end: string, period?: string) {
+export function useUptimeIncidents(siteId: string, start: string, end: string, period?: UptimePeriodToken) {
   return useSiteSWR<UptimeIncidentsResponse>(
     siteId, 'demo',
     (siteKey) => siteId && start && end ? ['uptimeIncidents', siteKey, period ?? '', start, end] : null,
@@ -774,7 +802,7 @@ export function useUptimeIncidents(siteId: string, start: string, end: string, p
 
 // * Hook for the server-bucketed latency series (the server owns hour/day
 // * granularity and echoes it — never re-bucket client-side)
-export function useUptimeResponseTimes(siteId: string, monitorId: string | undefined, start: string, end: string, period?: string) {
+export function useUptimeResponseTimes(siteId: string, monitorId: string | undefined, start: string, end: string, period?: UptimePeriodToken) {
   return useSiteSWR<UptimeResponseTimesResponse>(
     siteId, 'demo',
     (siteKey) => siteId && monitorId ? ['uptimeResponseTimes', siteKey, monitorId, period ?? '', start, end] : null,
@@ -906,12 +934,12 @@ export function useGSCTopDevices(siteId: string, start: string, end: string) {
 }
 
 // * Hook for GSC opportunities (striking-distance queries)
-export function useGSCOpportunities(siteId: string, start: string, end: string, limit = 50) {
+export function useGSCOpportunities(siteId: string, start: string, end: string, limit = 50, offset = 0) {
   const { data: status } = useGSCStatus(siteId)
   return useSiteSWR<GSCOpportunityResponse>(
     siteId, 'demo',
-    (siteKey) => status?.connected ? [`gsc-opportunities`, siteKey, start, end, limit] : null,
-    (ref) => getGSCOpportunities(ref, start, end, limit),
+    (siteKey) => status?.connected ? [`gsc-opportunities`, siteKey, start, end, limit, offset] : null,
+    (ref) => getGSCOpportunities(ref, start, end, limit, offset),
     { ...dashboardSWRConfig, keepPreviousData: true }
   )
 }
@@ -1042,12 +1070,12 @@ export function useSubscription() {
   return withAvailability(swr, available)
 }
 
-// * Hook for quarantine stats (Cerberus). Route class `member`.
-export function useQuarantineStats(siteId: string | undefined) {
-  return useSiteSWR<QuarantineStats>(
+// * Hook for what the bot filter kept out, by window (and by rule for a team with the beta). Route class `member`.
+export function useBotFilterSummary(siteId: string | undefined) {
+  return useSiteSWR<BotFilterSummary>(
     siteId, 'member',
-    (siteKey) => siteId ? ['quarantineStats', siteKey] : null,
-    () => getQuarantineStats(siteId!),
+    (siteKey) => siteId ? ['botFilterSummary', siteKey] : null,
+    () => getBotFilterSummary(siteId!),
     { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000 }
   )
 }
@@ -1121,7 +1149,8 @@ export function useBingOverview(siteId: string, start: string, end: string) {
   const { data: status } = useBingStatus(siteId)
   return useSiteSWR<{ overview: BingOverview; date_basis: BingDateBasis }>(
     siteId, 'demo',
-    (siteKey) => status?.connected ? ['bing-overview', siteKey, start, end] : null,
+    // The dates too, as every Google read waits for them (03-12-2026, S-F5): they are '' until the period resolves.
+    (siteKey) => status?.connected && start && end ? ['bing-overview', siteKey, start, end] : null,
     (ref) => getBingOverview(ref, start, end),
     { ...dashboardSWRConfig, keepPreviousData: true }
   )
@@ -1132,7 +1161,7 @@ export function useBingDailyTotals(siteId: string, start: string, end: string) {
   const { data: status } = useBingStatus(siteId)
   return useSiteSWR<{ daily_totals: BingDailyRow[]; date_basis: BingDateBasis }>(
     siteId, 'demo',
-    (siteKey) => status?.connected ? ['bing-daily-totals', siteKey, start, end] : null,
+    (siteKey) => status?.connected && start && end ? ['bing-daily-totals', siteKey, start, end] : null,
     (ref) => getBingDailyTotals(ref, start, end),
     { ...dashboardSWRConfig, keepPreviousData: true }
   )
@@ -1163,7 +1192,7 @@ export function useBingDailyTotals(siteId: string, start: string, end: string) {
 //    isLiveListKey matches, and the same 15 s backstop the fan-out uses covers a dropped
 //    signal.
 export const LIVE_LIST_KEY = '__live__'
-const LIVE_LIST_KINDS = new Set(['fullList', 'outbound', 'campaignsList'])
+const LIVE_LIST_KINDS = new Set(['fullList', 'outboundUrls', 'campaignsList', 'eventKeys', 'eventValues'])
 
 /**
  * Matches every live list SWR key of one site: what the page revalidates on its live signal.
@@ -1231,35 +1260,60 @@ export function useFullDimensionList<T>(
   )
 }
 
-// * The Outbound card's two lists: every outbound_link destination and the
-// * page each click happened on, as EVENT counts (the property endpoints do
-// * not count people and take no filters — the card labels both facts).
-// * Keyed on the resolved dates AND the period token, and the token is SENT
-// * (a `1h`/`today` window resolves in the site's timezone server-side; a
-// * date-only fetch spans two days when the window crosses midnight — the
-// * campaigns lesson of 02-09-2026). 1,000 rows = the endpoint's ceiling.
-export interface OutboundLists {
-  urls: EventPropertyValue[]
-  paths: EventPropertyValue[]
-}
-export const OUTBOUND_ROW_LIMIT = 1000
+// * The outbound links, for the Pages block's Outbound tab (15-11-2026): every outbound_link destination as EVENT
+// * counts (the property endpoint does not count people; the tab says so), read only while the tab is open
+// * (`enabled`), as the campaigns list is armed. Keyed on the resolved dates AND the period token, and the
+// * token is SENT (a `1h`/`today` window resolves in the site's timezone server-side; a date-only fetch spans two days
+// * when the window crosses midnight, the campaigns lesson of 02-09-2026). 1,000 rows = the endpoint's ceiling. The
+// * Outbound card's two-list read (links and the pages they were clicked on) left with that card on 16-11-2026.
+// * The page's filters are SENT and are part of the key (16-11-2026), as the Events pane's property reads send them:
+// * the server applies them to the click rows as it does to the events list, so the tab's rows add up to the
+// * outbound_link count the page's own answer carries under the same filters, and rows read under one set of
+// * filters are never served under another. Until then the read took none and the tab said its clicks were the
+// * whole site's.
 // * Route class `demo`.
-export function useOutboundLinks(siteId: string, start: string, end: string, period?: string, liveMinutes?: number) {
+export const OUTBOUND_ROW_LIMIT = 1000
+export function useOutboundUrls(siteId: string, start: string, end: string, period?: string, liveMinutes?: number, filters?: string, enabled = true) {
   const live = liveMinutes != null
-  return useSiteSWR<OutboundLists>(
+  return useSiteSWR<EventPropertyValue[]>(
     siteId, 'demo',
-    (siteKey) => !siteId ? null
-      : live ? ['outbound', siteKey, LIVE_LIST_KEY, liveMinutes]
-        : start && end ? ['outbound', siteKey, start, end, period ?? ''] : null,
-    async (ref) => {
-      const p = live ? undefined : period
-      const [urls, paths] = await Promise.all([
-        getEventPropertyValues(ref, 'outbound_link', 'url', start, end, OUTBOUND_ROW_LIMIT, p, liveMinutes),
-        getEventPropertyValues(ref, 'outbound_link', 'page_path', start, end, OUTBOUND_ROW_LIMIT, p, liveMinutes),
-      ])
-      return { urls, paths }
-    },
+    (siteKey) => !enabled || !siteId ? null
+      : live ? ['outboundUrls', siteKey, LIVE_LIST_KEY, liveMinutes, filters]
+        : start && end ? ['outboundUrls', siteKey, start, end, period ?? '', filters] : null,
+    (ref) => getEventPropertyValues(ref, 'outbound_link', 'url', start, end, OUTBOUND_ROW_LIMIT, live ? undefined : period, liveMinutes, filters),
     { ...dashboardSWRConfig, ...(live ? liveListSWRConfig : { refreshInterval: 60_000, dedupingInterval: 10_000 }) }
+  )
+}
+
+// * One event's property keys, and one key's values, for the Events block's pane in the new dashboard frame
+// * (components/dashboard/events/EventProperties.tsx). The page's filters are SENT and are part of the key: the
+// * server applies them to the event rows as it does to the events list, so an event's values add up to the count
+// * its row shows, and nothing read under one set of filters is served under another. A live window keys on the
+// * window, never on the dates (see LIVE_LIST_KEY), and refreshes with the dashboard. A null event (or key) reads
+// * nothing. Route class `demo`: a share link is not served the property routes.
+// * The page's period token is SENT, as the Outbound tab's read sends it (16-11-2026): All time sent as its dates was
+// * refused once a site's history passed the 366-day cap, so its pane said the properties could not be loaded.
+export function useEventPropertyKeys(siteId: string, event: string | null, start: string, end: string, filters?: string, liveMinutes?: number, period?: string) {
+  const live = liveMinutes != null
+  return useSiteSWR<EventPropertyKey[]>(
+    siteId, 'demo',
+    (siteKey) => !siteId || event === null ? null
+      : live ? ['eventKeys', siteKey, event, LIVE_LIST_KEY, liveMinutes, filters]
+        : start && end ? ['eventKeys', siteKey, event, start, end, period ?? '', filters] : null,
+    (ref) => getEventPropertyKeys(ref, event as string, start, end, liveMinutes, filters, live ? undefined : period),
+    { ...dashboardSWRConfig, ...(live ? liveListSWRConfig : {}) }
+  )
+}
+
+export function useEventPropertyValues(siteId: string, event: string | null, key: string | null, start: string, end: string, limit: number, filters?: string, liveMinutes?: number, period?: string) {
+  const live = liveMinutes != null
+  return useSiteSWR<EventPropertyValue[]>(
+    siteId, 'demo',
+    (siteKey) => !siteId || event === null || key === null ? null
+      : live ? ['eventValues', siteKey, event, key, LIVE_LIST_KEY, liveMinutes, limit, filters]
+        : start && end ? ['eventValues', siteKey, event, key, start, end, period ?? '', limit, filters] : null,
+    (ref) => getEventPropertyValues(ref, event as string, key as string, start, end, limit, live ? undefined : period, liveMinutes, filters),
+    { ...dashboardSWRConfig, ...(live ? liveListSWRConfig : {}) }
   )
 }
 
@@ -1364,6 +1418,72 @@ export function useVisitorVisits(
     (siteKey) => ready ? ['visitorVisits', siteKey, key, startDate, endDate, minutes, period, page, pageSize] : null,
     () => getVisitorVisits(siteId, key, range, { page, pageSize }),
     { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true },
+  )
+}
+
+// * The new Visitors page (in beta, components/visitors/list): the list with the dashboard's filter, a quick tab and
+// * each row's day for the marks (include=day), paged by the server; the strip; and an opened visitor's visits with
+// * their campaign. Member reads, like the four above.
+/**
+ * A page of the new Visitors list, with the query it answers. The list keeps the previous answer on screen while the
+ * next loads (keepPreviousData), so the page tells which query its rows belong to from the answer itself, never from
+ * the query it has just asked: its page flip and its opened visitor follow the rows shown (20-11-2026: the flip ran
+ * twice, once on the old rows the moment Next was pressed and once when the new rows arrived).
+ */
+export interface VisitorsListAnswer extends VisitorsResponse {
+  /** The range, the filter and the tab: a new value is a new list, which starts afresh with nothing open. */
+  listOf: string
+  /** Within the list, the order and the page: a new value is one page flip. */
+  pageOf: string
+}
+
+/** The list part of a Visitors list query (VisitorsListAnswer.listOf). */
+export const visitorsListOf = (range: VisitorRange, filters?: string, only?: VisitorOnly): string =>
+  JSON.stringify([range.startDate ?? '', range.endDate ?? '', range.minutes ?? null, range.period ?? '', filters ?? '', only ?? ''])
+
+export function useVisitorsList(
+  siteId: string,
+  range: VisitorRange,
+  opts: { sort: string; order: 'asc' | 'desc'; page: number; pageSize: number; filters?: string; only?: VisitorOnly; enabled?: boolean },
+) {
+  const { startDate, endDate, minutes, period } = range
+  const { enabled, ...query } = opts
+  // 🔴 Gated on the page's periodReady as useVisitors is: a first render's placeholder period is never asked for.
+  const ready = enabled !== false && Boolean(siteId) && visitorRangeReady(range)
+  return useSiteSWR<VisitorsListAnswer>(
+    siteId, 'member',
+    (siteKey) => ready
+      ? ['visitorsList', siteKey, startDate, endDate, minutes, period, query.sort, query.order, query.page, query.pageSize, query.filters ?? '', query.only ?? '']
+      : null,
+    () => getVisitors(siteId, range, { ...query, include: 'day' }).then((r) => ({
+      ...r,
+      listOf: visitorsListOf(range, query.filters, query.only),
+      pageOf: `${query.sort}.${query.order}.${query.page}`,
+    })),
+    { ...dashboardSWRConfig, refreshInterval: minutes != null ? 20 * 1000 : 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true },
+  )
+}
+
+export function useVisitorsSummary(siteId: string, range: VisitorRange, filters?: string, enabled = true) {
+  const { startDate, endDate, minutes, period } = range
+  const ready = enabled && Boolean(siteId) && visitorRangeReady(range)
+  return useSiteSWR<VisitorsSummaryResponse>(
+    siteId, 'member',
+    (siteKey) => ready ? ['visitorsSummary', siteKey, startDate, endDate, minutes, period, filters ?? ''] : null,
+    () => getVisitorsSummary(siteId, range, filters),
+    { ...dashboardSWRConfig, refreshInterval: minutes != null ? 20 * 1000 : 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true },
+  )
+}
+
+/** An opened visitor's visits with each one's campaign (one page of up to 100: a visitor is one site-day). */
+export function useVisitorCampaignVisits(siteId: string, key: string | null, range: VisitorRange) {
+  const { startDate, endDate, minutes, period } = range
+  const ready = Boolean(siteId && key) && visitorRangeReady(range)
+  return useSiteSWR<VisitsResponse>(
+    siteId, 'member',
+    (siteKey) => ready && key ? ['visitorCampaignVisits', siteKey, key, startDate, endDate, minutes, period] : null,
+    () => getVisitorVisits(siteId, key ?? '', range, { page: 1, pageSize: 100, include: 'campaign' }),
+    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000 },
   )
 }
 

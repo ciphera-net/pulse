@@ -33,12 +33,15 @@ vi.mock('framer-motion', () => ({
 // hangs vitest, because the namespace object's `then` becomes a function and the
 // dynamic import treats it as a never-resolving thenable.
 // (Inlined twice, not shared: vi.mock is hoisted above every const.)
-vi.mock('@phosphor-icons/react', () =>
-  new Proxy({}, {
-    get: (_t, prop) => (prop === 'then' ? undefined : () => null),
+// The breadcrumb's caret is drawn as a marked element, so a test can see a trail that trails off; every other icon is
+// nothing. React comes in through the factory (hoisted above the file's own imports).
+vi.mock('@phosphor-icons/react', async () => {
+  const { createElement } = await import('react')
+  return new Proxy({}, {
+    get: (_t, prop) => (prop === 'then' ? undefined : prop === 'CaretRight' ? () => createElement('i', { 'data-crumb-caret': '' }) : () => null),
     has: () => true,
-  }),
-)
+  })
+})
 vi.mock('@ciphera-net/facet', () =>
   new Proxy({}, {
     get: (_t, prop) => (prop === 'then' ? undefined : () => null),
@@ -70,11 +73,20 @@ vi.mock('@/lib/swr/dashboard', () => ({
     return id && id !== 'unreadable' ? { data: { id, name: 'Example Site', domain: 'example.com' } } : { data: undefined }
   },
 }))
+// The team's sites: one unless a test gives it more. A team with one site has no Your Sites crumb (R124: that page
+// opens the site itself), so a test about that crumb gives the team two.
+const ONE_SITE = [{ id: 's1', name: 'Example Site', domain: 'example.com' }]
+let teamSites = ONE_SITE
 vi.mock('@/lib/swr/sites', () => ({
-  useSites: () => ({ sites: [{ id: 's1', name: 'Example Site', domain: 'example.com' }], isLoading: false, error: undefined, mutate: vi.fn() }),
+  useSites: () => ({ sites: teamSites, isLoading: false, error: undefined, mutate: vi.fn() }),
 }))
 vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => null }))
 vi.mock('@/components/onboarding/OnboardingChip', () => ({ default: () => null }))
+// No real request may outlive the file: What's new reads /whats-new through SWR, which here goes to the fake API
+// host and fails only after the API client's one network retry; when the file has finished by then, SWR handles the
+// failure after jsdom is gone ("document is not defined", an unhandled error that failed main's test run on
+// 02-12-2026). The shell is what this file tests, not What's new (components/whats-new/__tests__ cover it).
+vi.mock('@/components/whats-new/WhatsNewButton', () => ({ default: () => null }))
 vi.mock('@/components/keyboard/ShortcutHandler', () => ({ ShortcutHandler: () => null }))
 vi.mock('@/components/keyboard/ShortcutsOverlay', () => ({ ShortcutsOverlay: () => null }))
 
@@ -95,13 +107,15 @@ import DashboardShell from '../DashboardShell'
 
 async function renderAt(path: string, siteId: string | null) {
   pathname = path
-  render(<DashboardShell siteId={siteId}>{null}</DashboardShell>)
+  const rendered = render(<DashboardShell siteId={siteId}>{null}</DashboardShell>)
   // The rail is a next/dynamic import; give it a tick to land.
   await waitFor(() => expect(seen.sidebar).not.toBeUndefined())
+  return rendered
 }
 
 beforeEach(() => {
   teamState = null
+  teamSites = ONE_SITE
   seen.sidebar = undefined
   seen.header = undefined
   seen.palette = undefined
@@ -137,34 +151,27 @@ describe('the dashboard chrome on a site-settings tab', () => {
   })
 })
 
-// The breadcrumb names a settings tab the way the rail does (PULSE-59). For
-// somebody who works alone the members route is "Invite people" in the rail
-// and the page header, so the top bar must not call it "Members" (the approved
-// B1 mock reads "Settings › Invite people").
-describe('the settings breadcrumb follows the team state', () => {
-  it('calls the members route "Invite people" for somebody alone', async () => {
-    teamState = 'alone'
-    await renderAt('/settings/organization/members', null)
-    expect(screen.getByText('Invite people')).toBeInTheDocument()
-    expect(screen.queryByText('Members')).toBeNull()
-    expect(screen.getByText('Settings')).toBeInTheDocument()
+// The breadcrumb names a settings page the way the rail and the page header do: one list of pages, the same for
+// somebody alone and for a team (settings overhaul R3). A route a page takes in reads as that page.
+describe('the settings breadcrumb names the page', () => {
+  it('calls the members route "Team", alone, in a team and while the state is not known', async () => {
+    for (const state of ['alone', 'team', null] as const) {
+      teamState = state
+      const { unmount } = await renderAt('/settings/organization/members', null)
+      expect(screen.getByText('Team')).toBeInTheDocument()
+      expect(screen.queryByText('Members')).toBeNull()
+      expect(screen.queryByText('Invite people')).toBeNull()
+      expect(screen.getByText('Settings')).toBeInTheDocument()
+      unmount()
+    }
   })
 
-  it('calls it "Members" in a team', async () => {
-    teamState = 'team'
-    await renderAt('/settings/organization/members', null)
-    expect(screen.getByText('Members')).toBeInTheDocument()
-    expect(screen.queryByText('Invite people')).toBeNull()
+  it('names a route a page takes in by that page', async () => {
+    await renderAt('/settings/organization/mcp', null)
+    expect(screen.getByText('Developers')).toBeInTheDocument()
   })
 
-  it('calls it "Members" while the state is not known, like every other surface', async () => {
-    teamState = null
-    await renderAt('/settings/organization/members', null)
-    expect(screen.getByText('Members')).toBeInTheDocument()
-  })
-
-  it('leaves the other tabs named as before', async () => {
-    teamState = 'alone'
+  it('leaves the other pages named as before', async () => {
     await renderAt('/settings/organization/billing', null)
     expect(screen.getByText('Billing')).toBeInTheDocument()
   })
@@ -176,9 +183,19 @@ describe('the settings breadcrumb follows the team state', () => {
 // MUTATION CHECK: put "Your Sites" back inside the `siteName ?` branch and this fails.
 describe('the breadcrumb for a site with no name to show', () => {
   it('ends at "Your Sites" instead of trailing off', async () => {
+    teamSites = [...ONE_SITE, { id: 's2', name: 'Second Site', domain: 'second.example' }]
     await renderAt('/sites/unreadable', 'unreadable')
     const link = screen.getByRole('link', { name: /Your Sites/ })
     expect(link).toHaveAttribute('href', '/')
     expect(screen.queryByText('Example Site')).toBeNull()
+    // "Pulse ›  Your Sites": one caret, between the two (and proof that the stub draws carets).
+    expect(document.querySelectorAll('nav [data-crumb-caret]')).toHaveLength(1)
+  })
+
+  it('for a team with one site, ends at "Pulse" with no caret after it (R124: no Your Sites crumb)', async () => {
+    await renderAt('/sites/unreadable', 'unreadable')
+    expect(screen.queryByRole('link', { name: /Your Sites/ })).toBeNull()
+    // Nothing follows the product crumb: no caret trailing off into nothing.
+    expect(document.querySelectorAll('nav [data-crumb-caret]')).toHaveLength(0)
   })
 })

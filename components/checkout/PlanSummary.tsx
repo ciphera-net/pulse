@@ -9,7 +9,19 @@ import useSWR from 'swr'
 import { TRAFFIC_TIERS, formatPlanName } from '@/lib/plans'
 import { formatEuro } from '@/lib/utils/money'
 import { COUNTRY_OPTIONS } from '@/lib/countries'
-import { calculateVAT, getPrices, type VATResult } from '@/lib/api/billing'
+import { calculateVAT, getCatalog, type CatalogPrice, type VATResult } from '@/lib/api/billing'
+
+/** An open offer being accepted: its plan, size and interval are fixed, and its first price is what is charged now. */
+export interface PlanSummaryOffer {
+  /** The offer's id: the VAT estimate is asked at its first price (calculate-vat's offer_id), as the checkout charges. */
+  id: string
+  /** Its first price without VAT, in cents: what the summary shows before a country is chosen. */
+  firstBusinessPrice: number
+  /** Its renewal price, with Belgian VAT and without, in cents: the line under the total names the one this buyer pays. */
+  renewal: CatalogPrice
+  /** The day the plan would renew if paid today, as the billing page shows dates ("2 Dec 2027"). */
+  renewsOn: string | null
+}
 
 interface PlanSummaryProps {
   plan: string
@@ -36,6 +48,8 @@ interface PlanSummaryProps {
   onPostalCodeChange: (v: string) => void
   /** Field keys PaymentForm flagged as missing on the last submit attempt. */
   missingFields?: string[]
+  /** Set when the checkout accepts an offer (Settings → Billing's Accept offer). */
+  offer?: PlanSummaryOffer
 }
 
 const inputClass =
@@ -49,7 +63,7 @@ function toTitleCase(s: string) {
   return s.replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
 }
 
-export default function PlanSummary({ plan, interval, onIntervalChange, limit, country, vatId, onCountryChange, onVatIdChange, verifiedVatId, onVerifiedVatIdChange, businessName, onBusinessNameChange, billingEmail, onBillingEmailChange, address, onAddressChange, city, onCityChange, postalCode, onPostalCodeChange, missingFields = [] }: PlanSummaryProps) {
+export default function PlanSummary({ plan, interval, onIntervalChange, limit, country, vatId, onCountryChange, onVatIdChange, verifiedVatId, onVerifiedVatIdChange, businessName, onBusinessNameChange, billingEmail, onBillingEmailChange, address, onAddressChange, city, onCityChange, postalCode, onPostalCodeChange, missingFields = [], offer }: PlanSummaryProps) {
   const [vatResult, setVatResult] = useState<VATResult | null>(null)
   const [vatLoading, setVatLoading] = useState(false)
   // Set when the VAT-calculation request itself failed (network/backend) — the
@@ -57,19 +71,28 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
   const [vatFailed, setVatFailed] = useState(false)
   const [vatRetryNonce, setVatRetryNonce] = useState(0)
 
-  const { data: prices } = useSWR('plan-prices', getPrices)
-  // null = no price known (fetch pending/failed, or no catalog entry) — a real
-  // state that must render as absence. The old `|| 0` sentinel showed
-  // "Total €0.00" as fact whenever prices hadn't loaded.
-  const monthlyCents = prices?.[plan]?.[limit] ?? null
+  const { data: catalog } = useSWR('plan-catalog', getCatalog)
   const isYearly = interval === 'year'
-  const baseDisplay = monthlyCents === null ? null : isYearly ? (monthlyCents * 11) / 100 : monthlyCents / 100
+  // Before a country is chosen the summary shows the price without VAT for the period, the server's own figure (the
+  // subtotal a domestic buyer's breakdown then shows too). null = no price known (fetch pending/failed, or no catalog
+  // entry): a real state that renders as absence. The old `|| 0` sentinel showed "Total €0.00" as fact.
+  const tier = catalog?.plans?.[plan]?.find((t) => t.limit === limit)
+  // An offer's own first price, never the catalog's: that is what the checkout charges.
+  const businessCents = offer ? offer.firstBusinessPrice : tier ? (isYearly ? tier.year.business_price : tier.month.business_price) : null
+  const baseDisplay = businessCents && businessCents > 0 ? businessCents / 100 : null
 
   const tierLabel =
     TRAFFIC_TIERS.find((t) => t.value === limit)?.label ||
     `${(limit / 1000).toFixed(0)}k`
 
   const fieldClass = (key: string) => (missingFields.includes(key) ? inputErrorClass : inputClass)
+
+  // An offer's lines: its first period, what is paid today, and what it renews at (the price this buyer pays: without
+  // VAT when no VAT applies, as at checkout). The same sentence as the billing page's price after paying.
+  const unit = isYearly ? 'year' : 'month'
+  const subtotalLabel = offer ? `First ${unit} (${limit.toLocaleString('en-US')} events a month)` : `Subtotal (${tierLabel} events)`
+  const renewalLine = (cents: number, withoutVat: boolean) =>
+    `It renews at ${formatEuro(cents / 100)} a ${unit}${withoutVat ? ' excl. VAT' : ''}${offer?.renewsOn ? ` on ${offer.renewsOn}` : ''}.`
 
   // Editing the VAT ID after a successful verification invalidates the verified
   // state. This is pure state normalization — it does NOT fetch. Clearing
@@ -88,6 +111,7 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
   //      (e.g. it raced past the abort, or the client maps AbortError to a
   //      network error), only the latest request's result is applied.
   const vatSeq = useRef(0)
+  const offerId = offer?.id
   useEffect(() => {
     if (!country) { setVatResult(null); setVatLoading(false); setVatFailed(false); return }
 
@@ -97,7 +121,7 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
     setVatFailed(false)
 
     calculateVAT(
-      { plan_id: plan, interval, limit, country, vat_id: verifiedVatId || undefined },
+      { plan_id: plan, interval, limit, country, vat_id: verifiedVatId || undefined, ...(offerId ? { offer_id: offerId } : {}) },
       controller.signal,
     )
       .then((result) => {
@@ -113,7 +137,7 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
       })
 
     return () => controller.abort()
-  }, [country, interval, verifiedVatId, plan, limit, vatRetryNonce])
+  }, [country, interval, verifiedVatId, plan, limit, vatRetryNonce, offerId])
 
   const handleVerifyVatId = () => {
     if (!vatId || !country) return
@@ -132,6 +156,9 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
           <h2 className="text-lg font-semibold text-white">{formatPlanName(plan)}</h2>
         </div>
         <div className="sm:ml-auto">
+          {offer ? (
+            <span data-offer-summary="interval" className="text-sm text-neutral-400">{isYearly ? 'Yearly' : 'Monthly'}</span>
+          ) : (
           <Switcher
             size="sm"
             tone="solid"
@@ -143,6 +170,7 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
             value={interval}
             onChange={(v) => onIntervalChange(v as 'month' | 'year')}
           />
+          )}
         </div>
       </div>
 
@@ -308,7 +336,7 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
         {vatResult ? (
           <div className="space-y-1.5 text-sm">
             <div className="flex justify-between text-neutral-400">
-              <span>Subtotal ({tierLabel} pageviews)</span>
+              <span>{subtotalLabel}</span>
               <span>{formatEuro(parseFloat(vatResult.base_amount))}</span>
             </div>
             {vatResult.vat_exempt ? (
@@ -323,17 +351,21 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
               </div>
             )}
             <div className="flex justify-between font-semibold text-white pt-1 border-t border-neutral-800">
-              <span>Total {isYearly ? '/year' : '/mo'}</span>
+              <span>{offer ? 'Total today' : `Total ${isYearly ? '/year' : '/mo'}`}</span>
               <span>{formatEuro(parseFloat(vatResult.total_amount))}</span>
             </div>
-            {isYearly && (
+            {offer ? (
+              <p data-offer-summary="renewal" className="text-xs text-neutral-500">
+                {renewalLine(vatResult.vat_exempt ? offer.renewal.business_price : offer.renewal.price, false)}
+              </p>
+            ) : isYearly && (
               <p className="text-xs text-neutral-500">{formatEuro(parseFloat(vatResult.total_amount) / 12)}/mo</p>
             )}
           </div>
         ) : (
           <div className="space-y-1.5 text-sm">
             <div className="flex justify-between text-neutral-400">
-              <span>Subtotal ({tierLabel} pageviews)</span>
+              <span>{subtotalLabel}</span>
               <span>{baseDisplay === null ? '—' : formatEuro(baseDisplay)}</span>
             </div>
             <div className="flex justify-between text-neutral-500 text-xs">
@@ -341,11 +373,13 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
               <span>{vatLoading ? 'Calculating...' : vatFailed ? 'Unavailable' : 'Select country'}</span>
             </div>
             <div className="flex justify-between font-semibold text-white pt-1 border-t border-neutral-800">
-              <span>Total {isYearly ? '/year' : '/mo'} <span className="font-normal text-neutral-500 text-xs">excl. VAT</span></span>
+              <span>{offer ? 'Total today' : `Total ${isYearly ? '/year' : '/mo'}`} <span className="font-normal text-neutral-500 text-xs">excl. VAT</span></span>
               <span>{baseDisplay === null ? '—' : formatEuro(baseDisplay)}</span>
             </div>
-            {isYearly && baseDisplay !== null && (
-              <p className="text-xs text-neutral-500">{formatEuro(baseDisplay / 12)}/mo &middot; Save 1 month</p>
+            {offer ? (
+              <p data-offer-summary="renewal" className="text-xs text-neutral-500">{renewalLine(offer.renewal.business_price, true)}</p>
+            ) : isYearly && baseDisplay !== null && (
+              <p className="text-xs text-neutral-500">{formatEuro(baseDisplay / 12)}/mo &middot; 2 months free</p>
             )}
           </div>
         )}

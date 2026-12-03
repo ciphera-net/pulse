@@ -3,22 +3,32 @@
 import { ImportedCardNote } from '@/components/dashboard/ImportedCardNote'
 import type { ImportedProvenance } from '@/lib/api/stats'
 import type { ImportedDimension } from '@/lib/import/source-display'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import { getOpenHostname, getReferrerDisplayName, getReferrerFavicon, getReferrerIcon, mergeReferrersByDisplayName } from '@/lib/utils/icons'
 import { Megaphone, Globe, ArrowSquareOut } from '@phosphor-icons/react'
 import { getChannelIcon } from '@/components/dashboard/channelIcon'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { ListSkeleton } from '@/components/skeletons'
 import { type CampaignStat, type TopReferrer } from '@/lib/api/stats'
 import { useCampaignsList, useFullDimensionList } from '@/lib/swr/dashboard'
 import { type DimensionFilter } from '@/lib/filters'
-import { MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/components/dashboard/MetricRowStat'
+import { DIMENSION_ROW, MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/components/dashboard/MetricRowStat'
 import { DimensionInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
+import { usePreloadImages } from '@/lib/hooks/usePreloadImages'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
-import { Select, Switcher } from '@ciphera-net/facet'
+import { Select } from '@ciphera-net/facet'
+import { docsUrl } from '@/lib/docs'
+import { CardFooter, FRAME_CARD, FRAME_CARD_BODY, useDashboardFrame } from '@/lib/dashboard/frame'
+import { TabMenu, TabMenuLabel } from '@/components/dashboard/TabMenu'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
+import { campaignViewReader, readCampaignView, writeCampaignView } from '@/lib/dashboard/campaignView'
+import { campaignRowLabel, campaignViewRows, type UtmDimension } from '@/lib/dashboard/campaignRows'
+import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
+import { SortHead, VISITORS_COLUMN, VISITORS_DESC, byVisitors, sortRows, type Sort } from '@/components/dashboard/SortHead'
 
 /**
  * Sources — where visitors came from, in ONE card.
@@ -43,7 +53,6 @@ type View = 'referrers' | 'channels' | 'campaigns'
 
 /** The dashboard's `imported_cards` key each view reads (PULSE-118). */
 const VIEW_DIMENSION: Record<View, ImportedDimension> = { referrers: 'referrer', channels: 'channel', campaigns: 'campaign' }
-type UtmDimension = 'source' | 'medium' | 'campaign' | 'term' | 'content'
 // The ids that reach the InfoTip registry: the two list views plus the five
 // UTM dimensions. The `campaigns` VIEW never reaches it — on that view the
 // dimension is the key. The terms guard (lib/dashboard/__tests__/terms.test.ts)
@@ -57,6 +66,8 @@ const UTM_OPTIONS: { value: UtmDimension; label: string }[] = [
   { value: 'term', label: 'Term' },
   { value: 'content', label: 'Content' },
 ]
+/** A campaign view in the one menu tab's list (BlockTabs): `campaigns:` and the dimension. */
+const CAMPAIGN_VIEW = 'campaigns:'
 
 interface SourcesProps {
   referrers: Array<{ referrer: string; pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null }>
@@ -101,44 +112,6 @@ interface SourcesProps {
 
 const LIMIT = 7
 
-type GroupedRow = { name: string; visitors: number; pageviews: number; bounce_rate: number | null; avg_duration: number | null }
-
-/** Group campaign rows by one UTM dimension; rates are visitors-weighted means
- *  of the non-null components — a component with no rate contributes no
- *  weight rather than dragging the mean toward zero. */
-function groupByDimension(rows: CampaignStat[], dimension: UtmDimension): GroupedRow[] {
-  type Acc = { visitors: number; pageviews: number; bounceW: number; bounceBase: number; durW: number; durBase: number }
-  const grouped = new Map<string, Acc>()
-  for (const item of rows) {
-    const raw = item[dimension]
-    if (!raw) continue
-    let acc = grouped.get(raw)
-    if (!acc) {
-      acc = { visitors: 0, pageviews: 0, bounceW: 0, bounceBase: 0, durW: 0, durBase: 0 }
-      grouped.set(raw, acc)
-    }
-    acc.visitors += item.visitors
-    acc.pageviews += item.pageviews
-    if (item.bounce_rate != null && item.visitors > 0) {
-      acc.bounceW += item.bounce_rate * item.visitors
-      acc.bounceBase += item.visitors
-    }
-    if (item.avg_duration != null && item.visitors > 0) {
-      acc.durW += item.avg_duration * item.visitors
-      acc.durBase += item.visitors
-    }
-  }
-  return [...grouped.entries()]
-    .map(([name, a]) => ({
-      name,
-      visitors: a.visitors,
-      pageviews: a.pageviews,
-      bounce_rate: a.bounceBase > 0 ? a.bounceW / a.bounceBase : null,
-      avg_duration: a.durBase > 0 ? a.durW / a.durBase : null,
-    }))
-    .sort((a, b) => b.visitors - a.visitors)
-}
-
 export default function Sources({
   referrers,
   channels = [],
@@ -158,8 +131,42 @@ export default function Sources({
 }: SourcesProps) {
   // A row that filters is a real control; one that cannot is inert text.
   const Row = onFilter ? 'button' : 'div'
+  const frame = useDashboardFrame()
   const [view, setView] = useState<View>('referrers')
   const [utm, setUtm] = useState<UtmDimension>('source')
+  // In the frame the column's name sorts the open view's rows, high to low and low to high (the Pages tab's device,
+  // R41). Today's arrangement keeps the server's order.
+  const [sort, setSort] = useState<Sort<'visitors'>>(VISITORS_DESC)
+  const ordered = <T extends { visitors?: number | null }>(rows: T[]): T[] => (frame ? sortRows(rows, sort, byVisitors) : rows)
+  // The new frame: the Campaigns tab is also the menu of its five views (components/dashboard/TabMenu.tsx), in
+  // place of the Select in the header's right slot. The tab reads the open view's name on every state.
+  const [utmMenuOpen, setUtmMenuOpen] = useState(false)
+  const campaignsTabRef = useRef<HTMLSpanElement>(null)
+  const utmLabel = UTM_OPTIONS.find((o) => o.value === utm)?.label ?? ''
+  // In the frame the tab is the view its reader last picked, as the date range is (lib/dashboard/
+  // campaignView.ts). The first render is Source on the server and in the browser alike, so the two agree; the
+  // memory is read before the browser paints, because the view's name is on the tab from the first frame and a
+  // read after the paint would show "Source" turn into the remembered view.
+  const campaignReader = campaignViewReader(useOptionalSiteScope())
+  useLayoutEffect(() => {
+    if (!frame) return
+    const remembered = readCampaignView(campaignReader)
+    if (remembered) setUtm(remembered)
+  }, [frame, campaignReader])
+  const pickUtm = (next: UtmDimension) => {
+    setUtm(next)
+    writeCampaignView(campaignReader, next)
+  }
+  // The tab's caret: one press opens the list of views from any tab, choosing Campaigns on the way; on the open
+  // tab it opens and closes the list.
+  const pressCampaignsCaret = () => {
+    if (view === 'campaigns') {
+      setUtmMenuOpen((open) => !open)
+      return
+    }
+    setView('campaigns')
+    setUtmMenuOpen(true)
+  }
   const [faviconFailed, setFaviconFailed] = useState<Set<string>>(new Set())
 
   // ── Referrers ──
@@ -179,11 +186,11 @@ export default function Sources({
   const fullMerged = wantsReferrerFullList && fullReferrers
     ? mergeReferrersByDisplayName(fullReferrers.filter(ref => ref.referrer && ref.referrer !== 'Unknown' && ref.referrer !== ''), showReferrerDomains)
     : null
-  const allReferrers = fullMerged && fullMerged.length >= mergedReferrers.length ? fullMerged : mergedReferrers
+  const allReferrers = ordered(fullMerged && fullMerged.length >= mergedReferrers.length ? fullMerged : mergedReferrers)
   const hasReferrerData = allReferrers.length > 0
 
   // ── Channels ──
-  const filteredChannels = (channels || []).filter(c => c.channel && c.pageviews > 0)
+  const filteredChannels = ordered((channels || []).filter(c => c.channel && c.pageviews > 0))
   const hasChannelData = filteredChannels.length > 0
 
   // ── Campaigns (armed only while the view is open; never from a share view) ──
@@ -191,8 +198,7 @@ export default function Sources({
   const { data: campaignRows, error: campaignError, isLoading: campaignsLoading, mutate: refetchCampaigns } =
     useCampaignsList(siteId, dateRange.start, dateRange.end, 10, filters, campaignsArmed, period, liveMinutes)
   const campaignData = payloadRows ?? campaignRows ?? []
-  const sortedCampaigns = useMemo(() => [...campaignData].sort((a, b) => b.visitors - a.visitors), [campaignData])
-  const groupedCampaigns = useMemo(() => groupByDimension(sortedCampaigns, utm), [sortedCampaigns, utm])
+  const groupedCampaigns = useMemo(() => campaignViewRows(campaignData, utm), [campaignData, utm])
   const hasCampaignData = campaignData.length > 0
   // Overflow is judged on the GROUPED rows — the full list arms only when the
   // card genuinely has an eighth grouped row to page to.
@@ -201,16 +207,25 @@ export default function Sources({
     useCampaignsList(siteId, dateRange.start, dateRange.end, 100, filters, wantsCampaignFullList, period, liveMinutes)
   const groupedAllCampaigns = useMemo(() => {
     const base = fullCampaignsRaw && fullCampaignsRaw.length > 0 ? fullCampaignsRaw : campaignData
-    return groupByDimension([...base].sort((a, b) => b.visitors - a.visitors), utm)
+    return campaignViewRows(base, utm)
   }, [fullCampaignsRaw, campaignData, utm])
-  const allCampaigns = groupedAllCampaigns.length >= groupedCampaigns.length ? groupedAllCampaigns : groupedCampaigns
+  const allCampaigns = ordered(groupedAllCampaigns.length >= groupedCampaigns.length ? groupedAllCampaigns : groupedCampaigns)
 
   // ── Paging: one pager, keyed on the whole context ──
   const activeCount = view === 'referrers' ? allReferrers.length : view === 'channels' ? filteredChannels.length : allCampaigns.length
   const pageCount = Math.max(1, Math.ceil(activeCount / LIMIT))
-  const [page, setPage] = useCardPage(`${view}|${view === 'campaigns' ? utm : ''}|${filters ?? ''}|${dateRange?.start}|${dateRange?.end}|${liveMinutes ?? ''}`, pageCount)
+  // In the frame a new order reads as page 1 too.
+  const [page, setPage] = useCardPage(`${view}|${view === 'campaigns' ? utm : ''}|${filters ?? ''}|${dateRange?.start}|${dateRange?.end}|${liveMinutes ?? ''}${frame ? `|${sort.key}:${sort.dir}` : ''}`, pageCount)
   const slice = <T,>(rows: T[]) => rows.slice((page - 1) * LIMIT, page * LIMIT)
   const displayedReferrers = slice(allReferrers)
+  // The favicons of this page and of the pages on either side, asked for before a page flip or a tab switch
+  // needs them. On another tab that is the referrers' first two pages.
+  const referrerPage = view === 'referrers' ? page : 1
+  usePreloadImages(
+    allReferrers
+      .slice(Math.max(0, (referrerPage - 2) * LIMIT), (referrerPage + 1) * LIMIT)
+      .map((ref) => getReferrerFavicon(ref.referrer)),
+  )
   const displayedChannels = slice(filteredChannels)
   const displayedCampaigns = hasCampaignData ? slice(allCampaigns) : []
   const emptySlotsFor = (n: number) => Math.max(0, LIMIT - n)
@@ -237,6 +252,9 @@ export default function Sources({
           width={20}
           height={20}
           className="w-5 h-5 flex-shrink-0 rounded-none object-contain"
+          // Eager and decoded with the row: the row's page flip is the only moment this icon is looked at.
+          loading="eager"
+          decoding="sync"
           onError={() => setFaviconFailed((prev) => new Set(prev).add(key))}
           onLoad={(e) => {
             // Google's favicon service returns a 16x16 default globe when no real favicon exists
@@ -250,32 +268,64 @@ export default function Sources({
     return <span className="w-5 h-5 flex-shrink-0 flex items-center justify-center">{getReferrerIcon(key)}</span>
   }
 
-  const rowClass = `interactive-row w-full text-left relative overflow-hidden flex items-center justify-between h-9 group rounded-none px-2 -mx-2${onFilter ? ' cursor-pointer' : ''}`
+  const rowClass = `interactive-row ${DIMENSION_ROW}${onFilter ? ' cursor-pointer' : ''}`
   const infoTipKey: Tab = view === 'campaigns' ? utm : view
 
   return (
-    <div data-tour="dimension-card" data-tour-card="referrers" className="bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0">
+    <div data-tour="dimension-card" data-tour-card="referrers" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
       <div className="flex items-center justify-between gap-2 mb-4">
-        {/* The overflow wrapper keeps a narrow card scrollable, as the tab row was. */}
-        <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-          <Switcher
-            size="sm"
-            tone="solid"
-            aria-label="Sources view"
-            options={[
+        {/* The strip, or one menu tab where it does not fit (BlockTabs, R163). */}
+        <BlockTabs
+          aria-label="Sources view"
+          tabs={[
+            { value: 'referrers', label: 'Referrers' },
+            { value: 'channels', label: 'Channels' },
+            {
+              value: 'campaigns',
+              name: 'Campaigns',
+              label: frame
+                ? <TabMenuLabel name="Campaigns" choice={utmLabel} selected={view === 'campaigns'} open={utmMenuOpen && view === 'campaigns'} labelRef={campaignsTabRef} onCaretPress={pressCampaignsCaret} />
+                : 'Campaigns',
+            },
+          ]}
+          value={view}
+          onChange={(v) => {
+            // The Switcher calls this for a press on the tab that is already open too. In the frame the tab's
+            // two parts keep a pointer's presses to themselves (the name chooses, the caret opens the list), so
+            // a second press that arrives here is the keyboard's: it opens (and closes) the list.
+            if (frame && v === 'campaigns' && view === 'campaigns') {
+              setUtmMenuOpen((open) => !open)
+              return
+            }
+            setUtmMenuOpen(false)
+            setView(v)
+          }}
+          // In the frame the one menu tab lists the five campaign views themselves, under a heading (R164), as the
+          // Campaigns tab's own list does; outside it they stay behind the Select.
+          menu={frame ? {
+            options: [
               { value: 'referrers', label: 'Referrers' },
               { value: 'channels', label: 'Channels' },
-              { value: 'campaigns', label: 'Campaigns' },
-            ]}
-            value={view}
-            onChange={(v) => setView(v as View)}
-          />
-        </div>
+              ...UTM_OPTIONS.map((o) => ({ value: `${CAMPAIGN_VIEW}${o.value}`, label: o.label, group: 'Campaigns' })),
+            ],
+            value: view === 'campaigns' ? `${CAMPAIGN_VIEW}${utm}` : view,
+            onChange: (v) => {
+              setUtmMenuOpen(false)
+              if (v.startsWith(CAMPAIGN_VIEW)) {
+                setView('campaigns')
+                pickUtm(v.slice(CAMPAIGN_VIEW.length) as UtmDimension)
+              } else {
+                setView(v as View)
+              }
+            },
+          } : undefined}
+        />
         <DimensionInfoTip tab={infoTipKey} className="ms-2 me-auto" />
         <div className="flex min-w-0 shrink items-center gap-2">
-          {view === 'campaigns' && (
+          {view === 'campaigns' && !frame && (
             // The UTM dimension. A Select, not more segments: seven views at
             // half width clip (measured in the round); three plus a picker fit.
+            // (In the new frame the Campaigns tab itself is the picker.)
             <Select
               aria-label="Campaign dimension"
               options={UTM_OPTIONS}
@@ -284,23 +334,37 @@ export default function Sources({
               className="h-7 min-w-[7.5rem] text-xs"
             />
           )}
-          <MetricUnitLabel />
+          {frame ? <SortHead columns={VISITORS_COLUMN} sort={sort} onSort={setSort} /> : <MetricUnitLabel />}
         </div>
       </div>
 
-      <div className="flex-1 min-h-[270px]">
+      {frame && (
+        <TabMenu
+          open={utmMenuOpen && view === 'campaigns'}
+          anchorRef={campaignsTabRef}
+          label="Campaign dimension"
+          options={UTM_OPTIONS}
+          value={utm}
+          onChange={pickUtm}
+          onClose={() => setUtmMenuOpen(false)}
+        />
+      )}
+
+      <div className={frame ? FRAME_CARD_BODY : 'flex-1 min-h-[270px]'}>
         {view === 'referrers' ? (
           /* ── Referrers ── */
           !collectReferrers ? (
-            <div className="h-full flex flex-col items-center justify-center text-center px-4">
-              <p className="text-neutral-400 text-sm">Referrer tracking is disabled in site settings</p>
-            </div>
+            // Not collected for this site, in Pulse's one empty state (R57); its switch left settings by ruling (R2).
+            <EmptyState icon={<Globe />} title="Referrers are off" description="This site does not collect where its visits come from." className="h-full py-6" />
           ) : hasReferrerData ? (
             <CascadeGroup flipKey={`referrers-${page}`} className="space-y-2">
               {displayedReferrers.map((ref, i) => {
                 const label = referrerRowLabel(ref)
                 const faviconKey = showReferrerDomains && ref.address ? ref.address : ref.referrer
                 const openHostname = getOpenHostname(faviconKey)
+                // The row's one action: its overlay button's, and a press on its number's (which takes the pointer
+                // back from the overlay so its exact count can open).
+                const filterRow = onFilter ? () => onFilter({ dimension: 'referrer', operator: 'is', values: ref.allReferrers ?? [ref.referrer] }) : undefined
                 return (
                   <CascadeRow key={ref.referrer} index={i}>
                     {/* A click anywhere on the row FILTERS; a website row opens its
@@ -320,14 +384,14 @@ export default function Sources({
                       {onFilter && (
                         // The row's own ring moved here from `.interactive-row` on
                         // the (no-longer-focusable) outer div — same device as the
-                        // full-card overlay link FleetCard already ships (ring-2,
+                        // full-card overlay link SiteCard already ships (ring-2,
                         // ring-inset so it isn't clipped by the row's own
                         // overflow-hidden).
                         <button
                           type="button"
                           className="absolute inset-0 w-full h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange"
                           aria-label={`Filter by referrer: ${label}`}
-                          onClick={() => onFilter({ dimension: 'referrer', operator: 'is', values: ref.allReferrers ?? [ref.referrer] })}
+                          onClick={filterRow}
                         />
                       )}
                       <RowBar width={rowBarWidth(ref, allReferrers)} index={i} className="pointer-events-none" />
@@ -352,7 +416,7 @@ export default function Sources({
                           </a>
                         )}
                       </div>
-                      <MetricRowStat row={ref} totals={totals} className="pointer-events-none" />
+                      <MetricRowStat row={ref} totals={totals} overlay={{ onPress: filterRow }} />
                     </div>
                   </CascadeRow>
                 )
@@ -365,14 +429,8 @@ export default function Sources({
             <CardEmptyState
               live={live}
               icon={<Globe />}
-              title="Nobody's linked to you yet"
-              publicTitle="No referrers yet"
-              description="Traffic sources appear here when visitors come from other websites, social media, or search engines."
-              action={{
-                label: 'Install tracking script',
-                href: '/settings/site/general',
-                onClick: () => sessionStorage.setItem('pulse_active_site', siteId),
-              }}
+              kind="visits"
+              fresh="The sites that send you visitors are listed here."
             />
           )
         ) : view === 'channels' ? (
@@ -402,8 +460,8 @@ export default function Sources({
             <CardEmptyState
               live={live}
               icon={<Globe />}
-              title="No channel data yet"
-              description="Channels group your traffic by type — direct, organic, social, and referral — as visitors arrive."
+              kind="visits"
+              fresh="The sites that send you visitors are listed here."
             />
           )
         ) : (
@@ -424,15 +482,15 @@ export default function Sources({
               {displayedCampaigns.map((item, i) => (
                 <CascadeRow key={item.name} index={i}>
                   <Row
-                    {...(onFilter ? { type: 'button' as const, onClick: () => onFilter?.({ dimension: `utm_${utm}`, operator: 'is', values: [item.name] }) } : {})}
+                    {...(onFilter ? { type: 'button' as const, onClick: () => onFilter?.({ dimension: `utm_${utm}`, operator: 'is', values: item.names }) } : {})}
                     className={rowClass}
                   >
                     <RowBar width={rowBarWidth(item, allCampaigns)} index={i} />
                     <div className="relative flex-1 text-white flex items-center gap-3 min-w-0">
                       {utm === 'source' && renderFavicon(item.name)}
                       <div className="min-w-0">
-                        <div className="truncate font-medium text-sm" title={item.name}>
-                          {utm === 'source' ? getReferrerDisplayName(item.name) : item.name}
+                        <div className="truncate font-medium text-sm" title={item.names.join(', ')}>
+                          {campaignRowLabel(utm, item.name)}
                         </div>
                       </div>
                     </div>
@@ -448,15 +506,19 @@ export default function Sources({
             <CardEmptyState
               live={live}
               icon={<Megaphone />}
-              title="No UTM data yet"
-              description="Tag your links with UTM parameters to track which campaigns drive the most traffic."
+              kind="campaign visits"
+              fresh="Visits from links you tagged are listed here."
+              // The one view of this block that stays empty until the customer does something: tag a link.
+              docs={{ label: 'How to tag links', href: docsUrl('campaigns') }}
             />
           )
         )}
       </div>
 
-      <ImportedCardNote card={importedCards?.[VIEW_DIMENSION[view]]} dimension={VIEW_DIMENSION[view]} />
-      <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label={view} />
+      <CardFooter>
+        <ImportedCardNote card={importedCards?.[VIEW_DIMENSION[view]]} dimension={VIEW_DIMENSION[view]} />
+        <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label={view} />
+      </CardFooter>
     </div>
   )
 }

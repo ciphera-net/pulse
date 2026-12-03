@@ -11,9 +11,15 @@ import {
   getOS,
   getDevices,
   getCampaigns,
+  getGoalStats,
+  getEventPropertyKeys,
+  getEventPropertyValues,
 } from '@/lib/api/stats'
 import { getJourneyEntryPoints } from '@/lib/api/journeys'
-import type { FilterSuggestion } from '@/lib/filters'
+import { EVENT_KIND, OUTBOUND_KIND, eventPropertyOf, propertyKeysEvent, type FilterSuggestion } from '@/lib/filters'
+import { eventName, orderKeys, propertyName, propertyValueRows } from '@/lib/dashboard/events'
+import { outboundLinkRows } from '@/lib/dashboard/outbound'
+import { namedSuggestions } from '@/lib/dimensions/namedSuggestions'
 import { logger } from '@/lib/utils/logger'
 import { useSiteRead } from '@/lib/swr/site-read'
 
@@ -53,14 +59,7 @@ export function useFilterSuggestions(
       const limit = 100
 
       try {
-        const regionNames = (() => {
-          try {
-            return new Intl.DisplayNames(['en'], { type: 'region' })
-          } catch {
-            return null
-          }
-        })()
-
+        // * Every list is labelled as every page names its values (namedSuggestions); its values stay as stored.
         switch (dimension) {
           case 'entry_path': {
             // * Journeys only: the pages sessions began on, with their session counts.
@@ -73,31 +72,31 @@ export function useFilterSuggestions(
           }
           case 'referrer': {
             const data = await getTopReferrers(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(r => r.referrer && r.referrer !== '').map(r => ({ value: r.referrer, label: r.referrer, count: r.pageviews }))
+            return namedSuggestions(dimension, data.filter(r => r.referrer && r.referrer !== '').map(r => ({ value: r.referrer, count: r.pageviews })))
           }
           case 'country': {
             const data = await getCountries(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(c => c.country && c.country !== 'Unknown').map(c => ({ value: c.country, label: regionNames?.of(c.country) ?? c.country, count: c.pageviews }))
+            return namedSuggestions(dimension, data.filter(c => c.country && c.country !== 'Unknown').map(c => ({ value: c.country, count: c.pageviews })))
           }
           case 'city': {
             const data = await getCities(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(c => c.city && c.city !== 'Unknown').map(c => ({ value: c.city, label: c.city, count: c.pageviews }))
+            return namedSuggestions(dimension, data.filter(c => c.city && c.city !== 'Unknown').map(c => ({ value: c.city, count: c.pageviews, ...(c.country ? { country: c.country } : {}) })))
           }
           case 'region': {
             const data = await getRegions(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(r => r.region && r.region !== 'Unknown').map(r => ({ value: r.region, label: r.region, count: r.pageviews }))
+            return namedSuggestions(dimension, data.filter(r => r.region && r.region !== 'Unknown').map(r => ({ value: r.region, count: r.pageviews, ...(r.country ? { country: r.country } : {}) })))
           }
           case 'browser': {
             const data = await getBrowsers(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(b => b.browser && b.browser !== 'Unknown').map(b => ({ value: b.browser, label: b.browser, count: b.pageviews }))
+            return namedSuggestions(dimension, data.filter(b => b.browser && b.browser !== 'Unknown').map(b => ({ value: b.browser, count: b.pageviews })))
           }
           case 'os': {
             const data = await getOS(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(o => o.os && o.os !== 'Unknown').map(o => ({ value: o.os, label: o.os, count: o.pageviews }))
+            return namedSuggestions(dimension, data.filter(o => o.os && o.os !== 'Unknown').map(o => ({ value: o.os, count: o.pageviews })))
           }
           case 'device': {
             const data = await getDevices(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
-            return data.filter(d => d.device && d.device !== 'Unknown').map(d => ({ value: d.device, label: d.device, count: d.pageviews }))
+            return namedSuggestions(dimension, data.filter(d => d.device && d.device !== 'Unknown').map(d => ({ value: d.device, count: d.pageviews })))
           }
           case 'utm_source':
           case 'utm_medium':
@@ -109,10 +108,33 @@ export function useFilterSuggestions(
               const val = c[field]
               if (val) map.set(val, (map.get(val) ?? 0) + c.pageviews)
             })
-            return [...map.entries()].map(([v, count]) => ({ value: v, label: v, count }))
+            return namedSuggestions(dimension, [...map.entries()].map(([value, count]) => ({ value, count })))
           }
-          default:
-            return []
+          case EVENT_KIND: {
+            // * The event filter (R45): every custom event of the range under the other filters now on, named as the
+            // * Events block names it, with its count.
+            const data = await getGoalStats(ref, start, end, limit, f, liveMinutes != null ? undefined : period, liveMinutes)
+            return data.filter(g => g.event_name && g.event_name !== '(other)').map(g => ({ value: g.event_name, label: eventName(g), count: g.count }))
+          }
+          default: {
+            // * An event's keys (the Search filter's "Event property", on its way to a property): named and ordered
+            // * as the Events block's tabs are. All time travels as its token, as for every list here.
+            const keysOf = propertyKeysEvent(dimension)
+            if (keysOf) {
+              const keys = await getEventPropertyKeys(ref, keysOf, start, end, liveMinutes, f, liveMinutes != null ? undefined : period)
+              return orderKeys(keysOf, keys).map(k => ({ value: k.key, label: propertyName(keysOf, k.key), count: k.count }))
+            }
+            // * An event's property (R45): its values, written as the Events block writes them, and an outbound link
+            // * as the Outbound tab does. Stored values that read the same are one suggestion, which filters by all of
+            // * them (a list never draws the same row twice, plan section 10ab).
+            const property = eventPropertyOf(dimension)
+            if (!property) return []
+            const data = await getEventPropertyValues(ref, property.event, property.key, start, end, limit, liveMinutes != null ? undefined : period, liveMinutes, f)
+            if (dimension === OUTBOUND_KIND) {
+              return outboundLinkRows(data).map(row => ({ value: row.href, label: row.label, count: row.clicks, ...(row.hrefs.length > 1 ? { values: row.hrefs } : {}) }))
+            }
+            return propertyValueRows(data).map(row => ({ value: row.value, label: row.label, count: row.count, ...(row.values.length > 1 ? { values: row.values } : {}) }))
+          }
         }
       } catch (err) {
         // * Rethrow so the value picker renders its explicit error + retry —

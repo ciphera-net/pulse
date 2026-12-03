@@ -36,14 +36,17 @@ vi.mock('@/lib/swr/dashboard', () => ({
 const estimatePlanChange = vi.fn()
 const changePlan = vi.fn()
 const getSubscription = vi.fn()
+const getBillingOffer = vi.fn()
 vi.mock('@/lib/api/billing', () => ({
   // The one purchasable plan (business) needs a price at the tier the tests
   // select (10000 — the legacy solo subscriber's own tier): an unpriced card
   // is DISABLED by design (F-B12), which is a nice accidental proof the guard
-  // works, but not what these tests are for. The backend's
-  // GET /api/billing/prices returns only a `business` key since 11-09-2026.
-  getPrices: vi.fn().mockResolvedValue({ business: { 10000: 3100 } }),
+  // works, but not what these tests are for. GET /api/billing/catalog's 10k
+  // tier (list A+, 07-11-2026): cents with VAT, the year the server's figure.
+  getCatalog: vi.fn().mockResolvedValue({ currency: 'EUR', vat_rate: 21, yearly_months: 10, plans: { business: [{ limit: 10000, month: { price: 900, business_price: 744 }, year: { price: 9000, business_price: 7438 } }] } }),
   getSubscription: (...a: unknown[]) => getSubscription(...a),
+  // Read only with ?offer=<id> (PUL-105).
+  getBillingOffer: (...a: unknown[]) => getBillingOffer(...a),
   changePlan: (...a: unknown[]) => changePlan(...a),
   estimatePlanChange: (...a: unknown[]) => estimatePlanChange(...a),
   // PlanSummary/PaymentForm imports:
@@ -86,15 +89,16 @@ vi.mock('@/lib/cdn', () => ({ cdnUrl: (p: string) => p }))
 // The heavy checkout composition is not under test here — the wizard's own
 // tests cover it. Stubs keep the checkout-mode render observable.
 vi.mock('@/components/checkout/PlanSummary', () => ({
-  default: () => <div data-testid="plan-summary" />,
+  default: (props: any) => <div data-testid="plan-summary" data-offer-id={props.offer?.id} data-renews-on={props.offer?.renewsOn} />,
 }))
 vi.mock('@/components/checkout/PaymentForm', () => ({
-  default: (props: any) => <div data-testid="payment-form" data-return-to={props.returnTo} />,
+  default: (props: any) => <div data-testid="payment-form" data-return-to={props.returnTo} data-offer-id={props.offerId} />,
 }))
 vi.mock('@/components/billing/TierSlider', () => ({
   default: () => <div data-testid="tier-slider" />,
 }))
 
+import { SWRConfig } from 'swr'
 import SwitchPage from '../page'
 
 const activeSolo: SubscriptionDetails = {
@@ -119,6 +123,7 @@ beforeEach(() => {
   estimatePlanChange.mockReset()
   changePlan.mockReset()
   getSubscription.mockReset()
+  getBillingOffer.mockReset()
   setSearch('')
 })
 
@@ -290,5 +295,79 @@ describe('/switch return from Mollie (?from=checkout)', () => {
     getSubscription.mockResolvedValue({ subscription_status: 'canceled' })
     render(<SwitchPage />)
     expect(await screen.findByText(/Your payment didn't go through/)).toBeTruthy()
+  })
+})
+
+describe('/switch?offer=<id>: accepting an offer (PUL-105, D5 B1)', () => {
+  const OFFER = {
+    id: '6f1c2b3a-0000-4000-8000-000000000001',
+    plan_id: 'business',
+    event_limit: 250000,
+    billing_interval: 'year',
+    first: { price: 25000, business_price: 20661 },
+    renewal: { price: 29000, business_price: 23967 },
+    list: { price: 29000, business_price: 23967 },
+    accept_by: '2026-12-31',
+    status: 'open',
+    expired: false,
+    created_at: '2026-11-05T10:00:00Z',
+  }
+  const granted: SubscriptionDetails = {
+    plan_id: 'business',
+    subscription_status: 'active',
+    next_charge_on: null,
+    grant_expires_on: '2026-12-31',
+    billing_interval: 'month',
+    pageview_limit: 250000,
+    has_payment_method: false,
+  }
+  const renderFresh = () =>
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <SwitchPage />
+      </SWRConfig>,
+    )
+
+  it('opens on the checkout step with the offer fixed: no plan picker, the offer to the summary and the payment', async () => {
+    mockSubscription = granted
+    getBillingOffer.mockResolvedValue(OFFER)
+    setSearch(`?offer=${OFFER.id}`)
+    renderFresh()
+    expect(await screen.findByText('Accept your offer')).toBeTruthy()
+    expect(screen.queryByText('Select plan')).toBeNull()
+    expect(screen.getByTestId('plan-summary').getAttribute('data-offer-id')).toBe(OFFER.id)
+    expect(screen.getByTestId('plan-summary').getAttribute('data-renews-on')).toBeTruthy()
+    const form = screen.getByTestId('payment-form')
+    expect(form.getAttribute('data-offer-id')).toBe(OFFER.id)
+    expect(form.getAttribute('data-return-to')).toBe('billing')
+    fireEvent.click(screen.getByText('Back to Billing'))
+    expect(mockPush).toHaveBeenCalledWith('/settings/organization/billing')
+  })
+
+  it('a team with a card on file still accepts through checkout: an offer is never charged in place', async () => {
+    mockSubscription = { ...granted, has_payment_method: true }
+    getBillingOffer.mockResolvedValue(OFFER)
+    setSearch(`?offer=${OFFER.id}`)
+    renderFresh()
+    expect(await screen.findByText('Accept your offer')).toBeTruthy()
+    expect(screen.getByTestId('payment-form').getAttribute('data-offer-id')).toBe(OFFER.id)
+  })
+
+  it('an offer that is no longer open sends the team back to Billing', async () => {
+    mockSubscription = granted
+    getBillingOffer.mockResolvedValue(null)
+    setSearch(`?offer=${OFFER.id}`)
+    renderFresh()
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/settings/organization/billing'))
+    expect(screen.queryByTestId('payment-form')).toBeNull()
+  })
+
+  it('a failed read of the offer is an error, never the price list', async () => {
+    mockSubscription = granted
+    getBillingOffer.mockRejectedValue(new Error('blip'))
+    setSearch(`?offer=${OFFER.id}`)
+    renderFresh()
+    expect(await screen.findByText(/Couldn.t load your offer/)).toBeTruthy()
+    expect(screen.queryByTestId('payment-form')).toBeNull()
   })
 })

@@ -32,6 +32,7 @@ import * as goals from '../goals'
 import * as dataWindow from '../dataWindow'
 import * as quarantine from '../quarantine'
 import * as visitors from '../visitors'
+import * as botFilterRange from '../botFilterRange'
 
 const D1 = '2026-10-01'
 const D2 = '2026-10-07'
@@ -48,7 +49,7 @@ interface ReadCase {
 }
 
 const READS: ReadCase[] = [
-  // The five routes a share link is served (route class 'customer').
+  // The six routes a share link is served (route class 'customer').
   { name: 'stats.getStats', call: (s) => stats.getStats(s, D1, D2), rest: `/stats?${RANGE}` },
   { name: 'stats.getStats#period', call: (s) => stats.getStats(s, undefined, undefined, undefined, '7d'), rest: '/stats?period=7d' },
   { name: 'stats.getRealtime', call: (s) => stats.getRealtime(s), rest: '/realtime' },
@@ -57,6 +58,9 @@ const READS: ReadCase[] = [
   { name: 'stats.getDashboard#live', call: (s) => stats.getDashboard(s, D1, D1, 10, 'minute', undefined, undefined, 5), rest: '/dashboard?minutes=5&limit=10&interval=minute' },
   // The scroll-depth card's capture: the member route lives under /performance, the public one is the dashboard's.
   { name: 'performance.getPagePreview', call: (s) => performance.getPagePreview(s), rest: '/performance/page-preview', publicRest: '/page-preview' },
+  // The Bots widget's (the beta bots-widget): a share link is answered only while the site's team has the beta.
+  { name: 'botFilterRange.getBotFilterRange', call: (s) => botFilterRange.getBotFilterRange(s, D1, D2), rest: `/bot-filter/range?${RANGE}` },
+  { name: 'botFilterRange.getBotFilterRange#period', call: (s) => botFilterRange.getBotFilterRange(s, D1, D2, '7d'), rest: '/bot-filter/range?period=7d' },
 
   // Every other public route (class 'demo').
   { name: 'sites.getSite', call: (s) => sites.getSite(s), rest: '' },
@@ -82,6 +86,8 @@ const READS: ReadCase[] = [
   { name: 'stats.getGoalStats', call: (s) => stats.getGoalStats(s, D1, D2, 25), rest: `/goals/stats?${RANGE}&limit=25` },
   { name: 'stats.getCampaigns#live', call: (s) => stats.getCampaigns(s, D1, D1, 25, undefined, undefined, 5), rest: '/campaigns?minutes=5&limit=25' },
   { name: 'stats.getPagesTable', call: (s) => stats.getPagesTable(s, D1, D2, 500), rest: `/pages/table?${RANGE}&limit=500` },
+  { name: 'stats.getPagesTable#hours', call: (s) => stats.getPagesTable(s, D1, D1, 500, undefined, undefined, 'hours'), rest: `/pages/table?start_date=${D1}&end_date=${D1}&limit=500&include=hours` },
+  { name: 'stats.getPageScroll', call: (s) => stats.getPageScroll(s, '/pricing', 'device', D1, D2), rest: `/pages/scroll?${RANGE}&path=%2Fpricing&by=device` },
   { name: 'stats.getEventPropertyKeys', call: (s) => stats.getEventPropertyKeys(s, 'signup', D1, D2), rest: `/goals/signup/properties?${RANGE}` },
   { name: 'stats.getEventPropertyValues', call: (s) => stats.getEventPropertyValues(s, 'outbound_link', 'url', D1, D2, 20), rest: `/goals/outbound_link/properties/url?${RANGE}&limit=20` },
 
@@ -96,6 +102,8 @@ const READS: ReadCase[] = [
   { name: 'funnels.getFunnelBreakdown', call: (s) => funnels.getFunnelBreakdown(s, 'f1', 2, 'country', D1, D2), rest: `/funnels/f1/breakdown?step=2&dimension=country&${RANGE}` },
 
   { name: 'uptime.getUptimeStatus', call: (s) => uptime.getUptimeStatus(s, D1, D2), rest: `/uptime/status?${RANGE}` },
+  // All time is the one period an uptime read sends as a token; the dates stay behind (the server owns the span).
+  { name: 'uptime.getUptimeStatus', call: (s) => uptime.getUptimeStatus(s, D1, D2, 'all'), rest: '/uptime/status?period=all' },
   { name: 'uptime.getUptimeIncidents', call: (s) => uptime.getUptimeIncidents(s, D1, D2), rest: `/uptime/incidents?${RANGE}&limit=200` },
   { name: 'uptime.getUptimeResponseTimes', call: (s) => uptime.getUptimeResponseTimes(s, 'm1', D1, D2), rest: `/uptime/monitors/m1/response-times?${RANGE}` },
   { name: 'uptime.getMonitorChecks', call: (s) => uptime.getMonitorChecks(s, 'm1', 50), rest: '/uptime/monitors/m1/checks?limit=50' },
@@ -115,7 +123,7 @@ const READS: ReadCase[] = [
   { name: 'gsc.getGSCNewQueries', call: (s) => gsc.getGSCNewQueries(s, D1, D2), rest: `/gsc/new-queries?${RANGE}` },
   { name: 'gsc.getGSCTopCountries', call: (s) => gsc.getGSCTopCountries(s, D1, D2, 50, 0), rest: `/gsc/top-countries?${RANGE}&limit=50&offset=0` },
   { name: 'gsc.getGSCTopDevices', call: (s) => gsc.getGSCTopDevices(s, D1, D2), rest: `/gsc/top-devices?${RANGE}` },
-  { name: 'gsc.getGSCOpportunities', call: (s) => gsc.getGSCOpportunities(s, D1, D2, 50), rest: `/gsc/opportunities?${RANGE}&limit=50` },
+  { name: 'gsc.getGSCOpportunities', call: (s) => gsc.getGSCOpportunities(s, D1, D2, 50, 25), rest: `/gsc/opportunities?${RANGE}&limit=50&offset=25` },
   { name: 'gsc.getGSCQueryTrend', call: (s) => gsc.getGSCQueryTrend(s, 'privacy', D1, D2), rest: `/gsc/query-trend?query=privacy&${RANGE}` },
 
   { name: 'bing.getBingStatus', call: (s) => bing.getBingStatus(s), rest: '/integrations/bing/status' },
@@ -137,12 +145,13 @@ const MEMBER_ONLY_READS: Array<{ name: string; call: (id: string) => Promise<unk
   { name: 'sites.getSiteTeam', call: (id) => sites.getSiteTeam(id), rest: '/team' },
   { name: 'sites.getInstallStatus', call: (id) => sites.getInstallStatus(id), rest: '/install-status' },
   { name: 'sites.getIngestHealth', call: (id) => sites.getIngestHealth(id), rest: '/ingest-health' },
-  { name: 'sites.getTrafficStatus', call: (id) => sites.getTrafficStatus(id), rest: '/traffic-status' },
-  { name: 'quarantine.getQuarantineStats', call: (id) => quarantine.getQuarantineStats(id), rest: '/quarantine/stats' },
+  { name: 'quarantine.getBotFilterSummary', call: (id) => quarantine.getBotFilterSummary(id), rest: '/bot-filter' },
   { name: 'visitors.getVisitors', call: (id) => visitors.getVisitors(id, { startDate: D1, endDate: D2 }), rest: `/visitors?${RANGE}` },
   { name: 'visitors.getVisitorProfile', call: (id) => visitors.getVisitorProfile(id, 'v1', { startDate: D1, endDate: D2 }), rest: `/visitors/v1?${RANGE}` },
   { name: 'visitors.getVisitorVisits', call: (id) => visitors.getVisitorVisits(id, 'v1', { startDate: D1, endDate: D2 }), rest: `/visitors/v1/visits?${RANGE}` },
   { name: 'visitors.getVisitEvents', call: (id) => visitors.getVisitEvents(id, 'v1', 'k1', { startDate: D1, endDate: D2 }), rest: `/visitors/v1/visits/k1/events?${RANGE}` },
+  // The new Visitors page's strip (beta, 20-11-2026): a member read like the roster's.
+  { name: 'visitors.getVisitorsSummary', call: (id) => visitors.getVisitorsSummary(id, { startDate: D1, endDate: D2 }), rest: `/visitors/summary?${RANGE}` },
 ]
 
 let fetchSpy: ReturnType<typeof vi.fn>
@@ -221,10 +230,8 @@ describe('a read with no public route refuses a public ref at compile time', () 
     void sites.getInstallStatus(ref)
     // @ts-expect-error member-only: ingest health is not public
     void sites.getIngestHealth(ref)
-    // @ts-expect-error member-only: traffic status is not public
-    void sites.getTrafficStatus(ref)
-    // @ts-expect-error member-only: quarantine is not public
-    void quarantine.getQuarantineStats(ref)
+    // @ts-expect-error member-only: the bot filter's counts are not public
+    void quarantine.getBotFilterSummary(ref)
     // @ts-expect-error member-only: Visitors is never public
     void visitors.getVisitors(ref, {})
     // @ts-expect-error a write: a goal is created by a member only
@@ -267,7 +274,7 @@ describe('every function of the site API modules is classified', () => {
     ...MEMBER_ONLY_READS.map((r) => r.name),
     ...WRITES_AND_OTHERS,
   ])
-  const modules = { stats, sites, journeys, funnels, uptime, performance, bing, bunny, gsc, goals, dataWindow, quarantine, visitors }
+  const modules = { stats, sites, journeys, funnels, uptime, performance, bing, bunny, gsc, goals, dataWindow, quarantine, visitors, botFilterRange }
 
   it('leaves no exported function unclassified', () => {
     const unclassified: string[] = []

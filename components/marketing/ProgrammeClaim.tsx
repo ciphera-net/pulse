@@ -5,9 +5,10 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { ArrowRightIcon, Button } from '@ciphera-net/facet'
 import apiRequest, { ApiError } from '@/lib/api/client'
+import { formatSiteCount, getSitesLimitForPlan } from '@/lib/plans'
 import { useTeamState } from '@/lib/hooks/useTeamState'
 
-// The claim leg of the open-source plan (design doc §4c): the approval email
+// The claim leg of the free programmes' plans (open source, startups, nonprofits) (design doc §4c): the approval email
 // links here with a single-use token; claiming attaches the caller's
 // workspace and grants the plan.
 //
@@ -21,18 +22,35 @@ import { useTeamState } from '@/lib/hooks/useTeamState'
 // the backend answers, so every word on the page can be right up front —
 // the plan-agnostic copy this page briefly shipped with was wrong: a startup
 // following /startups/claim must never read "Open Source plan".
-export type Programme = 'opensource' | 'startups'
+export type Programme = 'opensource' | 'startups' | 'nonprofit'
 
-const PROGRAMME_COPY: Record<Programme, { eyebrow: string; plan: string; terms: string }> = {
+// A granted plan's sites, read from the plan table so this page cannot state a limit the plan does not have. A
+// programme the table does not cap is a fault in the table, and it fails here instead of printing a wrong number.
+function sitesOf(programme: Programme): string {
+  const limit = getSitesLimitForPlan(programme)
+  if (limit === null) throw new Error(`the ${programme} plan has no site limit`)
+  return formatSiteCount(limit)
+}
+
+const PROGRAMME_COPY: Record<Programme, { eyebrow: string; plan: string; heading: string; terms: string }> = {
   opensource: {
     eyebrow: 'Open source',
     plan: 'Open Source plan',
-    terms: 'five sites, 100,000 pageviews a month, 2-year retention, every feature, €0.',
+    heading: 'open-source',
+    terms: `${sitesOf('opensource')}, 100,000 events a month, 2-year retention, every feature, €0.`,
   },
   startups: {
     eyebrow: 'Startups',
     plan: 'Startups plan',
-    terms: 'five sites, 100,000 pageviews a month, 2-year retention, every feature, €0 for a year.',
+    heading: 'startups',
+    terms: `${sitesOf('startups')}, 100,000 events a month, 2-year retention, every feature, €0 for a year.`,
+  },
+  nonprofit: {
+    eyebrow: 'Nonprofits',
+    plan: 'Nonprofit plan',
+    heading: 'nonprofit',
+    terms:
+      `${sitesOf('nonprofit')}, 100,000 events a month, 2-year retention, every feature, €0 for as long as your organisation qualifies, with a yearly check-in.`,
   },
 }
 
@@ -68,7 +86,7 @@ export function ClaimInner({ programme }: { programme: Programme }) {
         setError(
           err instanceof Error
             ? err.message
-            : 'Something went wrong — try again, or reply to the approval email.'
+            : 'Something went wrong. Try again, or reply to the approval email.'
         )
       }
     }
@@ -79,7 +97,7 @@ export function ClaimInner({ programme }: { programme: Programme }) {
       <div className="mx-auto max-w-2xl px-6 py-20 sm:py-28">
         <p className="text-xs text-muted-foreground">Pulse · {copy.eyebrow}</p>
         <h1 className="mt-6 font-display text-4xl font-bold leading-[1.05] tracking-tight text-foreground sm:text-5xl">
-          {state === 'done' ? 'The plan is yours.' : `Claim the ${programme === 'startups' ? 'startups' : 'open-source'} plan.`}
+          {state === 'done' ? 'The plan is yours.' : `Claim the ${copy.heading} plan.`}
         </h1>
 
         {state === 'done' ? (
@@ -104,11 +122,11 @@ export function ClaimInner({ programme }: { programme: Programme }) {
           <>
             <p className="mt-6 text-base leading-relaxed text-muted-foreground">
               This link came with your approval email. Claiming attaches the{' '}
-              {copy.plan} to the account you&rsquo;re signed in to: {copy.terms}
+              {copy.plan} to the account you&apos;re signed in to: {copy.terms}
             </p>
             {!token && (
               <p className="mt-4 text-sm text-red-500" role="alert">
-                The link is missing its token — open the full link from the
+                The link is missing its token. Open the full link from the
                 approval email.
               </p>
             )}
@@ -129,8 +147,8 @@ export function ClaimInner({ programme }: { programme: Programme }) {
               )}
             </div>
             <p className="mt-6 text-xs text-muted-foreground">
-              No account yet? Sign up free first — then come back to this
-              link. Stuck? Reply to the approval email; a human reads it.
+              No account yet? Sign up free first, then come back to this
+              link. Stuck? Reply to the approval email. A human reads it.
             </p>
           </>
         )}

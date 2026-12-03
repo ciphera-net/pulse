@@ -1,26 +1,14 @@
 /**
- * Reusable skeleton loading primitives and composites for Pulse.
- * All skeletons follow the design-system pattern:
- *   animate-pulse + bg-neutral-800 + rounded
+ * The skeletons of Pulse's pages: the composites, each made of the pieces in ./skeleton/primitives.
+ *
+ * A piece is a dithered bar with an orange band sweeping across it (lib/skeleton/dither.ts), for every reader since
+ * 15-11-2026. The composites here only place pieces.
  */
-
-const SK = 'animate-skeleton-fade bg-neutral-800'
+import { DashboardFrameSkeleton } from './skeleton/DashboardFrameSkeleton'
+import { SkeletonCard, SkeletonCircle, SkeletonLine } from './skeleton/primitives'
 
 export { useMinimumLoading, useSkeletonFade } from './useMinimumLoading'
-
-// ─── Primitives ──────────────────────────────────────────────
-
-export function SkeletonLine({ className = '' }: { className?: string }) {
-  return <div className={`${SK} rounded-none ${className}`} />
-}
-
-export function SkeletonCircle({ className = '' }: { className?: string }) {
-  return <div className={`${SK} rounded-full ${className}`} />
-}
-
-export function SkeletonCard({ className = '' }: { className?: string }) {
-  return <div className={`${SK} rounded-none ${className}`} />
-}
+export { SkeletonBar, SkeletonCard, SkeletonCircle, SkeletonLine, useSkeletonBar } from './skeleton/primitives'
 
 // ─── List skeleton (icon + two text lines per row) ───────────
 
@@ -120,50 +108,13 @@ export function ChartSkeleton() {
 
 // ─── Full dashboard skeleton ─────────────────────────────────
 
+/**
+ * The dashboard's skeleton: the new frame's shape, for every reader since 15-11-2026 (the members' dashboard went to
+ * everyone, and public pages draw the frame too). Today's shape and the stylesheet's choice between the two are
+ * gone with it.
+ */
 export function DashboardSkeleton() {
-  return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8">
-      {/* Header */}
-      <div className="mb-8">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-4">
-            <div>
-              <SkeletonLine className="h-8 w-48 mb-2" />
-              <SkeletonLine className="h-4 w-32" />
-            </div>
-            <SkeletonLine className="h-8 w-40 rounded-none" />
-          </div>
-          <div className="flex items-center gap-2">
-            <SkeletonLine className="h-10 w-24 rounded-none" />
-            <SkeletonLine className="h-10 w-36 rounded-none" />
-          </div>
-        </div>
-      </div>
-
-      {/* Chart */}
-      <div className="mb-8">
-        <ChartSkeleton />
-      </div>
-
-      {/* Widget grid (2 cols) */}
-      <div className="grid gap-6 lg:grid-cols-2 mb-8">
-        <WidgetSkeleton />
-        <WidgetSkeleton />
-      </div>
-      <div className="grid gap-6 lg:grid-cols-2 mb-8">
-        <WidgetSkeleton />
-        <WidgetSkeleton />
-      </div>
-
-      {/* Campaigns table */}
-      <div className="mb-8">
-        <div className="bg-neutral-900 border border-neutral-800 rounded-none p-6">
-          <SkeletonLine className="h-6 w-32 mb-4" />
-          <TableSkeleton rows={7} cols={5} />
-        </div>
-      </div>
-    </div>
-  )
+  return <DashboardFrameSkeleton />
 }
 
 // ─── Journeys page skeleton ─────────────────────────────────
@@ -350,7 +301,7 @@ export function FunnelDetailSkeleton() {
   )
 }
 
-// ─── Sites list skeleton (home dashboard / Fleet Deck) ──────
+// ─── Sites list skeleton (home dashboard / Your Sites) ──────
 
 export function SitesListSkeleton({ rows = 4 }: { rows?: number }) {
   return (

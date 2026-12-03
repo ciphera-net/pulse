@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback, useLayoutEffect } from 'react'
+import { useState, useRef, useEffect, useCallback, useLayoutEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { cn } from '@ciphera-net/facet'
@@ -9,6 +9,13 @@ export interface SelectOption {
   value: string
   label: string
   divider?: boolean
+  /** Drawn before the label, in the list and on the closed field when this option is picked (16 px, muted). */
+  icon?: ReactNode
+}
+
+/** An option's icon in its 16 px slot, in the muted ink the app gives icons beside text. */
+function OptionIcon({ icon }: { icon: ReactNode }) {
+  return <span className="flex h-4 w-4 shrink-0 items-center justify-center text-neutral-500 [&>img]:h-4 [&>img]:w-4 [&>svg]:h-4 [&>svg]:w-4" aria-hidden="true">{icon}</span>
 }
 
 export interface SelectProps {
@@ -194,8 +201,9 @@ export default function Select({
         aria-expanded={isOpen}
         aria-activedescendant={isOpen ? highlightedId : undefined}
       >
-        <span className={cn('truncate', !selectedOption && placeholder ? 'text-muted-foreground' : '')}>
-          {displayLabel}
+        <span className={cn('flex min-w-0 items-center gap-2', !selectedOption && placeholder ? 'text-muted-foreground' : '')}>
+          {selectedOption?.icon && <OptionIcon icon={selectedOption.icon} />}
+          <span className="truncate">{displayLabel}</span>
         </span>
         <svg
           className={cn(
@@ -220,8 +228,17 @@ export default function Select({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.15 }}
-                className="fixed bg-popover border border-border rounded-none shadow-lg z-[300] overflow-y-auto py-1"
+                // No padding, and a divider with no margin: a menu's rows reach its edges (the rule is written at
+                // the date picker's rows, components/ui/DateRangePicker.tsx).
+                data-menu-list=""
+                // A panel drawn on the body, outside any dialog's box (./dialog.tsx treats a press in it as the
+                // dialog's own).
+                data-floating-panel=""
+                className="fixed glass-panel border border-white/[0.08] rounded-none shadow-lg z-[300] overflow-y-auto"
                 style={{
+                  // A modal dialog switches pointer events off on the body, and this panel is a child of the body:
+                  // without this it took no press inside a dialog (03-12-2026, the funnel editor's Type list).
+                  pointerEvents: 'auto',
                   left: coords.left,
                   width: coords.width,
                   minWidth: Math.max(coords.width, 140),
@@ -232,7 +249,7 @@ export default function Select({
                 role="listbox"
               >
                 {options.map((option, index) => option.divider ? (
-                  <div key={`divider-${index}`} className="my-1 border-t border-border" role="separator" />
+                  <div key={`divider-${index}`} className="border-t border-border" role="separator" />
                 ) : (
                   <button
                     type="button"
@@ -253,7 +270,10 @@ export default function Select({
                       highlightedIndex === index && 'bg-accent'
                     )}
                   >
-                    <span className="truncate">{option.label}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      {option.icon && <OptionIcon icon={option.icon} />}
+                      <span className="truncate">{option.label}</span>
+                    </span>
                     {value === option.value && (
                       <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />

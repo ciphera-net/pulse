@@ -7,6 +7,9 @@ import {
   filterLabel,
   DIMENSIONS,
   OPERATORS,
+  canMatchAny,
+  modeFor,
+  parseFilterMode,
   type DimensionFilter,
 } from '../filters'
 
@@ -199,6 +202,12 @@ describe('filterLabel', () => {
     expect(filterLabel(f)).toBe('custom_dim contains foo')
   })
 
+  it('names the two dimensions only a Locations row can set', () => {
+    // Without a label the pill showed the raw keys: "language is en-US", "timezone is Europe/Brussels".
+    expect(filterLabel({ dimension: 'language', operator: 'is', values: ['en-US'] })).toBe('Language is en-US')
+    expect(filterLabel({ dimension: 'timezone', operator: 'is', values: ['Europe/Brussels'] })).toBe('Timezone is Europe/Brussels')
+  })
+
   it('uses readable operator labels', () => {
     const f: DimensionFilter = { dimension: 'page', operator: 'not_contains', values: ['/admin'] }
     expect(filterLabel(f)).toBe('Page does not contain /admin')
@@ -214,5 +223,101 @@ describe('constants', () => {
 
   it('OPERATORS includes all four types', () => {
     expect(OPERATORS).toEqual(['is', 'is_not', 'contains', 'not_contains'])
+  })
+})
+
+describe('the event filter kinds (R45)', () => {
+  it('writes and reads a property kind with its key escaped, the event lower-cased', async () => {
+    const { eventPropertyKind, eventPropertyOf, isEventKind, OUTBOUND_KIND } = await import('../filters')
+    const kind = eventPropertyKind('Signup', 'a:b,c|d;e%f')
+    expect(kind).toBe('event_property:signup:a:b%2Cc%7Cd%3Be%25f')
+    expect(eventPropertyOf(kind)).toEqual({ event: 'signup', key: 'a:b,c|d;e%f' })
+    expect(OUTBOUND_KIND).toBe('event_property:outbound_link:url')
+    expect(isEventKind('event')).toBe(true)
+    expect(isEventKind(kind)).toBe(true)
+    expect(isEventKind('event_name')).toBe(false)
+    expect(isEventKind('event_property:signup')).toBe(false)
+    expect(isEventKind('event_property::plan')).toBe(false)
+    expect(isEventKind('event_property:signup:')).toBe(false)
+  })
+
+  it('round-trips through the address exactly as the server parses it', async () => {
+    const { eventPropertyKind } = await import('../filters')
+    const filters: DimensionFilter[] = [
+      { dimension: 'country', operator: 'is', values: ['NO'] },
+      { dimension: 'event', operator: 'is_not', values: ['signup', 'purchase'] },
+      { dimension: eventPropertyKind('signup', 'plan;tier'), operator: 'is', values: ['pro,annual'] },
+    ]
+    const raw = serializeFilters(filters)
+    expect(raw).toBe('v2:country|is|NO,event|is_not|signup;purchase,event_property:signup:plan%3Btier|is|pro%2Cannual')
+    expect(parseFiltersFromURL(raw)).toEqual(filters)
+  })
+
+  it('reads an old event_name as an event, lower-cased, and leaves the rest alone', async () => {
+    const { readEventNameAsEvent } = await import('../filters')
+    const filters: DimensionFilter[] = [
+      { dimension: 'event_name', operator: 'contains', values: ['Sign'] },
+      { dimension: 'page', operator: 'is', values: ['/Pricing'] },
+    ]
+    expect(readEventNameAsEvent(filters)).toEqual([
+      { dimension: 'event', operator: 'contains', values: ['sign'] },
+      { dimension: 'page', operator: 'is', values: ['/Pricing'] },
+    ])
+    const none: DimensionFilter[] = [{ dimension: 'page', operator: 'is', values: ['/'] }]
+    expect(readEventNameAsEvent(none)).toBe(none)
+  })
+
+  it('names the kinds as a pill reads them', async () => {
+    const { eventPropertyKind, kindLabel, OUTBOUND_KIND } = await import('../filters')
+    expect(kindLabel('event')).toBe('Event')
+    expect(kindLabel(OUTBOUND_KIND)).toBe('Outbound link')
+    expect(kindLabel(eventPropertyKind('signup', 'plan'), (e) => (e === 'signup' ? 'Sign-ups' : e))).toBe('Sign-ups: plan')
+    expect(filterLabel({ dimension: OUTBOUND_KIND, operator: 'is', values: ['shop.example/cart'] })).toBe('Outbound link is shop.example/cart')
+    expect(filterLabel({ dimension: eventPropertyKind('signup', 'plan'), operator: 'is_not', values: ['pro'] })).toBe('signup: plan is not pro')
+  })
+})
+
+// Match any (R65 of 16-11-2026): the mode travels inside the filters string, in front of the version.
+describe('Match any', () => {
+  const germany: DimensionFilter = { dimension: 'country', operator: 'is', values: ['DE'] }
+  const google: DimensionFilter = { dimension: 'referrer', operator: 'is', values: ['google'] }
+  const signup: DimensionFilter = { dimension: 'event', operator: 'is', values: ['signup'] }
+  const oldEvent: DimensionFilter = { dimension: 'event_name', operator: 'is', values: ['signup'] }
+
+  it('writes any: in front of the version, and leaves Match all byte for byte as it was', () => {
+    expect(serializeFilters([germany, google])).toBe('v2:country|is|DE,referrer|is|google')
+    expect(serializeFilters([germany, google], 'all')).toBe('v2:country|is|DE,referrer|is|google')
+    expect(serializeFilters([germany, google], 'any')).toBe('any:v2:country|is|DE,referrer|is|google')
+  })
+
+  it('reads the mode and the filters apart, and the two round-trip', () => {
+    const text = serializeFilters([germany, google], 'any')
+    expect(parseFilterMode(text)).toBe('any')
+    expect(parseFiltersFromURL(text)).toEqual([germany, google])
+    expect(parseFilterMode('v2:country|is|DE,referrer|is|google')).toBe('all')
+    expect(parseFilterMode('')).toBe('all')
+    expect(parseFilterMode(null)).toBe('all')
+  })
+
+  it('takes any: only in front of the version', () => {
+    // A legacy (unversioned) string that starts with "any:" is a dimension the allowlist refuses, never a mode.
+    expect(parseFilterMode('any:country|is|DE')).toBe('all')
+    expect(parseFiltersFromURL('any:country|is|DE')).toEqual([{ dimension: 'any:country', operator: 'is', values: ['DE'] }])
+  })
+
+  it('one filter says the same under both, so it is written as Match all', () => {
+    expect(canMatchAny([germany])).toBe(false)
+    expect(modeFor([germany], 'any')).toBe('all')
+    expect(serializeFilters([germany], 'any')).toBe('v2:country|is|DE')
+  })
+
+  it('an event filter keeps the set on Match all: the server refuses Any beside one', () => {
+    for (const event of [signup, oldEvent]) {
+      expect(canMatchAny([germany, google, event])).toBe(false)
+      expect(modeFor([germany, google, event], 'any')).toBe('all')
+      expect(serializeFilters([germany, event], 'any').startsWith('v2:')).toBe(true)
+    }
+    expect(canMatchAny([germany, google])).toBe(true)
+    expect(modeFor([germany, google], 'any')).toBe('any')
   })
 })

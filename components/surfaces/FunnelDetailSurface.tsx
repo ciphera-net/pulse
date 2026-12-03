@@ -13,7 +13,7 @@ import { useUrlDateRange } from '@/lib/hooks/useUrlDateRange'
 import { fetchableRange, serverResolvedPeriod } from '@/lib/dashboard/resolveRange'
 import { previousDateRange } from '@/lib/hooks/periodUrl'
 import { useFilterSuggestions } from '@/lib/hooks/useFilterSuggestions'
-import { type DimensionFilter, serializeFilters, parseFiltersFromURL } from '@/lib/filters'
+import { type DimensionFilter, serializeFilters, parseFiltersFromURL, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import FilterButton from '@/components/dashboard/FilterButton'
 import FilterPills from '@/components/dashboard/FilterPills'
 import FilterBuilder from '@/components/dashboard/filter/FilterBuilder'
@@ -36,6 +36,7 @@ import { DeleteFunnelDialog } from '@/components/funnels/DeleteFunnelDialog'
 import { useCan } from '@/lib/auth/permissions'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { canWrite, scopeHref, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
+import { useFeature } from '@/lib/features'
 
 // ---------------------------------------------------------------------------
 // Funnel detail (31-08 overhaul, "tall columns"): ONE panel carries the
@@ -47,8 +48,10 @@ import { canWrite, scopeHref, servesPage, useSiteScope, type SiteScope } from '@
 
 function HeaderDelta({ change }: { change: PctChangeResult }) {
   if (!change || change.type === 'new') return null
-  const positive = change.value > 0
   const unit = change.type === 'pp' ? 'pp' : '%'
+  // A change that rounds to nothing has no direction: a grey 0, as RailDelta draws it.
+  if (change.value === 0) return <span className="text-xs tabular-nums text-neutral-500" data-change-zero="">0{unit}</span>
+  const positive = change.value > 0
   return (
     <span className={`text-xs tabular-nums ${positive ? 'text-green-400' : 'text-red-400'}`}>
       {positive ? '↑ ' : '↓ '}
@@ -74,8 +77,33 @@ function FunnelNotAvailable() {
  */
 export default function FunnelDetailSurface({ funnelId }: { funnelId: string }) {
   const scope = useSiteScope()
+  // Under the new Funnels page (beta new-funnels) a funnel has no page of its own: its old address opens the list
+  // with that funnel open, the range and filters kept (R141 (1)).
+  const beta = useFeature('new-funnels')
   if (!servesPage(scope, 'funnels')) return <NotShared scope={scope} />
+  if (beta === null) return <FunnelDetailSkeleton />
+  if (beta) return <OpenInList scope={scope} funnelId={funnelId} />
   return <FunnelDetail scope={scope} funnelId={funnelId} />
+}
+
+function OpenInList({ scope, funnelId }: { scope: SiteScope; funnelId: string }) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  useEffect(() => {
+    router.replace(listAddressFor(scope, funnelId, searchParams.toString()))
+  }, [router, scope, funnelId, searchParams])
+  return <FunnelDetailSkeleton />
+}
+
+/**
+ * The list's address with a funnel open, from a funnel page's own query: its range and filters stay, `?step=` (the old
+ * page's pressed step) goes, and `open` names the funnel. Pure, for its test.
+ */
+export function listAddressFor(scope: Pick<SiteScope, 'basePath'>, funnelId: string, query: string): string {
+  const q = new URLSearchParams(query)
+  q.delete('step')
+  q.set('open', funnelId)
+  return scopeHref(scope, 'funnels', `?${q.toString()}`)
 }
 
 function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string }) {
@@ -106,9 +134,10 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
   const allPeriod = serverResolvedPeriod(periodReady, period)
 
   // ── Dashboard filter system, URL-synced with the dashboard's exact codec ──
+  // An old address's event_name filter reads as an event (R45), as on the dashboard.
   const [filters, setFilters] = useState<DimensionFilter[]>(() => {
     const raw = searchParams.get('filters')
-    return raw ? parseFiltersFromURL(raw) : []
+    return raw ? readEventNameAsEvent(parseFiltersFromURL(raw)) : []
   })
   const filtersParam = useMemo(() => serializeFilters(filters), [filters])
 
@@ -120,6 +149,12 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
   }, [filtersParam])
 
   const handleAddFilter = useCallback((filter: DimensionFilter) => {
+    // The server reads at most two event filters, and a breakdown row's press (its entry event) comes here without
+    // passing the filter builder's own check: refused with its words, never sent to be refused, as on the dashboard.
+    if (!eventFilterRoomFor(filter, filters)) {
+      toast.error(TOO_MANY_EVENT_FILTERS)
+      return
+    }
     setFilters(prev => {
       const isDuplicate = prev.some(
         f => f.dimension === filter.dimension && f.operator === filter.operator && f.values.join(';') === filter.values.join(';')
@@ -127,7 +162,7 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
       if (isDuplicate) return prev
       return [...prev, filter]
     })
-  }, [])
+  }, [filters])
   const handleFilterApply = useCallback((filter: DimensionFilter, editingIndex: number | null) => {
     if (editingIndex !== null) {
       setFilters(prev => prev.map((f, i) => (i === editingIndex ? filter : f)))
@@ -156,13 +191,16 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
 
   // All time has no previous period — nothing precedes the whole of history.
   const prevRange = useMemo(() => (period === 'all' ? null : previousDateRange(fetchRange)), [fetchRange, period])
-  const { data: prevStats } = useFunnelStats(
+  const { data: prevStatsRead } = useFunnelStats(
     siteId,
     funnelId,
     prevRange?.start ?? '',
     prevRange?.end ?? '',
     filtersParam || undefined,
   )
+  // With no period before, nothing is compared, whatever the read held for the last range (its keepPreviousData
+  // carries the last answer over a null key), as the Pages page gates its own.
+  const prevStats = prevRange ? prevStatsRead : undefined
 
   const [modalOpen, setModalOpen] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -397,6 +435,7 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
                 apiPeriod={allPeriod}
                 filters={filtersParam || undefined}
                 editEpoch={editEpoch}
+                onFilter={handleAddFilter}
               />
             </div>
             <div className="mt-3">

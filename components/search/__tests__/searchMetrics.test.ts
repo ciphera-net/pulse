@@ -1,3 +1,4 @@
+import { formatDateShortUTC } from '@/lib/utils/formatDate'
 import { describe, expect, it } from 'vitest'
 import {
   parseActiveMetrics,
@@ -5,8 +6,7 @@ import {
   serializeActiveSubset,
   type MetricKey,
   serializeActiveMetrics,
-  rollupSeries,
-  parseGranularity,
+  dailySeries,
 } from '../searchMetrics'
 import { parseSort, serializeSort, sortRows } from '../tableSort'
 import type { GSCDailyTotal } from '@/lib/api/gsc'
@@ -20,75 +20,64 @@ const day = (date: string, clicks: number, impressions: number, position: number
 })
 
 describe('parseActiveMetrics / serializeActiveMetrics', () => {
-  it('defaults to clicks+impressions', () => {
-    expect(parseActiveMetrics(null)).toEqual(['clicks', 'impressions'])
-    expect(parseActiveMetrics('bogus,also-bogus')).toEqual(['clicks', 'impressions'])
+  // All four drawn alike by default (03-12-2026, R168); Click rate and Position were closed behind "Show".
+  it('defaults to all four figures', () => {
+    expect(parseActiveMetrics(null)).toEqual(['clicks', 'impressions', 'ctr', 'position'])
+    expect(parseActiveMetrics('bogus,also-bogus')).toEqual(['clicks', 'impressions', 'ctr', 'position'])
   })
 
   it('normalizes order to the metric order', () => {
     expect(parseActiveMetrics('position,clicks')).toEqual(['clicks', 'position'])
   })
 
-  it('keeps the default set out of the URL', () => {
-    expect(serializeActiveMetrics(['impressions', 'clicks'])).toBeNull()
+  it('keeps the default set out of the URL, and an old link with two figures still draws those two', () => {
+    expect(serializeActiveMetrics(['position', 'impressions', 'ctr', 'clicks'])).toBeNull()
     expect(serializeActiveMetrics(['clicks', 'position'])).toBe('clicks,position')
+    expect(serializeActiveMetrics(['clicks', 'impressions'])).toBe('clicks,impressions')
+    expect(parseActiveMetrics('clicks,impressions')).toEqual(['clicks', 'impressions'])
   })
 })
 
-describe('parseGranularity', () => {
-  it('accepts weekly/monthly, falls back to daily', () => {
-    expect(parseGranularity('weekly')).toBe('weekly')
-    expect(parseGranularity('monthly')).toBe('monthly')
-    expect(parseGranularity('hourly')).toBe('daily')
-    expect(parseGranularity(null)).toBe('daily')
-  })
-})
-
-describe('rollupSeries', () => {
-  // 2026-08-03 is a Monday; 08-09 a Sunday; 08-10 the next Monday.
+describe('dailySeries', () => {
   const daily = [
     day('2026-08-03', 2, 100, 4.0),
     day('2026-08-09', 1, 50, 10.0),
     day('2026-08-10', 3, 300, 8.0),
   ]
 
-  it('daily is a passthrough with parsed dates', () => {
-    const out = rollupSeries(daily, 'daily')
-    expect(out).toHaveLength(3)
+  // Days for every range, as the dashboard draws them (03-12-2026, R167): no weeks or months.
+  it('is one point a day, in date order', () => {
+    const out = dailySeries([daily[2], daily[0], daily[1]])
+    expect(out.map((p) => p.date.toISOString().slice(0, 10))).toEqual(['2026-08-03', '2026-08-09', '2026-08-10'])
     expect(out[0].clicks).toBe(2)
     expect(out[0].position).toBe(4.0)
+    expect(out[0].ctr).toBeCloseTo(2 / 100)
   })
 
-  it('weekly buckets on Mondays and weights position by impressions', () => {
-    const out = rollupSeries(daily, 'weekly')
-    expect(out).toHaveLength(2)
-    // Week of Mon 03-08: days 03 + 09
+  it('sums a day the read repeats, with the click rate from the sums and the position weighted by impressions', () => {
+    const out = dailySeries([day('2026-08-03', 2, 100, 4.0), day('2026-08-03', 1, 50, 10.0)])
+    expect(out).toHaveLength(1)
     expect(out[0].clicks).toBe(3)
     expect(out[0].impressions).toBe(150)
     expect(out[0].ctr).toBeCloseTo(3 / 150)
-    // Weighted: (4*100 + 10*50) / 150 = 6.0 — a plain mean would say 7.0
+    // Weighted: (4*100 + 10*50) / 150 = 6.0; a plain mean would say 7.0
     expect(out[0].position).toBeCloseTo(6.0)
-    // Week of Mon 10-08
-    expect(out[1].clicks).toBe(3)
   })
 
-  it('monthly buckets on the 1st', () => {
-    const out = rollupSeries([...daily, day('2026-07-30', 5, 500, 2.0)], 'monthly')
+  // 03-12-2026 (S-F1): a day's Date is its UTC midnight, so the chart's UTC axis and card name the day Google named,
+  // wherever the reader is. It was local midnight, the day before in UTC east of UTC: every date read a day early in
+  // Europe. This file also runs at UTC+14 (test:tz-positive), where local midnight is the previous day in UTC.
+  it('names each day as Google named it, wherever the reader is', () => {
+    const out = dailySeries([day('2026-12-01', 1, 10, 3.0), day('2026-12-07', 1, 10, 3.0)])
+    expect(out[0].date.toISOString()).toBe('2026-12-01T00:00:00.000Z')
+    expect(formatDateShortUTC(out[0].date).startsWith('01/12')).toBe(true)
+  })
+
+  it('a day with no position stays null, never 0', () => {
+    const out = dailySeries([day('2026-08-03', 2, 100, null), day('2026-08-04', 1, 50, null)])
     expect(out).toHaveLength(2)
-    expect(out[0].date.getMonth()).toBe(6) // July
-    expect(out[1].clicks).toBe(6)
-  })
-
-  it('a bucket with no position days stays null — never 0', () => {
-    const out = rollupSeries([day('2026-08-03', 2, 100, null), day('2026-08-04', 1, 50, null)], 'weekly')
-    expect(out).toHaveLength(1)
     expect(out[0].position).toBeNull()
-    expect(out[0].clicks).toBe(3)
-  })
-
-  it('mixed null/known position weights only the known days', () => {
-    const out = rollupSeries([day('2026-08-03', 2, 100, null), day('2026-08-04', 1, 50, 8.0)], 'weekly')
-    expect(out[0].position).toBeCloseTo(8.0)
+    expect(out[1].position).toBeNull()
   })
 })
 

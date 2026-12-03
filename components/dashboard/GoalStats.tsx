@@ -10,6 +10,9 @@ import type { GoalCountStat } from '@/lib/api/stats'
 import { getEventPropertyKeys, getEventPropertyValues, type EventPropertyKey, type EventPropertyValue } from '@/lib/api/stats'
 import { useSiteRef } from '@/lib/scope/SiteScope'
 import { docsUrl } from '@/lib/docs'
+import { DIMENSION_ROW } from '@/components/dashboard/MetricRowStat'
+import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
+import { CardFooter } from '@/lib/dashboard/frame'
 
 interface GoalStatsProps {
   goalCounts: GoalCountStat[]
@@ -25,6 +28,13 @@ interface GoalStatsProps {
   memberFeatures?: boolean
   /** Realtime mode's rolling window in minutes (PULSE-192): the property breakdown uses it instead of the dates. */
   liveMinutes?: number
+  /**
+   * The page's filters, as the dashboard read was given them. The rows here are already filtered (the server
+   * applies them to the list); an opened event's property reads take the same string, so its values add up to
+   * the count its row shows. Without it they were the whole site's under any filter (found 15-11-2026: a row
+   * read 1,217 and the values under it added up to 2,019).
+   */
+  filters?: string
 }
 
 interface PropertyCache {
@@ -44,22 +54,30 @@ export function goalLabel(row: Pick<GoalCountStat, 'event_name' | 'display_name'
   return row.display_name ?? row.event_name.replace(/_/g, ' ')
 }
 
-export default function GoalStats({ goalCounts, siteId, dateRange, bare = false, memberFeatures = true, liveMinutes }: GoalStatsProps) {
+export default function GoalStats({ goalCounts, siteId, dateRange, bare = false, memberFeatures = true, liveMinutes, filters }: GoalStatsProps) {
   // The drill-down reads the property lists directly, not through a hook, so it resolves the read itself: on /demo
   // these are the public routes, for a member the member ones (PUL-34).
+  //
+  // Today's arrangement only: in the new dashboard frame the Events block is components/dashboard/events/EventsBlock.tsx.
   const site = useSiteRef(siteId)
-  const list = (goalCounts || []).slice(0, LIMIT)
-  const hasData = list.length > 0
+  // Every event the range has, seven to a page. The card used to stop at the seventh with no way to the rest, so a
+  // site with more events than that could not see them anywhere (14-11-2026). The pager is the other blocks' own.
+  const all = goalCounts || []
+  const pageCount = Math.max(1, Math.ceil(all.length / LIMIT))
+  // What the list and its opened rows describe: one window under one set of filters.
+  const windowKey = `${liveMinutes != null ? `live:${liveMinutes}` : `${dateRange.start}|${dateRange.end}`}|${filters ?? ''}`
+  const [page, setPage] = useCardPage(windowKey, pageCount)
+  const list = all.slice((page - 1) * LIMIT, page * LIMIT)
+  const hasData = all.length > 0
   const emptySlots = Math.max(0, LIMIT - list.length)
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [propertyCache, setPropertyCache] = useState<Record<string, PropertyCache>>({})
 
-  // The breakdowns describe ONE window. When the window changes (another range, or
-  // entering/leaving realtime), what was fetched for the old one is dropped rather than
-  // shown under the new one (PULSE-192). Adjusted during render, React's pattern for
+  // The breakdowns describe ONE window under ONE set of filters. When either changes (another
+  // range, entering/leaving realtime, a filter added or taken away), what was fetched for the
+  // old one is dropped rather than shown under the new one (PULSE-192). Adjusted during render, React's pattern for
   // state derived from props, so no frame shows the old window's rows.
-  const windowKey = liveMinutes != null ? `live:${liveMinutes}` : `${dateRange.start}|${dateRange.end}`
   const [cachedWindow, setCachedWindow] = useState(windowKey)
   if (cachedWindow !== windowKey) {
     setCachedWindow(windowKey)
@@ -72,9 +90,9 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
       const next = new Set(prev)
       if (next.has(eventName)) {
         next.delete(eventName)
-      } else {
-        next.add(eventName)
+        return next
       }
+      next.add(eventName)
       return next
     })
 
@@ -88,13 +106,13 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
       }))
 
       try {
-        const keys = await getEventPropertyKeys(site, eventName, dateRange.start, dateRange.end, liveMinutes)
+        const keys = await getEventPropertyKeys(site, eventName, dateRange.start, dateRange.end, liveMinutes, filters)
         const values: Record<string, EventPropertyValue[]> = {}
 
         // Fetch all property values in parallel
         await Promise.all(
           keys.map(async (k) => {
-            const vals = await getEventPropertyValues(site, eventName, k.key, dateRange.start, dateRange.end, 20, undefined, liveMinutes)
+            const vals = await getEventPropertyValues(site, eventName, k.key, dateRange.start, dateRange.end, 20, undefined, liveMinutes, filters)
             values[k.key] = vals
           })
         )
@@ -110,14 +128,15 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
         }))
       }
     }
-  }, [expanded, propertyCache, site, dateRange.start, dateRange.end, liveMinutes])
+  }, [expanded, propertyCache, site, dateRange.start, dateRange.end, liveMinutes, filters])
 
   const content = (
     <>
       {hasData ? (
         <div className="space-y-2 flex-1 min-h-[270px]">
           {list.map((row) => {
-            const maxCount = list[0]?.count ?? 0
+            // Against the whole list's largest count, so a bar means the same on every page.
+            const maxCount = all[0]?.count ?? 0
             const barWidth = maxCount > 0 ? (row.count / maxCount) * 75 : 0
             // M12 (owner pick A): a row whose count is imported days only has
             // no properties to show (an export carries none), so it neither
@@ -170,13 +189,13 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
                     aria-expanded={expandable ? isExpanded : undefined}
                     onClick={expandable ? () => toggleExpand(row.event_name) : undefined}
                     data-testid="goal-row"
-                    className={`interactive-row w-full text-left relative overflow-hidden flex items-center justify-between h-9 group rounded-none px-2 -mx-2 ${expandable ? 'cursor-pointer' : 'cursor-default'}`}
+                    className={`interactive-row ${DIMENSION_ROW} ${expandable ? 'cursor-pointer' : 'cursor-default'}`}
                   >
                     {rowBody}
                   </button>
                 ) : (
                   // Imported days only: nothing to open, so not a control (M12, owner pick A).
-                  <div data-testid="goal-row" className="interactive-row w-full text-left relative overflow-hidden flex items-center justify-between h-9 group rounded-none px-2 -mx-2 cursor-default">
+                  <div data-testid="goal-row" className={`interactive-row ${DIMENSION_ROW} cursor-default`}>
                     {rowBody}
                   </div>
                 )}
@@ -243,20 +262,19 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
         </div>
       ) : (
         <CardEmptyState
+          // Realtime: the one line every live block reads, where this one used to say "No events tracked yet".
+          live={liveMinutes != null}
           icon={<Target />}
-          title="No events tracked yet"
-          description="Add pulse.track('event') where actions happen on your site, then see conversion counts here."
-          action={{
-            // * This one is genuinely documentation, not the snippet: the copy
-            // * above it is about pulse.track('event'). /installation is a
-            // * marketing page about the script and says nothing about custom
-            // * events. Verified 200 before linking it.
-            label: 'Read the docs',
-            href: docsUrl('custom-events'),
-            external: true,
-          }}
+          kind="events"
+          fresh="Events your site sends are counted here."
+          // This block stays empty until the customer sends an event, on a new site as on an old one: the link is
+          // to the page that says how (the docs, not the install page, which says nothing about events).
+          docs={{ label: 'How to send events', href: docsUrl('custom-events'), whenFresh: true }}
         />
       )}
+      <CardFooter>
+        <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label="events" />
+      </CardFooter>
     </>
   )
 

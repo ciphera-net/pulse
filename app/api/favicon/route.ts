@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { readFaviconQuery } from './query'
 
 /**
  * Same-origin favicon proxy, resolved by Sigil.
@@ -59,9 +60,37 @@ const FALLBACK_UPSTREAM: string | null = process.env.FAVICON_FALLBACK_UPSTREAM_U
 // * Sizes actually used by the app (see FAVICON_SERVICE_URL consumers).
 const ALLOWED_SIZES = new Set(['16', '32', '64', '128'])
 
-// * Bare hostname only — no scheme, port, path, or IP-literal shapes beyond
-// * dotted labels. Anything else 400s and the <img> falls back to its icon.
+// * Bare hostname only — no scheme, port or path. Anything else 400s and the
+// * <img> falls back to its icon.
 const DOMAIN_RE = /^(?=.{4,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/
+
+// * 🔴 AND THE FINAL LABEL MUST CONTAIN A LETTER. This is not cosmetic:
+// * DOMAIN_RE alone accepts every IPv4 literal, because each of `10.0.0.1`'s
+// * labels is a perfectly valid DNS label. The comment above this pair used to
+// * claim it excluded "IP-literal shapes beyond dotted labels", which is
+// * self-contradictory — an IPv4 literal IS dotted labels — and the code
+// * matched the contradiction rather than the intent.
+// *
+// * 🔑 The test that was supposed to catch this passed for an unrelated reason.
+// * It probed one address, 127.0.0.1, and Next <= 16.1.6 rewrote that single
+// * value to `localhost` inside `nextUrl`; `localhost` then failed DOMAIN_RE for
+// * having no dot at all. So the only address the guard ever rejected was
+// * rejected by an upstream quirk, and every other literal was always accepted.
+// * Next 16.4.1 preserves the value, which is what surfaced it (measured
+// * 02-11-2026).
+// *
+// * A real TLD is never all digits, so requiring one letter in the last label
+// * excludes IPv4 while keeping punycode TLDs (`example.xn--p1ai`) and
+// * digit-leading labels (`3m.com`) working — a `[a-z]{2,63}` rule would have
+// * broken the first of those.
+const TLD_HAS_LETTER = /\.[a-z0-9-]*[a-z][a-z0-9-]*$/
+
+// * `fallback=email`: the weekly summary email (Iris, summary_weekly) draws a favicon for each site and source, and
+// * an email cannot fall back to a monogram the way <SiteFavicon> does on error: a 404 there is a broken-image box.
+// * So, only when asked, a miss redirects to the neutral source glyph the email already uses. The target is FIXED
+// * here (never taken from the request), and without the parameter nothing changes: the dashboard keeps its 404
+// * and its monogram.
+const EMAIL_FALLBACK_GLYPH = 'https://cdn.ciphera.net/email/summary-source-32x32.png'
 
 export async function GET(request: NextRequest) {
   // * Configuration is checked BEFORE the request is validated, and answers 503
@@ -79,11 +108,22 @@ export async function GET(request: NextRequest) {
     return new NextResponse(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
   }
 
-  const domain = request.nextUrl.searchParams.get('domain')?.trim().toLowerCase() ?? ''
-  const sz = request.nextUrl.searchParams.get('sz') ?? '32'
+  // * The RAW query, read one way (./query.ts says why): never `searchParams`, which decodes names and takes the
+  // * first of two, so that a cache in front of this route could read the same address differently.
+  const query = readFaviconQuery(request.nextUrl.search)
+  const domain = query?.domain.toLowerCase() ?? ''
+  const sz = query?.sz ?? '32'
+  const emailFallback = query?.fallback === 'email'
 
-  if (!DOMAIN_RE.test(domain) || !ALLOWED_SIZES.has(sz)) {
-    return new NextResponse(null, { status: 400 })
+  // * `no-store` on the refusal: a cache must never keep it under the address of a real icon.
+  if (
+    !query ||
+    (query.fallback !== null && !emailFallback) ||
+    !DOMAIN_RE.test(domain) ||
+    !TLD_HAS_LETTER.test(domain) ||
+    !ALLOWED_SIZES.has(sz)
+  ) {
+    return new NextResponse(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })
   }
 
   // * Returns the image bytes, or null for "this resolver had no icon / failed".
@@ -151,6 +191,14 @@ export async function GET(request: NextRequest) {
   // * Neither resolver produced an icon. Short-cache it: at 3600s a domain that
   // * gains a favicon tomorrow keeps showing a monogram for an hour, and at 0 a
   // * genuinely icon-less domain re-queries both resolvers on every render.
+  // * An email asked for the glyph instead of a 404 (EMAIL_FALLBACK_GLYPH): same short cache, so a domain that gains
+  // * a favicon shows it in the next email.
+  if (emailFallback) {
+    return new NextResponse(null, {
+      status: 302,
+      headers: { Location: EMAIL_FALLBACK_GLYPH, 'Cache-Control': 'public, max-age=300' },
+    })
+  }
   return new NextResponse(null, {
     status: 404,
     headers: { 'Cache-Control': 'public, max-age=300' },

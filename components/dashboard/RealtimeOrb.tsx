@@ -1,8 +1,10 @@
 'use client'
 
+import { useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { formatNumber, formatCompactNumber } from '@/lib/utils/format'
 import { DASHBOARD_REALTIME_MINUTES } from '@/lib/dashboard/realtimeRange'
+import { REALTIME_KEY, isPageShortcut, keyCap } from '@/lib/keyboard/shortcuts'
 
 /**
  * The live-visitor orb, and the one way into realtime mode.
@@ -29,15 +31,24 @@ export function describeLiveCount(count: number): string {
   return `${formatNumber(count)} ${count === 1 ? 'person' : 'people'} on the site ${window}`
 }
 
-function Dot({ here }: { here: boolean }) {
+/**
+ * The live dot: brand orange while `live`, grey otherwise, and its ping halo only while somebody is `here`. The orb
+ * draws it live exactly when somebody is here; General's "Receiving data" (settings overhaul R7) draws it live while
+ * data arrives, with the halo only for a visit in the last 5 minutes.
+ */
+export function LiveDot({ live, here = false }: { live: boolean; here?: boolean }) {
   return (
-    <span className="relative flex h-2 w-2">
+    <span data-live-dot="" className="relative flex h-2 w-2">
       {/* The halo only animates when somebody is actually here. A pulsing orb over a
           zero would be the interface insisting on life it cannot see. */}
-      {here && <span className="absolute inline-flex h-2 w-2 animate-ping rounded-full bg-brand-orange opacity-75" />}
-      <span className={cn('relative inline-flex h-2 w-2 rounded-full', here ? 'bg-brand-orange' : 'bg-neutral-400')} />
+      {live && here && <span className="absolute inline-flex h-2 w-2 animate-ping rounded-full bg-brand-orange opacity-75" />}
+      <span className={cn('relative inline-flex h-2 w-2 rounded-full', live ? 'bg-brand-orange' : 'bg-neutral-400')} />
     </span>
   )
+}
+
+function Dot({ here }: { here: boolean }) {
+  return <LiveDot live={here} here={here} />
 }
 
 export default function RealtimeOrb({
@@ -58,6 +69,19 @@ export default function RealtimeOrb({
 }) {
   const here = count > 0
   const phrase = describeLiveCount(count)
+
+  // R does what a press on the orb does, wherever the orb is a switch (16-11-2026, R13). Not on the share page's
+  // display-only orb: there a press does nothing, and so does R.
+  useEffect(() => {
+    if (!onToggle) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== REALTIME_KEY || !isPageShortcut(e)) return
+      e.preventDefault()
+      onToggle()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onToggle])
 
   if (!onToggle) {
     return (
@@ -82,6 +106,7 @@ export default function RealtimeOrb({
       data-tour="realtime-trigger"
       data-live-orb="toggle"
       aria-pressed={live}
+      aria-keyshortcuts={keyCap(REALTIME_KEY)}
       aria-label={live ? `${phrase}. Leave realtime view` : `${phrase}. Show realtime view`}
       title={phrase}
       onClick={onToggle}

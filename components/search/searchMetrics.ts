@@ -2,11 +2,16 @@ import type { GSCDailyTotal, GSCOverview } from '@/lib/api/gsc'
 import { formatCompactNumber } from '@/lib/utils/format'
 
 // ---------------------------------------------------------------------------
-// Shared vocabulary for the Search Console instrument panel: the four metrics,
-// the ?m= URL grammar for which are plotted, and the granularity rollup that
-// turns the daily series into weekly/monthly buckets. Dates here are plain
-// YYYY-MM-DD strings bucketed by Google in the property's own reporting
-// timezone — rolling them up is pure date-string math, no timezone resolution.
+// Shared vocabulary for the Search instrument panel: the four metrics, the ?m=
+// URL grammar for which are plotted, and the daily series. The chart draws days
+// for every range, as the dashboard does (03-12-2026, R167: the Daily, Weekly
+// and Monthly switch is gone; an old ?g= in a link is ignored). Dates here are
+// plain YYYY-MM-DD strings bucketed by Google in the property's own reporting
+// timezone: a day's Date is that day's UTC MIDNIGHT and every getter on it is a
+// UTC one, as the chart's axis and card read it (formatDateShortUTC). Until
+// 03-12-2026 it was LOCAL midnight, which east of UTC is the previous day in
+// UTC: every date on the chart read one day early across Europe (S-F1 in
+// Pulse/docs/plans/03-12-2026-search-page-overhaul-plan.md).
 // ---------------------------------------------------------------------------
 
 export type MetricKey = 'clicks' | 'impressions' | 'ctr' | 'position'
@@ -16,11 +21,12 @@ export const METRIC_ORDER: MetricKey[] = ['clicks', 'impressions', 'ctr', 'posit
 export const METRIC_LABEL: Record<MetricKey, string> = {
   clicks: 'Clicks',
   impressions: 'Impressions',
-  ctr: 'Avg CTR',
-  position: 'Avg position',
+  ctr: 'Click rate',
+  position: 'Position',
 }
 
-export const DEFAULT_ACTIVE: MetricKey[] = ['clicks', 'impressions']
+// All four drawn alike, each with its change (03-12-2026, R168); Click rate and Position were closed behind "Show".
+export const DEFAULT_ACTIVE: MetricKey[] = ['clicks', 'impressions', 'ctr', 'position']
 
 // * ?m= grammar: comma list in METRIC_ORDER, e.g. ?m=clicks,position.
 // * The default set stays out of the URL; unknown keys are dropped; an empty
@@ -60,47 +66,31 @@ export function serializeActiveSubset(keys: MetricKey[], order: MetricKey[], dfl
   return ordered.join(',')
 }
 
-// ─── Granularity rollup ──────────────────────────────────────────
-
-export type Granularity = 'daily' | 'weekly' | 'monthly'
-
-export function parseGranularity(raw: string | null): Granularity {
-  return raw === 'weekly' || raw === 'monthly' ? raw : 'daily'
-}
+// ─── The daily series ────────────────────────────────────────────
 
 export interface SeriesPoint {
-  // * Bucket start date — daily: the day; weekly: its Monday; monthly: the 1st.
+  // * The day.
   date: Date
   clicks: number
   impressions: number
   ctr: number
-  // * null when no day in the bucket carries a position (legacy-fallback data
-  // * predating the gsc_daily sync) — the strip withholds the series entirely
+  // * null when the day carries no position (legacy-fallback data predating
+  // * the gsc_daily sync, and every Bing day): the strip withholds the series
   // * rather than plotting a fabricated 0.
   position: number | null
 }
 
-const dayDate = (isoDate: string) => new Date(isoDate + 'T00:00:00')
+/** A Search day's Date: its UTC midnight (see the header). */
+export const dayDate = (isoDate: string) => new Date(isoDate + 'T00:00:00Z')
 
-function bucketStart(isoDate: string, g: Granularity): string {
-  if (g === 'daily') return isoDate
-  const d = dayDate(isoDate)
-  if (g === 'monthly') {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
-  }
-  // * Weekly buckets start on Monday (getDay(): Sun=0 … Sat=6).
-  const offset = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - offset)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-// * Sums are exact; CTR is recomputed from the sums (never averaged); position
-// * is impression-weighted over the days that have one, falling back to a plain
-// * mean when those days carry zero impressions.
-export function rollupSeries(daily: GSCDailyTotal[], g: Granularity): SeriesPoint[] {
+// * One point a day, in date order. A day the read repeats (it should not) is
+// * summed rather than drawn twice: sums are exact, the click rate is
+// * recomputed from them (never averaged), and the position is weighted by
+// * impressions over the rows that have one, a plain mean when they carry none.
+export function dailySeries(daily: GSCDailyTotal[]): SeriesPoint[] {
   const buckets = new Map<string, GSCDailyTotal[]>()
   for (const row of daily) {
-    const key = bucketStart(row.date, g)
+    const key = row.date
     const list = buckets.get(key)
     if (list) list.push(row)
     else buckets.set(key, [row])

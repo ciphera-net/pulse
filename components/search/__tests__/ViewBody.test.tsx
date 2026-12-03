@@ -25,12 +25,12 @@ function failed(scope: SiteScope | null) {
 describe('ViewBody, failed', () => {
   it('reassures a member that their data is safe', () => {
     failed(MEMBER)
-    expect(screen.getByText(/Your data is safe — this is a loading problem\./)).toBeInTheDocument()
+    expect(screen.getByText(/Your data is safe\. Only loading it failed\./)).toBeInTheDocument()
   })
 
   it('reassures outside any scope, as before the page had one', () => {
     failed(null)
-    expect(screen.getByText(/Your data is safe — this is a loading problem\./)).toBeInTheDocument()
+    expect(screen.getByText(/Your data is safe\. Only loading it failed\./)).toBeInTheDocument()
   })
 
   it('tells a public visitor only what failed', () => {

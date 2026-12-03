@@ -7,9 +7,12 @@
 //   member            the product, unchanged (today-single-fetch.test.tsx pins its requests)
 //   public, full      the demo site: the whole member dashboard, minus the member's own
 //                     affordances (install banner, tour, socket, links to settings)
-//   public, scoped    a customer's share link: today's share page rebuilt INSIDE the surface
+//   public, scoped    a customer's share link: the share page's rules INSIDE the surface
 //                     (four fixed windows, a period token alone, no filters, no comparison,
-//                     no hourly buckets, no Outbound, no Behaviour)
+//                     no hourly buckets, no Outbound tab, no heat map)
+//
+// All three draw the new dashboard's frame since 15-11-2026 (components/surfaces/DashboardFrame.tsx): no section
+// titles, the Search filter, Outbound as the Pages block's tab. dashboard-frame.test.tsx pins the frame itself.
 //
 // The real DateRangePicker and RealtimeOrb render (what a reader SEES is the subject, as in
 // the share page's own tests it replaces); the data hooks are spies, so every read the page
@@ -27,6 +30,12 @@ import { serializeFilters } from '@/lib/filters'
 // ─── The seams ───────────────────────────────────────────────────────────────────
 let mockSearchParams = new URLSearchParams()
 const mockReplace = vi.fn()
+// Today's frame, which a share link of a site its team never arranged still draws: the widgets are off here, and
+// components/dashboard/widgets tests them.
+vi.mock('@/components/dashboard/widgets/store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/dashboard/widgets/store')>()),
+  useDashboardWidgets: () => ({ on: false, ready: true, layout: [], canCustomize: false, done: async () => {}, readError: null }),
+}))
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'site-1' }),
   usePathname: () => '/scope-under-test',
@@ -41,6 +50,7 @@ const h = vi.hoisted(() => ({
   useRealtime: vi.fn(),
   useStats: vi.fn(),
   useDailyStats: vi.fn(),
+  useInstallStatus: vi.fn(),
   useRealtimeSync: vi.fn(),
   postEmbedReady: vi.fn(),
   mutateLive: vi.fn(),
@@ -56,6 +66,8 @@ vi.mock('@/lib/swr/dashboard', async (importOriginal) => ({
   useRealtime: (...a: unknown[]) => h.useRealtime(...a),
   useStats: (...a: unknown[]) => h.useStats(...a),
   useDailyStats: (...a: unknown[]) => h.useDailyStats(...a),
+  // The empty blocks' facts read the install status (the banner's own entry): nothing to fetch here.
+  useInstallStatus: (...a: unknown[]) => h.useInstallStatus(...a),
 }))
 vi.mock('swr', async (importOriginal) => ({
   ...(await importOriginal<typeof import('swr')>()),
@@ -68,7 +80,8 @@ vi.mock('@ciphera-net/facet', async (importOriginal) => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }))
 vi.mock('@/components/skeletons', () => ({
-  DashboardSkeleton: () => <div data-testid="skeleton" />,
+  // Records the props it was handed: the one skeleton takes none.
+  DashboardSkeleton: (props: Record<string, unknown>) => <div data-testid="skeleton" data-props={Object.keys(props).join(',')} />,
   useMinimumLoading: (v: boolean) => v,
   useSkeletonFade: () => '',
 }))
@@ -92,18 +105,24 @@ vi.mock('@/components/dashboard/ContentStats', () => ({
 vi.mock('@/components/dashboard/ContentSignals', () => ({
   default: (p: Record<string, unknown>) => { h.captured.ContentSignals = p; return <div data-testid="card-content-signals" /> },
 }))
-vi.mock('@/components/dashboard/Outbound', () => ({
-  default: (p: Record<string, unknown>) => { h.captured.Outbound = p; return <div data-testid="card-outbound" /> },
-}))
-vi.mock('@/components/dashboard/PeakHours', () => ({
-  default: (p: Record<string, unknown>) => { h.captured.PeakHours = p; return <div data-testid="card-peak-hours" /> },
+// The frame's bottom (what converts, the week, the three tiles): today's heat map is today's arrangement's alone.
+vi.mock('@/components/dashboard/DashboardBottom', () => ({
+  default: (p: Record<string, unknown>) => { h.captured.DashboardBottom = p; return <div data-testid="dashboard-bottom" /> },
 }))
 vi.mock('@/components/dashboard/SectionHeader', () => ({
   default: ({ title }: { title: string }) => <h2 data-testid="section">{title}</h2>,
 }))
+// Today's filter controls: still imported by the surface, never drawn in the frame.
 vi.mock('@/components/dashboard/FilterButton', () => ({ default: () => <button data-testid="filter-button" /> }))
 vi.mock('@/components/dashboard/FilterPills', () => ({ default: () => <div data-testid="filter-pills" /> }))
 vi.mock('@/components/dashboard/filter/FilterBuilder', () => ({ default: () => <div data-testid="filter-builder" /> }))
+// The frame's: the Search filter's button and the box of filters on (their own files test what they do).
+vi.mock('@/components/dashboard/filter/search/SearchFilter', () => ({
+  default: (p: Record<string, unknown>) => { h.captured.SearchFilter = p; return <button data-testid="search-filter" /> },
+}))
+vi.mock('@/components/dashboard/filter/search/FiltersBox', () => ({
+  default: (p: Record<string, unknown>) => { h.captured.FiltersBox = p; return <div data-testid="filters-box" /> },
+}))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => <div data-testid="install-banner" /> }))
 vi.mock('@/lib/tour/TourController', () => ({ default: () => <div data-testid="tour" /> }))
 
@@ -159,7 +178,7 @@ beforeAll(async () => {
   await Promise.all([
     import('@/components/dashboard/CommandDeck'),
     import('@/components/dashboard/ContentSignals'),
-    import('@/components/dashboard/PeakHours'),
+    import('@/components/dashboard/DashboardBottom'),
     import('@/lib/tour/TourController'),
   ])
 })
@@ -179,6 +198,7 @@ beforeEach(() => {
   h.useRealtime.mockImplementation(() => ({ data: { visitors: 4 } }))
   h.useStats.mockImplementation(() => ({ data: undefined }))
   h.useDailyStats.mockImplementation(() => ({ data: undefined }))
+  h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'active' } }))
   h.useDashboard.mockImplementation((siteId: string, start: string, end: string, interval?: string, filters?: string, period?: string, minutes?: number) => {
     dashboardCalls.push({ siteId, start, end, interval, filters, period, minutes })
     return {
@@ -210,14 +230,41 @@ const sectionTitles = () => screen.queryAllByTestId('section').map((n) => n.text
 const openSwitcher = () => fireEvent.click(screen.getByRole('button', { name: /^Date range:/ }))
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// R159 (b), audit 25-11-2026-dashboard-chart-empty-beside-numbers: the previous period's series is asked once the answer
+// it pairs with is in, in THAT answer's bucket; never first in the bucket the page asked for while the answer loads.
+describe('the previous period\'s series waits for the answer it pairs with (R159)', () => {
+  const prevSeriesCalls = () => h.useDailyStats.mock.calls.filter((c) => c[1] && c[2])
+
+  it('asks nothing while the dashboard answer loads, then only in the answer\'s own bucket', async () => {
+    mockSearchParams = new URLSearchParams('period=custom&start=2026-10-12&end=2026-10-14')
+    dashboardState = {}
+    const view = await mount(memberScope('site-1'))
+    expect(prevSeriesCalls()).toEqual([])
+    // The server answers in another bucket than the page asked for (it may: "All time" past a year, a young Today).
+    const answered = last().interval === 'hour' ? 'day' : 'hour'
+    dashboardState = { data: payload({ start: '2026-10-12', end: '2026-10-14' }, { interval: answered }) }
+    view.rerender(<SiteScopeProvider scope={memberScope('site-1')}><DashboardSurface /></SiteScopeProvider>)
+    await act(async () => {})
+    const calls = prevSeriesCalls()
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every((c) => c[3] === answered)).toBe(true)
+    expect([calls[0][1], calls[0][2]]).toEqual(['2026-10-09', '2026-10-11'])
+  })
+})
+
 describe('the member dashboard is the product, with the member\'s own affordances', () => {
   it('mounts the tour and the install banner, and the controls a member filters with', async () => {
     await mount(memberScope('site-1'))
     expect(screen.getByTestId('tour')).toBeTruthy()
     expect(screen.getByTestId('install-banner')).toBeTruthy()
-    expect(screen.getByTestId('filter-button')).toBeTruthy()
-    expect(screen.getByTestId('filter-builder')).toBeTruthy()
-    expect(sectionTitles()).toEqual(['Acquisition', 'Audience', 'Outbound', 'Content', 'Behaviour'])
+    expect(screen.getByTestId('search-filter')).toBeTruthy()
+    expect(screen.getByTestId('filters-box')).toBeTruthy()
+    // The frame, and none of today's arrangement: no section title, no filter button or builder, no heat map.
+    expect(document.querySelector('[data-dashboard-frame]')).toBeTruthy()
+    expect(screen.getByTestId('dashboard-bottom')).toBeTruthy()
+    expect(sectionTitles()).toEqual([])
+    expect(screen.queryByTestId('filter-button')).toBeNull()
+    expect(screen.queryByTestId('filter-builder')).toBeNull()
   })
 
   it('stays silent to the hero: a member page is never framed by it', async () => {
@@ -249,20 +296,24 @@ describe('the demo (public, full): the whole member dashboard without the member
     expect(document.querySelector('a[href*="/visitors"]')).toBeNull()
   })
 
-  it('keeps every card and section a member has, Outbound and Behaviour included', async () => {
+  it('keeps every block a member has, the Pages block\'s Outbound tab and the bottom included', async () => {
     await mount(demoScope)
-    expect(sectionTitles()).toEqual(['Acquisition', 'Audience', 'Outbound', 'Content', 'Behaviour'])
-    expect(screen.getByTestId('card-outbound')).toBeTruthy()
-    expect(screen.getByTestId('card-peak-hours')).toBeTruthy()
+    expect(document.querySelector('[data-dashboard-frame]')).toBeTruthy()
+    expect(sectionTitles()).toEqual([])
+    for (const id of ['card-sources', 'card-content-stats', 'card-audience', 'card-techspecs', 'card-content-signals', 'dashboard-bottom']) {
+      expect(screen.getByTestId(id), id).toBeTruthy()
+    }
+    expect(h.captured.ContentStats.outbound).toBeDefined()
+    expect(h.captured.DashboardBottom.siteId).toBe('site-1')
   })
 
   it('filters like a member: the controls are there, the rows filter, a filtered URL is read and sent', async () => {
     const filter = { dimension: 'country', operator: 'is' as const, values: ['NO'] }
     mockSearchParams = new URLSearchParams({ filters: serializeFilters([filter]) })
     await mount(demoScope)
-    expect(screen.getByTestId('filter-button')).toBeTruthy()
-    expect(screen.getByTestId('filter-pills')).toBeTruthy()
-    expect(screen.getByTestId('filter-builder')).toBeTruthy()
+    expect(screen.getByTestId('search-filter')).toBeTruthy()
+    expect(screen.getByTestId('filters-box')).toBeTruthy()
+    expect(h.captured.FiltersBox.filters).toEqual([expect.objectContaining(filter)])
     expect(typeof h.captured.Sources.onFilter).toBe('function')
     expect(typeof h.captured.ContentStats.onFilter).toBe('function')
     expect(last().filters).toBe(serializeFilters([filter]))
@@ -316,7 +367,7 @@ describe('the demo (public, full): the whole member dashboard without the member
     await act(async () => { vi.advanceTimersByTime(15_000) })
     const matches = h.mutateLive.mock.calls[0][0] as (key: unknown) => boolean
     expect(matches(['fullList', 'countries', 'site-1', '__live__', 5, 100, undefined])).toBe(true)
-    expect(matches(['outbound', 'public:site-1', '__live__', 5])).toBe(true)
+    expect(matches(['outboundUrls', 'public:site-1', '__live__', 5, undefined])).toBe(true)
     expect(matches(['campaignsList', 'public:site-1', '__live__', 5, 10, undefined])).toBe(true)
     expect(matches(['fullList', 'countries', 'site-2', '__live__', 5, 100, undefined])).toBe(false)
     expect(matches(['dashboard', 'site-1', '__live__'])).toBe(false)
@@ -326,6 +377,17 @@ describe('the demo (public, full): the whole member dashboard without the member
     await mount(demoScope)
     await act(async () => { vi.advanceTimersByTime(120_000) })
     expect(refetchDashboard).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the demo', demoScope],
+    ['a share link', shareScope],
+    ['a member\'s page', memberScope('site-1')],
+  ])('%s draws the frame\'s skeleton, the one every reader gets', async (_name, scope) => {
+    dashboardState = {}
+    await mount(scope)
+    // One skeleton with no shape to choose: nothing in its markup for a class on <html> to hide.
+    expect(screen.getByTestId('skeleton').getAttribute('data-props')).toBe('')
   })
 
   it('tells the hero its page has drawn, once, when the payload first renders — never on the skeleton, never again', async () => {
@@ -351,7 +413,7 @@ describe('the demo (public, full): the whole member dashboard without the member
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════
-describe('a share link (public, scoped): today\'s share page, inside the surface', () => {
+describe('a share link (public, scoped): the share page\'s rules, inside the surface', () => {
   it('asks only what a share link is served: no site record, no data window', async () => {
     await mount(shareScope)
     expect(h.useSite).not.toHaveBeenCalled()
@@ -467,20 +529,24 @@ describe('a share link (public, scoped): today\'s share page, inside the surface
 
   it('offers no filter control and hands no card a way to filter', async () => {
     await mount(shareScope)
-    expect(screen.queryByTestId('filter-button')).toBeNull()
-    expect(screen.queryByTestId('filter-pills')).toBeNull()
-    expect(screen.queryByTestId('filter-builder')).toBeNull()
+    for (const id of ['search-filter', 'filters-box', 'filter-button', 'filter-pills', 'filter-builder']) {
+      expect(screen.queryByTestId(id), id).toBeNull()
+    }
     for (const card of ['Sources', 'Audience', 'TechSpecs', 'ContentStats']) {
       expect(h.captured[card].onFilter, card).toBeUndefined()
       expect(h.captured[card].filters, card).toBeUndefined()
     }
   })
 
-  it('shows no Outbound and no Behaviour, and no member affordance', async () => {
+  it('shows no Outbound tab and no bottom, and no member affordance', async () => {
     await mount(shareScope)
-    expect(sectionTitles()).toEqual(['Acquisition', 'Audience', 'Content'])
-    expect(screen.queryByTestId('card-outbound')).toBeNull()
-    expect(screen.queryByTestId('card-peak-hours')).toBeNull()
+    expect(document.querySelector('[data-dashboard-frame]')).toBeTruthy()
+    expect(sectionTitles()).toEqual([])
+    // The Pages block is drawn, without the Outbound tab: a share link is not served its read.
+    expect(screen.getByTestId('card-content-stats')).toBeTruthy()
+    expect(h.captured.ContentStats.outbound).toBeUndefined()
+    // Nor the bottom's reads (funnels, journeys, hour buckets, search, uptime, performance).
+    expect(screen.queryByTestId('dashboard-bottom')).toBeNull()
     expect(screen.queryByTestId('install-banner')).toBeNull()
     expect(screen.queryByTestId('tour')).toBeNull()
   })
@@ -495,7 +561,7 @@ describe('a share link (public, scoped): today\'s share page, inside the surface
 
   it('draws the deck without an interval picker and without a comparison', async () => {
     await mount(shareScope)
-    expect(h.captured.CommandDeck.intervalPicker).toBe(false)
+    expect(h.captured.CommandDeck).not.toHaveProperty('intervalPicker')
     expect(h.captured.CommandDeck.interval).toBe('day')
     expect(h.captured.CommandDeck.prevStats).toBeUndefined()
     expect(h.captured.CommandDeck.prevData).toBeNull()

@@ -19,6 +19,13 @@ import { resolveLandingTarget } from '@/lib/auth/landing-target'
 import { logger } from '@/lib/utils/logger'
 import { claimReturnTarget, peekReturnTarget } from '@/lib/auth/return-target'
 import { collectVaultKeyFromBridge } from '@/lib/auth/vault-bridge'
+import {
+  SETUP_INSTALL_PATH,
+  SETUP_SITE_PATH,
+  addChosenSite,
+  chosenSiteFrom,
+  rememberSiteHandoff,
+} from '@/lib/setup/chosen-site'
 
 function AuthCallbackContent() {
   const searchParams = useSearchParams()
@@ -34,6 +41,9 @@ function AuthCallbackContent() {
   // * The redirect_uri this attempt actually sent at authorize. Held for the same
   // * reason, and never recomputed — see runCodeExchange.
   const redirectUriRef = useRef<string | null>(null)
+  // * The team this callback provisioned or found, for the one follow-up that
+  // * needs its id after the landing has been resolved (the chosen site, below).
+  const provisionedOrgRef = useRef<string | null>(null)
 
   // * Where a completed sign-in lands. Extracted so the rescue path below cannot
   // * drift from the success path — both honour a stored return, then ?returnTo.
@@ -81,6 +91,7 @@ function AuthCallbackContent() {
     if (!shouldProvisionWorkspace(target)) return null
     try {
       const ensured = await ensureDefaultOrganization()
+      provisionedOrgRef.current = ensured.organization.id
       // 🔴 AND SWITCH INTO IT BEFORE LANDING. Landing without this makes the
       // destination page discover the new team late and repair it itself — a
       // new fetch, router.refresh() — which is a second render the person
@@ -115,6 +126,37 @@ function AuthCallbackContent() {
       logger.error('Could not provision a default workspace', e)
       return null
     }
+  }, [searchParams])
+
+  // * The site the person named on the sign-up page, before they had an account.
+  // * It comes back on this URL as `site=<host>` (lib/setup/chosen-site.ts has
+  // * the rules). A team on its way to "add your first site" gets it added here,
+  // * so the first screen is the install step and nobody is asked for an address
+  // * they typed two minutes ago.
+  // *
+  // * 🔴 ONLY FOR A LANDING THIS PAGE RESOLVED AS THE ADD-A-SITE STEP. That one
+  // * condition is what keeps the parameter harmless everywhere else: a team that
+  // * has sites, a member, a /join arrival and an unresolved landing all pass
+  // * through untouched, whatever the URL says.
+  // *
+  // * 🔴 ONLY AFTER A COMPLETED EXCHANGE (the one caller is runCodeExchange's
+  // * success branch). The rescue path for an already-signed-in visitor never
+  // * adds a site: nothing has proved that this visit started in this browser.
+  // *
+  // * A sign-in must never fail because this did. Not added: the setup step
+  // * opens with the address filled in and the reason under it.
+  const landingWithChosenSite = useCallback(async (landing: string | null): Promise<string | null> => {
+    if (landing !== SETUP_SITE_PATH) return landing
+    const domain = chosenSiteFrom(searchParams.get('site'))
+    if (!domain) return landing
+    try {
+      const outcome = await addChosenSite(domain, provisionedOrgRef.current)
+      if (outcome.added) return SETUP_INSTALL_PATH
+      rememberSiteHandoff(domain, outcome.message)
+    } catch (e) {
+      logger.error('Could not add the site chosen at sign-up', e)
+    }
+    return landing
   }, [searchParams])
 
   // * A callback that cannot complete its own handshake is NOT automatically a
@@ -232,7 +274,8 @@ function AuthCallbackContent() {
         // * one of their own; the server cannot know an invite is pending.
         // * Failure is not fatal — the org wall retries on the next route, and
         // * the manual form is still there behind it.
-        const landing = await provisionWorkspaceUnlessJoining()
+        const provisioned = await provisionWorkspaceUnlessJoining()
+        const landing = await landingWithChosenSite(provisioned)
         // * Use full-page navigation (not router.push) so the access_token cookie set
         // * by exchangeAuthCode is guaranteed committed before AuthProvider re-initializes
         // * on the destination route. Eliminates the post-login SWR race where useSites()
@@ -259,7 +302,7 @@ function AuthCallbackContent() {
         setError(result.error as AuthErrorType)
       }
     },
-    [searchParams, login, landInApp, provisionWorkspaceUnlessJoining]
+    [searchParams, login, landInApp, provisionWorkspaceUnlessJoining, landingWithChosenSite]
   )
 
   useEffect(() => {

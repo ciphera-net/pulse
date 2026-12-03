@@ -12,9 +12,14 @@ import {
   trackWelcomeSiteAdded,
   trackWelcomeSiteSkipped,
   trackWelcomeCompleted,
+  trackWelcomeScriptCopied,
+  trackWelcomePlatformPicked,
+  trackWelcomeInstallContinued,
   trackOnboardingChipOpened,
   trackOnboardingItemClicked,
   trackOnboardingDismissed,
+  trackSiteFirstData,
+  noteInstallStatus,
 } from '@/lib/welcomeAnalytics'
 
 const track = vi.fn()
@@ -49,6 +54,19 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenNthCalledWith(3, 'welcome_completed', { added_site: 'false' }, undefined)
   })
 
+  // The install step's three counters. The names and the stringified props are
+  // the funnel's schema, like every name in this file.
+  it('install step events carry the platform id and the installed flag as strings', () => {
+    trackWelcomeScriptCopied()
+    trackWelcomePlatformPicked('wordpress')
+    trackWelcomeInstallContinued(false)
+    trackWelcomeInstallContinued(true)
+    expect(track).toHaveBeenNthCalledWith(1, 'welcome_script_copied', undefined, undefined)
+    expect(track).toHaveBeenNthCalledWith(2, 'welcome_platform_picked', { platform: 'wordpress' }, undefined)
+    expect(track).toHaveBeenNthCalledWith(3, 'welcome_install_continued', { installed: 'false' }, undefined)
+    expect(track).toHaveBeenNthCalledWith(4, 'welcome_install_continued', { installed: 'true' }, undefined)
+  })
+
   it('chip events carry item key and completed count', () => {
     trackOnboardingChipOpened(2)
     trackOnboardingItemClicked('goal')
@@ -56,6 +74,15 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenNthCalledWith(1, 'onboarding_chip_opened', { completed_count: '2' }, undefined)
     expect(track).toHaveBeenNthCalledWith(2, 'onboarding_item_clicked', { item: 'goal' }, undefined)
     expect(track).toHaveBeenNthCalledWith(3, 'onboarding_dismissed', { completed_count: '3' }, undefined)
+  })
+
+  it('site first data uses the pinned name, sends no site id, and counts a site once', () => {
+    trackSiteFirstData('site-a')
+    trackSiteFirstData('site-a')
+    trackSiteFirstData('site-b')
+    expect(track).toHaveBeenCalledTimes(2)
+    expect(track).toHaveBeenNthCalledWith(1, 'site_first_data', undefined, undefined)
+    expect(track).toHaveBeenNthCalledWith(2, 'site_first_data', undefined, undefined)
   })
 
   it('dispatches the pulse_welcome CustomEvent and appends the debug queue', () => {
@@ -75,5 +102,49 @@ describe('welcome analytics', () => {
     expect(() => trackWelcomeCompleted(true)).not.toThrow()
     const queue = JSON.parse(sessionStorage.getItem('pulse_welcome_events') || '[]')
     expect(queue).toHaveLength(1)
+  })
+})
+
+describe('first data from any screen that waits for it (PUL-101)', () => {
+  const NONE = { first_event_at: null }
+  const SOME = { first_event_at: '2026-11-29T20:40:00Z' }
+
+  it('counts a site seen with no event and then with one, once', () => {
+    noteInstallStatus('note-waits', NONE)
+    noteInstallStatus('note-waits', NONE)
+    expect(track).not.toHaveBeenCalled()
+    noteInstallStatus('note-waits', SOME)
+    noteInstallStatus('note-waits', SOME)
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith('site_first_data', undefined, undefined)
+  })
+
+  it('never counts a site that already had data when first seen', () => {
+    noteInstallStatus('note-had-data', SOME)
+    noteInstallStatus('note-had-data', SOME)
+    expect(track).not.toHaveBeenCalled()
+  })
+
+  it('ignores a read that has not answered yet', () => {
+    noteInstallStatus('note-unanswered', undefined)
+    noteInstallStatus('note-unanswered', SOME)
+    expect(track).not.toHaveBeenCalled()
+  })
+
+  it('keeps sites apart', () => {
+    noteInstallStatus('note-apart-a', NONE)
+    noteInstallStatus('note-apart-b', SOME)
+    noteInstallStatus('note-apart-a', SOME)
+    expect(track).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts a site once whether the setup screen or another screen saw it first', () => {
+    noteInstallStatus('note-setup-after', NONE)
+    noteInstallStatus('note-setup-after', SOME)
+    trackSiteFirstData('note-setup-after')
+    trackSiteFirstData('note-setup-before')
+    noteInstallStatus('note-setup-before', NONE)
+    noteInstallStatus('note-setup-before', SOME)
+    expect(track).toHaveBeenCalledTimes(2)
   })
 })

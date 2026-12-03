@@ -15,6 +15,7 @@ import {
 import { useQueryParamsWriter } from '@/lib/hooks/useQueryParamsWriter'
 import { toast, Button, Switcher } from '@ciphera-net/facet'
 import { Gauge } from '@phosphor-icons/react'
+import { EmptyState } from '@/components/ui/EmptyState'
 import { InstrumentOffState } from '@/components/ui/InstrumentOffState'
 import Select from '@/components/ui/select'
 import ScoreGauge from '@/components/performance/ScoreGauge'
@@ -23,13 +24,18 @@ import { formatSiteStampShort } from '@/lib/utils/siteTime'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { PerformanceTrend } from '@/components/performance/PerformanceTrend'
 import { auditDescription } from '@/lib/performance/descriptions'
+import { formatMetricValue, metricBand } from '@/lib/performance/metrics'
 import { remapLearnUrl } from '@/lib/learn-links'
 import { ErrorCard } from '@/components/ui/ErrorCard'
-import { useMinimumLoading } from '@/components/skeletons'
+import { SkeletonBar, useMinimumLoading } from '@/components/skeletons'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { TERMS } from '@/lib/dashboard/terms'
 import { canWrite, servesPage, useSiteRef, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { NotShared } from '@/components/public/states'
+import { useFeature } from '@/lib/features'
+import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
+import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
+import { MONITORING_DEFAULT_FLAG } from '@/lib/monitoringDefaultBeta'
 
 type Strategy = 'mobile' | 'desktop'
 
@@ -44,14 +50,17 @@ type Strategy = 'mobile' | 'desktop'
 const CARD = 'min-w-0 rounded-none border border-border bg-card'
 const SECTION_LABEL = 'text-xs font-semibold uppercase tracking-wider text-neutral-400'
 
-// * Google's Core Web Vitals thresholds: [good, needs-improvement] boundaries.
-const METRIC_THRESHOLDS: Record<string, [number, number]> = {
-  lcp: [2500, 4000],
-  cls: [0.1, 0.25],
-  tbt: [200, 600],
-  fcp: [1800, 3000],
-  si: [3400, 5800],
-  tti: [3800, 7300],
+type Frequency = 'daily' | 'weekly' | 'monthly'
+
+/**
+ * The check frequencies a select offers. A team with the beta monitoring-on-by-default gets weekly and monthly only:
+ * daily goes (02-12-2026), and the server refuses a change to it. A site of such a team that already checks daily
+ * keeps "Daily" in the list while that is its setting, so the select names what really runs instead of reading blank;
+ * once changed, it is gone. `stored` is the setting the server holds, or undefined where none counts (the off state).
+ */
+function frequencyOptions(weeklyOrMonthly: boolean, stored: string | undefined, labels: Record<Frequency, string>) {
+  const values: Frequency[] = weeklyOrMonthly && stored !== 'daily' ? ['weekly', 'monthly'] : ['daily', 'weekly', 'monthly']
+  return values.map((value) => ({ value, label: labels[value] }))
 }
 
 // * The "good" boundary, spelled out under each metric. A number with no
@@ -63,14 +72,6 @@ const METRIC_GOOD_LABEL: Record<string, string> = {
   cls: '< 0.1',
   si: '< 3.4s',
   tti: '< 3.8s',
-}
-
-function metricBand(metric: string, value: number | null): 'good' | 'warn' | 'poor' | 'unknown' {
-  if (value === null) return 'unknown'
-  const [good, poor] = METRIC_THRESHOLDS[metric] ?? [0, 0]
-  if (value <= good) return 'good'
-  if (value <= poor) return 'warn'
-  return 'poor'
 }
 
 const BAND_DOT: Record<string, string> = {
@@ -101,16 +102,6 @@ const METRIC_TERM: Partial<Record<string, string>> = {
   cls: 'metric_cls',
   si: 'metric_speed_index',
   tti: 'metric_tti',
-}
-
-// * An em dash, never a zero. A metric Lighthouse did not produce is not a
-// * measurement of zero — that conflation is what made five months of stored
-// * history untrustworthy.
-function formatMetricValue(metric: string, value: number | null): string {
-  if (value === null) return '—'
-  if (metric === 'cls') return value.toFixed(3)
-  if (value < 1000) return `${Math.round(value)}ms`
-  return `${(value / 1000).toFixed(1)}s`
 }
 
 function formatMs(ms: number): string {
@@ -151,6 +142,10 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const strategy: Strategy = searchParams.get('strategy') === 'desktop' ? 'desktop' : 'mobile'
 
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
+  // Before the site's first event, in a team with the beta, checks start by themselves: the off state says so.
+  const startsAtFirstEvent = useStartsAtFirstEvent(site)
+  // The same beta takes daily checks away (frequencyOptions).
+  const weeklyOrMonthly = useFeature(MONITORING_DEFAULT_FLAG) === true
   // Check STAMPS are instants and follow the person's display preference; the
   // trend's axis days stay the site's calendar (PerformanceTrend keeps site.timezone).
   const displayZone = useDisplayZone(site?.timezone)
@@ -308,10 +303,10 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
     if (config?.frequency) setFrequency(config.frequency)
   }, [config?.frequency])
 
-  const handleToggle = async (enabled: boolean) => {
+  const handleToggle = async (enabled: boolean, chosen: string = frequency) => {
     setToggling(true)
     try {
-      await updatePerformanceConfig(siteId, { enabled, frequency })
+      await updatePerformanceConfig(siteId, { enabled, frequency: chosen })
       mutateConfig()
       mutateLatest()
       void mutateHistory()
@@ -320,6 +315,27 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
       toast.error('Failed to update performance monitoring')
     } finally {
       setToggling(false)
+    }
+  }
+
+  // The check frequency lives here since the settings overhaul (R3; round 12, R47: a picker in the toolbar). It saves
+  // at once, as every control on this page does. The check already booked keeps its time: the server moves
+  // next_check_at only when checks are switched on, so the new frequency counts from that check.
+  const [savingFrequency, setSavingFrequency] = useState(false)
+  const handleFrequency = async (next: string) => {
+    if (next === config?.frequency || savingFrequency) return
+    const previous = frequency
+    setFrequency(next)
+    setSavingFrequency(true)
+    try {
+      await updatePerformanceConfig(siteId, { enabled: true, frequency: next })
+      await mutateConfig()
+      toast.success(`Checks now run ${next}`)
+    } catch {
+      setFrequency(previous)
+      toast.error("Couldn't change how often checks run. Try again.")
+    } finally {
+      setSavingFrequency(false)
     }
   }
 
@@ -464,13 +480,31 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
       return (
         <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6">
           <PageHeader domain={site.domain} frequency={null} />
-          <div className={`${CARD} p-6 text-center md:p-12`}>
-            <h3 className="mb-2 font-semibold text-white">No performance checks yet</h3>
-            <p className="mx-auto max-w-md text-sm text-neutral-400">Performance monitoring is off for this site.</p>
+          <div className={CARD}>
+            <EmptyState icon={<Gauge />} title="No performance checks yet" description="Performance monitoring is off for this site." />
           </div>
         </div>
       )
     }
+    // Not known yet whether checks start by themselves: hold the skeleton rather than show "is off" and swap it.
+    if (startsAtFirstEvent === null) return <PerformanceSkeleton />
+    if (startsAtFirstEvent.performance) {
+      return (
+        <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6">
+          <PageHeader domain={site.domain} frequency={null} />
+          {/* The ruled line (02-12-2026). Its last part, "and emails you each report", came back when the report
+              emails went out to the beta (03-12-2026); until then the line stopped at "every week". */}
+          <StartsAtFirstEvent
+            siteId={site.id}
+            icon={<Gauge />}
+            title="Performance checks turn on by themselves"
+            line={`As soon as ${site.domain} sends its first event, Pulse checks its speed every week and emails you each report.`}
+          />
+        </div>
+      )
+    }
+    // A team with the beta chooses weekly or monthly; a stored "daily" (checks switched off while daily) starts weekly.
+    const offFrequency = weeklyOrMonthly && frequency === 'daily' ? 'weekly' : frequency
     return (
       <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6">
         <PageHeader domain={site.domain} frequency={null} />
@@ -487,20 +521,16 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
               <Select
                 variant="input"
                 className="min-w-[120px]"
-                value={frequency}
+                value={offFrequency}
                 onChange={value => setFrequency(value)}
-                options={[
-                  { value: 'daily', label: 'Daily' },
-                  { value: 'weekly', label: 'Weekly' },
-                  { value: 'monthly', label: 'Monthly' },
-                ]}
+                options={frequencyOptions(weeklyOrMonthly, undefined, { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' })}
               />
             </div>
           }
           canAct={canEdit}
           action={{
             label: toggling ? 'Enabling…' : 'Enable performance monitoring',
-            onClick: () => handleToggle(true),
+            onClick: () => handleToggle(true, offFrequency),
             disabled: toggling,
           }}
         />
@@ -601,6 +631,14 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
 
           {canEdit && (
             <>
+              <Select
+                variant="input"
+                className="min-w-[150px]"
+                value={frequency}
+                onChange={(value) => void handleFrequency(value)}
+                disabled={savingFrequency}
+                options={frequencyOptions(weeklyOrMonthly, config?.frequency, { daily: 'Daily checks', weekly: 'Weekly checks', monthly: 'Monthly checks' })}
+              />
               <Button size="toolbar" onClick={handleRunCheck} isLoading={running}>
                 {running ? 'Running…' : 'Run Check'}
               </Button>
@@ -625,12 +663,12 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
           }}
         />
       ) : noChecksYet ? (
-        <div className={`${CARD} p-6 text-center md:p-12`}>
-          <h3 className="mb-2 font-semibold text-white">First check queued</h3>
-          <p className="mx-auto max-w-md text-sm text-neutral-400">
-            Results appear within a few minutes. Each check runs Lighthouse three times per device and stores the
-            median.
-          </p>
+        <div className={CARD}>
+          <EmptyState
+            icon={<Gauge />}
+            title="First check queued"
+            description="Results appear within a few minutes. Each check runs Lighthouse three times per device and stores the median."
+          />
         </div>
       ) : (
         <div className="grid gap-4">
@@ -1205,17 +1243,17 @@ function AuditItem({ item }: { item: Record<string, unknown> }) {
 
 function PerformanceSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-7xl animate-pulse px-4 pb-8 sm:px-6">
+    <div className="skeleton-still mx-auto w-full max-w-7xl animate-pulse px-4 pb-8 sm:px-6">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
-          <div className="h-6 w-36 bg-neutral-800" />
-          <div className="h-4 w-80 bg-neutral-800" />
-          <div className="h-3 w-56 bg-neutral-800" />
+          <SkeletonBar className="h-6 w-36 bg-neutral-800" />
+          <SkeletonBar className="h-4 w-80 bg-neutral-800" />
+          <SkeletonBar className="h-3 w-56 bg-neutral-800" />
         </div>
         <div className="flex items-center gap-3">
-          <div className="h-8 w-16 bg-neutral-800" />
-          <div className="h-8 w-20 bg-neutral-800" />
-          <div className="h-9 w-24 bg-neutral-800" />
+          <SkeletonBar className="h-8 w-16 bg-neutral-800" />
+          <SkeletonBar className="h-8 w-20 bg-neutral-800" />
+          <SkeletonBar className="h-9 w-24 bg-neutral-800" />
         </div>
       </div>
 
@@ -1225,26 +1263,26 @@ function PerformanceSkeleton() {
             {[...Array(4)].map((_, i) => (
               <div key={i} className="flex flex-col items-center gap-2">
                 <div className="h-[92px] w-[92px] rounded-full border-[5px] border-neutral-800" />
-                <div className="h-3 w-16 bg-neutral-800" />
+                <SkeletonBar className="h-3 w-16 bg-neutral-800" />
               </div>
             ))}
           </div>
           <div className="mt-5 flex items-center gap-4 border-t border-border pt-4">
-            <div className="h-3 w-40 bg-neutral-800" />
-            <div className="ml-auto h-2 w-32 bg-neutral-800" />
+            <SkeletonBar className="h-3 w-40 bg-neutral-800" />
+            <SkeletonBar className="ml-auto h-2 w-32 bg-neutral-800" />
           </div>
         </div>
 
         <div className={`${CARD} p-6 sm:p-8`}>
-          <div className="mb-5 h-3 w-16 bg-neutral-800" />
+          <SkeletonBar className="mb-5 h-3 w-16 bg-neutral-800" />
           <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
             {[...Array(6)].map((_, i) => (
               <div key={i} className="flex items-start gap-3">
-                <div className="mt-1.5 h-2.5 w-2.5 flex-none rounded-full bg-neutral-800" />
+                <SkeletonBar className="mt-1.5 h-2.5 w-2.5 flex-none rounded-full bg-neutral-800" />
                 <div className="space-y-2">
-                  <div className="h-3 w-32 bg-neutral-800" />
-                  <div className="h-7 w-20 bg-neutral-800" />
-                  <div className="h-2 w-16 bg-neutral-800" />
+                  <SkeletonBar className="h-3 w-32 bg-neutral-800" />
+                  <SkeletonBar className="h-7 w-20 bg-neutral-800" />
+                  <SkeletonBar className="h-2 w-16 bg-neutral-800" />
                 </div>
               </div>
             ))}
@@ -1252,8 +1290,8 @@ function PerformanceSkeleton() {
         </div>
 
         <div className={`${CARD} p-6 sm:p-8`}>
-          <div className="mb-5 h-3 w-40 bg-neutral-800" />
-          <div className="h-48 w-full bg-neutral-800/60" />
+          <SkeletonBar className="mb-5 h-3 w-40 bg-neutral-800" />
+          <SkeletonBar className="h-48 w-full bg-neutral-800/60" />
         </div>
       </div>
     </div>

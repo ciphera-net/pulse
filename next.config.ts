@@ -9,7 +9,34 @@ const withPWA = withPWAInit({
   // * pulse.ciphera.net's home page frames never installs the dashboard's worker.
   register: false,
   disable: process.env.NODE_ENV === "development",
-  // * The tracker and its release manifests must NOT be in the SW precache.
+  // * 🔴 NO RELOAD WHEN THE NETWORK COMES BACK (27-11-2026). next-pwa's client entry calls
+  // * location.reload() on every `online` event unless this is false. A Mac fires `online`
+  // * the moment it wakes, before DNS and the static host (static.ciphera.net)
+  // * answer, so the reload loaded the page without its stylesheets and scripts and left an
+  // * open window showing only "Skip to content", with nothing retrying (reproduced 27-11:
+  // * Pulse/docs/audits/16-11-2026-blank-dashboard-and-performance-reports.md §7). Data still
+  // * refreshes on reconnect without it: the dashboard's SWR config revalidates on reconnect
+  // * (lib/swr/dashboard.ts), and the session refresh listens for `online` itself.
+  // * __tests__/pwa-precache.test.ts pins this value.
+  reloadOnOnline: false,
+  // * 🔴 NO START-URL RULE (27-11-2026). The manifest's start_url is `/`, which answers a
+  // * signed-in visitor with a redirect to /sites; next-pwa's start-url rule turned that redirect
+  // * into an EMPTY 200 and kept it, so the installed app opened offline on a blank page that
+  // * holds no script and never recovered (measured 27-11, audit §7).
+  // * 🔴 THE SWITCH IS `dynamicStartUrl`, NOT `cacheStartUrl`. next-pwa 10.2.9 adds the rule
+  // * whenever `dynamicStartUrl` is true (its default) and never reads `cacheStartUrl`: the worker
+  // * built with only `cacheStartUrl: false` (pulse#1126) still registered it, measured on the
+  // * deployed /sw.js 27-11. `cacheStartUrl` stays false so a plugin version that does read it
+  // * cannot precache `/` instead. scripts/check-pwa-output.mjs (postbuild) reads the BUILT sw.js
+  // * and fails a build that registers the rule; __tests__/pwa-precache.test.ts pins both values
+  // * and proves which one the plugin reads.
+  // * Without the rule, `/` falls to the `pages` rule like every page, which keeps the redirect
+  // * itself (an opaqueredirect, not an empty 200). An offline launch follows it to the stored
+  // * /sites page, which draws itself when the network returns (measured 27-11 with /signup, the
+  // * same middleware redirect: drawn 2 s after the network returned, no reload).
+  dynamicStartUrl: false,
+  cacheStartUrl: false,
+  // * The tracker must NOT be in the SW precache.
   // * Workbox aborts the ENTIRE install when any one precache fetch fails, and
   // * script.js is exactly the kind of URL content blockers kill — one blocked
   // * fetch turned into a dead service worker for that visitor (observed
@@ -26,7 +53,7 @@ const withPWA = withPWAInit({
   // * workers/**: the analytics-import worker (scripts/build-worker.mjs). It is
   // * fetched by path when an import starts, and a precached copy would outlive
   // * the deploy that replaced it.
-  publicExcludes: ["!script.js", "!script-sri.json", "!script-versions.json", "!workers/**"],
+  publicExcludes: ["!script.js", "!workers/**"],
   // * 🔴 ...AND out of the RUNTIME cache. next-pwa's default runtime caching
   // * answers every `*.js` request StaleWhileRevalidate ("static-js-assets", 24 h),
   // * and a dedicated worker's script fetch goes through the page's service
@@ -41,6 +68,20 @@ const withPWA = withPWAInit({
         urlPattern: /\/workers\/import\.js$/i,
         handler: "NetworkOnly",
         options: { cacheName: "import-worker" },
+      },
+      // * End-to-end encrypted team names (design §6.5, review L3): a person's sealed key and a
+      // * team's directory are ciphertext, but nothing of the feature may sit in Cache Storage, and a
+      // * stale directory must never feed the reconcile. The default `cross-origin` rule would keep
+      // * them NetworkFirst for an hour. The same holds for the team-emails directory (design §16.3).
+      // * 🔴 A FUNCTION, NOT A REGEXP: Workbox matches a RegExp against
+      // * a cross-origin URL only when the match starts at index 0 of the full URL, so a path pattern
+      // * would match nothing on the API's origin, silently. It is serialised into the worker, so it
+      // * may not refer to anything outside itself.
+      {
+        urlPattern: ({ url }: { url: URL }) =>
+          /^\/api\/v1\/(?:me\/team-key|organizations\/[^/]+\/team-(?:names|emails))$/.test(url.pathname),
+        handler: "NetworkOnly",
+        options: { cacheName: "team-names" },
       },
     ],
   },
@@ -100,11 +141,18 @@ const APP_HOST = (() => {
   }
 })()
 
-// * The zone that serves those chunks. Kept as a constant because it appears in FOUR CSP
-// * directives and a typo in any one of them is a blank page, not an error.
-// * ⚠️ It is a `.b-cdn.net` host, so it is NOT covered by the `https://*.ciphera.net`
-// * already present in connect-src — every directive needs it spelled out.
-const ASSET_CDN = 'https://ciphera-app-static.b-cdn.net'
+// * The zone that serves those chunks, under BOTH of its names since
+// * 27-11-2026: `static.ciphera.net`, Ciphera's own name (a CNAME to the same zone, the same
+// * dedicated bucket: NOT cdn.ciphera.net, see script-src below), and `ciphera-app-static.b-cdn.net`,
+// * the name every build used until then. The b-cdn name stays for 30 days after the builds move
+// * to the new name: open tabs, cached pages and installed apps' service workers still ask for it.
+// * Plan: Pulse/docs/plans/27-11-2026-first-party-static-host-plan.md.
+// * Kept as a constant because it appears in FOUR CSP directives and a typo in any one of them is
+// * a blank page, not an error; lib/__tests__/csp-asset-host.test.ts fails a build whose asset
+// * prefix (.woodpecker/push.yml) names a host these four directives do not allow.
+// * ⚠️ The b-cdn name is NOT covered by the `https://*.ciphera.net` already present in
+// * connect-src, so every directive spells out both names.
+const ASSET_CDN = 'https://static.ciphera.net https://ciphera-app-static.b-cdn.net'
 
 // * CSP directives — restrict resource loading to known origins.
 // *
@@ -132,7 +180,9 @@ function buildCsp(frameAncestors: "'none'" | "'self'"): string {
     // * regresses to loading them from Google directly.
     "img-src 'self' data: blob: https://ciphera.net https://captcha.ciphera.net https://*.cartocdn.com https://cdn.ciphera.net",
     // next/font emits its woff2 files under /_next/static/media, so they move with the rest.
-    `font-src 'self' ${ASSET_CDN}`,
+    // cdn.ciphera.net (01-12-2026): the copy of Geist the boot message uses when the static host is what failed
+    // (lib/boot-recovery.ts, BOOT_MESSAGE_FONT). Fonts only: this zone stays out of script-src (see above).
+    `font-src 'self' ${ASSET_CDN} https://cdn.ciphera.net`,
     `connect-src 'self' https://*.ciphera.net wss://*.ciphera.net https://ciphera.net https://cdn.jsdelivr.net https://*.cartocdn.com ${ASSET_CDN}${process.env.NODE_ENV === 'development' ? ' http://localhost:* ws://localhost:*' : ''}`,
     "worker-src 'self' blob:",
     // 🔴 FRAMING NEEDS PERMISSION ON BOTH SIDES, AND MISSING EITHER IS SILENT.
@@ -168,6 +218,9 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_BUILD_ID: BUILD_ID,
   },
   reactStrictMode: true,
+  // * No `X-Powered-By: Next.js`. The cluster's ingress stripped it on the way out; served
+  // * from anywhere else, nothing would, so the app stops sending it.
+  poweredByHeader: false,
   // * Production only — `next dev` must keep serving its own assets, and an empty
   // * prefix must stay a no-op rather than emitting `//_next/...`.
   ...(process.env.NODE_ENV === 'production' && ASSET_PREFIX ? { assetPrefix: ASSET_PREFIX } : {}),
@@ -175,6 +228,11 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   // * Privacy-first: Disable analytics and telemetry
   productionBrowserSourceMaps: false,
+  // * `next build` does not type-check. The test lane (.woodpecker/test.yml, `npm run type-check`) checks every pull
+  // * request, as a required check, and every push to main. The build's own pass repeated that work, and it was the
+  // * build step's memory peak: on 15-11-2026 the step was killed at its 3 GiB limit three times in a row, each time
+  // * in "Running TypeScript" right after the compile finished (.woodpecker/push.yml, next-build).
+  typescript: { ignoreBuildErrors: true },
   experimental: {
     optimizePackageImports: ['@phosphor-icons/react'],
     // * See APP_HOST above.

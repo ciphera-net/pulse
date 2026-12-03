@@ -1,16 +1,12 @@
 /**
  * Shared plan and traffic tier definitions for pricing and billing (Change plan).
  * Two plans are sold since 11-09-2026: free (Personal) and business (Business).
- * business inherits the former team plan's entitlements (5 sites, 24 months). solo and
+ * business inherits the former team plan's entitlements (24 months; 25 sites since 02-12-2026). solo and
  * team are retired as purchasable but stay valid ids for existing rows; their constants
  * remain exported for the legacy switch arms below. limit 10k–10M; month/year interval.
  */
 
-export interface PlanPrices {
-  [planId: string]: {
-    [limit: number]: number // monthly price in EUR cents
-  }
-}
+import type { PriceCatalog, SubscriptionDetails } from '@/lib/api/billing'
 
 /** Retired 11-09-2026 — no longer sold, still valid ids on existing rows. */
 export const PLAN_ID_SOLO = 'solo'
@@ -18,11 +14,11 @@ export const PLAN_ID_TEAM = 'team'
 export const PLAN_ID_BUSINESS = 'business'
 
 /**
- * Monthly pageview allowance on the free (Personal) tier. Single source of truth
- * for the free-tier limit shown in downgrade/expiry copy — do not re-hardcode
- * "5,000" at call sites.
+ * Monthly event allowance on the free (Personal) tier: every event counts, not only pageviews (since 07-11-2026;
+ * 5,000 pageviews before). Single source of truth for the free-tier limit shown in downgrade/expiry copy — do not
+ * re-hardcode "10,000" at call sites.
  */
-export const FREE_PAGEVIEW_LIMIT = 5000
+export const FREE_EVENT_LIMIT = 10000
 
 /**
  * Display name for a subscription plan_id — the single source of truth.
@@ -40,18 +36,45 @@ export function formatPlanName(planId?: string | null): string {
   return planId.charAt(0).toUpperCase() + planId.slice(1)
 }
 
-/** Sites limit per plan. */
+/**
+ * How many sites the two sold plans allow (raised 02-12-2026: Personal was 1, Business was 5). Every line that states
+ * one of them reads it from here, as FREE_EVENT_LIMIT is read: do not write "5 sites" or "25 sites" at a call site.
+ */
+export const FREE_SITE_LIMIT = 5
+export const BUSINESS_SITE_LIMIT = 25
+
+/** A count of sites as the plan lines word it: "1 site", "5 sites". */
+export function formatSiteCount(count: number): string {
+  return `${count} ${count === 1 ? 'site' : 'sites'}`
+}
+
+/**
+ * How many sites the team may have, as the server enforces it: the subscription's `site_limit` (its plan's, or an
+ * accepted offer's own while it pays at it), else, from an older server, the plan's from the table below. null is no
+ * cap (the server's 0).
+ */
+export function siteLimitOf(sub: { plan_id?: string | null; site_limit?: number } | null | undefined): number | null {
+  if (typeof sub?.site_limit === 'number') return sub.site_limit > 0 ? sub.site_limit : null
+  return getSitesLimitForPlan(sub?.plan_id)
+}
+
+/**
+ * Sites limit per plan, mirroring the server's own table (the server is what enforces it, when a site is added).
+ * Raised 02-12-2026: free 1 to 5 and business 5 to 25. The granted plans and the retired team plan follow business at
+ * 25, since left at 5 and 3 they would have sat at or below free; the retired solo plan follows free.
+ */
 export function getSitesLimitForPlan(planId: string | null | undefined): number | null {
-  if (!planId || planId === 'free') return 1
+  if (!planId || planId === 'free') return FREE_SITE_LIMIT
   switch (planId) {
-    case 'solo': return 1
-    case 'pioneer': return 3
-    // business inherits team's 5-site cap (11-09-2026). Each grant tier gets its
+    case 'solo': return 5
+    case 'pioneer': return 25
+    // business inherits team's cap (11-09-2026). Each grant tier gets its
     // own arm so a future edit to one can't silently move the others.
-    case 'business': return 5
-    case 'team': return 5
-    case 'opensource': return 5
-    case 'startups': return 5
+    case 'business': return BUSINESS_SITE_LIMIT
+    case 'team': return 25
+    case 'opensource': return 25
+    case 'startups': return 25
+    case 'nonprofit': return 25
     default: return null
   }
 }
@@ -76,16 +99,16 @@ export interface PlanCatalogEntry {
  * because the in-app pickers (/setup/plan, /switch) only offer paid plans.
  */
 // Plans differ on SCALE, never on features: every plan runs the full product,
-// and the only real dimensions are sites, pageviews and data retention (the
-// enforced limits below) plus Business's priority-support commitment. Do not
+// and the only real dimensions are sites, events and data retention (the
+// enforced limits below) plus Business's reply within one working day. Do not
 // reintroduce feature-gate lines here — there are no feature gates.
 export const FREE_PLAN: PlanCatalogEntry = {
   id: 'free',
   name: 'Personal',
   description: 'For personal sites and side projects',
   highlights: [
-    '1 site',
-    `${FREE_PAGEVIEW_LIMIT.toLocaleString('en-US')} pageviews/mo`,
+    formatSiteCount(FREE_SITE_LIMIT),
+    `${FREE_EVENT_LIMIT.toLocaleString('en-US')} events/mo`,
     '6-month data retention',
     'Every feature included',
   ],
@@ -104,10 +127,10 @@ export const PLAN_CATALOG: PlanCatalogEntry[] = [
     description: 'For larger organizations',
     popular: true,
     highlights: [
-      'Up to 5 sites',
-      'Your pageview tier',
+      `Up to ${formatSiteCount(BUSINESS_SITE_LIMIT)}`,
+      'Your event tier',
       '2-year data retention',
-      'Priority support',
+      'Email replies within one working day',
       'Every feature included',
     ],
   },
@@ -150,11 +173,11 @@ export const PLAN_FEATURE_MATRIX: PlanFeatureGroup[] = [
   {
     label: 'Usage',
     rows: [
-      // The pricing page injects a "Monthly pageviews" row after Sites — its
+      // The pricing page injects a "Monthly events" row after Sites — its
       // paid-plan cells read the live tier slider, so it can't be static here.
       {
         label: 'Sites',
-        values: { free: '1', business: 'Up to 5' },
+        values: { free: String(FREE_SITE_LIMIT), business: `Up to ${BUSINESS_SITE_LIMIT}` },
       },
       {
         label: 'Data retention',
@@ -166,7 +189,7 @@ export const PLAN_FEATURE_MATRIX: PlanFeatureGroup[] = [
   },
   {
     label: 'Support',
-    rows: [{ label: 'Priority support', values: fromPlan(PLAN_ID_BUSINESS) }],
+    rows: [{ label: 'A reply within one working day', values: fromPlan(PLAN_ID_BUSINESS) }],
   },
   // Deliberately the longest group: there are no feature gates, and this wall
   // of identical checks is the claim. Plans scale (Usage above) — the product
@@ -189,33 +212,66 @@ export const PLAN_FEATURE_MATRIX: PlanFeatureGroup[] = [
 ]
 
 export interface PlanPricing {
-  /** Price per month on monthly billing, in EUR (excl. VAT). */
+  /** Price per month on monthly billing, in EUR, VAT included. */
   monthly: number
-  /** Effective per-month price on yearly billing (11 months paid / 12). */
-  effectiveMonthly: number
-  /** Total billed per year on yearly billing (11 × monthly — 1 month free). */
+  /** The monthly price without VAT (the business price). */
+  monthlyBusiness: number
+  /** Total billed per year on yearly billing, VAT included (ten months' price: two months free). */
   yearlyTotal: number
+  /** The yearly price without VAT, the server's own figure (never 10 × monthlyBusiness: €90 a year is €74.38 without
+   *  VAT, not €74.40). */
+  yearlyBusiness: number
+  /** yearlyTotal over twelve months, VAT included. */
+  effectiveMonthly: number
 }
 
 /**
- * Derive display pricing for a plan at a pageview tier from the
- * GET /api/billing/prices map. Yearly = 11 × monthly (1 month free) — the
- * same formula the backend uses; keep the two in sync.
+ * Display pricing for a plan at an event tier, read from GET /api/billing/catalog. Every number is the server's; the
+ * one division here (a year's price over twelve months) only labels a price, it never sets one.
  */
-export function getPlanPricing(
-  prices: Record<string, Record<number, number>> | undefined,
-  planId: string,
-  limit: number,
-): PlanPricing | null {
-  const baseCents = prices?.[planId]?.[limit]
-  if (!baseCents) return null
-  const monthly = baseCents / 100
-  const yearlyTotal = Math.round(monthly * 11 * 100) / 100
-  const effectiveMonthly = Math.round((yearlyTotal / 12) * 100) / 100
-  return { monthly, effectiveMonthly, yearlyTotal }
+export function getPlanPricing(catalog: PriceCatalog | undefined, planId: string, limit: number): PlanPricing | null {
+  const tier = catalog?.plans?.[planId]?.find((t) => t.limit === limit)
+  if (!tier || tier.month.price <= 0 || tier.year.price <= 0) return null
+  return {
+    monthly: tier.month.price / 100,
+    monthlyBusiness: tier.month.business_price / 100,
+    yearlyTotal: tier.year.price / 100,
+    yearlyBusiness: tier.year.business_price / 100,
+    effectiveMonthly: Math.round(tier.year.price / 12) / 100,
+  }
 }
 
-/** The nine pageview tiers the paid plan is priced at (owner ruling 11-09-2026: keep nine). */
+export interface EventMeter {
+  /** The plan's monthly events. */
+  limit: number
+  /** Events counted this month; null when the server sent no count (unknown, never 0). */
+  usage: number | null
+  /** Where counting stops; null when the server sent none (unknown, never 0, which would read as "already over"). */
+  ceiling: number | null
+}
+
+/**
+ * A subscription's meter, read under the event_* names first and under pageview_* from a backend from before
+ * 07-11-2026: one place decides the fallback, so no screen reads one name and another screen the other. Kept here, not
+ * beside the wire type, so a test that stands in for the API module keeps it.
+ */
+export function eventMeter(sub: SubscriptionDetails): EventMeter {
+  const limit = typeof sub.event_limit === 'number' ? sub.event_limit : sub.pageview_limit
+  const usage = typeof sub.event_usage === 'number' ? sub.event_usage : typeof sub.pageview_usage === 'number' ? sub.pageview_usage : null
+  const rawCeiling = typeof sub.event_hard_ceiling === 'number' ? sub.event_hard_ceiling : sub.pageview_hard_ceiling
+  const ceiling = typeof rawCeiling === 'number' && rawCeiling > 0 ? rawCeiling : null
+  return { limit, usage, ceiling }
+}
+
+/** What one billing period of a plan costs in cents, VAT included, from the catalog; null when it is not sold. */
+export function getPeriodPriceCents(catalog: PriceCatalog | undefined, planId: string, limit: number, interval: string): number | null {
+  const tier = catalog?.plans?.[planId]?.find((t) => t.limit === limit)
+  if (!tier) return null
+  const cents = interval === 'year' ? tier.year.price : tier.month.price
+  return cents > 0 ? cents : null
+}
+
+/** The nine event tiers the paid plan is priced at (owner ruling 11-09-2026: keep nine; events since 07-11-2026). */
 export const TRAFFIC_TIERS = [
   { label: '10k', value: 10000 },
   { label: '50k', value: 50000 },
@@ -228,6 +284,13 @@ export const TRAFFIC_TIERS = [
   { label: '10M', value: 10000000 },
 ] as const
 
+/** The list size to start a size picker at for a size the list does not hold (an offer's custom size): the largest
+ *  list size not above it, else the smallest. A list size is itself. */
+export function nearestListTier(limit: number): number {
+  const below = TRAFFIC_TIERS.filter((t) => t.value <= limit)
+  return below.length > 0 ? below[below.length - 1].value : TRAFFIC_TIERS[0].value
+}
+
 export function getTierIndexForLimit(limit: number): number {
   const idx = TRAFFIC_TIERS.findIndex((t) => t.value === limit)
   return idx >= 0 ? idx : 0
@@ -236,6 +299,50 @@ export function getTierIndexForLimit(limit: number): number {
 export function getLimitForTierIndex(index: number): number {
   if (index < 0 || index >= TRAFFIC_TIERS.length) return TRAFFIC_TIERS[0].value
   return TRAFFIC_TIERS[index].value
+}
+
+/** An event count as the pricing page names plan sizes ("50k", "2.5M"); a size that is no tier keeps the same form. */
+export function formatEventTier(n: number): string {
+  const tier = TRAFFIC_TIERS.find((t) => t.value === n)
+  if (tier) return tier.label
+  if (n >= 1_000_000) return `${Number((n / 1_000_000).toFixed(1))}M`
+  if (n >= 1_000) return `${Number((n / 1_000).toFixed(1))}k`
+  return String(n)
+}
+
+/** What the sidebar's events card shows (owner pick 09-11-2026, Pulse/docs/plans/08-11-2026-sidebar-events-meter.md). */
+export interface EventMeterView {
+  /** The ring's fill, 0 to 100; a month over the plan fills it. */
+  progress: number
+  /** The share of the plan as people read it: "62%", "<1%" once anything is counted, "105%" over the plan. */
+  share: string
+  /** `high` from 80% of the plan and over it (Pulse keeps counting up to the ceiling); `stopped` once it stops. */
+  level: 'normal' | 'high' | 'stopped'
+  /** "31,200 of 50k this month", or "Pulse stopped counting at 100k". */
+  line: string
+  /** The collapsed sidebar's tooltip and the ring's accessible name. */
+  label: string
+}
+
+/**
+ * The sidebar card's words and colours from a subscription's meter. Null when there is nothing true to show: no count
+ * from the server (unknown is never 0) or no plan limit. The share is rounded once and the level follows the rounded
+ * figure, so "80%" is never grey.
+ */
+export function eventMeterView({ usage, limit, ceiling }: EventMeter): EventMeterView | null {
+  if (usage === null || !(limit > 0)) return null
+  const percent = Math.round((usage / limit) * 100)
+  const share = usage > 0 && percent < 1 ? '<1%' : `${percent}%`
+  const stopped = ceiling !== null && usage >= ceiling
+  const count = `${usage.toLocaleString('en-GB')} of ${formatEventTier(limit)}`
+  const line = stopped ? `Pulse stopped counting at ${formatEventTier(ceiling)}` : `${count} this month`
+  return {
+    progress: Math.min(100, (usage / limit) * 100),
+    share,
+    level: stopped ? 'stopped' : percent >= 80 ? 'high' : 'normal',
+    line,
+    label: stopped ? line : `Events this month: ${count} (${share})`,
+  }
 }
 
 /** Maximum data retention (months) allowed per plan. */
@@ -247,6 +354,7 @@ export function getMaxRetentionMonthsForPlan(planId: string | null | undefined):
     case 'pioneer': return 24
     case 'opensource': return 24
     case 'startups': return 24
+    case 'nonprofit': return 24
     case 'solo': return 12
     default: return 6
   }
@@ -270,6 +378,7 @@ export function getRetentionOptionsForPlan(planId: string | null | undefined): {
     case 'pioneer': return team
     case 'opensource': return team
     case 'startups': return team
+    case 'nonprofit': return team
     case 'solo': return solo
     default: return base
   }

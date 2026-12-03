@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   axisTicks,
+  changeIsFlat,
   changeText,
   comparePhrase,
   formatHeadline,
@@ -119,5 +120,17 @@ describe('changeText', () => {
     expect(changeText({ value: -1.4, unit: '%' })).toBe('↓ 1%')
     expect(changeText({ value: -2.2, unit: 'pp' })).toBe('↓ 2.2pp')
     expect(changeText({ value: 4, unit: 'pp' })).toBe('↑ 4pp')
+  })
+
+  it('writes a change that rounds to nothing as a bare 0, with no arrow (29-11-2026)', () => {
+    expect(changeText({ value: 0, unit: '%' })).toBe('0%')
+    expect(changeText({ value: 0.4, unit: '%' })).toBe('0%')
+    expect(changeText({ value: -0.4, unit: '%' })).toBe('0%')
+    expect(changeText({ value: 0.04, unit: 'pp' })).toBe('0pp')
+    expect(changeIsFlat({ value: -0.04, unit: 'pp' })).toBe(true)
+    // The smallest moves a report prints keep their arrow.
+    expect(changeIsFlat({ value: 0.5, unit: '%' })).toBe(false)
+    expect(changeText({ value: 0.5, unit: '%' })).toBe('↑ 1%')
+    expect(changeText({ value: 0.06, unit: 'pp' })).toBe('↑ 0.1pp')
   })
 })

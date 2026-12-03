@@ -6,14 +6,19 @@
 labels:
   runner: k8s
 
+# A Dependabot PR cannot land here: every bump is re-authored under the canonical
+# identity, so its pipeline can never produce a merge — and one merge makes Dependabot
+# rebase every open PR, each firing CI on a 1-node/3-slot runner. Skip them.
+# Fails OPEN: an unset or unexpected CI_COMMIT_AUTHOR still runs the pipeline.
 when:
   - event: push
     branch: [main, staging]
   - event: pull_request
+    evaluate: 'CI_COMMIT_AUTHOR != "dependabot[bot]"'
 
 steps:
   test:
-    image: node:22
+    image: registry.ops.ciphera.net/mirror/docker.io/library/node:22-94c973596a85@sha256:94c973596a8581a87ba42746ceb0b0e0b5246d098de45b1ce04dcc967cfc5dfb
     # Resources declared 29-07-2026 — without them the step pod is QoS BestEffort, first
     # evicted under node memory pressure. Estate-wide sweep after two pulse-backend steps
     # were SIGKILLed (exit 137) mid-download, presenting as a test failure (see
@@ -39,39 +44,19 @@ steps:
       #
       # It also pins public/script.js, which is now BUILT from tracker/script.js
       # rather than hand-edited: the deploy step is bare alpine with no node, so the
-      # built bytes have to be committed for it to upload them. Same contract as
-      # script-sri.json below — the gate FAILS rather than fixes, because a step
-      # that regenerates and carries on leaves the wrong bytes in the commit and
-      # still reports green.
+      # built bytes have to be committed for it to upload them. The gate FAILS
+      # rather than fixes, because a step that regenerates and carries on leaves the
+      # wrong bytes in the commit and still reports green.
       # 🔴 EVERY built artifact must be listed TWICE here — once to prove it is
       # tracked, once to prove the commit agrees with a fresh build. A file
       # missing from either list is committed but unverified, which is exactly
       # the drift the comment above describes.
-      - git ls-files --error-unmatch public/script.js public/script.debug.js public/script.interactions.js public/script.interactions.debug.js public/script-versions.json
+      # The ls-files line is the gate on the gate: if a file were ever gitignored
+      # or untracked, `git diff --exit-code` would return 0 forever and the check
+      # would pass by never looking at anything.
+      - git ls-files --error-unmatch public/script.js public/script.debug.js public/script.interactions.js public/script.interactions.debug.js public/script.note.js public/script.note.debug.js
       - npm run build:scripts
-      - git diff --exit-code public/script.js public/script.debug.js public/script.interactions.js public/script.interactions.debug.js public/script-versions.json
-      # 🔴 public/script-sri.json is DERIVED from public/script.js, and until now
-      # NOTHING made them agree at commit time. On 26-08-2026 commit e2c98da1
-      # edited script.js without regenerating the manifest, leaving a hash in git
-      # that did not describe the file it names; it was corrected by accident two
-      # commits later, when script.js happened to change again.
-      #
-      # No customer was exposed and that is worth stating precisely, so nobody
-      # later mistakes this for a live-outage guard: both serving paths recompute
-      # the hash from the real bytes at build/deploy time, and the customer embed
-      # snippet pins `integrity` against script-versions.json, NOT this file.
-      # The gate exists so a committed integrity hash cannot quietly lie —
-      # before some future consumer starts trusting it.
-      #
-      # It FAILS rather than fixes. A step that regenerates and carries on would
-      # leave the wrong hash in the commit and still report green.
-      #
-      # The ls-files line is the gate on the gate: if this file were ever
-      # gitignored or untracked, `git diff --exit-code` would return 0 forever
-      # and the check would pass by never looking at anything.
-      - git ls-files --error-unmatch public/script-sri.json
-      - npm run generate:sri
-      - git diff --exit-code public/script-sri.json
+      - git diff --exit-code public/script.js public/script.debug.js public/script.interactions.js public/script.interactions.debug.js public/script.note.js public/script.note.debug.js
       # Types are ALREADY a gate — `next build` fails on them and has no
       # `typescript.ignoreBuildErrors` — but that gate lives in the image build,
       # which runs only on push to main/staging. So a type error used to pass
@@ -83,6 +68,12 @@ steps:
       # The reasoning is unchanged — push.yml is still push-only, so this step is
       # still the ONLY type gate a pull request gets.)
       - npm run type-check
+      # 🔴 12-11-2026 — LINT WAS NEVER A GATE. eslint.config.mjs was written as one,
+      # but no pipeline ran `npm run lint`, so four errors sat on main unseen.
+      # Errors only: `--quiet` skips the rules eslint.config.mjs sets to "warn" (its
+      # adoption backlog, tightened back to "error" rule by rule). Before `npm test`
+      # for the same reason as type-check: the cheaper signal (~30 s, 0.7 GiB).
+      - npm run lint -- --quiet
       - npm test
       # 🔴 The date-sensitive suites, a SECOND time, under a maximal POSITIVE
       # offset (Pacific/Kiritimati, UTC+14). vitest.setup.ts pins
@@ -92,3 +83,25 @@ steps:
       # pinned sign is half a guard, and the half that was missing is the half
       # that shipped.
       - npm run test:tz-positive
+
+  # 🔴 The crypto vectors a SECOND time, in Chromium, Firefox and WebKit (team-names
+  # design §8.2). `npm test` checks lib/crypto/__tests__/vectors on Node's WebCrypto
+  # only, but team names seal and open in the browser: an engine that differs in JWK
+  # import, HKDF, ECDH deriveBits or point validation fails there while Node stays
+  # green. lib/crypto/__tests__/browser/vectors.spec.ts bundles the production
+  # modules unchanged and compares every value each engine computes with the files.
+  #
+  # Runs after `test` and reuses the node_modules it installed (same workspace, linux
+  # x64; nothing this run loads is built against Node's ABI). The image ships the
+  # browsers for exactly @playwright/test 1.59.1, the version package.json pins: bump
+  # the two together, or the browsers fail to launch. Same resource class as `test`;
+  # measured peak 0.92 GiB with the three browsers running at once.
+  crypto-vectors:
+    image: registry.ops.ciphera.net/mirror/mcr.microsoft.com/playwright:v1.59.1-noble@sha256:eac9b0a5312cdab40ee8c2429df5bf19bffdccf8f3bf3c42268e173f97541645
+    backend_options:
+      kubernetes:
+        resources:
+          requests: { memory: 1Gi, cpu: 500m }
+          limits: { memory: 4Gi }
+    commands:
+      - npm run test:crypto-vectors

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { SWRConfig } from 'swr'
 import { docsUrl } from '@/lib/docs'
+import type { InstallCheckState } from '@/lib/api/install-check'
 
 // ---------------------------------------------------------------------------
 // The dashboard said one sentence for three different situations: never
@@ -40,6 +42,13 @@ vi.mock('next/link', () => ({
   ),
 }))
 
+// The beta (banner-install-check) and the install check's API. Off unless a case turns it on, so every case above the
+// flag's own block is the banner exactly as it was.
+const beta = vi.hoisted(() => ({ on: false }))
+vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (beta.on && flag === 'banner-install-check') }))
+const api = vi.hoisted(() => ({ get: vi.fn(), start: vi.fn() }))
+vi.mock('@/lib/api/install-check', () => ({ getInstallCheck: api.get, startInstallCheck: api.start }))
+
 import InstallBanner from '../InstallBanner'
 
 const site = (install_status?: string) => [
@@ -50,6 +59,9 @@ beforeEach(() => {
   sites = site('never_installed')
   canEdit = true
   liveStatus = undefined
+  beta.on = false
+  api.get.mockReset().mockResolvedValue({ status: 'none' })
+  api.start.mockReset()
 })
 
 describe('InstallBanner', () => {
@@ -129,5 +141,126 @@ describe('InstallBanner — it watches the thing it is about', () => {
     liveStatus = undefined
     const { container } = render(<InstallBanner siteId="s1" />)
     expect(container.firstChild).toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// The install check from the banner (option A, 02-12-2026), behind the beta
+// banner-install-check: the same four steps as Settings, under the banner's row.
+// ---------------------------------------------------------------------------
+describe('InstallBanner with the install check (beta)', () => {
+  const NOW = new Date().toISOString()
+  const failedMissing: InstallCheckState = {
+    status: 'done', finished_at: NOW, passed: false,
+    steps: [
+      { key: 'page', state: 'pass', status: 200, ms: 1200 },
+      { key: 'tag', state: 'fail', cause: 'missing' },
+      { key: 'script', state: 'skipped' },
+      { key: 'visit', state: 'skipped' },
+    ],
+  }
+  const passed: InstallCheckState = {
+    status: 'done', finished_at: NOW, passed: true,
+    steps: [
+      { key: 'page', state: 'pass', status: 200, ms: 1200 },
+      { key: 'tag', state: 'pass' },
+      { key: 'script', state: 'pass' },
+      { key: 'visit', state: 'pass' },
+    ],
+  }
+  const mount = () => render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <InstallBanner siteId="s1" />
+    </SWRConfig>,
+  )
+  const actions = () => [...document.querySelectorAll('.shrink-0.items-center a, .shrink-0.items-center button')].map((e) => e.textContent)
+
+  beforeEach(() => { beta.on = true })
+
+  it('offers the check first on a site that went quiet, in place of "Check the snippet"', async () => {
+    sites = site('stalled')
+    mount()
+    expect(screen.getByText('No recent events')).toBeTruthy()
+    expect(actions()).toEqual(['Check installation', 'Troubleshooting guide'])
+    expect(screen.queryByText('Check the snippet →')).toBeNull()
+    // Nothing is checked, and no steps show, until it is asked for.
+    expect(document.querySelector('[data-install-check]')).toBeNull()
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('s1'))
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
+  it('keeps "Set up →" first before the first event, with the check second', () => {
+    mount()
+    expect(screen.getByText('Waiting for the first event')).toBeTruthy()
+    expect(actions()).toEqual(['Set up →', 'Check installation'])
+  })
+
+  it('runs the check and shows its four steps under the banner at once', async () => {
+    sites = site('stalled')
+    let answer!: (st: InstallCheckState) => void
+    api.start.mockReturnValue(new Promise<InstallCheckState>((res) => { answer = res }))
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Check installation' }))
+    expect(api.start).toHaveBeenCalledWith('s1')
+    // Before the server has answered: the running steps, and a button that cannot be pressed twice.
+    expect(screen.getByText('Opening example.com in a test browser. This takes about 20 seconds.')).toBeTruthy()
+    expect(screen.getAllByText('Checking…')).toHaveLength(5) // four steps and the button
+    expect(screen.getByRole('button', { name: 'Checking…' })).toHaveProperty('disabled', true)
+    expect(document.querySelectorAll('[data-install-check-step]')).toHaveLength(4)
+    await act(async () => { answer({ status: 'running', started_at: NOW }) })
+  })
+
+  it('sends a missing script to Settings, on this site, and offers to check again', async () => {
+    sites = site('stalled')
+    api.start.mockResolvedValue(failedMissing)
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Check installation' }))
+    const link = await screen.findByRole('link', { name: 'Add the script →' })
+    expect(link.getAttribute('href')).toBe('/settings/site/general')
+    sessionStorage.removeItem('pulse_active_site')
+    fireEvent.click(link)
+    expect(sessionStorage.getItem('pulse_active_site')).toBe('s1')
+    expect(screen.getByText("Checked just now. Test visits aren't counted.")).toBeTruthy()
+    expect(document.querySelector('[data-install-check-step="tag"]')?.getAttribute('data-tone')).toBe('fail')
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+    expect(screen.queryByText(/below/)).toBeNull()
+  })
+
+  it('says a pass keeps the banner until real visits arrive', async () => {
+    sites = site('stalled')
+    api.start.mockResolvedValue(passed)
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Check installation' }))
+    expect(await screen.findByText("Checked just now. The script works, so new visits show here as they arrive. Test visits aren't counted.")).toBeTruthy()
+    expect(screen.getByText('No recent events')).toBeTruthy()
+    expect(document.querySelectorAll('[data-tone="pass"]')).toHaveLength(4)
+  })
+
+  it('shows a check already running (started on Settings) and keeps its steps once it ends', async () => {
+    sites = site('stalled')
+    api.get.mockResolvedValueOnce({ status: 'running', started_at: NOW }).mockResolvedValue(failedMissing)
+    mount()
+    expect(await screen.findByText('Opening example.com in a test browser. This takes about 20 seconds.')).toBeTruthy()
+    // The 2 s poll brings the result; the steps stay where they are.
+    expect(await screen.findByRole('link', { name: 'Add the script →' }, { timeout: 4000 })).toBeTruthy()
+    expect(document.querySelector('[data-install-check]')).not.toBeNull()
+  })
+
+  it('gives someone who cannot edit the site the banner as it was, and asks nothing', async () => {
+    canEdit = false
+    sites = site('stalled')
+    mount()
+    expect(actions()).toEqual(['Troubleshooting guide'])
+    await act(async () => {})
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('with the beta off, is the banner as it was and asks nothing', async () => {
+    beta.on = false
+    sites = site('stalled')
+    mount()
+    expect(actions()).toEqual(['Check the snippet →', 'Troubleshooting guide'])
+    await act(async () => {})
+    expect(api.get).not.toHaveBeenCalled()
   })
 })

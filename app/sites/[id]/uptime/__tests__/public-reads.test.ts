@@ -33,6 +33,14 @@ const HOOK_READS: Record<string, string> = {
   useUptimeResponseTimes: 'GET /public/sites/:id/uptime/monitors/:monitorId/response-times',
 }
 
+/**
+ * Reads a public scope never makes, each with why. They have no public route, so the hook itself must stay silent on
+ * a public page; components/surfaces/__tests__/MonitoringFirstEvent.test.tsx renders the demo and asserts no such read.
+ */
+const MEMBER_ONLY_HOOKS: Record<string, string> = {
+  useStartsAtFirstEvent: 'GET /sites/:id/monitoring-default (the beta monitoring-on-by-default), never asked under a public scope',
+}
+
 /** Direct API calls: none is a read. The one write is behind `canEdit`, which a public scope never has. */
 const DIRECT_API_CALLS: Record<string, string> = {
   updateSite: 'PUT /sites/:id, only from the toggle handler; its buttons are absent in a public scope',
@@ -58,7 +66,7 @@ const allImports = (from: RegExp) => [...new Set(SOURCES.flatMap((f) => valueImp
 
 describe('Uptime page — what it reads', () => {
   it('reads only through hooks that have a public route', () => {
-    expect(allImports(/^@\/lib\/swr\//)).toEqual(Object.keys(HOOK_READS).sort())
+    expect(allImports(/^@\/lib\/swr\//)).toEqual([...Object.keys(HOOK_READS), ...Object.keys(MEMBER_ONLY_HOOKS)].sort())
   })
 
   it('makes no direct API call that is a read', () => {

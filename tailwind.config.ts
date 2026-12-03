@@ -1,6 +1,7 @@
 import type { Config } from 'tailwindcss'
 import plugin from 'tailwindcss/plugin'
-import { rampColors, rampVariables } from './styles/themeRamp'
+import { darkGroundVariables, rampColors, rampVariables } from './styles/themeRamp'
+import { BASE_TILE, baseTileSvg, tileSize } from './lib/skeleton/dither'
 
 // * Themed colour ramps (PULSE-31). The variables are emitted from the same
 // * module that defines the colour keys, so the two cannot disagree.
@@ -11,7 +12,38 @@ const themeRampPlugin = plugin(({ addBase }) => {
     ':root': ramp.dark,
     ':root.light': ramp.light,
     '@media (prefers-color-scheme: light)': { ':root.theme-system': ramp.light },
+    // * A subtree on a ground that is dark in both themes (a scrim, a darkened capture, a black chip) keeps the dark
+    // * palette: its white text stays white in the light theme (darkGroundVariables, styles/themeRamp.ts).
+    '.dark-ground': darkGroundVariables(),
   })
+})
+
+// * The skeleton's still dither pattern (lib/skeleton/dither.ts), as a picture in a CSS variable. Emitted from the
+// * module that also draws the band's glyphs in the browser, so the two stand on one grid and cannot drift.
+// * base64, so the stylesheet stays plain ASCII: each glyph is exactly four characters of it, which compresses as
+// * well as the glyphs themselves would.
+const skeletonDitherPlugin = plugin(({ addBase }) => {
+  const { width, height } = tileSize(BASE_TILE)
+  addBase({
+    ':root': {
+      '--skeleton-dither': `url("data:image/svg+xml;base64,${Buffer.from(baseTileSvg(), 'utf8').toString('base64')}")`,
+      '--skeleton-dither-size': `${width}px ${height}px`,
+    },
+  })
+})
+
+// * Container queries, without a dependency. `cq-[700px]:flex` applies where the nearest CONTAINER (an ancestor
+// * carrying `[container-type:inline-size]`) is at least that wide; `cqmax-[699.98px]:` where it is at most that (one word:
+// * `cq-max-[...]` would be read as the first variant with a value it does not know, and build nothing).
+// * For a part that must lay itself out by the room IT has: the app's sidebar, open or closed, changes a page's
+// * room by about 190 px, which a window breakpoint (`lg:`) cannot see. The Pages page was the first to need it
+// * (18-11-2026: at a 1024 px window with the sidebar open its list had 655 px and drew the columns of 1024).
+// * Sorted by size, so of two rules that both hold the wider one wins. (An arbitrary `[@container(...)]:` variant
+// * is sorted by its text instead: "1100px" would come before "380px" and lose.)
+const containerQueryPlugin = plugin(({ matchVariant }) => {
+  const px = (v: { value: string }) => parseFloat(v.value)
+  matchVariant('cq', (value) => `@container (min-width: ${value})`, { sort: (a, z) => px(a) - px(z) })
+  matchVariant('cqmax', (value) => `@container (max-width: ${value})`, { sort: (a, z) => px(z) - px(a) })
 })
 
 const config: Config = {
@@ -135,6 +167,8 @@ const config: Config = {
   },
   plugins: [
     themeRampPlugin,
+    skeletonDitherPlugin,
+    containerQueryPlugin,
     require('@tailwindcss/typography'),
     require('tailwindcss-animate'),
   ],

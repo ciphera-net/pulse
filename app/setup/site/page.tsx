@@ -14,6 +14,7 @@ import { Button, Input, Select, Spinner } from '@ciphera-net/facet'
 import { browserTimeZone, timezoneGroupsFor } from '@/lib/utils/timezones'
 import { displayDomain } from '@/lib/utils/displayDomain'
 import { SETUP_COPY } from '@/lib/setup/copy'
+import { claimSiteHandoff } from '@/lib/setup/chosen-site'
 
 function domainFromUrl(input: string): string {
   let d = input.trim().toLowerCase()
@@ -65,6 +66,23 @@ export default function SetupSitePage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [addingAnother, setAddingAnother] = useState(false)
+
+  // * The sign-in callback tried to add the site this person named on the
+  // * sign-up page and could not (the domain is already somebody's site, or
+  // * Pulse was unreachable for a moment). It left the address and the reason
+  // * for this step, so the form opens filled in with the reason under it,
+  // * where it would otherwise ask again for an address the person has typed
+  // * once and say nothing about why.
+  // *
+  // * 🔴 NOTHING IS SUBMITTED FROM HERE. The person presses "Add site"
+  // * themselves; this step never adds a site because a previous page said so.
+  // * Read once (the record is removed on read).
+  useEffect(() => {
+    const handoff = claimSiteHandoff()
+    if (!handoff) return
+    setSiteDomain((typed) => typed || handoff.domain)
+    setError(handoff.message)
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

@@ -20,9 +20,13 @@ type WelcomeEventName =
   | 'welcome_site_added'
   | 'welcome_site_skipped'
   | 'welcome_install_skipped'
+  | 'welcome_script_copied'
+  | 'welcome_platform_picked'
+  | 'welcome_install_continued'
   | 'welcome_completed'
   | 'site_created_from_dashboard'
   | 'site_created_script_copied'
+  | 'site_first_data'
   | 'onboarding_chip_opened'
   | 'onboarding_item_clicked'
   | 'onboarding_dismissed'
@@ -40,6 +44,10 @@ interface WelcomeEventPayload {
   item?: string
   /** For onboarding_dismissed / chip_opened: completed steps at that moment. */
   completed_count?: number
+  /** For welcome_platform_picked: the integration's registry id (wordpress, nextjs, …). */
+  platform?: string
+  /** For welcome_install_continued: whether the install step had seen the site's first event. */
+  installed?: boolean
 }
 
 const STORAGE_KEY = 'pulse_welcome_events'
@@ -55,6 +63,8 @@ function emit(event: WelcomeEventName, payload: Omit<WelcomeEventPayload, 'event
     if (payload.added_site !== undefined) props.added_site = String(payload.added_site)
     if (payload.item !== undefined) props.item = payload.item
     if (payload.completed_count !== undefined) props.completed_count = String(payload.completed_count)
+    if (payload.platform !== undefined) props.platform = payload.platform
+    if (payload.installed !== undefined) props.installed = String(payload.installed)
     track(event, Object.keys(props).length > 0 ? props : undefined)
 
     window.dispatchEvent(
@@ -95,6 +105,27 @@ export function trackWelcomeInstallSkipped() {
   emit('welcome_install_skipped')
 }
 
+// What people do on the install step. Until 02-12-2026 nothing on that screen was
+// counted, so the funnel showed how many reached it and how many reached "done",
+// and nothing in between: whether the script was copied, which platform was
+// picked, and whether Continue was pressed with the site reporting or without
+// (a third of the sites added in setup never sent a first event). Three events,
+// each fired from the setup install page only; /sites/new keeps its own
+// site_created_script_copied.
+export function trackWelcomeScriptCopied() {
+  emit('welcome_script_copied')
+}
+
+/** `platform` is the integration's registry id, never free text. */
+export function trackWelcomePlatformPicked(platform: string) {
+  emit('welcome_platform_picked', { platform })
+}
+
+/** `installed` says whether the step had seen the site's first event when Continue was pressed. */
+export function trackWelcomeInstallContinued(installed: boolean) {
+  emit('welcome_install_continued', { installed })
+}
+
 export function trackWelcomeCompleted(addedSite: boolean) {
   emit('welcome_completed', { added_site: addedSite })
 }
@@ -105,6 +136,49 @@ export function trackSiteCreatedFromDashboard() {
 
 export function trackSiteCreatedScriptCopied() {
   emit('site_created_script_copied')
+}
+
+// A screen saw a new site's first event arrive. Following the welcome events
+// earlier in the same visit, it lets the sign-up funnel on Pulse's own site
+// count the sites that start sending data. Two callers: the setup screens'
+// install state (InstallStateBlock, when it first shows the site active) and
+// noteInstallStatus below, for every other screen. Once per site per page
+// lifetime: several screens show the install state, and a client-side move
+// from one to another must not count the same site twice. The site id only
+// keys that memory; it is never sent.
+const firstDataSites = new Set<string>()
+
+export function trackSiteFirstData(siteId: string) {
+  if (firstDataSites.has(siteId)) return
+  firstDataSites.add(siteId)
+  emit('site_first_data')
+}
+
+// Sites this page has seen with no event yet. Every answer to a site's install
+// status reaches here through useInstallStatus (lib/swr/dashboard.ts), so the
+// dashboard's install banner, Settings → General, the script setup block and
+// the setup screens all count. A new site's first event often arrives minutes
+// after the person has left the setup screens (they go to install the script,
+// then come back to the dashboard), and counting on the setup screens alone
+// missed most of those (measured 29-11-2026).
+//
+// Only a change counts: a site seen with no event, then with one. A site that
+// already had data when this page first saw it is never counted, because
+// nothing arrived while anybody watched. Keyed on first_event_at, the server's
+// own record of the first event, not on the status word.
+const sitesWaitingForFirstData = new Set<string>()
+
+export function noteInstallStatus(
+  siteId: string,
+  status: { first_event_at: string | null } | undefined,
+) {
+  if (!status) return
+  if (status.first_event_at === null) {
+    sitesWaitingForFirstData.add(siteId)
+    return
+  }
+  if (!sitesWaitingForFirstData.delete(siteId)) return
+  trackSiteFirstData(siteId)
 }
 
 export function trackOnboardingChipOpened(completedCount: number) {

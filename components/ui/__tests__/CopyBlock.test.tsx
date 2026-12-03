@@ -88,4 +88,17 @@ describe('CopyBlock', () => {
     await waitFor(() => expect(screen.getByText('Copied')).toBeTruthy())
     expect(toastSuccess).not.toHaveBeenCalled()
   })
+
+  it('draws other actions before Copy, kept clear of the label, and leaves the header as it was without them', () => {
+    const withActions = render(<CopyBlock label="Terminal" code="x" actions={<a href="mailto:?subject=x">Email it</a>} />)
+    const copy = screen.getByRole('button', { name: 'Copy Terminal' })
+    const link = screen.getByRole('link', { name: 'Email it' })
+    expect(link.nextElementSibling).toBe(copy)
+    expect(copy.parentElement?.className.split(' ')).toEqual(expect.arrayContaining(['ml-4', 'gap-4', 'shrink-0']))
+    withActions.unmount()
+    const plain = render(<CopyBlock label="Terminal" code="x" />)
+    const copyOnly = screen.getByRole('button', { name: 'Copy Terminal' })
+    expect(copyOnly.parentElement?.className).toContain('justify-between')
+    expect(plain.container.querySelector('.ml-4')).toBeNull()
+  })
 })

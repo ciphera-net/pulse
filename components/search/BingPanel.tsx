@@ -4,14 +4,15 @@ import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useQueryParamsWriter } from '@/lib/hooks/useQueryParamsWriter'
 import { useBingOverview, useBingDailyTotals } from '@/lib/swr/dashboard'
-import { guardedPctChange } from '@/lib/utils/pctChange'
+import { guardedPctChange, guardedPointChange } from '@/lib/utils/pctChange'
+import { ErrorCard } from '@/components/ui/ErrorCard'
+import { SkeletonCard } from '@/components/skeletons'
 import type { GSCDailyTotal } from '@/lib/api/gsc'
 import { InstrumentCore, type InstrumentRow } from './InstrumentPanel'
 import {
-  rollupSeries,
+  dailySeries,
   parseActiveSubset,
   serializeActiveSubset,
-  type Granularity,
   type MetricKey,
 } from './searchMetrics'
 
@@ -34,16 +35,15 @@ import {
 // ---------------------------------------------------------------------------
 
 const BING_METRICS: MetricKey[] = ['clicks', 'impressions', 'ctr']
-const BING_DEFAULT_ACTIVE: MetricKey[] = ['clicks', 'impressions']
+// All three drawn alike, as Google's four are (03-12-2026, R168).
+const BING_DEFAULT_ACTIVE: MetricKey[] = ['clicks', 'impressions', 'ctr']
 
 export default function BingPanel({
   siteId,
   dateRange,
-  granularity,
 }: {
   siteId: string
   dateRange: { start: string; end: string }
-  granularity: Granularity
 }) {
   const searchParams = useSearchParams()
   const write = useQueryParamsWriter()
@@ -76,16 +76,36 @@ export default function BingPanel({
 
   const overview = overviewData?.overview
 
-  // * Bing rows carry no position; rollupSeries already treats an absent
-  // * position as "no day in the bucket has one" and emits null, which is
-  // * exactly the honest value. The dates are plain calendar days the backend
-  // * already resolved out of Bing's WCF offset — no timezone maths here.
+  // * Bing rows carry no position; dailySeries treats an absent position as
+  // * "the day has none" and emits null, which is exactly the honest value. The
+  // * dates are plain calendar days the backend already resolved out of Bing's
+  // * WCF offset, so there is no timezone maths here.
   const series = useMemo(
-    () => rollupSeries((dailyData?.daily_totals ?? []) as unknown as GSCDailyTotal[], granularity),
-    [dailyData, granularity],
+    () => dailySeries((dailyData?.daily_totals ?? []) as unknown as GSCDailyTotal[]),
+    [dailyData],
   )
 
-  if (!overview) return null
+  // Until the figures' read answers, the panel says why it has none (03-12-2026, S-F4): it drew nothing while loading
+  // and nothing when the read failed, with no way to try again.
+  if (!overview) {
+    if (overviewError) {
+      return (
+        <ErrorCard
+          title="Couldn't load Bing data"
+          description="The request for Bing's figures failed for this period."
+          onRetry={() => {
+            void retryOverview()
+            void retryDaily()
+          }}
+        />
+      )
+    }
+    return (
+      <div className="rounded-none border border-border bg-card p-4" aria-busy="true" data-bing-loading="">
+        <SkeletonCard className="h-64" />
+      </div>
+    )
+  }
 
   // * The base is previous IMPRESSIONS for every metric, not the metric's own
   // * previous value. guardedPctChange suppresses the comparison below minBase
@@ -103,10 +123,14 @@ export default function BingPanel({
     impressions: overview.prev_total_impressions,
     ctr: overview.prev_ctr,
   }
+  // A click rate moves in points (03-12-2026, S-F8), the counts in percent.
   const rows: InstrumentRow[] = BING_METRICS.map((key) => ({
     key,
     value: current[key],
-    delta: guardedPctChange(current[key], previous[key], previous.impressions),
+    delta:
+      key === 'ctr'
+        ? guardedPointChange(current.ctr * 100, previous.ctr * 100, previous.impressions)
+        : guardedPctChange(current[key], previous[key], previous.impressions),
   }))
 
   return (
@@ -114,8 +138,6 @@ export default function BingPanel({
       <InstrumentCore
         rows={rows}
         series={series}
-        granularity={granularity}
-        rangeEnd={dateRange.end}
         active={active}
         onToggle={toggleMetric}
         isValidating={overviewValidating && !!overview}
@@ -123,8 +145,8 @@ export default function BingPanel({
         error={!!(overviewError || dailyError)}
         onRetry={() => { void retryOverview(); void retryDaily() }}
         errorTitle="Couldn't load Bing data"
-        emptyTitle="No Bing data in this period."
-        emptyHint="Bing syncs daily site totals — try a wider range."
+        emptyTitle="No Bing data in this period"
+        emptyHint="Bing sends daily totals for the whole site. Try a wider range."
         // * One registry entry, all three rows — Bing's daily endpoint returns
         // * clicks/impressions/CTR as one site-level payload, not three
         // * independently-sourced metrics the way Google's four are.
@@ -133,9 +155,8 @@ export default function BingPanel({
 
       {/* The limit, stated where someone would otherwise go looking for the missing tables. */}
       <p className="mt-2 text-xs text-neutral-500">
-        Site totals only. Bing&rsquo;s API does not expose per-query data by date, so there are no
-        query or page tables for this engine. Days are bucketed in Bing&rsquo;s own timezone and may
-        differ from Google&rsquo;s by up to a day.
+        Bing shares totals for the whole site, not its searches or pages, so this view has no lists. Bing counts
+        days in its own time zone, which can differ from Google&apos;s by up to a day.
       </p>
     </div>
   )

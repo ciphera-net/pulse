@@ -17,6 +17,7 @@ vi.mock('swr/infinite', () => ({ default: vi.fn(() => ({ data: undefined, size: 
 const api = vi.hoisted(() => ({
   getCountries: vi.fn(async () => []),
   getCampaigns: vi.fn(async () => []),
+  getEventPropertyKeys: vi.fn(async () => []),
   getEventPropertyValues: vi.fn(async () => []),
 }))
 vi.mock('@/lib/api/stats', async (importOriginal) => {
@@ -24,7 +25,7 @@ vi.mock('@/lib/api/stats', async (importOriginal) => {
   return { ...mod, ...api }
 })
 
-import { useFullDimensionList, useOutboundLinks, useCampaignsList, isLiveListKey, LIVE_LIST_KEY } from '../dashboard'
+import { useFullDimensionList, useCampaignsList, useEventPropertyKeys, useEventPropertyValues, useOutboundUrls, isLiveListKey, LIVE_LIST_KEY } from '../dashboard'
 
 const lastCall = () => swrSpy.mock.calls[swrSpy.mock.calls.length - 1]
 const keyOf = () => lastCall()[0] as unknown[] | null
@@ -68,27 +69,6 @@ describe('useFullDimensionList in realtime mode (PULSE-192)', () => {
   })
 })
 
-describe('useOutboundLinks in realtime mode (PULSE-192)', () => {
-  it('keys on the window and fetches both lists with minutes and no period', async () => {
-    renderHook(() => useOutboundLinks('site-1', '2026-10-01', '2026-10-01', 'today', 5))
-    const live = keyOf()
-    expect(live).toContain(LIVE_LIST_KEY)
-    expect(live).not.toContain('2026-10-01')
-    await fetcherOf()()
-    expect(api.getEventPropertyValues).toHaveBeenCalledWith('site-1', 'outbound_link', 'url', '2026-10-01', '2026-10-01', 1000, undefined, 5)
-    expect(api.getEventPropertyValues).toHaveBeenCalledWith('site-1', 'outbound_link', 'page_path', '2026-10-01', '2026-10-01', 1000, undefined, 5)
-    expect(configOf().refreshInterval).toBe(15_000)
-  })
-
-  it('is unchanged without a live window', async () => {
-    renderHook(() => useOutboundLinks('site-1', '2026-10-01', '2026-10-01', 'today'))
-    expect(keyOf()).toEqual(['outbound', 'site-1', '2026-10-01', '2026-10-01', 'today'])
-    await fetcherOf()()
-    expect(api.getEventPropertyValues).toHaveBeenCalledWith('site-1', 'outbound_link', 'url', '2026-10-01', '2026-10-01', 1000, 'today', undefined)
-    expect(configOf().refreshInterval).toBe(60_000)
-  })
-})
-
 describe('useCampaignsList in realtime mode (PULSE-192)', () => {
   it('keys on the window and fetches with minutes and no period', async () => {
     renderHook(() => useCampaignsList('site-1', '2026-10-01', '2026-10-01', 10, undefined, true, undefined, 5))
@@ -104,12 +84,118 @@ describe('useCampaignsList in realtime mode (PULSE-192)', () => {
   })
 })
 
+// The Events block's pane in the new frame: an event's keys and one key's values, under the page's filters.
+describe('useEventPropertyKeys and useEventPropertyValues: the page\'s filters, and the live window', () => {
+  const F = 'v2:device|is|mobile'
+
+  it('key a dated read on the event, the dates, the period and the filters, and send the filters', async () => {
+    renderHook(() => useEventPropertyKeys('site-1', 'signup', '2026-10-01', '2026-10-07', F))
+    expect(keyOf()).toEqual(['eventKeys', 'site-1', 'signup', '2026-10-01', '2026-10-07', '', F])
+    await fetcherOf()()
+    expect(api.getEventPropertyKeys).toHaveBeenCalledWith('site-1', 'signup', '2026-10-01', '2026-10-07', undefined, F, undefined)
+    expect(configOf().refreshInterval).toBeUndefined()
+
+    renderHook(() => useEventPropertyValues('site-1', 'signup', 'plan', '2026-10-01', '2026-10-07', 100, F))
+    expect(keyOf()).toEqual(['eventValues', 'site-1', 'signup', 'plan', '2026-10-01', '2026-10-07', '', 100, F])
+    await fetcherOf()()
+    expect(api.getEventPropertyValues).toHaveBeenCalledWith('site-1', 'signup', 'plan', '2026-10-01', '2026-10-07', 100, undefined, undefined, F)
+  })
+
+  it('send the page\'s period, which All time needs past 366 days, and key on it (16-11-2026)', async () => {
+    renderHook(() => useEventPropertyKeys('site-1', 'signup', '2025-09-24', '2026-11-16', F, undefined, 'all'))
+    expect(keyOf()).toEqual(['eventKeys', 'site-1', 'signup', '2025-09-24', '2026-11-16', 'all', F])
+    await fetcherOf()()
+    expect(api.getEventPropertyKeys).toHaveBeenCalledWith('site-1', 'signup', '2025-09-24', '2026-11-16', undefined, F, 'all')
+
+    renderHook(() => useEventPropertyValues('site-1', 'signup', 'plan', '2025-09-24', '2026-11-16', 100, F, undefined, 'all'))
+    expect(keyOf()).toEqual(['eventValues', 'site-1', 'signup', 'plan', '2025-09-24', '2026-11-16', 'all', 100, F])
+    await fetcherOf()()
+    expect(api.getEventPropertyValues).toHaveBeenCalledWith('site-1', 'signup', 'plan', '2025-09-24', '2026-11-16', 100, 'all', undefined, F)
+
+    // The same dates under another period, or none, are another entry: the server answers each on its own terms.
+    renderHook(() => useEventPropertyKeys('site-1', 'signup', '2025-09-24', '2026-11-16', F))
+    expect(keyOf()).not.toContain('all')
+  })
+
+  it('another set of filters is another entry: an answer read under one is never served under the other', () => {
+    renderHook(() => useEventPropertyKeys('site-1', 'signup', '2026-10-01', '2026-10-07', F))
+    const mobile = JSON.stringify(keyOf())
+    renderHook(() => useEventPropertyKeys('site-1', 'signup', '2026-10-01', '2026-10-07'))
+    expect(JSON.stringify(keyOf())).not.toBe(mobile)
+  })
+
+  it('key a live read on the window, never on the dates, send the minutes with the filters, and refresh with the dashboard', async () => {
+    renderHook(() => useEventPropertyKeys('site-1', 'signup', '2026-10-01', '2026-10-01', F, 5))
+    expect(keyOf()).toEqual(['eventKeys', 'site-1', 'signup', LIVE_LIST_KEY, 5, F])
+    await fetcherOf()()
+    expect(api.getEventPropertyKeys).toHaveBeenCalledWith('site-1', 'signup', '2026-10-01', '2026-10-01', 5, F, undefined)
+    expect(configOf().refreshInterval).toBe(15_000)
+
+    renderHook(() => useEventPropertyValues('site-1', 'signup', 'plan', '2026-10-01', '2026-10-01', 100, F, 5))
+    expect(keyOf()).toContain(LIVE_LIST_KEY)
+    expect(keyOf()).not.toContain('2026-10-01')
+    await fetcherOf()()
+    expect(api.getEventPropertyValues).toHaveBeenCalledWith('site-1', 'signup', 'plan', '2026-10-01', '2026-10-01', 100, undefined, 5, F)
+    expect(configOf().refreshInterval).toBe(15_000)
+  })
+
+  it('read nothing without an event, or without a key', () => {
+    renderHook(() => useEventPropertyKeys('site-1', null, '2026-10-01', '2026-10-07', F))
+    expect(keyOf()).toBeNull()
+    renderHook(() => useEventPropertyValues('site-1', 'signup', null, '2026-10-01', '2026-10-07', 100, F))
+    expect(keyOf()).toBeNull()
+    renderHook(() => useEventPropertyValues('site-1', null, 'plan', '2026-10-01', '2026-10-07', 100, F))
+    expect(keyOf()).toBeNull()
+  })
+})
+
+describe('useOutboundUrls: the Outbound tab follows the page\'s filters (16-11-2026)', () => {
+  const F = 'v2:country|is|NO,device|is|desktop'
+
+  it('sends the page\'s filters with the read, and files the answer under them', async () => {
+    renderHook(() => useOutboundUrls('site-1', '2026-10-01', '2026-10-07', '7d', undefined, F))
+    const filtered = keyOf()
+    expect(filtered).toEqual(['outboundUrls', 'site-1', '2026-10-01', '2026-10-07', '7d', F])
+    await fetcherOf()()
+    expect(api.getEventPropertyValues).toHaveBeenCalledWith('site-1', 'outbound_link', 'url', '2026-10-01', '2026-10-07', 1000, '7d', undefined, F)
+
+    // Another set of filters, or none, is another cache entry: rows read under one are never shown under another.
+    renderHook(() => useOutboundUrls('site-1', '2026-10-01', '2026-10-07', '7d', undefined, 'any:' + F))
+    expect(JSON.stringify(keyOf())).not.toBe(JSON.stringify(filtered))
+    renderHook(() => useOutboundUrls('site-1', '2026-10-01', '2026-10-07', '7d'))
+    expect(JSON.stringify(keyOf())).not.toBe(JSON.stringify(filtered))
+    await fetcherOf()()
+    expect(api.getEventPropertyValues).toHaveBeenLastCalledWith('site-1', 'outbound_link', 'url', '2026-10-01', '2026-10-07', 1000, '7d', undefined, undefined)
+  })
+
+  it('in a live window: keyed on the window and the filters, fetched with minutes and no period', async () => {
+    renderHook(() => useOutboundUrls('site-1', '2026-10-01', '2026-10-01', 'today', 5, F))
+    expect(keyOf()).toEqual(['outboundUrls', 'site-1', LIVE_LIST_KEY, 5, F])
+    await fetcherOf()()
+    expect(api.getEventPropertyValues).toHaveBeenCalledWith('site-1', 'outbound_link', 'url', '2026-10-01', '2026-10-01', 1000, undefined, 5, F)
+    // The page's live signal revalidates it with every other live list.
+    expect(isLiveListKey('site-1')(keyOf())).toBe(true)
+  })
+
+  it('reads nothing while its tab is closed', () => {
+    renderHook(() => useOutboundUrls('site-1', '2026-10-01', '2026-10-07', '7d', undefined, F, false))
+    expect(keyOf()).toBeNull()
+  })
+})
+
 describe('isLiveListKey: what the page revalidates on its live signal', () => {
   it('matches every live list of the site, and nothing dated or foreign', () => {
     const match = isLiveListKey('site-1')
     expect(match(['fullList', 'countries', 'site-1', LIVE_LIST_KEY, 5, 250, undefined])).toBe(true)
-    expect(match(['outbound', 'site-1', LIVE_LIST_KEY, 5])).toBe(true)
+    // The Outbound tab's list, by the name its key really carries (useOutboundUrls); the old Outbound card's
+    // `outbound` key left with that card and matches nothing.
+    expect(match(['outboundUrls', 'site-1', LIVE_LIST_KEY, 5, undefined])).toBe(true)
+    expect(match(['outbound', 'site-1', LIVE_LIST_KEY, 5])).toBe(false)
     expect(match(['campaignsList', 'site-1', LIVE_LIST_KEY, 5, 10, undefined])).toBe(true)
+    // The Events block's pane follows the live window like the rows it belongs to.
+    expect(match(['eventKeys', 'site-1', 'signup', LIVE_LIST_KEY, 5, undefined])).toBe(true)
+    expect(match(['eventValues', 'site-1', 'signup', 'plan', LIVE_LIST_KEY, 5, 100, undefined])).toBe(true)
+    expect(match(['eventKeys', 'site-1', 'signup', '2026-10-01', '2026-10-07', undefined])).toBe(false)
     expect(match(['fullList', 'countries', 'site-1', '2026-10-01', '2026-10-01', 250, undefined])).toBe(false)
     expect(match(['fullList', 'countries', 'site-2', LIVE_LIST_KEY, 5, 250, undefined])).toBe(false)
     expect(match(['dashboard', 'site-1', '', '2026-10-01', '2026-10-01', 'minute', undefined, 5])).toBe(false)

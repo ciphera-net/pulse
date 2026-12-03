@@ -7,11 +7,13 @@ import { useQueryParamsWriter } from '@/lib/hooks/useQueryParamsWriter'
 import { useGSCDailyTotals } from '@/lib/swr/dashboard'
 import { UpdatingChip } from '@/components/ui/UpdatingChip'
 import { ErrorCard } from '@/components/ui/ErrorCard'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { MagnifyingGlass } from '@phosphor-icons/react'
 import { AnimatedNumber } from '@/components/ui/animated-number'
 import { CompactNumber } from '@/components/ui/compact-number'
-import { AreaChart, Area, Grid, YAxis, ChartTooltip } from '@/components/ui/area-chart'
+import { AreaChart, Area, Grid, YAxis, ChartTooltip, niceYDomain } from '@/components/ui/area-chart'
 import { ChartStack, ChartStackAxis, useChartStack, STRIP_INK, STRIP_MARKER } from '@/components/ui/chart-stack'
-import { guardedPctChange, type PctChangeResult } from '@/lib/utils/pctChange'
+import { guardedPctChange, guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
 import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
 import { cn } from '@/lib/utils'
 import { TERMS } from '@/lib/dashboard/terms'
@@ -21,12 +23,11 @@ import {
   METRIC_LABEL,
   parseActiveMetrics,
   serializeActiveMetrics,
-  rollupSeries,
+  dailySeries,
   formatMetricValue,
   isCountMetric,
   overviewValue,
   overviewPrev,
-  type Granularity,
   type MetricKey,
   type SeriesPoint,
 } from './searchMetrics'
@@ -59,21 +60,38 @@ interface InstrumentPanelProps {
   siteId: string
   dateRange: { start: string; end: string }
   overview: GSCOverview
-  granularity: Granularity
 }
 
 // ─── Deltas (same guarded language as the dashboard KPIs) ────────
+//
+// A count moves in percent, a rate in points and a position in places (03-12-2026, S-F8): a click rate from 2.0% to
+// 2.2% read "up 10%" and a position from 10 to 9 "down 10%". A position's change counts the places gained, so it is
+// up and green when the position's number falls, as the opened search's "4.2 → 6.4 ↓ 2.2" already said.
 
-function DeltaBadge({ change, invert = false }: { change: PctChangeResult; invert?: boolean }) {
-  if (!change || change.type !== 'pct') return null
+/** A row's change: a percent for a count, points for the click rate, places for the position. */
+export type RowDelta = PctChangeResult | { type: 'places'; value: number }
+
+/** The places a position gained (previous minus current, to one decimal); null when either side has no position or
+ *  the period before had too few impressions to compare (the same guard as the other rows). */
+export function guardedPlacesChange(current: number, previous: number, previousBase: number, minBase = 10): RowDelta {
+  if (previousBase < minBase || !(current > 0) || !(previous > 0)) return null
+  return { type: 'places', value: Math.round((previous - current) * 10) / 10 || 0 }
+}
+
+const DELTA_UNIT = { pct: '%', pp: 'pp', places: '' } as const
+
+function DeltaBadge({ change }: { change: RowDelta }) {
+  if (!change || change.type === 'new') return null
+  const unit = DELTA_UNIT[change.type]
+  const size = (v: number) => (change.type === 'pct' ? String(Math.abs(v)) : Math.abs(v).toFixed(1))
   if (change.value === 0) {
-    return <span className="text-xs tabular-nums text-neutral-500">0%</span>
+    return <span className="text-xs tabular-nums text-neutral-500">{`${size(0)}${unit}`}</span>
   }
+  // Up is better for every row: a position's change already counts the places it gained.
   const up = change.value > 0
-  const good = invert ? !up : up
   return (
-    <span className={`text-xs font-medium tabular-nums ${good ? 'text-green-400' : 'text-red-400'}`}>
-      {up ? '↑' : '↓'} {Math.abs(change.value)}%
+    <span className={`text-xs font-medium tabular-nums ${up ? 'text-green-400' : 'text-red-400'}`}>
+      {up ? '↑' : '↓'} {size(change.value)}{unit}
     </span>
   )
 }
@@ -86,49 +104,34 @@ function metricOf(p: SeriesPoint, key: MetricKey): number | null {
   return p[key]
 }
 
-/** The card header: the bucket's identity in the deck's own forms. Bucket
- *  dates are calendar days stamped as UTC — UTC getters, never local. */
-function bucketTitle(p: SeriesPoint, granularity: Granularity): string {
-  if (granularity === 'monthly') {
-    return p.date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-  }
-  if (granularity === 'weekly') return `Week of ${formatDateShortUTC(p.date)}`
+/** The card header: the day, in the deck's own form. A day's date is its UTC
+ *  midnight: UTC getters, never local. */
+function dayTitle(p: SeriesPoint): string {
   return formatDateFullUTC(p.date)
 }
 
-/** The shared axis label for a bucket date. */
-function axisLabel(d: Date, granularity: Granularity): string {
-  if (granularity === 'monthly') return d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-  if (granularity === 'weekly') return `wk ${formatDateShortUTC(d)}`
-  return formatDateShortUTC(d)
-}
+// ─── One strip: the instrument at strip height ───────────────────
+//
+// Every point is a whole day Google (or Bing) has reported, so no strip draws a dashed, still-filling last point: that
+// was for a week or a month the range cut short, and the chart draws days only (03-12-2026, R167).
 
 /**
- * Is the LAST bucket still accumulating? Derived from the bucket's own extent
- * against the range's end date (both server-resolved), never from `now()`.
- * Daily buckets are complete by construction — Google reports whole days with
- * a lag. A week or month whose end lies past the range's last day is partial.
+ * The Position strip's frame (R175, 03-12-2026): 1, the best place a search can have, at the top, down to a round
+ * number past the worst position the range shows, with the chart's own round steps between them. The scale started at
+ * 0.0, a place no search can have. Null when no day carries a position (the strip then says so instead of drawing).
  */
-function lastBucketPartial(series: SeriesPoint[], granularity: Granularity, rangeEnd: string): boolean {
-  if (granularity === 'daily' || series.length < 2) return false
-  const last = series[series.length - 1].date
-  const end = new Date(`${rangeEnd}T00:00:00Z`).getTime()
-  if (!Number.isFinite(end)) return false
-  const bucketEnd = new Date(last)
-  if (granularity === 'weekly') bucketEnd.setUTCDate(bucketEnd.getUTCDate() + 6)
-  else {
-    bucketEnd.setUTCMonth(bucketEnd.getUTCMonth() + 1)
-    bucketEnd.setUTCDate(0)
-  }
-  return bucketEnd.getTime() > end
+export function positionFrame(series: SeriesPoint[]): { domain: [number, number]; ticks: number[] } | null {
+  const worst = Math.max(0, ...series.map((p) => p.position ?? 0))
+  if (!(worst > 0)) return null
+  const { top, ticks } = niceYDomain(Math.max(worst, 2))
+  return { domain: [1, top], ticks: [1, ...ticks.filter((t) => t > 1)] }
 }
 
-// ─── One strip: the instrument at strip height ───────────────────
-
-function Strip({ series, metric, dashedTail }: { series: SeriesPoint[]; metric: MetricKey; dashedTail: boolean }) {
+function Strip({ series, metric }: { series: SeriesPoint[]; metric: MetricKey }) {
   const { hoverIndex, setHoverIndex } = useChartStack()
   const inverted = metric === 'position'
   const isCount = metric === 'clicks' || metric === 'impressions'
+  const frame = useMemo(() => (inverted ? positionFrame(series) : null), [inverted, series])
   return (
     <div style={{ height: STRIP_H }}>
       <AreaChart
@@ -141,6 +144,8 @@ function Strip({ series, metric, dashedTail }: { series: SeriesPoint[]; metric: 
         margin={STRIP_MARGIN}
         onHoverChange={setHoverIndex}
         xDataKey="date"
+        yDomain={frame?.domain}
+        yTicks={frame?.ticks}
       >
         <Grid horizontal numTicksRows={3} stroke="var(--chart-grid)" vertical={false} />
         <Area
@@ -148,7 +153,6 @@ function Strip({ series, metric, dashedTail }: { series: SeriesPoint[]; metric: 
           // a gap, never a fabricated 0 on an inverted axis.
           breakAtMissing={inverted}
           curve={curveLinear}
-          dashedTailFrom={dashedTail && series.length >= 2 ? series.length - 2 : undefined}
           dataKey={metric}
           fadeStrokeEdges={false}
           fill={STRIP_INK}
@@ -177,7 +181,7 @@ function Strip({ series, metric, dashedTail }: { series: SeriesPoint[]; metric: 
 export interface InstrumentRow {
   key: MetricKey
   value: number
-  delta: PctChangeResult
+  delta: RowDelta
 }
 
 // * The rail row is a toggle <button> (Show / active), so its explanation
@@ -189,8 +193,6 @@ export interface InstrumentRow {
 export function InstrumentCore({
   rows,
   series,
-  granularity,
-  rangeEnd,
   active,
   onToggle,
   isValidating,
@@ -204,9 +206,6 @@ export function InstrumentCore({
 }: {
   rows: InstrumentRow[]
   series: SeriesPoint[]
-  granularity: Granularity
-  /** The range's last day (server-resolved) — decides the dashed tail. */
-  rangeEnd: string
   active: MetricKey[]
   onToggle: (key: MetricKey) => void
   isValidating: boolean
@@ -221,9 +220,8 @@ export function InstrumentCore({
   // * Transitional state while a site's gsc_daily backfill runs: the series
   // * exists but carries no position. The strip says so instead of plotting 0s.
   const hasPositionSeries = useMemo(() => series.some((p) => p.position != null), [series])
-  const dashedTail = useMemo(() => lastBucketPartial(series, granularity, rangeEnd), [series, granularity, rangeEnd])
 
-  const title = useCallback((p: Record<string, unknown>) => bucketTitle(p as unknown as SeriesPoint, granularity), [granularity])
+  const title = useCallback((p: Record<string, unknown>) => dayTitle(p as unknown as SeriesPoint), [])
   const cardRows = useCallback(
     (p: Record<string, unknown>) =>
       active.map((key) => {
@@ -232,7 +230,6 @@ export function InstrumentCore({
       }),
     [active],
   )
-  const fmtAxis = useCallback((d: Date) => axisLabel(d, granularity), [granularity])
 
   return (
     <ChartStack
@@ -248,7 +245,6 @@ export function InstrumentCore({
 
         {rows.map(({ key, value, delta }, rowIndex) => {
           const isOn = active.includes(key)
-          const invert = key === 'position'
           const term = termFor?.(key)
           // The first rail cell is the stack's measured rail — one is enough.
           const railProps = rowIndex === 0 ? { 'data-chart-stack-rail': '' } : {}
@@ -309,7 +305,7 @@ export function InstrumentCore({
                     className="mt-0.5 text-xl font-semibold tabular-nums text-white"
                   />
                 )}
-                <DeltaBadge change={delta} invert={invert} />
+                <DeltaBadge change={delta} />
                 {term && (
                   <span id={`search-def-${key}`} className="sr-only">
                     {TERMS[term]?.definition}
@@ -330,7 +326,7 @@ export function InstrumentCore({
                     </p>
                   </div>
                 ) : (
-                  <Strip dashedTail={dashedTail} metric={key} series={series} />
+                  <Strip metric={key} series={series} />
                 )}
               </div>
             </div>
@@ -341,9 +337,7 @@ export function InstrumentCore({
         <div className="flex border-t border-border">
           <div className={cn(RAIL_W, 'shrink-0 border-r border-border')} />
           <div className="min-w-0 flex-1">
-            {series.length > 0 && (
-              <ChartStackAxis formatLabel={fmtAxis} numTicks={10} ticks={granularity === 'daily' ? 'nice' : 'buckets'} />
-            )}
+            {series.length > 0 && <ChartStackAxis formatLabel={formatDateShortUTC} numTicks={10} ticks="nice" />}
           </div>
         </div>
 
@@ -353,9 +347,9 @@ export function InstrumentCore({
             <ErrorCard title={errorTitle} onRetry={onRetry} className="py-4" />
           </div>
         ) : !isLoading && series.length === 0 ? (
-          <div className="pointer-events-none absolute inset-y-0 left-40 right-0 flex flex-col items-center justify-center sm:left-48">
-            <p className="text-sm text-neutral-400">{emptyTitle}</p>
-            <p className="mt-1 text-xs text-neutral-500">{emptyHint}</p>
+          // Pulse's one empty state (R57), over the band area: the rails stay visible.
+          <div className="pointer-events-none absolute inset-y-0 left-40 right-0 flex items-center justify-center sm:left-48">
+            <EmptyState icon={<MagnifyingGlass />} title={emptyTitle} description={emptyHint} />
           </div>
         ) : null}
       </div>
@@ -374,7 +368,7 @@ const GOOGLE_METRIC_TERM: Record<MetricKey, string> = {
   position: 'search_avg_position',
 }
 
-export default function InstrumentPanel({ siteId, dateRange, overview, granularity }: InstrumentPanelProps) {
+export default function InstrumentPanel({ siteId, dateRange, overview }: InstrumentPanelProps) {
   const searchParams = useSearchParams()
   const write = useQueryParamsWriter()
 
@@ -391,27 +385,25 @@ export default function InstrumentPanel({ siteId, dateRange, overview, granulari
 
   const { data, error, isLoading, isValidating, mutate } = useGSCDailyTotals(siteId, dateRange.start, dateRange.end)
 
-  const series = useMemo(
-    () => rollupSeries(data?.daily_totals ?? [], granularity),
-    [data, granularity],
-  )
+  const series = useMemo(() => dailySeries(data?.daily_totals ?? []), [data])
 
   const rows: InstrumentRow[] = METRIC_ORDER.map((key) => {
     const value = overviewValue(overview, key)
     const prev = overviewPrev(overview, key)
-    return {
-      key,
-      value,
-      delta: guardedPctChange(value, prev, key === 'clicks' || key === 'impressions' ? prev : overview.prev_impressions),
-    }
+    // The rates and the position compare only with enough impressions before; the counts with enough of themselves.
+    const delta: RowDelta =
+      key === 'ctr'
+        ? guardedPointChange(value * 100, prev * 100, overview.prev_impressions)
+        : key === 'position'
+          ? guardedPlacesChange(value, prev, overview.prev_impressions)
+          : guardedPctChange(value, prev, prev)
+    return { key, value, delta }
   })
 
   return (
     <InstrumentCore
       rows={rows}
       series={series}
-      granularity={granularity}
-      rangeEnd={dateRange.end}
       active={active}
       onToggle={toggleMetric}
       isValidating={isValidating && !!data}
@@ -419,8 +411,8 @@ export default function InstrumentPanel({ siteId, dateRange, overview, granulari
       error={!!error}
       onRetry={() => { void mutate() }}
       errorTitle="Couldn't load search traffic"
-      emptyTitle="No search data in this period."
-      emptyHint="Google reports with a ~2-day delay — try a wider range."
+      emptyTitle="No search data in this period"
+      emptyHint="Google reports about two days late. Try a wider range."
       termFor={(key) => GOOGLE_METRIC_TERM[key]}
     />
   )

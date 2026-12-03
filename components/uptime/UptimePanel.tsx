@@ -9,6 +9,8 @@ import { formatCompactNumber } from '@/lib/utils/format'
 import { useUptimeResponseTimes } from '@/lib/swr/dashboard'
 import { UpdatingChip } from '@/components/ui/UpdatingChip'
 import { ErrorCard } from '@/components/ui/ErrorCard'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Heartbeat } from '@phosphor-icons/react'
 import { AnimatedNumber } from '@/components/ui/animated-number'
 import { AreaChart, Area, Grid, YAxis, ChartTooltip, ChartCrosshair } from '@/components/ui/area-chart'
 import { ChartStack, ChartStackAxis, useChartStack, STRIP_INK, STRIP_MARKER } from '@/components/ui/chart-stack'
@@ -16,13 +18,16 @@ import { PERIOD_ENDS_NOW } from '@/lib/constants/periods'
 import { cn } from '@/lib/utils'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { TERMS, UPTIME_TERM } from '@/lib/dashboard/terms'
-import type { UptimeIncident, UptimeMonitor } from '@/lib/api/uptime'
+import type { UptimeIncident, UptimeMonitor, UptimePeriodToken } from '@/lib/api/uptime'
 import {
   UPTIME_METRIC_ORDER,
   UPTIME_METRIC_LABEL,
-  UPTIME_POS,
   UPTIME_NEG,
   UPTIME_DEGRADED,
+  UPTIME_UNSEEN,
+  bucketState,
+  bucketFill,
+  isOutage,
   parseUptimeMetrics,
   serializeUptimeMetrics,
   toUptimeSeries,
@@ -56,9 +61,9 @@ import {
 // the SITE's timezone.
 // ---------------------------------------------------------------------------
 
-const POS = UPTIME_POS
 const NEG = UPTIME_NEG
 const DEGRADED = UPTIME_DEGRADED
+const UNSEEN = UPTIME_UNSEEN
 const INK = 'rgb(var(--instrument-ink))'
 const STRIP_H = 92
 const STRIP_MARGIN = { top: 8, right: 16, bottom: 6, left: 56 }
@@ -78,7 +83,7 @@ interface UptimePanelProps {
    * semantics, never client date math). Optional: custom ranges never dash. */
   period?: string | null
   /** Sent instead of the dates when the SERVER resolves the view (All time). */
-  apiPeriod?: string
+  apiPeriod?: UptimePeriodToken
   /**
    * A public view (the demo, PUL-34): nobody looking at it enabled anything, so the empty
    * note drops its "of enabling" hint. Nothing else about the panel differs: it only reads.
@@ -106,8 +111,11 @@ function AvailabilityStrip({ series }: { series: UptimePoint[] }) {
       <g transform={`translate(${margin.left},0)`}>
         <line stroke="var(--chart-grid)" strokeWidth={1} x1={0} x2={innerWidth} y1={barY + barH} y2={barY + barH} />
         {series.map((p, i) => {
-          const color = p.samples === 0 ? 'var(--chart-grid)' : p.failed > 0 ? NEG : p.degraded > 0 ? DEGRADED : POS
-          const opacity = p.samples === 0 ? 1 : p.failed > 0 || p.degraded > 0 ? 1 : 0.75
+          // An outage is red; a bucket the monitor mostly could not see is neutral; the rest is green. A slow
+          // answer is an answer: it colours nothing (23-11-2026).
+          const state = bucketState(p)
+          const color = bucketFill(state)
+          const opacity = state === 'up' ? 0.75 : 1
           return (
             <rect
               key={p.date.getTime()}
@@ -252,9 +260,11 @@ function TLSNote({ monitor }: { monitor: UptimeMonitor }) {
     )
   }
   const tone = days < 14 ? { color: DEGRADED } : undefined
+  // "expires", never "renews": the check reads the certificate's end date, and whether anything renews it is
+  // not something it can see.
   return (
     <span className="shrink-0 text-xs tabular-nums text-neutral-500" style={tone}>
-      certificate renews in {days} d
+      certificate expires in {days} d
     </span>
   )
 }
@@ -288,6 +298,10 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
 
   const uptimePct = seriesUptimePct(series)
   const totalChecks = series.reduce((n, p) => n + p.samples, 0)
+  const unseenChecks = series.reduce((n, p) => n + p.unseen, 0)
+  // Outages are the incidents the range is judged by; a stretch the monitor could not see the site is listed
+  // below with them and is never downtime.
+  const outages = incidents?.filter(isOutage)
   // * Downtime attributed to the range is CLIPPED to it — an old multi-day
   // * episode overlapping the window must not report more downtime than the
   // * window contains.
@@ -311,11 +325,15 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
           // * undefined incidents = not loaded (or failed) — that is "unknown",
           // * never presented as the claim "no incidents".
           sub:
-            incidents === undefined
+            outages === undefined
               ? '—'
-              : incidents.length === 0
-                ? 'no incidents'
-                : `${incidents.length} incident${incidents.length === 1 ? '' : 's'} · ${fmtDurationSeconds(downtime)} down`,
+              : outages.length > 0
+                ? `${outages.length} outage${outages.length === 1 ? '' : 's'} · ${fmtDurationSeconds(downtime)} down`
+                // No check in the range saw the site (all bot checks or refusals): there is no figure, and
+                // "no outages" would claim more than anyone knows.
+                : uptimePct == null && unseenChecks > 0
+                  ? "couldn't check"
+                  : 'no outages',
         }
       case 'response':
         return {
@@ -356,8 +374,8 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
     const h = p as unknown as UptimePoint
     return [
       { color: 'var(--chart-foreground-muted)', label: 'Checks', value: formatCompactNumber(h.samples) },
-      { color: NEG, label: 'Failed', value: formatCompactNumber(h.failed) },
-      { color: DEGRADED, label: 'Degraded', value: formatCompactNumber(h.degraded) },
+      { color: NEG, label: 'Down', value: formatCompactNumber(h.failed) },
+      { color: UNSEEN, label: "Couldn't check", value: formatCompactNumber(h.unseen) },
       { color: 'var(--chart-1)', label: 'Response time', value: h.avgMs == null ? '—' : fmtMs(h.avgMs) },
       { color: 'var(--chart-1)', label: 'p95', value: h.p95Ms == null ? '—' : fmtMs(h.p95Ms) },
     ]
@@ -476,9 +494,13 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
             <ErrorCard title="Couldn't load uptime data" onRetry={() => { void mutate() }} className="py-4" />
           </div>
         ) : !isLoading && series.length === 0 ? (
-          <div className="pointer-events-none absolute inset-y-0 left-40 right-0 flex flex-col items-center justify-center sm:left-48">
-            <p className="text-sm text-neutral-400">No checks in this period yet.</p>
-            {!publicView && <p className="mt-1 text-xs text-neutral-500">The first check lands within a minute of enabling.</p>}
+          // Pulse's one empty state (R57), over the band area: the rails stay visible.
+          <div className="pointer-events-none absolute inset-y-0 left-40 right-0 flex items-center justify-center sm:left-48">
+            <EmptyState
+              icon={<Heartbeat />}
+              title="No checks in this period yet"
+              description={publicView ? undefined : 'The first check lands within a minute of enabling.'}
+            />
           </div>
         ) : null}
       </div>

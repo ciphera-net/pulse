@@ -11,6 +11,13 @@ import { Button, Spinner } from '@ciphera-net/facet'
 import ScriptSetupBlock from '@/components/sites/ScriptSetupBlock'
 import InstallStateBlock from '@/components/setup/InstallStateBlock'
 import SiteChip from '@/components/setup/SiteChip'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Code } from '@phosphor-icons/react'
+import {
+  trackWelcomeInstallContinued,
+  trackWelcomePlatformPicked,
+  trackWelcomeScriptCopied,
+} from '@/lib/welcomeAnalytics'
 
 export default function SetupInstallPage() {
   const router = useRouter()
@@ -30,7 +37,13 @@ export default function SetupInstallPage() {
   // catalog). For them, checkout is what they came for, so Continue still
   // finishes there. Cutting this edge unconditionally would land a buyer on
   // /setup/done and never ask them to pay.
+  // Whether this screen has seen the site's first event. Continue is counted
+  // with it, so the funnel can tell "installed, then continued" from "continued
+  // with nothing installed", which looked the same until 02-12-2026.
+  const firstEventSeenRef = useRef(false)
+
   const handleContinue = () => {
+    trackWelcomeInstallContinued(firstEventSeenRef.current)
     completeStep('install')
     router.push(pendingPlan ? `/setup/plan${preservePlanParams(searchParams)}` : '/setup/done')
   }
@@ -42,6 +55,7 @@ export default function SetupInstallPage() {
   // just should not depend on someone noticing a button.
   const verifiedRef = useRef(false)
   const markVerified = useCallback(() => {
+    firstEventSeenRef.current = true
     if (!site || verifiedRef.current) return
     verifiedRef.current = true
     void verifySite(site.id).catch(() => {
@@ -89,7 +103,11 @@ export default function SetupInstallPage() {
               own InstallVerify panel when it gets one, and this page states
               the install state itself, below. Passing it here would put two
               live status panels on one screen. */}
-          <ScriptSetupBlock site={site} />
+          <ScriptSetupBlock
+            site={site}
+            onScriptCopy={trackWelcomeScriptCopied}
+            onPlatformPick={trackWelcomePlatformPicked}
+          />
         </div>
       )}
 
@@ -116,11 +134,13 @@ export default function SetupInstallPage() {
          * setup session there is none to show, so say that instead of a
          * silent empty gap above a bare Continue button. */
         <div className="space-y-3">
-          <div className="p-4 border border-neutral-800 bg-neutral-900 rounded-none text-center">
-            <p className="text-sm text-neutral-400">
-              No site is attached to this setup session, so there&apos;s no snippet to
-              show yet. Create your site first and the snippet will appear here.
-            </p>
+          <div className="border border-neutral-800 bg-neutral-900 rounded-none">
+            <EmptyState
+              icon={<Code />}
+              title="No snippet to show yet"
+              description="No site is attached to this setup session. Create your site first and its snippet shows here."
+              className="py-8"
+            />
           </div>
           {/* Direct hop — the old '/setup' target took three redirects to end
               up on the site step anyway. */}

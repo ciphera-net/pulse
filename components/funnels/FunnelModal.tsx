@@ -70,23 +70,35 @@ interface FunnelModalProps {
 }
 
 // ─── Suggestion input ───────────────────────────────────────────────
+// Also the beta editor's Value field (deck/FunnelEditor.tsx), which passes its own `id` and messages.
 
-function SuggestInput({
+export function SuggestInput({
   value,
   onChange,
   placeholder,
   ariaLabel,
+  id,
+  emptyText = 'No matches — free text is fine.',
+  failedText = 'Couldn’t load suggestions — you can still type freely.',
   invalid,
   items,
   failed,
   glyph,
   registerRef,
   onPanelOpenChange,
+  leading,
 }: {
   value: string
   onChange: (v: string) => void
   placeholder: string
   ariaLabel: string
+  /** An icon inside the field, before the text (the value's own mark). */
+  leading?: React.ReactNode
+  /** For a visible label's htmlFor. */
+  id?: string
+  /** What the panel says when nothing matches, and when the suggestions failed to load. */
+  emptyText?: string
+  failedText?: string
   invalid?: boolean
   /** null while the once-per-open fetch is in flight. */
   items: SuggestItem[] | null
@@ -174,8 +186,12 @@ function SuggestInput({
   // down to a ~4px sliver.
   return (
     <div className="relative w-full min-w-0 sm:w-auto sm:flex-1">
+      {leading && (
+        <span className="pointer-events-none absolute inset-y-0 start-0 z-10 flex w-10 items-center justify-center text-neutral-500 [&>img]:h-4 [&>img]:w-4 [&>span]:h-4 [&>span]:w-4 [&>svg]:h-4 [&>svg]:w-4" aria-hidden="true">{leading}</span>
+      )}
       <input
         ref={registerRef}
+        id={id}
         value={value}
         onChange={(e) => {
           onChange(e.target.value)
@@ -192,23 +208,27 @@ function SuggestInput({
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className={`${inputClass} ${invalid ? invalidClass : ''}`}
+        className={`${inputClass} ${invalid ? invalidClass : ''}${leading ? ' pl-10' : ''}`}
       />
       {open && (
         <div
           ref={listRef}
           role="listbox"
           aria-label={`${ariaLabel} suggestions`}
-          className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-none border border-border bg-popover py-1 shadow-lg"
+          // No padding: a menu's rows reach its edges (the rule is written at the date picker's rows).
+          data-menu-list=""
+          // SOLID, on purpose, where every other pop-up is glass: this list opens INSIDE the dialog, which is glass,
+          // and it hangs out of the dialog's box. A blur inside an element that has a backdrop filter of its own
+          // reaches that element's box and no further: the part of a see-through list below the dialog would show
+          // the page sharp through its fill (measured in Chrome, lib/ui/__tests__/popups-are-glass.test.ts).
+          className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-none border border-border bg-popover shadow-lg"
         >
           {showSpinner ? (
             <div className="flex items-center justify-center py-4">
               <CircleNotch className="h-4 w-4 animate-spin text-neutral-500" />
             </div>
           ) : failed ? (
-            <p className="px-3 py-2 text-xs text-neutral-500">
-              Couldn&rsquo;t load suggestions — you can still type freely.
-            </p>
+            <p className="px-3 py-2 text-xs text-neutral-500">{failedText}</p>
           ) : filtered.length > 0 ? (
             filtered.slice(0, 50).map((it, i) => (
               <button
@@ -236,14 +256,22 @@ function SuggestInput({
               </button>
             ))
           ) : items !== null ? (
-            <p className="px-3 py-2 text-xs text-neutral-500">
-              No matches — free text is fine.
-            </p>
+            <p className="px-3 py-2 text-xs text-neutral-500">{emptyText}</p>
           ) : null}
         </div>
       )}
     </div>
   )
+}
+
+/** A step as the validation checked it: its value, and its property filters' keys and values, without the spaces
+ *  around them (a pasted " /pricing" would otherwise be saved as typed and never match). The server trims too. */
+export function trimmedStep<T extends { value: string; property_filters?: { key: string; value: string }[] }>(step: T): T {
+  return {
+    ...step,
+    value: step.value.trim(),
+    ...(step.property_filters ? { property_filters: step.property_filters.map((f) => ({ ...f, key: f.key.trim(), value: f.value.trim() })) } : {}),
+  }
 }
 
 // ─── Modal ──────────────────────────────────────────────────────────
@@ -296,7 +324,7 @@ export default function FunnelModal({ isOpen, onClose, onSubmit, initialData, pr
       try {
         const stats = await previewFunnel(
           siteId,
-          usable.map((st) => ({ ...st, name: isDefaultStepName(st.name) ? st.value.trim() || st.name : st.name })),
+          usable.map((st) => ({ ...trimmedStep(st), name: isDefaultStepName(st.name) ? st.value.trim() || st.name : st.name })),
           dateRange.start,
           dateRange.end,
           apiPeriod,
@@ -520,7 +548,7 @@ export default function FunnelModal({ isOpen, onClose, onSubmit, initialData, pr
         // * A step is defined by its target — the label defaults to the value.
         // * Custom names from older funnels (non "Step N") are preserved on edit.
         steps: steps.map((s, i) => ({
-          ...s,
+          ...trimmedStep(s),
           order: i,
           name: isDefaultStepName(s.name) ? s.value.trim() || s.name : s.name,
         })),

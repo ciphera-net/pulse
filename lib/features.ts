@@ -1,9 +1,12 @@
 'use client'
 
-import useSWR from 'swr'
-import { getMe } from '@/lib/api/me'
+import useSWR, { type useSWRConfig } from 'swr'
+import { getMe, type MeBeta, type MeResponse } from '@/lib/api/me'
 import { useAuth } from '@/lib/auth/context'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
+
+/** The SWR key /me is cached under: useFeature reads it, setTeamFeatures writes it. */
+export const ME_KEY = '/api/v1/me'
 
 // Feature flags for the ACTIVE team (OPS-27): the betas a team or a person has been given, switched
 // on and off without a deploy. pulse-backend evaluates them and lists each team's on-flags in
@@ -21,7 +24,7 @@ import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 export function useFeature(flag: string): boolean | null {
   const { user } = useAuth()
   const isPublic = useOptionalSiteScope()?.mode === 'public'
-  const { data } = useSWR(user && !isPublic ? '/api/v1/me' : null, () => getMe(), {
+  const { data } = useSWR(user && !isPublic ? ME_KEY : null, () => getMe(), {
     revalidateOnFocus: false,
     dedupingInterval: 300_000,
   })
@@ -29,4 +32,52 @@ export function useFeature(flag: string): boolean | null {
   if (!data) return null
   const team = data.teams.find((t) => t.id === user.org_id)
   return Boolean(team?.features?.includes(flag))
+}
+
+/**
+ * Every Pulse feature in beta, in pulse-backend's order (/me's `betas`, from its internal/features/betas.json). The
+ * list is the same for every team; whether the active team HAS a beta is useFeature. Read from the same cached /me,
+ * so it asks nothing more, and a public page asks nothing.
+ *
+ * Returns `null` until /me has answered, when it fails, and when the answer carries no list it can read (betasOf): a
+ * screen that names the betas leaves them out while it is `null`, so it never shows a list of its own making.
+ */
+export function useBetas(): readonly MeBeta[] | null {
+  const { user } = useAuth()
+  const isPublic = useOptionalSiteScope()?.mode === 'public'
+  const { data } = useSWR(user && !isPublic ? ME_KEY : null, () => getMe(), {
+    revalidateOnFocus: false,
+    dedupingInterval: 300_000,
+  })
+  return data ? betasOf(data) : null
+}
+
+/**
+ * Pure: /me's list of betas in its order, or `null` when it is not known: an answer from a backend older than the
+ * list, or one whose list is not an array of `{ flag, name }` with both non-empty strings. One bad entry makes the
+ * whole list unknown, so a screen leaves it out instead of naming part of it or printing "undefined".
+ */
+export function betasOf(me: MeResponse): readonly MeBeta[] | null {
+  const list: unknown = me.betas
+  return Array.isArray(list) && list.every(isBeta) ? list : null
+}
+
+function isBeta(entry: unknown): entry is MeBeta {
+  if (typeof entry !== 'object' || entry === null) return false
+  const { flag, name } = entry as Record<string, unknown>
+  return typeof flag === 'string' && flag.trim() !== '' && typeof name === 'string' && name.trim() !== ''
+}
+
+/**
+ * Writes one team's betas into the cached /me, as the server just answered them (the beta-features
+ * switch, Settings → Beta), so every useFeature follows at once. Nothing is fetched: a /me read
+ * straight after the switch can reach a server whose list is up to 15 s old. Before /me has
+ * loaded there is nothing to update, and its first read brings the list.
+ */
+export function setTeamFeatures(mutate: ReturnType<typeof useSWRConfig>['mutate'], teamId: string, features: string[]) {
+  void mutate<MeResponse>(
+    ME_KEY,
+    (me) => me && { ...me, teams: me.teams.map((t) => (t.id === teamId ? { ...t, features } : t)) },
+    { revalidate: false },
+  )
 }

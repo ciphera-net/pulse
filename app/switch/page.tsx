@@ -8,8 +8,10 @@ import { CheckCircle, ClockCountdown, ArrowRight, WarningCircle, Prohibit } from
 import { toast, Button, Spinner, LoadingOverlay, Switcher } from '@ciphera-net/facet'
 import { useAuth } from '@/lib/auth/context'
 import { useSubscription } from '@/lib/swr/dashboard'
-import { getPrices, getSubscription, changePlan, estimatePlanChange, type PlanChangeEstimate } from '@/lib/api/billing'
-import { PLAN_CATALOG, TRAFFIC_TIERS, getPlanPricing, formatPlanName } from '@/lib/plans'
+import { getBillingOffer, getCatalog, getSubscription, changePlan, estimatePlanChange, type PlanChangeEstimate } from '@/lib/api/billing'
+import { calendarDay } from '@/components/settings/pages/billing/planState'
+import { PLAN_CATALOG, TRAFFIC_TIERS, eventMeter, getPlanPricing, formatPlanName, getSitesLimitForPlan, nearestListTier } from '@/lib/plans'
+import { agreedPriceEndsLine } from '@/components/settings/pages/billing/offer'
 import PlanChoiceCard from '@/components/billing/PlanChoiceCard'
 import TierSlider from '@/components/billing/TierSlider'
 import PlanSummary from '@/components/checkout/PlanSummary'
@@ -50,6 +52,15 @@ function formatEstimateDate(value?: string): string {
 
 function isValidTier(limit: number): boolean {
   return TRAFFIC_TIERS.some((t) => t.value === limit)
+}
+
+/** The calendar day ("YYYY-MM-DD", UTC) a first period paid today ends: the server starts the subscription one
+ *  interval after the payment, so this is what the summary shows as the renewal day. */
+function renewalDayIfPaidToday(interval: string, now: Date): string {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  if (interval === 'year') d.setUTCFullYear(d.getUTCFullYear() + 1)
+  else d.setUTCMonth(d.getUTCMonth() + 1)
+  return d.toISOString().slice(0, 10)
 }
 
 /**
@@ -110,7 +121,15 @@ function SwitchPlanContent() {
   const searchParams = useSearchParams()
   const { loading: authLoading } = useAuth()
   const { data: subscription, isLoading, mutate: mutateSubscription } = useSubscription()
-  const { data: prices, isLoading: pricesLoading } = useSWR('plan-prices', getPrices)
+  // ?offer=<id> (Settings → Billing's Accept offer, ruling D5 B1): this page opens on its checkout step with the
+  // offer's plan, size and interval fixed, and the checkout charges the offer's first price.
+  const offerParam = searchParams.get('offer')
+  const { data: openOffer, error: offerError, isValidating: offerValidating, mutate: mutateOffer } = useSWR(
+    offerParam ? 'billing-offer' : null,
+    getBillingOffer,
+  )
+  const offer = offerParam && openOffer && openOffer.id === offerParam ? openOffer : null
+  const { data: catalog, isLoading: pricesLoading } = useSWR('plan-catalog', getCatalog)
 
   const [step, setStep] = useState(0)
   const [isYearly, setIsYearly] = useState(false)
@@ -209,6 +228,8 @@ function SwitchPlanContent() {
   const initialized = useRef(false)
   useEffect(() => {
     if (!subscription || initialized.current) return
+    // With ?offer, wait for the offer: it decides the plan, size and interval.
+    if (offerParam && openOffer === undefined && !offerError) return
     initialized.current = true
 
     const paramInterval = searchParams.get('interval')
@@ -222,9 +243,9 @@ function SwitchPlanContent() {
 
     const limit = isValidTier(paramLimit)
       ? paramLimit
-      : isValidTier(subscription.pageview_limit)
-        ? subscription.pageview_limit
-        : TRAFFIC_TIERS[0].value
+      : isValidTier(eventMeter(subscription).limit)
+        ? eventMeter(subscription).limit
+        : nearestListTier(eventMeter(subscription).limit)
     setSelectedLimit(limit)
 
     // Prefill checkout billing details from what the org already told us —
@@ -239,25 +260,33 @@ function SwitchPlanContent() {
     if (subscription.tax_id?.country) setCountry(subscription.tax_id.country)
     if (subscription.tax_id?.value) setVatId(subscription.tax_id.value)
 
+    if (offer) {
+      setSelectedPlan(offer.plan_id)
+      setIsYearly(offer.billing_interval === 'year')
+      setSelectedLimit(offer.event_limit)
+      setStep(1)
+      return
+    }
+
     // A valid ?plan deep link (from /pricing) carries a full, deliberate
     // choice — honor it by going straight to the review step.
     if (
       PLAN_CATALOG.some((p) => p.id === paramPlan) &&
       !(paramPlan === subscription.plan_id &&
-        limit === subscription.pageview_limit &&
+        limit === eventMeter(subscription).limit &&
         (interval || 'month') === subscription.billing_interval)
     ) {
       setSelectedPlan(paramPlan)
       setStep(1)
       runEstimate(paramPlan, interval === 'year' ? 'year' : 'month', limit)
     }
-  }, [subscription, searchParams, runEstimate])
+  }, [subscription, searchParams, runEstimate, offerParam, openOffer, offerError, offer])
 
   // * useSubscription's SWR key is null until the auth user resolves, so its
   // * isLoading is FALSE with no data during auth load — redirecting on
   // * !subscription at that moment bounces users with perfectly active
   // * subscriptions (a race observed live). Wait for auth first.
-  if (authLoading || isLoading) {
+  if (authLoading || isLoading || (offerParam && openOffer === undefined && !offerError)) {
     return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
   }
 
@@ -279,6 +308,27 @@ function SwitchPlanContent() {
     )
   }
 
+  // The offer could not be read: an error, never a silent fall back to the price list.
+  if (offerParam && offerError) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
+        <div className="w-full max-w-lg">
+          <SettingsErrorState
+            title="Couldn't load your offer"
+            message="Your plan itself is fine. Try again."
+            onRetry={() => mutateOffer()}
+            retrying={offerValidating}
+          />
+        </div>
+      </div>
+    )
+  }
+  // No open offer with this id any more (withdrawn, accepted or past its last day): Billing shows what holds now.
+  if (offerParam && !offer) {
+    router.replace('/settings/organization/billing')
+    return null
+  }
+
   const status = subscription.subscription_status
   if (status === 'past_due') {
     // past_due: the fix is the payment method, not a new plan — send the user
@@ -292,11 +342,11 @@ function SwitchPlanContent() {
   // cancelled org) means /switch collects billing details and hands off to
   // Mollie, returning HERE — never to the onboarding wizard.
   const canChargeInPlace =
-    Boolean(subscription.has_payment_method) && (status === 'active' || status === 'trialing')
+    !offer && Boolean(subscription.has_payment_method) && (status === 'active' || status === 'trialing')
 
   const currentPlan = subscription.plan_id
   const currentInterval = subscription.billing_interval
-  const currentLimit = subscription.pageview_limit
+  const currentLimit = eventMeter(subscription).limit
   const newInterval = isYearly ? 'year' : 'month'
   const isSubscribed = status === 'active' || status === 'trialing'
 
@@ -327,8 +377,17 @@ function SwitchPlanContent() {
     }
   }
 
-  const currentPricing = getPlanPricing(prices, currentPlan, currentLimit)
-  const newPricing = getPlanPricing(prices, selectedPlan, selectedLimit)
+  const currentPricing = getPlanPricing(catalog, currentPlan, currentLimit)
+  const newPricing = getPlanPricing(catalog, selectedPlan, selectedLimit)
+  // A team paying an agreed price is shown that price a month (its renewal price, which the server prices the change
+  // against), a custom size the catalog does not hold included; else the catalog's for its size.
+  const agreedRenewalCents = subscription.agreed_price?.renewal.price
+  const currentMonthly: number | null =
+    typeof agreedRenewalCents === 'number'
+      ? agreedRenewalCents / 100 / (currentInterval === 'year' ? 12 : 1)
+      : currentPricing
+        ? currentInterval === 'year' ? currentPricing.effectiveMonthly : currentPricing.monthly
+        : null
 
   // ── Return-from-Mollie states override the step UI entirely ──
   if (payment !== 'none') {
@@ -451,8 +510,8 @@ function SwitchPlanContent() {
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 pb-24 sm:pb-12 sm:px-6 lg:px-10">
-      <SwitchStepper currentStep={step} />
-      <div className="w-full max-w-lg">
+      {!offer && <SwitchStepper currentStep={step} />}
+      <div className="w-full max-w-lg" data-offer-checkout={offer ? '' : undefined}>
         <AnimatePresence mode="wait">
 
           {/* Step 1: Select plan */}
@@ -470,7 +529,7 @@ function SwitchPlanContent() {
                 </h1>
                 <p className="mt-2 text-sm text-neutral-400 max-w-sm mx-auto">
                   {isSubscribed ? (
-                    <>Currently on <span className="text-white font-medium">{formatPlanName(currentPlan)}</span> · {formatLimit(currentLimit)} pageviews · {currentInterval === 'year' ? 'yearly' : 'monthly'} billing.</>
+                    <>Currently on <span className="text-white font-medium">{formatPlanName(currentPlan)}</span> · {formatLimit(currentLimit)} events · {currentInterval === 'year' ? 'yearly' : 'monthly'} billing.</>
                   ) : (
                     <>Currently on the free <span className="text-white font-medium">{formatPlanName(currentPlan)}</span> plan. Pick a plan below — you&apos;ll enter payment details on the next step.</>
                   )}
@@ -495,7 +554,7 @@ function SwitchPlanContent() {
               {/* Traffic tier */}
               <div className="mb-6">
                 <label className="block text-micro-label uppercase text-neutral-500 mb-3 text-center">
-                  Monthly pageviews
+                  Monthly events
                 </label>
                 <TierSlider value={selectedLimit} onChange={setSelectedLimit} />
               </div>
@@ -512,7 +571,7 @@ function SwitchPlanContent() {
                     <PlanChoiceCard
                       key={plan.id}
                       plan={plan}
-                      price={getPlanPricing(prices, plan.id, selectedLimit)}
+                      price={getPlanPricing(catalog, plan.id, selectedLimit)}
                       priceLoading={pricesLoading}
                       isYearly={isYearly}
                       isCurrent={isCurrent}
@@ -555,10 +614,10 @@ function SwitchPlanContent() {
                   <div className="flex-1 rounded-none border border-neutral-700 bg-neutral-800/50 p-4">
                     <p className="text-micro-label uppercase text-neutral-500 mb-1">Current</p>
                     <p className="text-base font-semibold text-white">{formatPlanName(currentPlan)}</p>
-                    <p className="text-sm text-neutral-400">{formatLimit(currentLimit)} pageviews</p>
+                    <p className="text-sm text-neutral-400">{formatLimit(currentLimit)} events</p>
                     <p className="text-xs text-neutral-500 mt-0.5">
                       {currentInterval === 'year' ? 'Yearly' : 'Monthly'} billing
-                      {currentPricing ? ` · ${formatEuro(currentInterval === 'year' ? currentPricing.effectiveMonthly : currentPricing.monthly)}/mo` : ''}
+                      {currentMonthly !== null ? ` · ${formatEuro(currentMonthly)}/mo` : ''}
                     </p>
                   </div>
 
@@ -567,13 +626,21 @@ function SwitchPlanContent() {
                   <div className="flex-1 rounded-none border border-brand-orange/50 bg-brand-orange/5 p-4">
                     <p className="text-micro-label uppercase text-brand-ink mb-1">New</p>
                     <p className="text-base font-semibold text-white">{formatPlanName(selectedPlan)}</p>
-                    <p className="text-sm text-neutral-400">{formatLimit(selectedLimit)} pageviews</p>
+                    <p className="text-sm text-neutral-400">{formatLimit(selectedLimit)} events</p>
                     <p className="text-xs text-neutral-500 mt-0.5">
                       {isYearly ? 'Yearly' : 'Monthly'} billing
                       {newPricing ? ` · ${formatEuro(isYearly ? newPricing.effectiveMonthly : newPricing.monthly)}/mo` : ''}
                     </p>
                   </div>
                 </div>
+
+                {/* D17: a team paying an agreed price is told the change ends it (and, when its offer gave it its own
+                    site limit, that the new plan's applies), whether the change applies now or at the renewal. */}
+                {subscription.agreed_price ? (
+                  <p className="text-sm text-neutral-400">
+                    {agreedPriceEndsLine(subscription.agreed_price, getSitesLimitForPlan(selectedPlan))}
+                  </p>
+                ) : null}
 
                 {/* Cost breakdown */}
                 {estimateLoading && (
@@ -705,11 +772,12 @@ function SwitchPlanContent() {
             >
               <div className="text-center mb-2">
                 <h1 className="text-2xl font-bold tracking-tight text-white">
-                  Complete your subscription
+                  {offer ? 'Accept your offer' : 'Complete your subscription'}
                 </h1>
                 <p className="mt-2 text-sm text-neutral-400 max-w-sm mx-auto">
-                  Review your plan and billing details before paying. You&apos;ll
-                  return here when the payment is done.
+                  {offer
+                    ? 'Check the offer and your billing details, then pay. Mollie sends you back to Billing when the payment is done.'
+                    : <>Review your plan and billing details before paying. You&apos;ll return here when the payment is done.</>}
                 </p>
               </div>
               <div className="relative z-10">
@@ -735,6 +803,12 @@ function SwitchPlanContent() {
                   postalCode={postalCode}
                   onPostalCodeChange={(v) => { setPostalCode(v); setMissingFields((f) => f.filter((k) => k !== 'postal_code')) }}
                   missingFields={missingFields}
+                  offer={offer ? {
+                    id: offer.id,
+                    firstBusinessPrice: offer.first.business_price,
+                    renewal: offer.renewal,
+                    renewsOn: calendarDay(renewalDayIfPaidToday(offer.billing_interval, new Date()), new Date()),
+                  } : undefined}
                 />
               </div>
               <div className="relative z-0">
@@ -751,15 +825,16 @@ function SwitchPlanContent() {
                   city={city}
                   postalCode={postalCode}
                   onMissingFields={setMissingFields}
-                  returnTo="switch"
+                  returnTo={offer ? 'billing' : 'switch'}
+                  offerId={offer?.id}
                 />
               </div>
               <button
                 type="button"
-                onClick={() => setStep(0)}
+                onClick={() => (offer ? router.push('/settings/organization/billing') : setStep(0))}
                 className="w-full text-center text-sm text-neutral-500 hover:text-neutral-400 transition-colors"
               >
-                Back to plan selection
+                {offer ? 'Back to Billing' : 'Back to plan selection'}
               </button>
             </motion.div>
           )}
@@ -787,7 +862,7 @@ function SwitchPlanContent() {
                       Plan change pending payment confirmation
                     </h2>
                     <p className="text-sm text-neutral-400">
-                      Your switch to {formatPlanName(selectedPlan)} ({formatLimit(selectedLimit)} pageviews, {isYearly ? 'yearly' : 'monthly'} billing) applies as soon as your payment is confirmed. You can safely leave this page — it happens automatically.
+                      Your switch to {formatPlanName(selectedPlan)} ({formatLimit(selectedLimit)} events, {isYearly ? 'yearly' : 'monthly'} billing) applies as soon as your payment is confirmed. You can safely leave this page — it happens automatically.
                     </p>
                   </>
                 ) : estimate?.direction === 'downgrade' ? (
@@ -803,7 +878,7 @@ function SwitchPlanContent() {
                     <p className="text-sm text-neutral-400">
                       You stay on {formatPlanName(currentPlan)} until{' '}
                       {formatEstimateDate(estimate.current_plan_end) || 'the end of the paid period'}, then move to{' '}
-                      {formatPlanName(selectedPlan)} ({formatLimit(selectedLimit)} pageviews, {isYearly ? 'yearly' : 'monthly'} billing). Nothing else to do.
+                      {formatPlanName(selectedPlan)} ({formatLimit(selectedLimit)} events, {isYearly ? 'yearly' : 'monthly'} billing). Nothing else to do.
                     </p>
                   </>
                 ) : (
@@ -813,7 +888,7 @@ function SwitchPlanContent() {
                       You&apos;re now on {formatPlanName(selectedPlan)}
                     </h2>
                     <p className="text-sm text-neutral-400">
-                      {formatLimit(selectedLimit)} pageviews, {isYearly ? 'yearly' : 'monthly'} billing.
+                      {formatLimit(selectedLimit)} events, {isYearly ? 'yearly' : 'monthly'} billing.
                     </p>
                   </>
                 )}

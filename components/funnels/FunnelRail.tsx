@@ -4,6 +4,7 @@ import { Tooltip } from '@ciphera-net/facet'
 import { cn } from '@/lib/utils'
 import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
+import { TOOLTIP_PANEL_CLASS } from '@/lib/ui/popupSurface'
 
 // ---------------------------------------------------------------------------
 // The funnels rail — one metric cell in the estate's instrument grammar
@@ -15,10 +16,27 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 // beside it would grade something that does not exist.
 // ---------------------------------------------------------------------------
 
-export function RailDelta({ change, invert = false }: { change: PctChangeResult; invert?: boolean }) {
+export function RailDelta({
+  change,
+  invert = false,
+  zeroTone = 'text-neutral-500',
+}: {
+  change: PctChangeResult
+  invert?: boolean
+  /**
+   * The grey of a change that rounds to 0: the surface's quiet tone. The page's is neutral-500 (the rails' context
+   * line, Search's and the CDN's grey 0%); a figure drawn on a scrim passes its own (Your Sites' band: neutral-400).
+   */
+  zeroTone?: string
+}) {
   if (!change || change.type === 'new') return null
-  const positive = change.value > 0
   const unit = change.type === 'pp' ? 'pp' : '%'
+  // A change that rounds to nothing has no direction: a grey 0 with no arrow (29-11-2026). With an arrow, a steady
+  // figure read as a fall.
+  if (change.value === 0) {
+    return <span className={`shrink-0 text-[11px] tabular-nums ${zeroTone}`} data-change-zero="">0{unit}</span>
+  }
+  const positive = change.value > 0
   // The arrow always encodes the NUMBER's direction; `invert` flips only the
   // COLOR, for metrics where up is bad (bounce rate: ↑2pp renders red).
   const good = invert ? !positive : positive
@@ -73,7 +91,7 @@ export function FunnelRail({
         {!isDash && <RailDelta change={delta ?? null} />}
       </div>
       {!isDash && exactValue && exactValue !== value ? (
-        <Tooltip content={exactValue}>
+        <Tooltip content={exactValue} className={TOOLTIP_PANEL_CLASS}>
           <span tabIndex={0} aria-label={exactValue} className={cn(valueClassName, 'cursor-help')}>
             {value}
           </span>

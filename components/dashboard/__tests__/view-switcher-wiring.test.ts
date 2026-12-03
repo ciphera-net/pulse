@@ -17,12 +17,14 @@ const read = (rel: string) =>
 // also pinned is the dashboard surface in scoped mode now (app/sites/[id]/__tests__/dashboard-scopes.test.tsx).
 const SWITCHER_PAGES: Record<string, string> = {
   dashboard: 'components/surfaces/DashboardSurface.tsx',
-  pages: 'components/surfaces/PagesSurface.tsx',
-  visitors: 'app/sites/[id]/visitors/page.tsx',
+  // Pages, Journeys and Visitors draw their pages in the dashboard's frame since they left beta (23-11-2026): the
+  // switcher is in each list page, the surface or route only chooses the scope.
+  pages: 'components/pages/list/PagesListPage.tsx',
+  visitors: 'components/visitors/list/VisitorsListPage.tsx',
   'visitors (detail)': 'app/sites/[id]/visitors/[key]/page.tsx',
   funnels: 'components/surfaces/FunnelsSurface.tsx',
   'funnels (detail)': 'components/surfaces/FunnelDetailSurface.tsx',
-  journeys: 'components/surfaces/JourneysSurface.tsx',
+  journeys: 'components/journeys/flow/JourneysFlowPage.tsx',
   search: 'components/surfaces/SearchSurface.tsx',
   cdn: 'components/surfaces/CdnSurface.tsx',
   uptime: 'components/surfaces/UptimeSurface.tsx',
@@ -46,16 +48,16 @@ describe('every switcher page renders the one menu from the one hook', () => {
 })
 
 describe('Visitors', () => {
-  const page = read('app/sites/[id]/visitors/page.tsx')
+  const list = read('components/visitors/list/VisitorsListPage.tsx')
 
-  it('puts the orb directly before the switcher (approved mock d1-visitors)', () => {
-    expect(page).toMatch(/<RealtimeOrb [^>]*onToggle=\{toolbar\.onToggleLive\} \/>\s*<DateRangePicker \{\.\.\.toolbar\.picker\} \/>/)
+  it('puts the orb first in the frame\'s toolbar, where the dashboard has it', () => {
+    expect(list).toMatch(/<FrameToolbar>\s*<RealtimeOrb count=\{activeNow\} live=\{live\} onToggle=\{toggleRealtime\} \/>/)
   })
 
   it('is on the realtime mode, and sends All time as the token', () => {
-    expect(page).toContain('modes: REALTIME_MODES')
-    expect(page).toContain('rollingMinutes: REALTIME_ROLLING_MINUTES')
-    expect(page).toContain('serverResolvedPeriod(periodReady, period)')
+    expect(list).toContain('modes: REALTIME_MODES')
+    expect(list).toContain('rollingMinutes: REALTIME_ROLLING_MINUTES')
+    expect(list).toContain('serverResolvedPeriod(periodReady, period)')
   })
 })
 

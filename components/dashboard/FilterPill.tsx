@@ -2,9 +2,11 @@
 
 import { motion } from 'framer-motion'
 import { X } from '@phosphor-icons/react'
-import { type DimensionFilter, DIMENSION_LABELS, OPERATOR_LABELS } from '@/lib/filters'
+import { type DimensionFilter, OPERATOR_LABELS } from '@/lib/filters'
+import { labelOf, valueName } from '@/components/dashboard/filter/search/values'
 import { EASE_APPLE } from '@/lib/motion'
-import { formatLanguage, languageGroupKey } from '@/lib/dashboard/language'
+import { languageGroupKey } from '@/lib/dashboard/language'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 
 interface FilterPillProps {
   filter: DimensionFilter
@@ -14,7 +16,11 @@ interface FilterPillProps {
 }
 
 export default function FilterPill({ filter, onEdit, onRemove }: FilterPillProps) {
-  const dim = DIMENSION_LABELS[filter.dimension] || filter.dimension
+  // The event filter's kinds by the names the dashboard gives them ("Outbound link", "Signup: Plan"), never their keys.
+  const dim = labelOf(filter.dimension)
+  // Every value as the dashboard names it ("Desktop", "Belgium", an outbound link without its scheme), and the values
+  // of a merged row (they read the same) once.
+  const names = [...new Set(filter.values.map(v => valueName(filter.dimension, v)))]
   const op = OPERATOR_LABELS[filter.operator]
   // PULSE-173: a grouped-language row's click produces one filter carrying
   // every member locale of the group (e.g. ["en-US","en-GB","en",…]) — showing
@@ -26,15 +32,16 @@ export default function FilterPill({ filter, onEdit, onRemove }: FilterPillProps
   // longer share one base language, so naming the group would be wrong too —
   // every member's group key (languageGroupKey, mirroring the backend's
   // LanguageGroupKey) must agree before the name branch is trusted. A mixed
-  // set, and a single-value language filter (the ungrouped click, unchanged),
-  // both fall through to the generic branch below and read as it always has.
+  // set, and a single-value language filter (the ungrouped click), both fall
+  // through to the generic branch below, which names each locale on its own
+  // ("English (United States) +1").
   const isHomogeneousLanguageGroup = filter.dimension === 'language' && filter.values.length > 1
     && filter.values.every(v => languageGroupKey(v) === languageGroupKey(filter.values[0]))
   const val = isHomogeneousLanguageGroup
-    ? formatLanguage(languageGroupKey(filter.values[0]))
-    : filter.values.length > 1
-      ? `${filter.values[0]} +${filter.values.length - 1}`
-      : filter.values[0]
+    ? dimensionValueName('language', languageGroupKey(filter.values[0]))
+    : names.length > 1
+      ? `${names[0]} +${names.length - 1}`
+      : names[0]
 
   return (
     <motion.div

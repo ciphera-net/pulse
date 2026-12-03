@@ -1,11 +1,13 @@
 'use client'
 
 import { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react'
-import Link from 'next/link'
+import { AppLink } from '@/components/AppLink'
 import { usePathname } from 'next/navigation'
 import { type Site } from '@/lib/api/sites'
 import { useCan } from '@/lib/auth/permissions'
 import { useSites, FaviconPreloader } from '@/lib/swr/sites'
+import { useSubscription } from '@/lib/swr/dashboard'
+import { eventMeter, eventMeterView, type EventMeterView } from '@/lib/plans'
 import { cdnUrl } from '@/lib/cdn'
 import { DOCS_ORIGIN } from '@/lib/docs'
 import { useSidebar } from '@/lib/sidebar-context'
@@ -20,9 +22,12 @@ import {
   Tooltip,
 } from '@ciphera-net/facet'
 import { HelpSupportButton } from '@/components/support/HelpSupportButton'
+import { ProgressRing } from '@/components/ui/ProgressRing'
 import { PULSE_HOME_URL } from '@/components/public/links'
 import { scopeHref, useOptionalSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { NAV_GROUPS, SETTINGS_ITEM, publicNavGroups, type IconWeight, type NavGroup, type NavItem } from './siteNav'
+import { Badge } from '@ciphera-net/facet'
+import { TOOLTIP_PANEL_CLASS } from '@/lib/ui/popupSurface'
 
 const EXPANDED = 256
 const COLLAPSED = 64
@@ -52,7 +57,7 @@ function Label({ children, collapsed }: { children: React.ReactNode; collapsed: 
 
 function SidebarTooltip({ children, label }: { children: React.ReactNode; label: string }) {
   return (
-    <Tooltip content={label} side="right" align="center" delayDuration={100} className="z-[100]">
+    <Tooltip content={label} side="right" align="center" delayDuration={100} className={`${TOOLTIP_PANEL_CLASS} z-[100]`}>
       {children}
     </Tooltip>
   )
@@ -171,7 +176,7 @@ function NavLink({
   const active = matchesPathname || matchesPending
 
   const link = (
-    <Link
+    <AppLink
       href={href}
       onClick={() => { onNavigate(href); onClick?.() }}
       data-sidebar-active={active ? '' : undefined}
@@ -188,6 +193,11 @@ function NavLink({
         <item.icon className="w-[18px] h-[18px]" weight={active ? 'fill' : 'regular'} />
       </span>
       <Label collapsed={collapsed}>{item.label}</Label>
+      {item.badge && !collapsed && (
+        <Badge variant="brand" size="sm" className="ml-auto">
+          {item.badge}
+        </Badge>
+      )}
       {shortcuts && !collapsed && NAV_SHORTCUTS[item.label] && (
         <span className="ml-auto flex items-center gap-0.5 opacity-0 group-hover/nav:opacity-100 transition-opacity duration-fast ease-apple">
           {NAV_SHORTCUTS[item.label].split(' ').map((key) => (
@@ -197,7 +207,7 @@ function NavLink({
           ))}
         </span>
       )}
-    </Link>
+    </AppLink>
   )
 
   if (collapsed) return <SidebarTooltip label={item.label}>{link}</SidebarTooltip>
@@ -236,7 +246,7 @@ function HomeNavLink({
   const active = !external && (matchPrefix ? pathname.startsWith(href) : pathname === href)
 
   const link = (
-    <Link
+    <AppLink
       href={href}
       onClick={onClick}
       data-sidebar-active={active ? '' : undefined}
@@ -254,7 +264,7 @@ function HomeNavLink({
         <Icon className="w-[18px] h-[18px]" weight={active ? 'fill' : 'regular'} />
       </span>
       <Label collapsed={collapsed}>{label}</Label>
-    </Link>
+    </AppLink>
   )
 
   if (collapsed) return <SidebarTooltip label={label}>{link}</SidebarTooltip>
@@ -273,7 +283,7 @@ function HomeSiteLink({
   const active = pathname.startsWith(href)
 
   const link = (
-    <Link
+    <AppLink
       href={href}
       onClick={onClick}
       data-sidebar-active={active ? '' : undefined}
@@ -295,7 +305,7 @@ function HomeSiteLink({
         />
       </span>
       <Label collapsed={collapsed}>{site.name}</Label>
-    </Link>
+    </AppLink>
   )
 
   if (collapsed) return <SidebarTooltip label={site.name}>{link}</SidebarTooltip>
@@ -344,6 +354,8 @@ function SidebarContent({
   // the links already use to paint themselves active.
   const pathname = usePathname()
   const activeKey = pendingHref ?? pathname
+  // * A row with a beta flag (siteNav's `flag`) shows only while it is on; no row has one since Analyst left beta.
+  const shown = (item: NavItem) => !item.flag
   // The home group's heading follows the team-state signal (PULSE-59): it
   // never says team to somebody who works alone.
   const teamState = useTeamState()
@@ -356,9 +368,9 @@ function SidebarContent({
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Logo — fixed layout, text fades */}
-      <Link href="/" className="flex items-center gap-3 px-[14px] py-4 shrink-0 group overflow-hidden">
+      <AppLink href="/" className="flex items-center gap-3 px-[14px] py-4 shrink-0 group overflow-hidden">
         <SidebarLogoMark collapsed={c} />
-      </Link>
+      </AppLink>
 
       {/* Search trigger — opens ⌘K command palette */}
       <div className="px-2 mb-2 shrink-0">
@@ -393,7 +405,7 @@ function SidebarContent({
             <div key={group.label}>
               <NavGroupHeading label={group.label} collapsed={c} />
               <div className="space-y-0.5">
-                {group.items.map((item) => (
+                {group.items.filter(shown).map((item) => (
                   <NavLink key={item.label} item={item} siteId={siteId} collapsed={c} onClick={isMobile ? onMobileClose : undefined} pendingHref={pendingHref} onNavigate={onNavigate} />
                 ))}
                 {group.label === 'Infrastructure' && canEdit && siteId && (
@@ -471,20 +483,103 @@ function SidebarContent({
         </SidebarNav>
       )}
 
-      {/* Help & Support — sidebar bottom */}
-      <div className="shrink-0 px-2 pb-3 pt-2 border-t border-neutral-800/60">
-        {c ? (
-          <SidebarTooltip label="Help & Support">
-            <div className="flex justify-center">
-              <HelpSupportButton collapsed />
-            </div>
-          </SidebarTooltip>
-        ) : (
-          <HelpSupportButton />
-        )}
-      </div>
+      {/* This month's events (billing.view only) above Help & Support */}
+      <SidebarFoot collapsed={c} canBillingView={canBillingView} onNavigate={isMobile ? onMobileClose : undefined} />
 
     </div>
+  )
+}
+
+// ─── Sidebar foot: this month's events, then Help & Support ─────────────────
+// Owner pick 09-11-2026 (Pulse/docs/plans/08-11-2026-sidebar-events-meter.md):
+// for anyone who may see billing, an outlined card with the ring above Help &
+// Support when the sidebar is open, the ring alone when it is collapsed. Only
+// that branch reads the subscription, so nobody else sends the request; it is
+// the billing page's own cached read.
+
+const BILLING_HREF = '/settings/organization/billing'
+
+/** The share's colour: the ring stays orange, the share turns orange from 80% and destructive once counting stops. */
+const METER_SHARE_TONE: Record<EventMeterView['level'], string> = {
+  normal: 'text-neutral-400',
+  high: 'text-brand-ink',
+  stopped: 'text-destructive',
+}
+
+function SidebarFoot({ collapsed, canBillingView, onNavigate }: {
+  collapsed: boolean; canBillingView: boolean; onNavigate?: () => void
+}) {
+  return canBillingView
+    ? <SidebarFootWithMeter collapsed={collapsed} onNavigate={onNavigate} />
+    : <SidebarFootFrame collapsed={collapsed} meter={null} onNavigate={onNavigate} />
+}
+
+function SidebarFootWithMeter({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+  const { data: sub } = useSubscription()
+  return <SidebarFootFrame collapsed={collapsed} meter={sub ? eventMeterView(eventMeter(sub)) : null} onNavigate={onNavigate} />
+}
+
+function SidebarFootFrame({ collapsed, meter, onNavigate }: {
+  collapsed: boolean; meter: EventMeterView | null; onNavigate?: () => void
+}) {
+  // The open card takes the place of the hairline: a line right above a box reads doubled.
+  const card = meter !== null && !collapsed
+  return (
+    <div className={`shrink-0 px-2 pb-3 pt-2${card ? '' : ' border-t border-neutral-800/60'}`}>
+      {meter && <EventsMeter meter={meter} collapsed={collapsed} onNavigate={onNavigate} />}
+      {collapsed ? (
+        <SidebarTooltip label="Help & Support">
+          <div className="flex justify-center">
+            <HelpSupportButton collapsed />
+          </div>
+        </SidebarTooltip>
+      ) : (
+        <HelpSupportButton />
+      )}
+    </div>
+  )
+}
+
+function EventsMeter({ meter, collapsed, onNavigate }: {
+  meter: EventMeterView; collapsed: boolean; onNavigate?: () => void
+}) {
+  const arc = meter.level === 'stopped' ? 'text-destructive' : 'text-brand-ink'
+  if (collapsed) {
+    return (
+      <SidebarTooltip label={meter.label}>
+        <div className="mb-0.5 flex justify-center">
+          <AppLink
+            href={BILLING_HREF}
+            onClick={onNavigate}
+            aria-label={meter.label}
+            className="w-9 h-9 flex items-center justify-center rounded-none hover:bg-white/[0.06] transition-colors ease-apple"
+          >
+            <ProgressRing progress={meter.progress} size={16} arcClassName={arc} />
+          </AppLink>
+        </div>
+      </SidebarTooltip>
+    )
+  }
+  return (
+    <AppLink
+      href={BILLING_HREF}
+      onClick={onNavigate}
+      data-sidebar-events=""
+      // 9 px sides: with the 1 px border the content box is Help & Support's,
+      // so the ring sits on its icon column and the share ends on its edge.
+      className="mb-2 flex items-center gap-2.5 border border-neutral-800 px-[9px] py-3 transition-colors duration-fast ease-apple hover:border-neutral-700"
+    >
+      <span className="w-7 h-7 flex items-center justify-center shrink-0">
+        <ProgressRing progress={meter.progress} size={28} arcClassName={arc} />
+      </span>
+      <span className="block flex-1 overflow-hidden">
+        <span className="flex items-center justify-between gap-2 text-sm whitespace-nowrap">
+          <span className="text-neutral-400">Events</span>
+          <span className={`tabular-nums ${METER_SHARE_TONE[meter.level]}`}>{meter.share}</span>
+        </span>
+        <span className="mt-0.5 block text-caption tabular-nums text-neutral-500 whitespace-nowrap">{meter.line}</span>
+      </span>
+    </AppLink>
   )
 }
 
@@ -604,8 +699,11 @@ function SidebarFrame({
             } ease-apple`}
             onClick={handleMobileClose}
           />
+          {/* A flex column: the content (h-full, overflow-hidden) shrinks to the
+              room under the title row. As a block, it was the title row taller
+              than the screen and pushed Help & Support off the bottom. */}
           <aside
-            className={`fixed inset-y-0 left-0 z-50 w-72 bg-popover border-r md:hidden ${
+            className={`fixed inset-y-0 left-0 z-50 w-72 flex flex-col glass-panel border-r border-white/[0.08] md:hidden ${
               mobileClosing
                 ? 'animate-out slide-out-to-left duration-base fill-mode-forwards'
                 : 'animate-in slide-in-from-left duration-base'

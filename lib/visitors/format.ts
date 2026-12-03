@@ -22,6 +22,7 @@
 //    calendar it must be read in can never be out of step.
 
 import { formatSiteDay, formatSiteTime, zoneParts } from '@/lib/utils/siteTime'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 
 export const EM_DASH = '—'
 
@@ -36,25 +37,13 @@ export const EM_DASH = '—'
  */
 export const SITE_TIMEZONE_FALLBACK = 'UTC'
 
-const REGION_NAMES =
-  typeof Intl !== 'undefined' && 'DisplayNames' in Intl
-    ? new Intl.DisplayNames(['en'], { type: 'region' })
-    : null
-
 /**
- * countryName turns an alpha-2 into a readable name, falling back to the code.
- *
- * The fallback matters: GeoIP emits aggregate pseudo-codes (T1, A1, A2, O1, AP)
- * that are not countries. Intl throws or echoes on those, and echoing the code
- * is honest — we know the bucket, not the country.
+ * countryName names an alpha-2 as every page names it (lib/dimensions/valueName): "BE" is "Belgium", and GeoIP's
+ * aggregate pseudo-codes, which are no country, by the dashboard's names for them ("T1" is "Tor Network"). A code no
+ * name is known for reads as stored, and no country at all is an em dash (rule 1).
  */
 export function countryName(code?: string | null): string {
-  if (!code) return EM_DASH
-  try {
-    return REGION_NAMES?.of(code.toUpperCase()) ?? code
-  } catch {
-    return code
-  }
+  return code ? dimensionValueName('country', code) : EM_DASH
 }
 
 /** Seconds → "3m 05s" / "58s". Null stays an em dash — never "0s". */

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useInstallStatus } from '@/lib/swr/dashboard'
 import { docsUrl } from '@/lib/docs'
+import { trackSiteFirstData } from '@/lib/welcomeAnalytics'
 
 // ---------------------------------------------------------------------------
 // The first-event state, for the setup wizard (design round 24-08-2026,
@@ -23,7 +24,7 @@ import { docsUrl } from '@/lib/docs'
 // implying we are still looking and offers a way to act.
 //
 // STYLING: colour lives in the dot and nowhere else — the house rule read off
-// SyncStatusLine, UptimeStatusLine and FleetCard. No tinted panels. Geometry
+// SyncStatusLine, UptimeStatusLine and SiteCard. No tinted panels. Geometry
 // is measured, not eyeballed: 24 px vertical padding, ink optically centred,
 // body at max-w-md so it sets in two lines on this column.
 // ---------------------------------------------------------------------------
@@ -75,13 +76,15 @@ export default function InstallStateBlock({
   }, [watchStartedAt, active])
 
   // Fire once, on the transition into active — not on every poll that finds it
-  // still active.
+  // still active. The analytics event rides on the same guard: it is how the
+  // sign-up funnel on Pulse's own site counts a site that started sending data.
   const firedRef = useRef(false)
   useEffect(() => {
     if (!active || firedRef.current) return
     firedRef.current = true
+    trackSiteFirstData(siteId)
     onFirstEvent?.()
-  }, [active, onFirstEvent])
+  }, [active, onFirstEvent, siteId])
 
   // Nothing is known yet — say nothing rather than guess a state.
   if (!status) return null

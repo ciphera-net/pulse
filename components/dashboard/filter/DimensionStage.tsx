@@ -2,48 +2,17 @@
 
 import { useMemo, useRef, useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import {
-  MagnifyingGlass,
-  FileText,
-  ArrowSquareOut,
-  Broadcast,
-  Tag,
-  Compass,
-  Cpu,
-  DeviceMobile,
-  FrameCorners,
-  GlobeHemisphereWest,
-  SignIn,
-  MapPin,
-  Buildings,
-  CursorClick,
-  type Icon,
-} from '@phosphor-icons/react'
-import { DIMENSION_CATEGORIES, DIMENSION_LABELS, SCOPED_DIMENSIONS } from '@/lib/filters'
+import { MagnifyingGlass } from '@phosphor-icons/react'
+import { EVENT_PROPERTY_SCOPE, OUTBOUND_KIND, SCOPED_DIMENSIONS, categoriesFor, eventPropertyOf, type FilterSuggestion } from '@/lib/filters'
+import { DIMENSION_ICONS, iconKeyOf } from './dimensionIcons'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { moveHighlight } from './useFilterBuilder'
+import { labelOf } from './search/values'
+import PropertyStep from './PropertyStep'
 
 // * Mirrors the dashboard's tool iconography so the popover reads as the same
 // * product surface (flags/brand icons appear once a dimension is picked).
-const DIMENSION_ICONS: Record<string, Icon> = {
-  page: FileText,
-  referrer: ArrowSquareOut,
-  channel: Broadcast,
-  utm_source: Tag,
-  utm_medium: Tag,
-  utm_campaign: Tag,
-  utm_term: Tag,
-  utm_content: Tag,
-  browser: Compass,
-  os: Cpu,
-  device: DeviceMobile,
-  screen_resolution: FrameCorners,
-  country: GlobeHemisphereWest,
-  region: MapPin,
-  city: Buildings,
-  event_name: CursorClick,
-  entry_path: SignIn,
-}
+// The map is shared with the Search filter (./dimensionIcons.ts).
 
 // ---------------------------------------------------------------------------
 // DimensionStage — stage 1 of the filter popover: type-to-search over the
@@ -58,9 +27,32 @@ export interface DimensionStageProps {
   /** Optional allowlist — when set, only these dimensions are offered (additive;
    * omitted on the dashboard, so it's unaffected). */
   allowed?: readonly string[]
+  /** The page's suggestion reads: "Event property" lists the range's events, then an event's keys, through them. */
+  fetchSuggestions?: (dimension: string) => Promise<FilterSuggestion[]>
 }
 
-export default function DimensionStage({ activeDimensions, onPick, onClose, allowed }: DimensionStageProps) {
+export default function DimensionStage({ activeDimensions, onPick, onClose, allowed, fetchSuggestions }: DimensionStageProps) {
+  // The steps of "Event property" opened so far ([] while the kinds are listed): the events, then an event's keys.
+  const [path, setPath] = useState<string[]>([])
+  if (path.length > 0) {
+    const step = path[path.length - 1]
+    return (
+      <PropertyStep
+        // One step, one list: a new step starts with an empty field and its own read.
+        key={step}
+        step={step}
+        fetchSuggestions={fetchSuggestions}
+        onOpen={(next) => setPath((p) => [...p, next])}
+        onPick={onPick}
+        onBack={() => setPath((p) => p.slice(0, -1))}
+      />
+    )
+  }
+  return <KindList activeDimensions={activeDimensions} onPick={(d) => (d === EVENT_PROPERTY_SCOPE ? setPath([d]) : onPick(d))} onClose={onClose} allowed={allowed} />
+}
+
+/** The kinds, grouped, with type-to-search and keyboard navigation. */
+function KindList({ activeDimensions, onPick, onClose, allowed }: Omit<DimensionStageProps, 'fetchSuggestions'>) {
   const [search, setSearch] = useState('')
   const [highlight, setHighlight] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
@@ -74,15 +66,15 @@ export default function DimensionStage({ activeDimensions, onPick, onClose, allo
 
   const query = search.trim().toLowerCase()
   const allowSet = useMemo(() => (allowed ? new Set(allowed) : null), [allowed])
-
   // * Groups with their matching dimensions; `flat` is the keyboard order.
   const { groups, flat } = useMemo(() => {
-    const groups = DIMENSION_CATEGORIES
+    // * The Events group offers an event and an outbound link in place of event_name (R45).
+    const groups = categoriesFor()
       .map(cat => ({
         label: cat.label,
         dimensions: cat.dimensions.filter(
           // * No allowlist = the page's full vocabulary MINUS the scoped dimensions.
-          d => (allowSet ? allowSet.has(d) : !SCOPED_DIMENSIONS.has(d)) && DIMENSION_LABELS[d].toLowerCase().includes(query),
+          d => (allowSet ? allowSet.has(d) : !SCOPED_DIMENSIONS.has(d)) && labelOf(d).toLowerCase().includes(query),
         ),
       }))
       .filter(g => g.dimensions.length > 0)
@@ -119,7 +111,7 @@ export default function DimensionStage({ activeDimensions, onPick, onClose, allo
   }
 
   const renderItem = (dim: string, index: number) => {
-    const DimIcon = DIMENSION_ICONS[dim]
+    const DimIcon = DIMENSION_ICONS[iconKeyOf(dim)]
     return (
       // * Tiny mount cascade (capped at 120ms) — rows that stay mounted while
       // * typing never re-animate, so keystroke filtering stays instant.
@@ -144,8 +136,8 @@ export default function DimensionStage({ activeDimensions, onPick, onClose, allo
             className={`w-4 h-4 flex-shrink-0 ${index === highlight ? 'text-neutral-300' : 'text-neutral-500'}`}
           />
         )}
-        <span className="flex-1">{DIMENSION_LABELS[dim]}</span>
-        {activeDimensions.has(dim) && (
+        <span className="flex-1">{labelOf(dim)}</span>
+        {(activeDimensions.has(dim) || (dim === EVENT_PROPERTY_SCOPE && [...activeDimensions].some(d => d !== OUTBOUND_KIND && eventPropertyOf(d) !== null))) && (
           <span
             aria-label="has an active filter"
             className="w-1.5 h-1.5 rounded-full bg-brand-orange flex-shrink-0"
@@ -182,7 +174,10 @@ export default function DimensionStage({ activeDimensions, onPick, onClose, allo
         id="filter-dimension-list"
         role="listbox"
         aria-label="Filter dimensions"
-        className="max-h-[320px] overflow-y-auto py-1"
+        // No padding, and no margin between two groups: a menu's rows reach its edges (the rule is written at
+        // the date picker's rows). A group's heading keeps its own room over its first row.
+        className="max-h-[320px] overflow-y-auto"
+        data-menu-list=""
       >
         {flat.length === 0 ? (
           <div className="px-3 py-3 text-sm text-neutral-500 text-center">
@@ -196,7 +191,7 @@ export default function DimensionStage({ activeDimensions, onPick, onClose, allo
           })
         ) : (
           groups.map(group => (
-            <div key={group.label} className="mb-1 last:mb-0">
+            <div key={group.label}>
               <div className="px-3 pt-2 pb-1 text-micro-label font-semibold text-neutral-500 uppercase tracking-wider">
                 {group.label}
               </div>

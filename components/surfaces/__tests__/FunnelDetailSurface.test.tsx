@@ -10,6 +10,8 @@ import { render, screen } from '@testing-library/react'
 //     holds the permission in their own team;
 //   - a scope that does not serve the page mounts no data hook, and says so plainly, and a
 //     funnel that was never requested is "not available", never a skeleton that waits forever.
+//   - under the beta new-funnels a funnel has no page of its own: its address opens the list with it open, the
+//     range and filters kept and the old ?step= dropped (listAddressFor), and nothing of the funnel is read here.
 // The 404-vs-error split and the delete flow are app/sites/[id]/funnels/[funnelId]/__tests__/.
 
 const mockFunnelDetail = vi.fn()
@@ -17,15 +19,19 @@ const mockFunnelStats = vi.fn()
 const mockUseSite = vi.fn()
 const mockUseDataWindow = vi.fn()
 const routerPush = vi.fn()
+const routerReplace = vi.fn()
 let mockCan = true
+// The active team's answer for the beta new-funnels: false is today's page (every test above the beta block).
+let mockFlag: boolean | null = false
 let mockSearch = ''
+let mockPeriod = '30'
 
 vi.mock('next/navigation', () => ({
   useParams: () => {
     throw new Error('a surface reads the site from the scope and the funnel from its prop, never from useParams')
   },
   usePathname: () => '/demo/funnels/funnel-1',
-  useRouter: () => ({ replace: vi.fn(), push: (...a: unknown[]) => routerPush(...a) }),
+  useRouter: () => ({ replace: (...a: unknown[]) => routerReplace(...a), push: (...a: unknown[]) => routerPush(...a) }),
   useSearchParams: () => new URLSearchParams(mockSearch),
 }))
 
@@ -41,9 +47,11 @@ vi.mock('@/lib/api/funnels', () => ({ deleteFunnel: vi.fn(), updateFunnel: vi.fn
 // The signed-in visitor's permission in THEIR team: true on purpose, in every test.
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => mockCan }))
 
+vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'new-funnels' ? mockFlag : false) }))
+
 vi.mock('@/lib/hooks/useUrlDateRange', () => ({
   useUrlDateRange: () => ({
-    period: '30',
+    period: mockPeriod,
     dateRange: { start: '2026-07-27', end: '2026-08-26' },
     periodReady: true,
     picker: {},
@@ -81,7 +89,9 @@ vi.mock('framer-motion', () => ({
   motion: { div: ({ className }: { className?: string }) => <div className={className} /> },
 }))
 
-vi.mock('@ciphera-net/facet', () => ({
+vi.mock('@ciphera-net/facet', async () => ({
+  // EmptyState draws with Facet's own button classes and cn; anything stubbed below wins.
+  ...(await vi.importActual<typeof import('@ciphera-net/facet')>('@ciphera-net/facet').then((f) => ({ buttonVariants: f.buttonVariants, cn: f.cn }))),
   toast: { success: () => {}, error: () => {} },
   Button: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => <button onClick={onClick}>{children}</button>,
   cn: (...parts: unknown[]) => parts.filter(Boolean).join(' '),
@@ -91,7 +101,7 @@ vi.mock('@ciphera-net/facet', () => ({
 vi.mock('@ciphera-net/facet-hold', async () =>
   (await import('@/lib/hold/__tests__/facetHoldStandIn')).facetHoldStandIn())
 
-import FunnelDetailSurface from '../FunnelDetailSurface'
+import FunnelDetailSurface, { listAddressFor } from '../FunnelDetailSurface'
 import { SITE_PAGES, SiteScopeProvider, memberScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { resetDeferred } from '@/lib/hold/__tests__/facetHoldStandIn'
 
@@ -135,12 +145,31 @@ const renderUnder = (scope: SiteScope, funnelId = 'funnel-1') =>
 beforeEach(() => {
   mockCan = true
   mockSearch = ''
+  mockPeriod = '30'
   mockFunnelDetail.mockReset().mockReturnValue(funnelState())
   mockFunnelStats.mockReset().mockReturnValue({ data: STATS, error: undefined, isValidating: false, mutate: vi.fn() })
   mockUseSite.mockReset().mockReturnValue({ data: { id: 'x', timezone: 'Europe/Oslo' } })
   mockUseDataWindow.mockReset().mockReturnValue(null)
   routerPush.mockReset()
+  routerReplace.mockReset()
+  mockFlag = false
   resetDeferred()
+})
+
+describe('the period before', () => {
+  // The period before's read keeps its last answer over a null key (SWR's keepPreviousData), and All time has no
+  // period before. The mock answers every range with the same numbers, as that read would after a switch.
+  it('compares the last 30 days with the 30 before them: the same numbers read as a grey 0', () => {
+    const { container } = renderUnder(member)
+    expect(container.querySelector('[data-change-zero]')).not.toBeNull()
+  })
+
+  it('compares nothing on All time, whatever the read still holds', () => {
+    mockPeriod = 'all'
+    const { container } = renderUnder(member)
+    expect(container.querySelector('[data-change-zero]')).toBeNull()
+    expect(container.textContent).not.toMatch(/[↑↓]/)
+  })
 })
 
 describe('member scope: the page as it was', () => {
@@ -257,5 +286,55 @@ describe('a scope that does not serve the page', () => {
     expect(mockFunnelStats).not.toHaveBeenCalled()
     expect(mockUseSite).not.toHaveBeenCalled()
     expect(mockUseDataWindow).not.toHaveBeenCalled()
+  })
+})
+
+describe('under the beta new-funnels', () => {
+  it('shows only the skeleton until /me answers, reading nothing and going nowhere', () => {
+    mockFlag = null
+    renderUnder(member)
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument()
+    expect(mockFunnelDetail).not.toHaveBeenCalled()
+    expect(mockFunnelStats).not.toHaveBeenCalled()
+    expect(routerReplace).not.toHaveBeenCalled()
+  })
+
+  it('opens the list with this funnel open, keeping the range and filters and dropping the old step', () => {
+    mockFlag = true
+    mockSearch = 'period=7&step=2&filters=page%7Cis%7C%2Fcheckout'
+    renderUnder(member)
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument()
+    expect(routerReplace).toHaveBeenCalledTimes(1)
+    const to = new URL(String(routerReplace.mock.calls[0]?.[0]), 'http://x.invalid')
+    expect(to.pathname).toBe('/sites/site-1/funnels')
+    expect(Object.fromEntries(to.searchParams)).toEqual({ period: '7', filters: 'page|is|/checkout', open: 'funnel-1' })
+    expect(mockFunnelDetail).not.toHaveBeenCalled()
+    expect(mockFunnelStats).not.toHaveBeenCalled()
+  })
+
+  it('answers a scope that does not serve the page before the flag, and goes nowhere', () => {
+    mockFlag = true
+    renderUnder(customerLink)
+    expect(screen.getByRole('heading', { name: "This page isn't shared." })).toBeInTheDocument()
+    expect(routerReplace).not.toHaveBeenCalled()
+  })
+})
+
+describe('listAddressFor', () => {
+  it('names the funnel in ?open= under the scope\'s own funnels page', () => {
+    expect(listAddressFor(memberScope('s1'), 'f1', '')).toBe('/sites/s1/funnels?open=f1')
+    expect(listAddressFor(demo, 'f1', '')).toBe('/demo/funnels?open=f1')
+  })
+
+  it('keeps the range and drops the old page\'s ?step=', () => {
+    expect(listAddressFor(memberScope('s1'), 'f1', 'period=custom&start=2026-11-01&end=2026-11-30&step=3')).toBe(
+      '/sites/s1/funnels?period=custom&start=2026-11-01&end=2026-11-30&open=f1',
+    )
+  })
+
+  it('replaces an ?open= already on the address, so only one funnel is named', () => {
+    const to = new URL(listAddressFor(memberScope('s1'), 'f2', 'open=f1&period=all'), 'http://x.invalid')
+    expect(to.searchParams.getAll('open')).toEqual(['f2'])
+    expect(to.searchParams.get('period')).toBe('all')
   })
 })

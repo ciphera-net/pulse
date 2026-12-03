@@ -10,6 +10,9 @@ import { render, screen } from '@testing-library/react'
 //     holds the permission in their own team (the scope decides before the permission);
 //   - an empty state says there is nothing yet, without a call to action;
 //   - a scope that does not serve the page mounts no data hook, and says so plainly.
+//   - the beta new-funnels picks the page: nothing but the skeleton until /me answers, the new page for a team
+//     that has it (handed ?prefill= and ?create=1, the address then cleaned), today's page for one that has not,
+//     and the not-shared answer ahead of either.
 // The delete flow itself is app/sites/[id]/funnels/__tests__/page.test.tsx.
 
 const mockUseFunnels = vi.fn()
@@ -18,6 +21,9 @@ const mockUseFunnelListStats = vi.fn()
 const mockUseDataWindow = vi.fn()
 let mockCan = true
 let mockSearch = ''
+// The active team's answer for the beta new-funnels: false is today's page (every test above the beta block).
+let mockFlag: boolean | null = false
+const flagsAsked = vi.fn()
 
 vi.mock('next/navigation', () => ({
   useParams: () => {
@@ -42,6 +48,25 @@ vi.mock('@/lib/api/funnels', () => ({
 // The signed-in visitor's permission in THEIR team: true on purpose, in every test.
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => mockCan }))
 
+vi.mock('@/lib/features', () => ({
+  useFeature: (flag: string) => {
+    flagsAsked(flag)
+    return flag === 'new-funnels' ? mockFlag : false
+  },
+}))
+
+// The new page is its own suite (components/funnels/deck/__tests__/); here it says what it was handed.
+vi.mock('@/components/funnels/deck/FunnelsPage', () => ({
+  default: (p: { scope: { siteId: string }; prefill: unknown; createOnArrival: boolean }) => (
+    <div
+      data-testid="new-funnels"
+      data-site={p.scope.siteId}
+      data-create={String(p.createOnArrival)}
+      data-prefill={p.prefill ? JSON.stringify(p.prefill) : ''}
+    />
+  ),
+}))
+
 vi.mock('@/lib/hooks/useUrlDateRange', () => ({
   useUrlDateRange: () => ({
     period: '30',
@@ -60,7 +85,9 @@ vi.mock('framer-motion', () => ({
   motion: { div: ({ children, className }: { children?: React.ReactNode; className?: string }) => <div className={className}>{children}</div> },
 }))
 
-vi.mock('@ciphera-net/facet', () => ({
+vi.mock('@ciphera-net/facet', async () => ({
+  // EmptyState draws with Facet's own button classes and cn; anything stubbed below wins.
+  ...(await vi.importActual<typeof import('@ciphera-net/facet')>('@ciphera-net/facet').then((f) => ({ buttonVariants: f.buttonVariants, cn: f.cn }))),
   cn: (...args: unknown[]) => args.flat(Infinity).filter(Boolean).join(' '),
   toast: { success: vi.fn(), error: vi.fn() },
   PlusIcon: () => null,
@@ -121,6 +148,8 @@ const renderUnder = (scope: SiteScope) =>
 beforeEach(() => {
   mockCan = true
   mockSearch = ''
+  mockFlag = false
+  flagsAsked.mockReset()
   mockUseFunnels.mockReset().mockReturnValue(loaded([FUNNEL]))
   mockUseSite.mockReset().mockReturnValue({ data: { id: 'x', timezone: 'Europe/Oslo' } })
   mockUseFunnelListStats.mockReset().mockReturnValue({ data: {}, error: undefined })
@@ -264,5 +293,58 @@ describe('a scope that does not serve the page', () => {
     expect(mockUseSite).not.toHaveBeenCalled()
     expect(mockUseFunnelListStats).not.toHaveBeenCalled()
     expect(mockUseDataWindow).not.toHaveBeenCalled()
+  })
+})
+
+describe('the beta new-funnels picks the page', () => {
+  it('asks for new-funnels and shows only the skeleton until /me answers, mounting neither page', () => {
+    mockFlag = null
+    renderUnder(member)
+    expect(flagsAsked).toHaveBeenCalledWith('new-funnels')
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('new-funnels')).toBeNull()
+    expect(screen.queryByText('Signup flow')).toBeNull()
+    expect(mockUseFunnels).not.toHaveBeenCalled()
+  })
+
+  it('shows the new page to a team that has the beta, with none of today\'s list', () => {
+    mockFlag = true
+    renderUnder(member)
+    const page = screen.getByTestId('new-funnels')
+    expect(page).toHaveAttribute('data-site', 'site-1')
+    expect(page).toHaveAttribute('data-create', 'false')
+    expect(page).toHaveAttribute('data-prefill', '')
+    expect(screen.queryByText('Signup flow')).toBeNull()
+    expect(screen.queryByTestId('skeleton')).toBeNull()
+    expect(mockUseFunnels).not.toHaveBeenCalled()
+  })
+
+  it('hands the new page a funnel to start from and ?create=1, then takes both off the address', () => {
+    mockFlag = true
+    const prefill = { name: 'From journeys', steps: [{ name: 'Pricing', value: '/pricing' }] }
+    mockSearch = `period=7&create=1&prefill=${encodeURIComponent(JSON.stringify(prefill))}`
+    window.history.replaceState({}, '', `/sites/site-1/funnels?${mockSearch}`)
+    renderUnder(member)
+    const page = screen.getByTestId('new-funnels')
+    expect(page).toHaveAttribute('data-create', 'true')
+    expect(JSON.parse(page.getAttribute('data-prefill') ?? '')).toEqual({
+      name: 'From journeys',
+      steps: [{ name: 'Pricing', value: '/pricing', type: 'exact', category: 'page' }],
+    })
+    expect(window.location.search).toBe('?period=7')
+  })
+
+  it('keeps today\'s page for a team without the beta', () => {
+    mockFlag = false
+    renderUnder(member)
+    expect(screen.getByRole('link', { name: /Signup flow/ })).toBeInTheDocument()
+    expect(screen.queryByTestId('new-funnels')).toBeNull()
+  })
+
+  it('answers a scope that does not serve the page before the flag, whatever it says', () => {
+    mockFlag = true
+    renderUnder(customerLink)
+    expect(screen.getByRole('heading', { name: "This page isn't shared." })).toBeInTheDocument()
+    expect(screen.queryByTestId('new-funnels')).toBeNull()
   })
 })

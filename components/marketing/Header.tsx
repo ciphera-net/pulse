@@ -1,6 +1,6 @@
 'use client'
 import React from 'react'
-import Link from 'next/link'
+import { AppLink } from '@/components/AppLink'
 import Image from 'next/image'
 import { cdnUrl } from '@/lib/cdn'
 import { DOCS_ORIGIN } from '@/lib/docs'
@@ -56,7 +56,7 @@ const productLinks: LinkItem[] = [
   { title: 'Pricing', href: '/pricing', icon: Tag, description: 'Plans and the free tier' },
   { title: 'Live demo', href: '/demo', icon: Eye, description: 'Real data, no signup' },
   { title: 'Integrations', href: '/integrations', icon: PlugsConnected, description: '75+ framework guides' },
-  { title: 'Changelog', href: '/changelog', icon: ClockCounterClockwise, description: "What's new in Pulse" },
+  { title: 'Changelog', href: 'https://docs.ciphera.net/changelog/pulse', icon: ClockCounterClockwise, description: "What's new in Pulse" },
 ]
 
 // Compare dropdown — one row per comparison page, straight from the registry
@@ -85,7 +85,7 @@ const guidesLinks: LinkItem[] = [
   { title: 'Analytics without cookies', href: '/cookieless-analytics', icon: Cookie, description: 'Counting without cookies' },
   { title: 'GDPR-compliant analytics', href: '/gdpr-compliant-analytics', icon: ShieldCheck, description: 'Compliance by architecture' },
   { title: 'GA alternative', href: '/google-analytics-alternative', icon: Swap, description: 'Switching from Google Analytics' },
-  { title: 'No cookie banner', href: '/analytics-without-cookie-banner', icon: Prohibit, description: 'Analytics with no consent UI' },
+  { title: 'Cookie banner rules', href: '/analytics-without-cookie-banner', icon: Prohibit, description: 'Whether your country needs one' },
   { title: 'EU web analytics', href: '/eu-web-analytics', icon: GlobeHemisphereWest, description: 'Data that stays in Europe' },
 ]
 
@@ -138,7 +138,7 @@ export function Header() {
       <div className="mx-auto w-full max-w-6xl py-3 sm:border-x sm:border-border">
         <nav className="flex h-16 w-full items-center justify-between px-6">
           <div className="flex items-center gap-5">
-            <Link href="/" className="-ml-2 flex items-center gap-2 p-2 hover:bg-accent">
+            <AppLink href="/" className="-ml-2 flex items-center gap-2 p-2 hover:bg-accent">
               <Image
                 src={cdnUrl('/pulse_icon_no_margins.png')}
                 alt="Pulse"
@@ -149,14 +149,14 @@ export function Header() {
                 unoptimized
               />
               <span className="text-xl font-bold tracking-tight text-foreground">Pulse</span>
-            </Link>
+            </AppLink>
             <div className="hidden md:flex">
               <NavigationMenu>
                 <NavigationMenuList>
                   <NavigationMenuItem>
                     <NavigationMenuTrigger className="bg-transparent">Product</NavigationMenuTrigger>
                     <NavigationMenuContent className="bg-transparent p-1 pr-1.5">
-                      <ul className="grid w-[32rem] grid-cols-2 gap-2 border border-border bg-card p-2">
+                      <ul className="grid w-[32rem] grid-cols-2 gap-2 border border-white/[0.06] p-2">
                         {productLinks.map((item, i) => (
                           <li key={i}>
                             <ListItem {...item} />
@@ -166,9 +166,9 @@ export function Header() {
                       <div className="p-2">
                         <p className="text-sm text-muted-foreground">
                           Want to see it live?{' '}
-                          <Link href="/demo" className="font-medium text-foreground hover:underline">
+                          <AppLink href="/demo" className="font-medium text-foreground hover:underline">
                             Open the demo
-                          </Link>
+                          </AppLink>
                         </p>
                       </div>
                     </NavigationMenuContent>
@@ -177,7 +177,7 @@ export function Header() {
                   <NavigationMenuItem>
                     <NavigationMenuTrigger className="bg-transparent">Compare</NavigationMenuTrigger>
                     <NavigationMenuContent className="bg-transparent p-1 pr-1.5 pb-1.5">
-                      <ul className="grid w-[32rem] grid-cols-2 gap-2 border border-border bg-card p-2">
+                      <ul className="grid w-[32rem] grid-cols-2 gap-2 border border-white/[0.06] p-2">
                         {compareLinks.map((item) => (
                           <li key={item.href}>
                             <ListItem {...item} />
@@ -190,7 +190,7 @@ export function Header() {
                   <NavigationMenuItem>
                     <NavigationMenuTrigger className="bg-transparent">Guides</NavigationMenuTrigger>
                     <NavigationMenuContent className="bg-transparent p-1 pr-1.5 pb-1.5">
-                      <ul className="grid w-[32rem] grid-cols-2 gap-2 border border-border bg-card p-2">
+                      <ul className="grid w-[32rem] grid-cols-2 gap-2 border border-white/[0.06] p-2">
                         {guidesLinks.map((item, i) => (
                           <li key={i} className={i === guidesLinks.length - 1 ? 'col-span-2' : undefined}>
                             <ListItem {...item} />
@@ -203,7 +203,7 @@ export function Header() {
                   <NavigationMenuItem>
                     <NavigationMenuTrigger className="bg-transparent">Resources</NavigationMenuTrigger>
                     <NavigationMenuContent className="bg-transparent p-1 pr-1.5 pb-1.5">
-                      <ul className="grid w-[36rem] grid-cols-2 gap-2 border border-border bg-card p-2">
+                      <ul className="grid w-[36rem] grid-cols-2 gap-2 border border-white/[0.06] p-2">
                         {resourcesLinks.map((item, i) => (
                           <li key={i}>
                             <ListItem {...item} />
@@ -221,7 +221,7 @@ export function Header() {
                 action — back to the app — instead of Sign in/Get started. */}
             {isSignedIn ? (
               <Button asChild>
-                <Link href="/sites">Dashboard</Link>
+                <AppLink href="/sites">Dashboard</AppLink>
               </Button>
             ) : (
               <>
@@ -279,14 +279,14 @@ export function Header() {
                     {link.title}
                   </a>
                 ) : (
-                  <Link
+                  <AppLink
                     key={link.href}
                     href={link.href}
                     onClick={closeMenu}
                     className="py-2 text-base text-foreground transition-colors duration-fast motion-reduce:transition-none hover:text-muted-foreground"
                   >
                     {link.title}
-                  </Link>
+                  </AppLink>
                 ),
               )}
             </React.Fragment>
@@ -295,7 +295,7 @@ export function Header() {
         <div className="flex flex-col gap-2">
           {isSignedIn ? (
             <Button className="w-full" asChild>
-              <Link href="/sites">Dashboard</Link>
+              <AppLink href="/sites">Dashboard</AppLink>
             </Button>
           ) : (
             <>
@@ -337,7 +337,7 @@ function ListItem({
       asChild
     >
       <a href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-        <div className="flex aspect-square size-12 items-center justify-center border border-border bg-card p-2">
+        <div className="flex aspect-square size-12 items-center justify-center border border-white/[0.08] bg-white/[0.04] p-2">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logo} alt="" width={24} height={24} className="size-6 object-contain" loading="lazy" />
@@ -439,8 +439,12 @@ function MobileMenu({ open, onClose, triggerRef, children, className, ...props }
       aria-label="Menu"
       tabIndex={-1}
       className={cn(
-        'bg-background',
-        'fixed top-16 right-0 bottom-0 left-0 z-40 flex flex-col overflow-hidden border-y border-border md:hidden',
+        // Glass, like every pop-up (lib/ui/__tests__/popups-are-glass.test.ts): the menus' surface, on the panel
+        // itself, which is in a portal and under no fading wrapper.
+        'glass-panel',
+        // It starts UNDER the header: the bar is 88 px tall (py-3 around an h-16 row) plus its hairline. At
+        // `top-16` the bar's hairline ran through the menu's first heading.
+        'fixed top-[89px] right-0 bottom-0 left-0 z-40 flex flex-col overflow-hidden md:hidden',
       )}
     >
       <div

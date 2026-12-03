@@ -62,9 +62,14 @@ vi.mock('@/lib/swr/sites', () => ({
 }))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => { calls.can += 1; return true } }))
 vi.mock('@/components/onboarding/OnboardingChip', () => ({ default: () => <div data-testid="onboarding" /> }))
+// No real request may outlive the file: What's new reads /whats-new through SWR, which here goes to the fake API
+// host and fails only after the API client's one network retry; when the file has finished by then, SWR handles the
+// failure after jsdom is gone ("document is not defined", an unhandled error that failed main's test run on
+// 02-12-2026). The shell is what this file tests, not What's new (components/whats-new/__tests__ cover it).
+vi.mock('@/components/whats-new/WhatsNewButton', () => ({ default: () => null }))
 vi.mock('@/components/account/UnnamedSession', () => ({ UnnamedSession: () => null }))
 vi.mock('@/components/theme/ThemeMenuSwitch', () => ({ default: () => null }))
-vi.mock('@/components/settings/nav', () => ({ navGroups: () => [], tabFor: () => null }))
+vi.mock('@/components/settings/nav', () => ({ pageFor: () => undefined }))
 vi.mock('@/components/support/HelpSupportButton', () => ({ HelpSupportButton: () => <div data-testid="help" /> }))
 vi.mock('@/components/keyboard/ShortcutHandler', () => ({ ShortcutHandler: () => <div data-testid="shortcuts" /> }))
 vi.mock('@/components/keyboard/ShortcutsOverlay', () => ({ ShortcutsOverlay: () => <div data-testid="shortcuts-overlay" /> }))
@@ -76,6 +81,8 @@ let funnel: { name: string } | undefined
 vi.mock('@/lib/swr/dashboard', () => ({
   useSite: (id: string) => ({ data: id ? site : undefined }),
   useFunnelDetail: (_siteId: string, funnelId: string) => ({ data: funnelId ? funnel : undefined }),
+  // The member sidebar's events card (billing.view): no subscription loaded, so no card.
+  useSubscription: () => ({ data: undefined }),
 }))
 // The real hook names a share link from the dashboard payload (lib/swr/__tests__/site-read.behavior.test.tsx).
 vi.mock('@/lib/swr/public-site-identity', () => ({
@@ -312,12 +319,11 @@ describe('the bars in public mode', () => {
 })
 
 describe('the demo, and only the demo', () => {
-  it('says "Live demo" in the top bar and on the phone, at every width', async () => {
+  it('carries no "Live demo" label in either bar (removed 02-12-2026: the bars look as the product\'s do)', async () => {
     renderPublic(demoScope(), '/demo/uptime')
     await railLinks()
-    // One in the desktop bar, one in the phone's header: the CSS decides which is on screen.
-    expect(screen.getAllByText('Live demo')).toHaveLength(2)
-    for (const el of screen.getAllByText('Live demo')) expect(el.closest('span')?.querySelector('span[aria-hidden="true"]')).not.toBeNull()
+    expect(screen.queryByText('Live demo')).toBeNull()
+    expect(screen.queryByTitle('This is the live demo of Pulse Analytics.')).toBeNull()
   })
 
   it('offers "Try Pulse free" to /signup, in the top window, in both bars', async () => {
@@ -338,7 +344,7 @@ describe('the demo, and only the demo', () => {
     expect(screen.queryByRole('link', { name: 'Try Pulse free' })).toBeNull()
   })
 
-  it('says it on every page of the demo', async () => {
+  it('offers the way out, and no label, on every page of the demo', async () => {
     // One shell, the address changing under it, as it does when somebody navigates.
     const scope = demoScope()
     const tree = () => (
@@ -359,7 +365,7 @@ describe('the demo, and only the demo', () => {
       view.rerender(tree())
       // The crumb follows the address, so the bar has really been drawn again for this one.
       expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent, path).toMatch(new RegExp(`${crumbEnd}$`))
-      expect(screen.getAllByText('Live demo'), path).toHaveLength(2)
+      expect(screen.queryByText('Live demo'), path).toBeNull()
       expect(screen.getAllByRole('link', { name: 'Try Pulse free' }), path).toHaveLength(2)
     }
   })

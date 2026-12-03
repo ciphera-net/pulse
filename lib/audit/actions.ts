@@ -18,7 +18,17 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * started or stopped (PULSE-134). `site_privacy_signals_changed` is one row per
  * save of the Do Not Track / GPC toggles on Settings → General (PULSE-164),
  * flat (no nested object) so the tab's raw-payload rendering stays a key/value
- * list rather than a dumped mono JSON blob.
+ * list rather than a dumped mono JSON blob. `org_beta_features_changed` is one
+ * row per switch of Settings → Beta (PUL-40), flat too: `from` and `to`.
+ * `site_analyst_memories_changed` is one row each time a site's Analyst memories are turned on or off (14-11-2026),
+ * from Settings or from the first ask in a chat: `enabled`, `previous_enabled` (null while undecided) and `via`.
+ * `site_script_features_changed` is one row per save of General's "What the script counts" switches (scroll,
+ * outbound, downloads, interactions and its kinds), flat: each changed switch and its `previous_` value. Since
+ * tracker v1.9.0 (14-11-2026) a save takes effect on the site at once, so the row dates the change.
+ * `saved_filter_created` and `saved_filter_deleted` are one row each time a team saves the filters that are on under
+ * a name, or deletes such a set (16-11-2026, saved filters): `site_id`, `saved_filter_id` and `name`.
+ * `admin_offer_made` and `admin_offer_withdrawn` are one row each time Ciphera makes the team an offer (a price agreed
+ * with it, accepted at checkout) or withdraws one, from Warden (02-12-2026, PUL-105).
  * `AuditAction` is derived from this list, and `ACTION_LABELS` below closes
  * with `satisfies Record<AuditAction, string>`, so a future action added to
  * either without a label fails to build.
@@ -31,6 +41,8 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  */
 export const AUDIT_ACTIONS = [
   // Written today.
+  'admin_offer_made',
+  'admin_offer_withdrawn',
   'admin_plan_granted',
   'admin_refund_failed',
   'admin_refund_issued',
@@ -57,6 +69,7 @@ export const AUDIT_ACTIONS = [
   'member_removed',
   'member_role_changed',
   'onboarding_completed',
+  'org_beta_features_changed',
   'org_created',
   'org_deleted',
   'org_renamed',
@@ -70,12 +83,16 @@ export const AUDIT_ACTIONS = [
   'report_revoked',
   'report_schedule_created',
   'report_schedule_stopped',
+  'saved_filter_created',
+  'saved_filter_deleted',
+  'site_analyst_memories_changed',
   'site_created',
   'site_exported',
   'site_identity_window_changed',
   'site_permanently_deleted',
   'site_privacy_signals_changed',
   'site_restored',
+  'site_script_features_changed',
   'site_soft_deleted',
   'site_timezone_changed',
   'site_visitor_views_disabled',
@@ -106,6 +123,8 @@ export type AuditAction = typeof AUDIT_ACTIONS[number]
  * own alone-mode override below rather than a second entry here.
  */
 export const ACTION_LABELS = {
+  admin_offer_made: 'Made offer (by Ciphera)',
+  admin_offer_withdrawn: 'Withdrew offer (by Ciphera)',
   admin_plan_granted: 'Granted plan (by Ciphera)',
   admin_refund_failed: 'Refund failed (by Ciphera)',
   admin_refund_issued: 'Issued refund (by Ciphera)',
@@ -113,14 +132,15 @@ export const ACTION_LABELS = {
   billing_checkout_started: 'Started checkout',
   billing_payment_method_update_started: 'Started payment method update',
   billing_refund_failed: 'Refund failed',
-  bunny_connected: 'Connected BunnyCDN',
-  bunny_disconnected: 'Disconnected BunnyCDN',
+  bunny_connected: 'Connected Bunny CDN',
+  bunny_disconnected: 'Disconnected Bunny CDN',
   funnel_created: 'Created funnel',
   funnel_updated: 'Updated funnel',
   funnel_deleted: 'Deleted funnel',
-  goal_created: 'Created goal',
-  goal_updated: 'Updated goal',
-  goal_deleted: 'Deleted goal',
+  // An event's name (the page was called Goals until 17-11-2026, R69). The action keys are the server's.
+  goal_created: 'Created event name',
+  goal_updated: 'Updated event name',
+  goal_deleted: 'Deleted event name',
   gsc_connected: 'Connected Google Search Console',
   gsc_disconnected: 'Disconnected Google Search Console',
   invite_link_created: 'Created invite link',
@@ -132,6 +152,7 @@ export const ACTION_LABELS = {
   member_removed: 'Removed member',
   member_role_changed: 'Changed member role',
   onboarding_completed: 'Finished setup',
+  org_beta_features_changed: 'Changed beta features setting',
   org_created: 'Created team',
   org_deleted: 'Deleted team',
   org_renamed: 'Renamed team',
@@ -148,12 +169,16 @@ export const ACTION_LABELS = {
   report_revoked: 'Deleted report',
   report_schedule_created: 'Scheduled report emails',
   report_schedule_stopped: 'Stopped report emails',
+  saved_filter_created: 'Created saved filter',
+  saved_filter_deleted: 'Deleted saved filter',
+  site_analyst_memories_changed: 'Turned Analyst memories on or off',
   site_created: 'Created site',
   site_exported: 'Exported data',
   site_identity_window_changed: 'Changed identity window',
   site_permanently_deleted: 'Permanently deleted site',
-  site_privacy_signals_changed: 'Changed Do Not Track or GPC setting',
+  site_privacy_signals_changed: 'Changed Do Not Track or Global Privacy Control',
   site_restored: 'Restored site',
+  site_script_features_changed: 'Changed what the script counts',
   site_soft_deleted: 'Deleted site',
   site_timezone_changed: 'Changed site timezone',
   site_visitor_views_disabled: 'Turned off visitor views',

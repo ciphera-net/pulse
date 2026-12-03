@@ -4,10 +4,14 @@ export type PctChangeResult =
   | { type: 'new' }
   | null
 
+/**
+ * The change from `previous` to `current` in whole percent. A change that rounds to nothing is a measured 0 (drawn as
+ * a grey 0%, never with an arrow); `|| 0` keeps a rounded fall under half a percent from coming back as -0.
+ */
 export function pctChange(current: number, previous: number): PctChangeResult {
   if (previous === 0 && current === 0) return null
   if (previous === 0) return { type: 'new' }
-  return { type: 'pct', value: Math.round(((current - previous) / previous) * 100) }
+  return { type: 'pct', value: Math.round(((current - previous) / previous) * 100) || 0 }
 }
 
 /**
@@ -31,6 +35,10 @@ export function guardedPctChange(
  * always misread — a rate moves in points. Same small-base guard as
  * guardedPctChange, and no "new" state: a rate appearing where there was
  * none is a base-too-small case, not news.
+ *
+ * A rate that held steady (it rounds to 0.0) is a measured change of 0,
+ * drawn as a grey "0pp" like a count's grey "0%" (29-11-2026); null stays
+ * the answer for "nothing to compare with".
  */
 export function guardedPointChange(
   current: number,
@@ -40,6 +48,5 @@ export function guardedPointChange(
 ): PctChangeResult {
   if (previousBase < minBase) return null
   const diff = Math.round((current - previous) * 10) / 10
-  if (diff === 0) return null
-  return { type: 'pp', value: diff }
+  return { type: 'pp', value: diff || 0 }
 }

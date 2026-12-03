@@ -46,10 +46,12 @@ describe('tracker script endpoints', () => {
     expect(code).toContain("var ENGAGEMENT_PATH = '/api/v1/engagement'")
     // * Every send site must go through the constant. A reintroduced literal would
     // * pass the assertion above while sending somewhere else.
-    expect(code).toContain('apiUrl + ENGAGEMENT_PATH')
     // * v1.2.0: one beacon() function carries both transports (sendBeacon, keepalive
     // * fetch), so exactly two send sites remain and both go through the constant.
-    expect(code.match(/apiUrl \+ ENGAGEMENT_PATH/g)).toHaveLength(2)
+    // * v1.9.0: the fetch goes through post(), the one POST every send shares.
+    expect(code.match(/apiUrl \+ ENGAGEMENT_PATH/g)).toHaveLength(1)
+    expect(code.match(/post\(ENGAGEMENT_PATH, /g)).toHaveLength(1)
+    expect(code).toContain('return fetch(apiUrl + path, {')
   })
 
   // * Two call sites: the pageview in trackPageview and the custom event in
@@ -57,34 +59,19 @@ describe('tracker script endpoints', () => {
   // * one is intact — breaking exactly one endpoint is the realistic mistake, and it
   // * would take out goals and outbound-link tracking with nothing to show for it.
   it('still sends pageviews and custom events to /api/v1/events', () => {
-    expect(code.match(/apiUrl \+ '\/api\/v1\/events'/g)).toHaveLength(2)
+    // * Since 1.10.0 both go through send(), the one place that posts there (and retries):
+    // * the pageview with its answer handler, the custom event without one.
+    expect(code.match(/post\('\/api\/v1\/events', /g)).toHaveLength(1)
+    expect(code).toMatch(/function sendPageview\([\s\S]*?\n {6}send\(payload, data =>/)
+    expect(code).toMatch(/function trackCustomEvent\([\s\S]*?\n {6}send\(payload\);/)
+  })
+
+  // * v1.9.0: a browser sending Do Not Track or GPC asks for the site's settings here,
+  // * keyed by the domain in the PATH (the edge caches it per site and ignores query strings).
+  it('asks for a site’s settings at /api/v1/script-settings/<domain>', () => {
+    expect(code).toContain("fetch(apiUrl + '/api/v1/script-settings/' + domain, { referrerPolicy: 'no-referrer' })")
   })
 })
-
-describe('versioned script manifest', () => {
-  // * public/script-versions.json is imported by ScriptSetupBlock at build time and is
-  // * the only source for the SRI-pinned embed tag. Bumping SCRIPT_VERSION without
-  // * re-running `npm run build:scripts` leaves the manifest describing the previous
-  // * version, and the snippet UI would hand customers a stale pin.
-  it('agrees with SCRIPT_VERSION in build-scripts.mjs', () => {
-    const manifest = JSON.parse(readFileSync(join(ROOT, 'public/script-versions.json'), 'utf8'))
-    const builder = readFileSync(join(ROOT, 'scripts/build-scripts.mjs'), 'utf8')
-
-    const declared = builder.match(/const SCRIPT_VERSION = '([^']+)'/)?.[1]
-    expect(declared, 'SCRIPT_VERSION not found in scripts/build-scripts.mjs').toBeTruthy()
-    expect(manifest.version).toBe(declared)
-    expect(manifest.files['script.js'].path).toBe(`/v${declared}/script.js`)
-  })
-
-  // * A pinned tag carries integrity="<sha384>"; if the hash is absent or malformed the
-  // * browser refuses to execute the script at all, which costs that customer every
-  // * metric rather than just the engagement beacon.
-  it('carries a well-formed sha384 for the pinned artifact', () => {
-    const manifest = JSON.parse(readFileSync(join(ROOT, 'public/script-versions.json'), 'utf8'))
-    expect(manifest.files['script.js'].sha384).toMatch(/^sha384-[A-Za-z0-9+/]{64}={0,2}$/)
-  })
-})
-
 
 /**
  * The SERVED artifact, as opposed to the source above.
@@ -92,8 +79,8 @@ describe('versioned script manifest', () => {
  * 🔴 Until 05-09-2026 these were the same file, and that was the bug. The deploy
  * uploaded the unminified source to js.ciphera.net/script.js (22,233 B raw /
  * 7,668 B gzipped) while scripts/build-scripts.mjs enforced its 3,072 B budget
- * against the minified VERSIONED sibling — an artifact a customer reaches only by
- * toggling SRI on, which defaults to false. A size budget existed, passed on every
+ * against the minified VERSIONED sibling — an artifact a customer reached only by
+ * toggling SRI on, which defaulted to false. A size budget existed, passed on every
  * build, and never once measured the bytes customers download; ~35 published
  * marketing claims drifted away from reality with nothing to catch them.
  *

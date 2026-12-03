@@ -90,11 +90,116 @@ describe('GET /api/favicon', () => {
     expect(dialled).not.toContain('google')
   })
 
-  it('still rejects malformed input once configured', async () => {
+  it('still rejects malformed input once configured, with a refusal no cache may keep', async () => {
     const GET = await loadRoute('http://sigil.apps.svc.cluster.local/icon')
-    expect((await GET(req('?domain=github.com&sz=999'))).status).toBe(400)
-    expect((await GET(req('?domain=127.0.0.1&sz=32'))).status).toBe(400)
+    for (const qs of ['?domain=github.com&sz=999', '?domain=127.0.0.1&sz=32', '', '?sz=32']) {
+      const res = await GET(req(qs))
+      expect(res.status, qs).toBe(400)
+      expect(res.headers.get('Cache-Control'), qs).toBe('no-store')
+    }
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  // ── one reading per address ───────────────────────────────────────────────
+  // A cache keys an answer by the address as the cache reads it; the route makes the answer from the address as
+  // the route reads it. Every case below is an address the two could read differently (./query.ts). Each has to be
+  // refused BEFORE anything is resolved, or the icon of the first domain can be stored under the second one.
+
+  it('refuses an address that could be read two ways, and resolves nothing for it', async () => {
+    const GET = await loadRoute('http://sigil.apps.svc.cluster.local/icon')
+    for (const qs of [
+      '?%64omain=evil.example.org&domain=github.com&sz=32', // a percent-escaped NAME: `domain` to the URL API
+      '?domain=evil.example.org&domain=github.com&sz=32', // the same name twice
+      '?domain=github.com&sz=32&sz=64',
+      '?domain=github.com&sz=32&fallback=email&fallback=email',
+      '?Domain=evil.example.org&domain=github.com&sz=32', // a name in another case
+      '?domain=github.com&sz=32&x=1', // a name the route does not know
+      '?domain=github.com&sz=32&x=.png',
+      '?domain=github.com&sz=32&', // an empty pair
+      '?domain=github.com&sz=32&fallback', // a name with no value
+      '?domain=git%68ub.com&sz=32', // a percent-escaped VALUE
+      '?domain=github.com+&sz=32',
+      '?domain=%20github.com&sz=32', // was trimmed and accepted before 14-11-2026
+      '?domain=github.com&sz=%33%32',
+    ]) {
+      const res = await GET(req(qs))
+      expect(res.status, qs).toBe(400)
+      expect(res.headers.get('Cache-Control'), qs).toBe('no-store')
+    }
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('answers every address the callers write, in either order, and resolves the lowercased domain', async () => {
+    const GET = await loadRoute('http://sigil.apps.svc.cluster.local/icon')
+    fetchSpy.mockImplementation(async () => pngResponse())
+    const cases: [string, string][] = [
+      ['?domain=github.com&sz=32', 'domain=github.com&sz=32'], // the app (lib/utils/favicon.ts, icons.tsx)
+      ['?domain=github.com&sz=128', 'domain=github.com&sz=128'],
+      ['?sz=64&domain=github.com', 'domain=github.com&sz=64'], // order is free: each name is still read once
+      ['?domain=GitHub.com&sz=32', 'domain=github.com&sz=32'],
+      ['?domain=github.com', 'domain=github.com&sz=32'], // no size: 32
+      ['?domain=github.com&sz=32&fallback=email', 'domain=github.com&sz=32'], // the summary email
+    ]
+    for (const [qs, dialled] of cases) {
+      fetchSpy.mockClear()
+      const res = await GET(req(qs))
+      expect(res.status, qs).toBe(200)
+      expect(String(fetchSpy.mock.calls[0][0]), qs).toBe(`http://sigil.apps.svc.cluster.local/icon?${dialled}`)
+    }
+  })
+
+  /**
+   * 🔴 This case replaces a single `127.0.0.1` probe that passed for an
+   * unrelated reason for as long as it existed. Next <= 16.1.6 rewrote that one
+   * value to `localhost` inside `nextUrl`, and `localhost` was refused for
+   * having no dot — so the assertion never exercised the domain pattern at all,
+   * and every other IPv4 literal was accepted. Next 16.4.1 preserves the value,
+   * which is what exposed it (measured 02-11-2026).
+   *
+   * 🔑 Hence the shape of this test. One address cannot stand in for a class:
+   * the loopback case is the ONLY one upstream ever normalised, so it is the one
+   * address whose rejection proves least. And the positive controls are
+   * load-bearing in the other direction — a validator that refuses everything
+   * would satisfy a rejection-only test while breaking every customer icon.
+   */
+  it('refuses an IP literal in place of a hostname, and still accepts real domains', async () => {
+    const GET = await loadRoute('http://sigil.apps.svc.cluster.local/icon')
+
+    // 🔴 A FRESH Response per call, not the shared one. `beforeEach` uses
+    // `mockResolvedValue(pngResponse())`, which hands back the SAME object every
+    // time, and a Response body can only be read once — the route calls
+    // `upstream.arrayBuffer()`, so the second success in a loop gets a consumed
+    // body, `resolveVia` returns null, and the route answers 404. Every other
+    // success case in this file calls GET exactly once, which is why no test had
+    // ever exposed it.
+    fetchSpy.mockImplementation(async () => pngResponse())
+
+    // Every one of these is a valid set of dotted DNS labels, which is why a
+    // dotted-label pattern alone lets them through. Private, loopback,
+    // link-local, carrier-grade NAT and unspecified are all represented.
+    for (const literal of [
+      '127.0.0.1',
+      '10.0.0.1',
+      '192.168.1.1',
+      '172.17.0.1',
+      '169.254.169.254',
+      '100.64.0.1',
+      '0.0.0.0',
+      '1.2.3.4',
+      '255.255.255.255',
+    ]) {
+      const res = await GET(req(`?domain=${literal}&sz=32`))
+      expect(res.status, `${literal} must be refused`).toBe(400)
+    }
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    // Positive controls: a punycode TLD and a digit-leading label must survive.
+    // `example.xn--p1ai` is the case a `[a-z]{2,63}` TLD rule would break.
+    for (const real of ['github.com', 'sub.example.co.uk', 'example.xn--p1ai', '3m.com']) {
+      const res = await GET(req(`?domain=${real}&sz=32`))
+      expect(res.status, `${real} must be accepted`).toBe(200)
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
   })
 
   it('404s (not 503) when a configured upstream fails — the two states stay distinguishable', async () => {
@@ -153,6 +258,54 @@ describe('GET /api/favicon', () => {
     expect(res.status).toBe(404)
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=300')
     expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  // ── fallback=email: the weekly summary email's favicons ──────────────────
+  // An email cannot fall back to a monogram on error, so a miss asked for with fallback=email redirects to the
+  // neutral glyph the email uses. Without the parameter the 404 stays; any other value is refused.
+
+  it('redirects a miss to the fixed email glyph when fallback=email', async () => {
+    fetchSpy.mockResolvedValue(new Response(null, { status: 404 }))
+    const GET = await loadRoute(MC, INCLUSTER)
+    const res = await GET(req('?domain=nope.example&sz=32&fallback=email'))
+    expect(res.status).toBe(302)
+    expect(res.headers.get('Location')).toBe('https://cdn.ciphera.net/email/summary-source-32x32.png')
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=300')
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the 404 without fallback=email', async () => {
+    fetchSpy.mockResolvedValue(new Response(null, { status: 404 }))
+    const GET = await loadRoute(MC, INCLUSTER)
+    const res = await GET(req('?domain=nope.example&sz=32'))
+    expect(res.status).toBe(404)
+    expect(res.headers.get('Location')).toBeNull()
+  })
+
+  it('refuses any other fallback value: never a redirect, and never a target taken from the request', async () => {
+    fetchSpy.mockResolvedValue(new Response(null, { status: 404 }))
+    const GET = await loadRoute(MC, INCLUSTER)
+    for (const qs of [
+      '?domain=nope.example&sz=32&fallback=https://evil.example/x.png',
+      '?domain=nope.example&sz=32&fallback=EMAIL',
+      '?domain=nope.example&sz=32&fallback=',
+      '?domain=nope.example&sz=32&fallback=evil.example',
+    ]) {
+      const res = await GET(req(qs))
+      expect(res.status, qs).toBe(400)
+      expect(res.headers.get('Location'), qs).toBeNull()
+      expect(res.headers.get('Cache-Control'), qs).toBe('no-store')
+    }
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('serves a found icon unchanged with fallback=email, and still 400s bad input', async () => {
+    const GET = await loadRoute(MC)
+    const found = await GET(req('?domain=github.com&sz=32&fallback=email'))
+    expect(found.status).toBe(200)
+    expect(found.headers.get('Content-Type')).toBe('image/png')
+    const bad = await GET(req('?domain=10.0.0.1&sz=32&fallback=email'))
+    expect(bad.status).toBe(400)
   })
 
   it('works with no fallback configured — the fallback is optional, the primary is not', async () => {

@@ -6,6 +6,7 @@ import type { Funnel, FunnelStats, FunnelStep } from '@/lib/api/funnels'
 import { AnimatedNumber } from '@/components/ui/animated-number'
 import { FunnelColumns, formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 
 // ---------------------------------------------------------------------------
 // Funnels list row — the whole card is a link to the funnel detail route;
@@ -47,14 +48,18 @@ function stepGlyph(step: FunnelStep) {
 }
 
 function stepLabel(step: FunnelStep): string {
-  // * Default names are "Step N" — show the real target instead.
-  return /^Step \d+$/.test(step.name) ? step.value : step.name
+  // * Default names are "Step N", so the real target is shown instead: a page by its path, an event by the name the
+  // * Events block gives it ("Add to cart").
+  if (!/^Step \d+$/.test(step.name)) return step.name
+  return step.category === 'event' ? dimensionValueName('event_name', step.value) : step.value
 }
 
 function DeltaBadge({ change }: { change: PctChangeResult }) {
   if (!change || change.type === 'new') return null
-  const positive = change.value > 0
   const unit = change.type === 'pp' ? 'pp' : '%'
+  // A change that rounds to nothing has no direction: a grey 0, as RailDelta draws it.
+  if (change.value === 0) return <span className="text-xs tabular-nums text-neutral-500" data-change-zero="">0{unit} vs prev</span>
+  const positive = change.value > 0
   return (
     <span className={`text-xs font-medium tabular-nums ${positive ? 'text-green-400' : 'text-red-400'}`}>
       {positive ? '+' : ''}{change.value}{unit} vs prev

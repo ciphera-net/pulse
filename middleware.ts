@@ -28,6 +28,8 @@ const PUBLIC_ROUTES = new Set([
   // * open-source link answered 200 and the startups link 307'd to /login,
   // * which is precisely the bounce that drops the token.
   '/startups/claim',
+  // * And the nonprofits sibling, for the same reason.
+  '/nonprofits/claim',
 
   '/script.js', // * Tracking script – must load without auth for embedded sites (Shopify, etc.)
   // * The readable source published beside the minified script.js (05-09-2026).
@@ -43,13 +45,14 @@ const PUBLIC_ROUTES = new Set([
   // * core serves 200 — an asymmetry that reads as a broken deploy.
   '/script.interactions.js',
   '/script.interactions.debug.js',
-  '/script-sri.json', // * Subresource Integrity manifest (sha384 of the tracking script); consumed by ciphera-website build to pin <script integrity="">.
-  // * Static file in public/, so next-pwa precaches it. A 307 to /login here fails
-  // * the WHOLE service worker install (workbox aborts on one bad precache
-  // * response), so the PWA never installed for signed-out visitors and every page
-  // * load logged a fetch error. Same reason sw.js/workbox-*.js are excluded from
-  // * the matcher below.
-  '/script-versions.json',
+  // * The note a site owner's own-visits link leaves on their site (tracker 1.8.0). A core loaded from
+  // * this mirror loads its note from here too.
+  // * Static file in public/, so next-pwa precaches it like every public/ file outside next.config.ts's
+  // * publicExcludes. A 307 to /login here fails the WHOLE service worker install (workbox aborts on one
+  // * bad precache response), so the PWA never installs for signed-out visitors and every page load logs
+  // * a fetch error. Same reason sw.js/workbox-*.js are excluded from the matcher below.
+  '/script.note.js',
+  '/script.note.debug.js',
   // * The history-import worker (PULSE-107, M2): a static script new Worker()
   // * loads from this origin, and public source in this public repo. Measured on
   // * staging 27-09-2026: without this entry a request with no session 307s to
@@ -73,12 +76,42 @@ const PUBLIC_PREFIXES = [
   '/r/',
 ]
 
-function isPublicRoute(pathname: string): boolean {
+export function isPublicRoute(pathname: string): boolean {
   if (PUBLIC_ROUTES.has(pathname)) return true
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
 }
 
 const AUTH_ONLY_ROUTES = new Set(['/login', '/signup'])
+
+// * THIS APP'S OWN SECTIONS: the first segment of every page or route under app/ (route groups unwrapped, api/ left to
+// * the matcher). __tests__/middleware.test.ts reads app/ and fails when a section is missing here.
+// *
+// * 🔑 An address outside them is no page of this app. The Ingress sends every path the marketing app does not own
+// * here, so a mistyped or retired link (a shared link to the cookie banner guide with an extra word, 10-11-2026) got
+// * the sign-in redirect below: a visitor was asked to sign in to see a page that does not exist. Such a request now
+// * goes through to the not-found page (404) for everyone, signed in or not. Pages inside a section keep the gate.
+export const APP_SECTIONS: ReadonlySet<string> = new Set([
+  'auth',
+  'connect',
+  'demo',
+  'join',
+  'login',
+  'nonprofits',
+  'open-source',
+  'r',
+  'settings',
+  'setup',
+  'share',
+  'signup',
+  'sites',
+  'start',
+  'startups',
+  'switch',
+])
+
+function isAppSection(pathname: string): boolean {
+  return APP_SECTIONS.has(pathname.split('/')[1] ?? '')
+}
 
 // * The authenticated home. `/` belongs to the marketing app (the Ingress routes it
 // * there), so on this app `/` only ever redirects: a signed-in visitor to here (the
@@ -159,6 +192,11 @@ export function middleware(request: NextRequest) {
 
   // * Public route → allow through
   if (isPublicRoute(pathname)) {
+    return withStagingHeader(NextResponse.next(), isStaging)
+  }
+
+  // * Not a page of this app → the not-found page (see APP_SECTIONS). `/` stays below: on this app it only redirects.
+  if (pathname !== '/' && !isAppSection(pathname)) {
     return withStagingHeader(NextResponse.next(), isStaging)
   }
 

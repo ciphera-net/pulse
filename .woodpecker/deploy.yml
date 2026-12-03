@@ -1,4 +1,5 @@
-# Cluster-only deploy: SKS. Both branches (main -> prod, staging -> the staging pair).
+# main -> production, which is the Magic Containers copy (`bunny-push`) since 18-11-2026: Stage 5.4 retired the
+# cluster's pulse-frontend Deployment. staging -> the cluster's staging pair, unchanged.
 # Originally generated from
 # Infra/Kubernetes/workloads/_shared/ci-deploy/deploy.yml.template.
 #
@@ -20,7 +21,8 @@
 # then purged the edge, which re-filled from the CLUSTER origin running the OLD image — a
 # green pipeline that shipped nothing.
 #
-# ⚠️ PURGE NOW GATES ON THE CLUSTER ROLLOUT, not the Nomad one. Purging while the origin
+# ⚠️ PURGE GATES ON THE ROLLOUT THAT SERVES: on main `bunny-push` since 18-11-2026, on staging the cluster's.
+# (It gated on the cluster rollout from 25-07, on the Nomad one before.) Purging while the origin
 # is half old / half new re-caches the old build's 404s for the new chunk paths, and
 # /_next/static carries a 30-day max-age — the failure that blanked pulse-staging on
 # 22-07-2026.
@@ -40,9 +42,14 @@
 labels:
   runner: k8s
 
+# The image only (since 07-11-2026). The deploy waited for `test` as well, and on a push that is the full vitest run
+# (about 28 minutes) the PR had already passed, so every merge reached production half an hour after its image was
+# ready. `test` still runs on every push to main and staging, beside this workflow: a red result there turns the
+# pipeline red and fires CiDefaultBranchPipelineFailed (Infra ci-push-check) after 30 minutes. Fix forward or revert
+# the merge it names. Merges here are not "strict", so the merged tree can differ from the tested PR head, which is
+# why that run is kept.
 depends_on:
   - push
-  - test
 
 when:
   - event: push
@@ -61,7 +68,8 @@ steps:
   # 27-07-2026 — which would pin a Deployment to something that is not the image
   # that was built, with every gate still green.
   digest:
-    image: alpine:3.20
+    image: registry.ops.ciphera.net/ciphera-net/ci-deploy:v1
+    pull: true
     # Resources declared 29-07-2026 — without them the step pod is QoS BestEffort, first
     # evicted under node memory pressure. Estate-wide sweep after two pulse-backend steps
     # were SIGKILLed (exit 137) mid-download, presenting as a test failure (see
@@ -86,7 +94,6 @@ steps:
       REGISTRY_PASSWORD:
         from_secret: registry_password
     commands:
-      - apk add --no-cache curl jq >/dev/null
       - export DEPLOY_SHA=${CI_COMMIT_SHA:0:7}
       - |
         DIGEST=$(curl -sfI --max-time 60 -u "$REGISTRY_USERNAME:$REGISTRY_PASSWORD" \
@@ -119,8 +126,13 @@ steps:
   # ⚠️ The image tag below uses the ONE deliberate dollar-brace substitution in this file
   # (the short commit sha). Woodpecker substitutes it before the YAML is parsed, and writing
   # that form anywhere else — INCLUDING IN A COMMENT — has broken the compiler before.
+  # 🔴 pull: true (19-11-2026). A RESTARTED main pipeline rebuilds the SAME commit and moves this tag to a new digest.
+  # Without a fresh pull, the node ran its cached copy of the tag: this step uploaded the PREVIOUS build's files, the
+  # new build went live without its root layout chunk, and every dashboard page fell to the error screen for two
+  # hours while every HTTP check stayed 200. `verify-live-assets` (after purge-cdn) is the check that catches it.
   upload-static:
     image: registry.ops.ciphera.net/ciphera-net/pulse-frontend:sha-${CI_COMMIT_SHA:0:7}
+    pull: true
     when:
       - event: push
         branch: main
@@ -189,107 +201,16 @@ steps:
           if (!rb.ok) { console.error("FAIL: readback " + probe + " -> " + rb.status); process.exit(1); }
           const got = Buffer.from(await rb.arrayBuffer());
           if (got.length !== fs.statSync(files[0]).size) { console.error("FAIL: readback size mismatch on " + probe); process.exit(1); }
-          console.log("uploaded " + ok + " static files to " + process.env.DEST_PREFIX + "; readback OK (" + probe + ")");
+          // Name the build: compare it with the "b" build id in the live HTML when a deploy looks wrong.
+          let build = "unknown";
+          try { build = fs.readFileSync("/app/.next/BUILD_ID", "utf8").trim(); } catch (e) {}
+          console.log("uploaded " + ok + " static files of build " + build + " to " + process.env.DEST_PREFIX + "; readback OK (" + probe + ")");
         })().catch(e => { console.error("FAIL: " + e.message); process.exit(1); });
         '
 
-  deploy-k8s:
-    image: alpine:3.20
-    backend_options:
-      kubernetes:
-        resources:
-          requests: { memory: 128Mi, cpu: 100m }
-          limits: { memory: 512Mi }
-    # registry.ops.ciphera.net resolves to the cluster's own NLB. A pod dialling
-    # its own cluster's public load balancer hits the Exoscale NLB hairpin, and
-    # ~1/node_count of those connections are black-holed. Pin the name at
-    # Traefik's ClusterIP so the request never leaves the cluster.
-    extra_hosts:
-      - "registry.ops.ciphera.net:10.101.182.27"
-    depends_on: [digest, upload-static]
-    when:
-      - event: push
-        branch: main
-    # NO volume, deliberately — this is the whole point of running in-cluster.
-    #
-    # On ci-ops this step bind-mounted /opt/woodpecker/secrets:/run/ci:ro, a host
-    # directory into which the agent's `token-sync` task republished a 30-minute
-    # Vault-issued ServiceAccount token plus the SKS control-plane CA every 30s.
-    # All of that existed only because CI ran OUTSIDE the cluster and had no
-    # Kubernetes identity of its own.
-    #
-    # A step pod has one automatically: the kubelet projects a rotating token and
-    # the API server's CA at /var/run/secrets/kubernetes.io/serviceaccount/, and
-    # the API is reachable in-cluster at kubernetes.default.svc. So the token-sync
-    # mechanism, the host mount and the Vault round trip all disappear, and the
-    # credential is now bound to this pod instead of readable by anything sharing
-    # a VM. Permissions come from the ci-deployer RoleBinding
-    # (Infra/Kubernetes/workloads/_shared/ci-deployer.yaml), which binds
-    # woodpecker-builds/default.
-    environment:
-      KUBE_API: https://kubernetes.default.svc
-    commands:
-      - apk add --no-cache curl jq >/dev/null
-      - |
-        DIGEST=$(cat /woodpecker/digest) || { echo "digest handoff missing"; exit 1; }
-        DEPLOY_SHA=$(cat /woodpecker/deploy_sha) || { echo "deploy_sha handoff missing"; exit 1; }
-        case "$DIGEST" in sha256:*) ;; *) echo "bad digest handoff [$DIGEST]"; exit 1 ;; esac
-        [ -n "$DEPLOY_SHA" ] || { echo "empty deploy_sha handoff"; exit 1; }
-        export DIGEST DEPLOY_SHA
-      - |
-        BODY=$(jq -nc \
-          --arg img "registry.ops.ciphera.net/ciphera-net/pulse-frontend@$DIGEST" \
-          --arg sha "$DEPLOY_SHA" \
-          '{spec:{template:{metadata:{annotations:{"ciphera.net/deploy-sha":$sha}},
-                            spec:{containers:[{name:"nextjs",image:$img}]}}}}')
-        curl -fsS --max-time 30 --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt -X PATCH \
-          -H "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
-          -H "Content-Type: application/strategic-merge-patch+json" \
-          -d "$BODY" \
-          "$KUBE_API/apis/apps/v1/namespaces/apps/deployments/pulse-frontend?fieldManager=woodpecker-ci" >/dev/null
-      # Convergence gate. status.replicas == updatedReplicas is the load-bearing clause:
-      # availableReplicas sums across ALL ReplicaSets, so without it the gate passes while
-      # an OLD pod is still serving and purge-cdn caches that build's 404s for 30 days.
-      - |
-        CONVERGED=no
-        for i in $(seq 1 90); do
-          S=$(curl -fsS --max-time 15 --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
-            -H "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
-            "$KUBE_API/apis/apps/v1/namespaces/apps/deployments/pulse-frontend") \
-            || { echo "api read failed (iter $i) — retrying"; S=''; }
-          echo "$S" | jq -e '
-            ((.status.observedGeneration // 0) >= .metadata.generation)
-            and ((.status.updatedReplicas // 0) == .spec.replicas)
-            and ((.status.replicas // 0) == (.status.updatedReplicas // 0))
-            and ((.status.availableReplicas // 0) == (.status.updatedReplicas // 0))' >/dev/null \
-            && { echo "k8s rollout converged"; CONVERGED=yes; break; }
-          echo "$S" | jq -e '.status.conditions[]? | select(.type=="Progressing" and .reason=="ProgressDeadlineExceeded")' >/dev/null \
-            && { echo "k8s rollout FAILED (ProgressDeadlineExceeded)"; break; }
-          sleep 4
-        done
-        if [ "$CONVERGED" != "yes" ]; then
-          curl -fsS --max-time 15 --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
-            -H "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
-            "$KUBE_API/api/v1/namespaces/apps/pods" \
-            | jq -r '.items[] | select(.metadata.name | startswith("pulse-frontend")) | "\(.metadata.name) \(.status.phase)"' || true
-          echo "k8s rollout did NOT converge for pulse-frontend"
-          exit 1
-        fi
-      - |
-        O=$(curl -fsS --max-time 15 --retry 3 --retry-all-errors --cacert /var/run/secrets/kubernetes.io/serviceaccount/ca.crt \
-          -H "Authorization: Bearer $(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
-          "$KUBE_API/apis/apps/v1/namespaces/apps/deployments/pulse-frontend")
-        echo "$O" | jq -e \
-          --arg img "registry.ops.ciphera.net/ciphera-net/pulse-frontend@$DIGEST" \
-          --arg sha "$DEPLOY_SHA" '
-          ([.spec.template.spec.containers[].name] == ["nextjs"])
-          and ((.spec.template.spec.containers[] | select(.name=="nextjs") | .image) == $img)
-          and (.spec.template.metadata.annotations["ciphera.net/deploy-sha"] == $sha)' >/dev/null \
-          || { echo "POST-DEPLOY MISMATCH — running spec is not what we shipped:"; \
-               echo "$O" | jq '{containers:[.spec.template.spec.containers[]|{name,image}], sha:.spec.template.metadata.annotations["ciphera.net/deploy-sha"]}'; exit 1; }
-      - echo "Deployed pulse-frontend to SKS ($DEPLOY_SHA)"
   digest-staging:
-    image: alpine:3.20
+    image: registry.ops.ciphera.net/ciphera-net/ci-deploy:v1
+    pull: true
     backend_options:
       kubernetes:
         resources:
@@ -310,7 +231,6 @@ steps:
       REGISTRY_PASSWORD:
         from_secret: registry_password
     commands:
-      - apk add --no-cache curl jq >/dev/null
       - export DEPLOY_SHA=${CI_COMMIT_SHA:0:7}
       - |
         DIGEST=$(curl -sfI --max-time 60 -u "$REGISTRY_USERNAME:$REGISTRY_PASSWORD" \
@@ -343,8 +263,10 @@ steps:
   # ⚠️ The image tag below uses the ONE deliberate dollar-brace substitution in this file
   # (the short commit sha). Woodpecker substitutes it before the YAML is parsed, and writing
   # that form anywhere else — INCLUDING IN A COMMENT — has broken the compiler before.
+  # pull: true for the same reason as upload-static: a restarted staging pipeline moves this tag too.
   upload-static-staging:
     image: registry.ops.ciphera.net/ciphera-net/pulse-frontend-staging:sha-${CI_COMMIT_SHA:0:7}
+    pull: true
     when:
       - event: push
         branch: staging
@@ -407,7 +329,7 @@ steps:
         const API = origin("EXPECT_API_URL", need("EXPECT_API_URL"));
         const APP = origin("EXPECT_APP_URL", need("EXPECT_APP_URL"));
         const HOST = new URL(APP).host;
-        const PREFIX = "https://ciphera-app-static.b-cdn.net/" + need("DEST_PREFIX");
+        const PREFIX = "https://static.ciphera.net/" + need("DEST_PREFIX");
         const RETIRED_API_HOST = "pulse-api-staging.ciphera.net";
         let cfg = null;
         try { cfg = JSON.parse(fs.readFileSync(ROOT + "/.next/required-server-files.json", "utf8")).config; }
@@ -494,7 +416,8 @@ steps:
         '
 
   deploy-k8s-staging:
-    image: alpine:3.20
+    image: registry.ops.ciphera.net/ciphera-net/ci-deploy:v1
+    pull: true
     backend_options:
       kubernetes:
         resources:
@@ -529,7 +452,6 @@ steps:
     environment:
       KUBE_API: https://kubernetes.default.svc
     commands:
-      - apk add --no-cache curl jq >/dev/null
       - |
         DIGEST=$(cat /woodpecker/digest) || { echo "digest handoff missing"; exit 1; }
         DEPLOY_SHA=$(cat /woodpecker/deploy_sha) || { echo "deploy_sha handoff missing"; exit 1; }
@@ -588,17 +510,152 @@ steps:
           || { echo "POST-DEPLOY MISMATCH — running spec is not what we shipped:"; \
                echo "$O" | jq '{containers:[.spec.template.spec.containers[]|{name,image}], sha:.spec.template.metadata.annotations["ciphera.net/deploy-sha"]}'; exit 1; }
       - echo "Deployed pulse-frontend-staging to SKS ($DEPLOY_SHA)"
-  # Purge AFTER the CLUSTER rollout converges (deploy-k8s asserts only the new ReplicaSet
-  # is serving). Purging mid-rollout re-caches the old build's 404s for the new chunk
-  # paths under a 30-day max-age — exactly what blanked pulse-staging on 22-07-2026.
-  purge-cdn:
-    image: alpine:3.20
+  # ═══ MAGIC CONTAINERS: keep this app's MC copy on THIS build (Stage 5) ═══
+  # MC app `pulse-frontend`. It serves every dashboard path since Stage 5b (18-11-2026) and is the only production
+  # copy since 5.4 (same day), so `purge-cdn` and `cdn-scripts` wait for this step. The probe is
+  # /login because this app's `/` answers 307.
+  # The MC app id is the repo secret `mc_app_id`; `mc-deploy-check` raises McImageBehindMain when the MC app's tag
+  # lags `main` for 30 minutes, so a failure here is reported even when nobody reads this pipeline.
+  #
+  # The body and every check below are the ones proven on the estate's five MC apps (ciphera-net/website's
+  # `bunny-push`):
+  #   * PATCH /mc/apps/{id} REPLACES the container template. A partial body answers 200 and deletes the env vars,
+  #     the probes and the endpoint, and the endpoint's pull zone goes with it. So the full template is rebuilt from
+  #     a GET, in the WRITE shape (cdn.portMappings), every endpoint keeps its existing id, and the step refuses to
+  #     send a body with no endpoint, an endpoint without an id, or a PORT that is not PROBE_PORT.
+  #   * A 2xx is not proof: the step re-reads until MC runs the digest this pipeline resolved AND the endpoint ids,
+  #     the pull zone and the package are what they were before.
+  # The image comes from registry.ops.ciphera.net (MC registry 12602, pull-only), which works because push.yml
+  # pushes Docker-format manifests (`oci-mediatypes=false`); MC's puller asks for Docker types only.
+  bunny-push:
+    image: registry.ops.ciphera.net/ciphera-net/ci-deploy:v1
+    pull: true
     backend_options:
       kubernetes:
         resources:
           requests: { memory: 128Mi, cpu: 100m }
           limits: { memory: 512Mi }
-    depends_on: [deploy-k8s]
+    # After upload-static: the HTML this image serves names chunks that must already be on the static CDN.
+    depends_on: [digest, upload-static]
+    when:
+      - event: push
+        branch: main
+    environment:
+      MC_APP_ID:
+        from_secret: mc_app_id
+      # The MC app's own hostname: what is lost if the endpoint is lost, so it is what the failure text names.
+      MC_HOSTNAME: mc-g2hf2plnao.bunny.run
+      # A Next.js standalone server has no separate health route. PROBE_PORT must equal the app's PORT.
+      PROBE_PATH: /login
+      PROBE_PORT: "3002"
+      BUNNY_API_KEY:
+        from_secret: bunny_api_key
+    commands:
+      - |
+        DIGEST=$(cat /woodpecker/digest) || { echo "digest handoff missing"; exit 1; }
+        DEPLOY_SHA=$(cat /woodpecker/deploy_sha) || { echo "deploy_sha handoff missing"; exit 1; }
+        case "$DIGEST" in sha256:*) ;; *) echo "bad digest handoff [$DIGEST]"; exit 1 ;; esac
+        [ -n "$DEPLOY_SHA" ] || { echo "empty deploy_sha handoff"; exit 1; }
+        echo "TAG=sha-$DEPLOY_SHA  DIGEST=$DIGEST" > /tmp/mc-target
+        cat /tmp/mc-target
+      # Record what the PATCH does not send, before sending it.
+      - |
+        HTTP=$(curl -s --max-time 20 -o /tmp/mc-before.json -w '%{http_code}' \
+              -H "AccessKey: $BUNNY_API_KEY" "https://api.bunny.net/mc/apps/$MC_APP_ID") \
+          || { echo "FAIL: GET /mc/apps/$MC_APP_ID: curl transport error"; exit 1; }
+        [ "$HTTP" = "200" ] \
+          || { echo "FAIL: GET /mc/apps/$MC_APP_ID -> HTTP $HTTP"; head -c 300 /tmp/mc-before.json; echo; exit 1; }
+        jq -c '{packageId: .containerTemplates[0].packageId,
+                endpoints: ([.containerTemplates[0].endpoints[] | {id, pullZoneId}] | sort_by(.id))}' \
+          /tmp/mc-before.json > /tmp/mc-invariants.json
+        echo "invariants before: $(cat /tmp/mc-invariants.json)"
+        [ "$(jq '.endpoints | length' /tmp/mc-invariants.json)" -ge 1 ] \
+          || { echo "FAIL: the MC app already has no endpoint; refusing to touch it"; exit 1; }
+        MCREG=$(jq -r '.containerTemplates[0].imageRegistryId' /tmp/mc-before.json)
+        [ "$MCREG" = "12602" ] \
+          || { echo "FAIL: the MC app is on image registry [$MCREG], expected 12602 (registry.ops.ciphera.net)"; exit 1; }
+      - |
+        DEPLOY_SHA=$(cat /woodpecker/deploy_sha)
+        jq --arg tag "sha-$DEPLOY_SHA" --arg pp "$PROBE_PATH" --argjson pn "$PROBE_PORT" '
+          .containerTemplates[0] as $t
+          | {containerTemplates: [{
+              id: $t.id, name: $t.name,
+              imageRegistryId: $t.imageRegistryId,
+              imageNamespace:  $t.imageNamespace,
+              imageName:       $t.imageName,
+              imageTag:        $tag,
+              imagePullPolicy: "Always",
+              environmentVariables: $t.environmentVariables,
+              probes: {
+                liveness:  {httpGet:{request:{path:$pp,portNumber:$pn}}},
+                readiness: {httpGet:{request:{path:$pp,portNumber:$pn}}}
+              },
+              endpoints: [ $t.endpoints[] | {
+                id: .id, displayName: .displayName,
+                cdn: {portMappings: [ .portMappings[] | {containerPort: .containerPort} ]}
+              }]
+            }]}' /tmp/mc-before.json > /tmp/mc-patch.json \
+          || { echo "FAIL: building the patch body"; exit 1; }
+        EPC=$(jq '.containerTemplates[0].endpoints | length' /tmp/mc-patch.json)
+        [ "$EPC" -ge 1 ] || { echo "FAIL: the patch body has no endpoint; refusing to send"; exit 1; }
+        NOID=$(jq '[.containerTemplates[0].endpoints[] | select(.id == null)] | length' /tmp/mc-patch.json)
+        [ "$NOID" = "0" ] \
+          || { echo "FAIL: $NOID endpoint(s) without an id; sending would create a new pull zone and destroy $MC_HOSTNAME"; exit 1; }
+        PORTV=$(jq -r '[.containerTemplates[0].environmentVariables[] | select(.name=="PORT") | .value] | first // ""' /tmp/mc-patch.json)
+        [ "$PORTV" = "$PROBE_PORT" ] \
+          || { echo "FAIL: PORT in the patch body is [$PORTV], expected $PROBE_PORT"; exit 1; }
+        echo "patch body: $EPC endpoint(s) with ids, PORT=$PORTV, tag sha-$DEPLOY_SHA"
+      - |
+        HTTP=$(curl -s --max-time 30 -o /tmp/mc-patch-resp -w '%{http_code}' \
+          -X PATCH -H "AccessKey: $BUNNY_API_KEY" -H 'Content-Type: application/json' \
+          -d @/tmp/mc-patch.json "https://api.bunny.net/mc/apps/$MC_APP_ID") \
+          || { echo "FAIL: PATCH /mc/apps/$MC_APP_ID: curl transport error"; exit 1; }
+        case "$HTTP" in
+          2*) echo "PATCH accepted (HTTP $HTTP)" ;;
+          *) echo "FAIL: PATCH /mc/apps/$MC_APP_ID -> HTTP $HTTP"; head -c 400 /tmp/mc-patch-resp; echo; exit 1 ;;
+        esac
+      - |
+        DIGEST=$(cat /woodpecker/digest)
+        OK=no; A_DIG=""; A_INV=""
+        WANT=$(cat /tmp/mc-invariants.json)
+        for i in $(seq 1 24); do
+          A=$(curl -sf --max-time 20 -H "AccessKey: $BUNNY_API_KEY" "https://api.bunny.net/mc/apps/$MC_APP_ID") \
+            || { echo "re-read failed (try $i), retrying"; sleep 5; continue; }
+          A_DIG=$(echo "$A" | jq -r '.containerTemplates[0].imageDigest')
+          A_INV=$(echo "$A" | jq -c '{packageId: .containerTemplates[0].packageId,
+                                      endpoints: ([.containerTemplates[0].endpoints[] | {id, pullZoneId}] | sort_by(.id))}')
+          if [ "$A_DIG" = "$DIGEST" ] && [ "$A_INV" = "$WANT" ]; then
+            OK=yes; echo "MC now runs $A_DIG; invariants intact: $A_INV"; break
+          fi
+          sleep 5
+        done
+        if [ "$OK" != "yes" ]; then
+          echo "--- expected digest: $DIGEST"
+          echo "--- actual digest:   $A_DIG"
+          echo "--- invariants before: $WANT"
+          echo "--- invariants after:  $A_INV"
+          if [ "$A_INV" != "$WANT" ]; then
+            echo "🔴 THE PATCH CHANGED SOMETHING IT DID NOT SEND. If the endpoint or its pull zone moved, $MC_HOSTNAME is gone."
+            echo "🔴 The dashboard's edge rules point at that host and the cluster copy is retired: rebuild the endpoint at once, or restore the cluster copy from its retirement snapshot (18-11-2026)"
+          fi
+          echo "FAIL: MC did not converge on this build with its configuration intact"
+          exit 1
+        fi
+
+  # Purge AFTER the production deploy: `bunny-push` reads back that the MC app's template names this build's digest
+  # (the cluster copy it used to wait for was retired 18-11-2026). ⚠️ The template changes at once; the containers
+  # follow over about ten minutes, and only `verify-live-assets` waits for that (status active). Purging mid-rollout
+  # re-caches the old build's 404s for the new chunk paths under a 30-day max-age — exactly what blanked
+  # pulse-staging on 22-07-2026.
+  purge-cdn:
+    image: registry.ops.ciphera.net/ciphera-net/ci-deploy:v1
+    pull: true
+    backend_options:
+      kubernetes:
+        resources:
+          requests: { memory: 128Mi, cpu: 100m }
+          limits: { memory: 512Mi }
+    depends_on: [bunny-push]
     when:
       - event: push
         branch: main
@@ -606,7 +663,6 @@ steps:
       BUNNY_API_KEY:
         from_secret: bunny_api_key
     commands:
-      - apk add --no-cache curl >/dev/null
       # ⚠️ `/_next/static/*` IS NO LONGER PURGED (18-08-2026). Since assetPrefix those
       # chunks are not served from this hostname at all — they live in their own zone
       # (ciphera-app-static), and RETAINING EVERY BUILD'S OUTPUT IS THE ENTIRE POINT.
@@ -653,19 +709,64 @@ steps:
           exit 1
         fi
       - echo "Purged pulse.ciphera.net cached HTML (/demo*)"
+  # ═══ 🔴 EVERY ASSET THE LIVE DASHBOARD NAMES MUST LOAD (19-11-2026) ═══
+  # The HTML can answer 200 while a script it needs is missing from ciphera-app-static: the app then crashes in the
+  # browser on every page and no HTTP check notices. On 19-11-2026 a restarted pipeline shipped exactly that for two
+  # hours (see upload-static). This waits until Magic Containers reports the app active on the digest this pipeline
+  # resolved, asserts the asset prefix in the live HTML, reads the live /login three times, and requires every
+  # /_next/static file it references, plus the live build's own _buildManifest.js (present only if upload-static
+  # uploaded THIS build), to answer 200.
+  # A failure means the deploy SHIPPED broken and every dashboard page is down: copy the missing files from the
+  # running image's /app/.next/static into ciphera-app-static/pulse/_next/static (content-addressed, so adding them is
+  # safe), then find out why upload-static did not.
+  verify-live-assets:
+    image: registry.ops.ciphera.net/ciphera-net/ci-deploy:v1
+    pull: true
+    backend_options:
+      kubernetes:
+        resources:
+          requests: { memory: 128Mi, cpu: 100m }
+          limits: { memory: 256Mi }
+    depends_on: [purge-cdn]
+    when:
+      - event: push
+        branch: main
+    environment:
+      MC_APP_ID:
+        from_secret: mc_app_id
+      BUNNY_API_KEY:
+        from_secret: bunny_api_key
+    commands:
+      - |
+        DIGEST=$(cat /woodpecker/digest)
+        OK=no; ST=""; DG=""
+        for i in $(seq 1 80); do
+          A=$(curl -sf --max-time 20 -H "AccessKey: $BUNNY_API_KEY" "https://api.bunny.net/mc/apps/$MC_APP_ID") \
+            || { echo "re-read failed (try $i), retrying"; sleep 15; continue; }
+          ST=$(echo "$A" | jq -r '.status')
+          DG=$(echo "$A" | jq -r '.containerTemplates[0].imageDigest')
+          if [ "$ST" = "active" ] && [ "$DG" = "$DIGEST" ]; then
+            OK=yes; echo "MC reports active on $DIGEST (check $i)"; break
+          fi
+          sleep 15
+        done
+        [ "$OK" = "yes" ] || { echo "FAIL: Magic Containers did not report active on $DIGEST within 20 minutes (last: $ST $DG)"; exit 1; }
       # ═══ 🔴 ASSERT THE PREFIX ACTUALLY SHIPPED ═══
       # next.config.ts defaults NEXT_PUBLIC_ASSET_PREFIX to EMPTY, so a missing build arg
       # degrades safely to same-origin assets instead of 404ing every chunk. The cost of
       # that safe default is that the protection can be silently OFF — so it is ASSERTED
       # here against the LIVE HTML rather than trusted. A feature that fails open needs a
       # positive check; this is the same lesson as LIGHTHOUSE_RUNNER_URL being unset.
-      # Runs last, after the HTML purge, so what it reads is this build's markup.
+      # 🔑 Runs only once Magic Containers reports active on this build (the command above), so every container that
+      # can answer is this build. Until 27-11-2026 it ran in purge-cdn, right after bunny-push, which waits for the
+      # app's TEMPLATE to name the digest and not for the ~10-minute rollout: an old container's answer passed while
+      # the prefix never changed, and would have failed the move to static.ciphera.net on a healthy deploy.
       - |
         HTML=$(curl -fsS --max-time 30 --retry 3 --retry-all-errors "https://pulse.ciphera.net/login") \
           || { echo "FAIL: could not fetch https://pulse.ciphera.net/login to verify assetPrefix"; exit 1; }
         case "$HTML" in
-          *"https://ciphera-app-static.b-cdn.net/pulse/_next/static"*)
-            echo "assetPrefix verified live: chunks come from https://ciphera-app-static.b-cdn.net/pulse" ;;
+          *"https://static.ciphera.net/pulse/_next/static"*)
+            echo "assetPrefix verified live: chunks come from https://static.ciphera.net/pulse" ;;
           *)
             echo "🔴 DEPLOY SHIPPED BUT assetPrefix IS NOT IN THE LIVE HTML."
             echo "🔴 Chunks are served from the app itself, so the version-coupling protection"
@@ -681,9 +782,62 @@ steps:
             echo "🔴 push.yml is the ONLY place a build arg can reach the shipped image."
             exit 1 ;;
         esac
+      - |
+        # The build id sits in the page's flight data as \"b\":\"<21 characters>\". The pattern matches each of those
+        # backslashes with a dot and holds none itself, and neither does any pattern below: Woodpecker turns every
+        # doubled backslash in this file into a single one before the shell runs it (measured from this step's own
+        # trace, 19-11-2026). The escaped pattern this replaced reached grep as a bare quote and found no build id on
+        # a healthy page, which is why deploys 2857 and 2859 went red while the dashboard was fine.
+        # Three reads must carry a build id; a read without one is logged with its status and title, and retried for
+        # about three minutes.
+        URLS=""; BUILDS=""; GOT=0
+        for i in $(seq 1 12); do
+          R=$(curl -sS --max-time 30 --retry 3 --retry-all-errors -w '\nHTTPSTATUS %{http_code} %{size_download}' \
+            "https://pulse.ciphera.net/login?verify=$i") || R="HTTPSTATUS 000 0"
+          ST=$(printf '%s' "$R" | tail -1)
+          B=$(printf '%s' "$R" | grep -oE '"b.":."[A-Za-z0-9_-]{21}' | head -1 | grep -oE '[A-Za-z0-9_-]{21}' | head -1)
+          if [ -z "$B" ]; then
+            echo "read $i: no build id ($ST, title: $(printf '%s' "$R" | grep -oE '<title>[^<]*' | head -1 | cut -c8-90)); retrying"
+            sleep 15
+            continue
+          fi
+          GOT=$((GOT + 1))
+          case " $BUILDS " in *" $B "*) ;; *) BUILDS="$BUILDS $B" ;; esac
+          URLS="$URLS $(printf '%s' "$R" | grep -oE 'https://static\.ciphera\.net/pulse/_next/static/[^"\ ]+\.(js|css)')"
+          URLS="$URLS https://static.ciphera.net/pulse/_next/static/$B/_buildManifest.js"
+          [ "$GOT" -ge 3 ] && break
+          sleep 10
+        done
+        [ "$GOT" -ge 3 ] || { echo "FAIL: the live /login carried no build id in 12 reads (this check reads the flight data's \"b\" key)"; exit 1; }
+        # The HTML must name files on the zone: a grep that stops matching (the prefix moved) would otherwise check the
+        # build manifest alone and pass (27-11-2026, the asset zone's move to static.ciphera.net).
+        REFS=$(printf '%s\n' $URLS | grep -v '_buildManifest.js$' | sort -u | grep -c .)
+        [ "$REFS" -ge 3 ] || { echo "FAIL: the live HTML names $REFS files on https://static.ciphera.net/pulse (a build names dozens): the prefix moved or this grep is stale"; exit 1; }
+        MISSING=""; N=0
+        for U in $(printf '%s\n' $URLS | sort -u); do
+          N=$((N + 1))
+          C=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 --retry 2 "$U")
+          [ "$C" = "200" ] || MISSING="$MISSING $C:$U"
+        done
+        if [ -n "$MISSING" ]; then
+          echo "🔴 DEPLOY SHIPPED BROKEN: the live dashboard (build$BUILDS) references files the asset zone does not serve:"
+          for M in $MISSING; do echo "  $M"; done
+          echo "🔴 Every dashboard page fails in the browser while this lasts. Copy the missing files from the running"
+          echo "🔴 image's /app/.next/static into ciphera-app-static/pulse/_next/static (safe to add), then fix upload-static."
+          exit 1
+        fi
+        echo "live dashboard build$BUILDS: all $N referenced assets answer 200 (incl. the build manifest)"
 
+  # AFTER THE ROLLOUT (since 07-11-2026). Woodpecker runs a workflow's steps in dependency levels and starts a level
+  # only when the whole previous level has finished (pipeline/frontend/yaml/compiler/dag.go). With no depends_on this
+  # step sat in the first level beside digest and upload-static, so its sleep and verify loop (up to about five
+  # minutes) held the dashboard's deploy back on every merge. The tracker scripts and the dashboard do not depend on each other;
+  # it now runs beside purge-cdn. A failed upload fails the pipeline after the dashboard has shipped, which
+  # CiDefaultBranchPipelineFailed reports, instead of holding the dashboard back.
   cdn-scripts:
-    image: alpine:3.20
+    image: registry.ops.ciphera.net/ciphera-net/ci-deploy:v1
+    pull: true
+    depends_on: [bunny-push]
     backend_options:
       kubernetes:
         resources:
@@ -707,19 +861,6 @@ steps:
       BUNNY_STORAGE_PASSWORD:
         from_secret: bunny_storage_scripts_password
     commands:
-      - apk add --no-cache aws-cli curl openssl >/dev/null
-      - |
-        echo -n '{' > public/script-sri.json
-        first=true
-        for file in script.js script.interactions.js; do
-          [ -f "public/$file" ] || continue
-          hash=$(openssl dgst -sha384 -binary "public/$file" | openssl base64 -A)
-          $first || echo -n ',' >> public/script-sri.json
-          echo -n "\"$file\":\"sha384-$hash\"" >> public/script-sri.json
-          first=false
-        done
-        echo '}' >> public/script-sri.json
-        cat public/script-sri.json
       # Primary origin: Bunny Edge Storage (js.ciphera.net reads from the ciphera-cdn-scripts zone).
       - |
       # Backup copy: Infomaniak object storage since 29-10-2026 (write-through durability copy; Exoscale SOS before).
@@ -746,10 +887,9 @@ steps:
         # 3 KB budget load-bearing; this is what buys back debuggability on a
         # customer's site. It is NOT referenced by any snippet — nothing loads it
         # unless a human asks for it by name.
-        for file in script.js script.debug.js script.interactions.js script.interactions.debug.js script-sri.json; do
+        for file in script.js script.debug.js script.interactions.js script.interactions.debug.js script.note.js script.note.debug.js; do
           [ -f "public/$file" ] || continue
           ct="application/javascript"
-          [ "$file" = "script-sri.json" ] && ct="application/json"
           curl -fsS --max-time 120 -X PUT \
             -H "AccessKey: $BUNNY_STORAGE_PASSWORD" \
             -H "Content-Type: $ct" \
@@ -763,47 +903,14 @@ steps:
             --quiet
         done
         echo "Scripts uploaded to Bunny Storage (primary) + the object-storage backup copy"
-      # Versioned copies for the dashboard's SRI snippet, which pins
-      # https://js.ciphera.net/v<version>/<file> with an integrity hash (public/script-versions.json).
-      # Until 25-10-2026 nothing published them, so every versioned URL answered 404 and a site
-      # installed with that snippet loaded no tracker at all. A versioned file is IMMUTABLE: sites
-      # pin its hash, so one already published with other bytes fails the step (bump
-      # SCRIPT_VERSION) rather than being overwritten. The rolling files above are the same bytes.
-      - |
-        ver=$(sed -n 's/.*"version": *"\([0-9][0-9.]*\)".*/\1/p' public/script-versions.json)
-        [ -n "$ver" ] || { echo "🔴 no version in public/script-versions.json"; exit 1; }
-        for file in script.js script.interactions.js; do
-          [ -f "public/$file" ] || continue
-          held=$(mktemp)
-          code=$(curl -sS -o "$held" -w '%{http_code}' --max-time 60 -H "AccessKey: $BUNNY_STORAGE_PASSWORD" \
-            "https://storage.bunnycdn.com/ciphera-cdn-scripts/v$ver/$file") || code=unreachable
-          case "$code" in
-            200)
-              if cmp -s "$held" "public/$file"; then
-                echo "v$ver/$file: already published with these bytes"; rm -f "$held"; continue
-              fi
-              echo "🔴 v$ver/$file is already published with OTHER bytes; sites pin its hash, so bump SCRIPT_VERSION"; exit 1 ;;
-            404) ;;
-            *) echo "🔴 could not read v$ver/$file from Bunny Storage (HTTP $code)"; exit 1 ;;
-          esac
-          rm -f "$held"
-          curl -fsS --max-time 120 -X PUT \
-            -H "AccessKey: $BUNNY_STORAGE_PASSWORD" \
-            -H "Content-Type: application/javascript" \
-            --data-binary "@public/$file" \
-            "https://storage.bunnycdn.com/ciphera-cdn-scripts/v$ver/$file" >/dev/null \
-            || { echo "🔴 PRIMARY (Bunny Storage) upload FAILED for v$ver/$file"; exit 1; }
-          aws s3 cp "public/$file" "s3://ciphera-scripts/v$ver/$file" \
-            --endpoint-url https://s3.pub1.infomaniak.cloud \
-            --content-type application/javascript \
-            --cache-control "public, max-age=31536000, immutable" \
-            --quiet
-          echo "v$ver/$file: published"
-        done
+      # Only the rolling files are published. The v<version>/ copies and versions.json, which the
+      # option to lock a site's script to one version (Subresource Integrity) needed, were published
+      # here until 07-11-2026, when the option went. The v<version>/ copies stay on the CDN for tags
+      # pasted before then: nothing here writes, overwrites or deletes them.
       # geo-replicas sync asynchronously; purging early can re-cache a stale replica copy for the full TTL
       - sleep 30
       - |
-        for path in script.js script.debug.js script.interactions.js script.interactions.debug.js script-sri.json; do
+        for path in script.js script.debug.js script.interactions.js script.interactions.debug.js script.note.js script.note.debug.js; do
           curl -fsS -X POST \
             "https://api.bunny.net/purge?url=https://js.ciphera.net/$path&async=false" \
             -H "AccessKey: $BUNNY_API_KEY"
@@ -826,15 +933,10 @@ steps:
       # A mismatch waits 30 s, purges that file again and re-checks, up to ten checks (about
       # four and a half minutes); every purge is followed by a check. A refused purge (401,
       # 403: a wrong BUNNY_API_KEY) fails at once instead of waiting out the retries.
-      - apk add --no-cache brotli zstd >/dev/null
       - |
-        ver=$(sed -n 's/.*"version": *"\([0-9][0-9.]*\)".*/\1/p' public/script-versions.json)
-        [ -n "$ver" ] || { echo "🔴 no version in public/script-versions.json"; exit 1; }
-        for pair in script.js:script.js script.debug.js:script.debug.js script.interactions.js:script.interactions.js \
-            script.interactions.debug.js:script.interactions.debug.js script-sri.json:script-sri.json \
-            "v$ver/script.js:script.js" "v$ver/script.interactions.js:script.interactions.js"; do
-          served=$(echo "$pair" | cut -d: -f1)
-          file=$(echo "$pair" | cut -d: -f2)
+        for file in script.js script.debug.js script.interactions.js script.interactions.debug.js \
+            script.note.js script.note.debug.js; do
+          served=$file
           [ -f "public/$file" ] || continue
           want=$(openssl dgst -sha384 -binary "public/$file" | openssl base64 -A)
           raw=$(mktemp)

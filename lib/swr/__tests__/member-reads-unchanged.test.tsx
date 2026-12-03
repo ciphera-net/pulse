@@ -38,20 +38,20 @@ const rec = vi.hoisted(() => {
 
 vi.mock('@/lib/api/dataWindow', () => rec.make('dataWindow', ['getDataWindow']))
 vi.mock('@/lib/api/bing', () => rec.make('bing', ['getBingStatus', 'getBingOverview', 'getBingDailyTotals']))
-vi.mock('@/lib/api/visitors', () => rec.make('visitors', ['getVisitors', 'getVisitorProfile', 'getVisitorVisits', 'getVisitEvents']))
+vi.mock('@/lib/api/visitors', () => rec.make('visitors', ['getVisitors', 'getVisitorProfile', 'getVisitorVisits', 'getVisitEvents', 'getVisitorsSummary']))
 vi.mock('@/lib/api/stats', () => rec.make('stats', [
-  'getDashboard', 'getPagesTable', 'getCampaigns', 'getRealtime', 'getStats', 'getDailyStats', 'getTopPages',
+  'getDashboard', 'getPagesTable', 'getPageScroll', 'getCampaigns', 'getRealtime', 'getStats', 'getDailyStats', 'getTopPages',
   'getEntryPages', 'getExitPages', 'getTopReferrers', 'getCountries', 'getCities', 'getRegions', 'getLanguages',
   'getLanguageGroups', 'getBrowsers', 'getOS', 'getDevices', 'getScreenResolutions', 'getTimezones',
-  'getEventPropertyValues',
+  'getEventPropertyKeys', 'getEventPropertyValues',
 ]))
 vi.mock('@/lib/api/journeys', () => rec.make('journeys', ['getJourneyFlow', 'getJourneyEntryPoints']))
-vi.mock('@/lib/api/sites', () => rec.make('sites', ['getSite', 'getSiteTeam', 'getInstallStatus', 'getIngestHealth', 'getTrafficStatus']))
+vi.mock('@/lib/api/sites', () => rec.make('sites', ['getSite', 'getSiteTeam', 'getInstallStatus', 'getIngestHealth']))
 vi.mock('@/lib/api/funnels', () => rec.make('funnels', ['listFunnels', 'getFunnel', 'getFunnelStats', 'getAllFunnelStats', 'getFunnelTrends', 'getFunnelBreakdown']))
 vi.mock('@/lib/api/uptime', () => rec.make('uptime', ['getUptimeStatus', 'getUptimeIncidents', 'getUptimeResponseTimes', 'getMonitorChecks']))
 vi.mock('@/lib/api/performance', () => rec.make('performance', ['getPerformanceConfig', 'getPerformanceLatest', 'getPerformanceHistory', 'getPagePreview', 'getPublicPagePreview']))
 vi.mock('@/lib/api/goals', () => rec.make('goals', ['listGoals']))
-vi.mock('@/lib/api/quarantine', () => rec.make('quarantine', ['getQuarantineStats']))
+vi.mock('@/lib/api/quarantine', () => rec.make('quarantine', ['getBotFilterSummary']))
 vi.mock('@/lib/api/gsc', () => rec.make('gsc', [
   'getGSCStatus', 'getGSCOverview', 'getGSCTopQueries', 'getGSCTopPages', 'getGSCDailyTotals', 'getGSCNewQueries',
   'getGSCTopCountries', 'getGSCTopDevices', 'getGSCOpportunities', 'getGSCQueryPages', 'getGSCPageQueries', 'getGSCQueryTrend',

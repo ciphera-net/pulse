@@ -48,6 +48,9 @@ export interface SubscriptionDetails {
   cancel_effective_at?: string
   /** Number of sites for the org (billing usage). Present when backend supports usage API. */
   sites_count?: number
+  /** How many sites the team may have: its plan's, or an accepted offer's own while it pays at it (0: no cap). The
+   *  number the server enforces when a site is added (pulse-backend teamSiteLimit); absent from an older server. */
+  site_limit?: number
   /** Pageviews in the current metering window. Sent for EVERY org, including
    *  free-tier ones and orgs with no billing row — it used to be hardcoded to 0
    *  for those, which made the over-cap banner unreachable for exactly the
@@ -58,6 +61,11 @@ export interface SubscriptionDetails {
    *  ingestion. Optional because a backend older than 15-08-2026 does not send it;
    *  treat its absence as "unknown", never as 0 (0 would read as "already over"). */
   pageview_hard_ceiling?: number
+  /** The same three numbers under the names that say what they count since 07-11-2026: every event, not only
+   *  pageviews. Read these first and fall back to pageview_* (a backend from before sends only those). */
+  event_limit?: number
+  event_usage?: number
+  event_hard_ceiling?: number
   /** Business name from billing (optional). */
   business_name?: string
   /** Tax ID collected on the billing customer (VAT, EIN, etc.). */
@@ -78,7 +86,52 @@ export interface SubscriptionDetails {
   pending_plan_id?: string
   pending_limit?: number
   pending_interval?: string
+  /** When the pending change applies, by the server's own rule (the current plan priced as the change was: at an agreed
+   *  price when the team pays one). Absent when it cannot say, or from an older server. */
+  pending_change_timing?: 'payment' | 'renewal'
   payment_failed_at?: string
+  /** The price agreed with this team, when its subscription was created by accepting an offer: what its first period
+   *  cost and what each renewal costs. Absent at the price list. */
+  agreed_price?: AgreedPrice | null
+}
+
+/** An accepted offer's prices, in EUR cents (each with Belgian VAT and without, as the catalog carries them). */
+export interface AgreedPrice {
+  offer_id: string
+  first: CatalogPrice
+  renewal: CatalogPrice
+  /** The price list's price when the offer was made; null for a custom offer (a size the list does not hold, or a site
+   *  limit), whose renewal price stands in for one. */
+  list: CatalogPrice | null
+  /** The offer's own site limit while the team pays at it; null when it kept the plan's. Absent from an older server. */
+  site_limit?: number | null
+  /** True while the team's last payment is the one that accepted the offer, so it is in the period its first price
+   *  paid for; false from the first renewal on. */
+  first_period: boolean
+}
+
+/** An open offer made to this team (GET /api/billing/offer): a plan, size and interval at a first-period price and a
+ *  renewal price, accepted at checkout until `accept_by` (a calendar date, "YYYY-MM-DD", inclusive). */
+export interface BillingOffer {
+  id: string
+  plan_id: string
+  event_limit: number
+  billing_interval: 'month' | 'year'
+  first: CatalogPrice
+  renewal: CatalogPrice
+  list: CatalogPrice | null
+  /** The site limit the team gets with this offer; null keeps the plan's. Absent from an older server. */
+  site_limit?: number | null
+  accept_by: string
+  status: string
+  expired: boolean
+  created_at: string
+}
+
+/** The team's open offer, or null when it has none (or its last day to accept has passed). */
+export async function getBillingOffer(): Promise<BillingOffer | null> {
+  const res = await apiRequest<{ offer: BillingOffer | null }>('/api/billing/offer')
+  return res.offer ?? null
 }
 
 export async function getSubscription(): Promise<SubscriptionDetails> {
@@ -90,6 +143,18 @@ export async function updatePaymentMethod(paymentMethod?: string): Promise<{ url
     method: 'POST',
     body: JSON.stringify({ method: paymentMethod || 'creditcard' }),
   })
+}
+
+/**
+ * What became of the payment method update the team started last, as the server knows it: `updated` once the webhook
+ * stored the new method, `pending` while Mollie or the webhook has not finished, `failed` when Mollie failed, expired
+ * or cancelled the payment, `none` when no update is recorded. Asked on the return from Mollie, which sends every
+ * outcome but an explicit cancel back to the same address.
+ */
+export type PaymentMethodUpdateState = 'updated' | 'pending' | 'failed' | 'none'
+
+export async function getPaymentMethodUpdate(): Promise<{ state: PaymentMethodUpdateState }> {
+  return apiRequest<{ state: PaymentMethodUpdateState }>('/api/billing/payment-method-update')
 }
 
 export interface CancelSubscriptionParams {
@@ -176,8 +241,12 @@ export interface CreateCheckoutParams {
   postal_code: string
   /** Which surface started this checkout — the server maps it to Mollie's
    *  redirect/cancel URLs (a closed enum server-side, never a URL). Absent
-   *  means the onboarding wizard, the historical default. */
-  return_to?: 'setup' | 'switch'
+   *  means the onboarding wizard, the historical default. "billing" returns to
+   *  Settings → Billing, where an offer is accepted. */
+  return_to?: 'setup' | 'switch' | 'billing'
+  /** Accepts an open offer made to this team: the first payment charges its first price. plan_id, interval and limit
+   *  must be the offer's. */
+  offer_id?: string
 }
 
 export async function createCheckoutSession(params: CreateCheckoutParams): Promise<{ url: string }> {
@@ -256,6 +325,8 @@ export interface CalculateVATParams {
   limit: number
   country: string
   vat_id?: string
+  /** Prices the estimate at an open offer made to this team (its first price), as its checkout charges it. */
+  offer_id?: string
 }
 
 export async function calculateVAT(params: CalculateVATParams, signal?: AbortSignal): Promise<VATResult> {
@@ -266,8 +337,31 @@ export async function calculateVAT(params: CalculateVATParams, signal?: AbortSig
   })
 }
 
-export async function getPrices(): Promise<Record<string, Record<number, number>>> {
-  return apiRequest('/api/billing/prices')
+/** One plan, limit and interval in the catalog, in EUR cents. `price` includes Belgian VAT (what EU consumers and
+ *  Belgian businesses pay); `business_price` is without VAT (EU businesses outside Belgium with a VAT number, and
+ *  buyers outside the EU). */
+export interface CatalogPrice {
+  price: number
+  business_price: number
+}
+
+export interface CatalogTier {
+  limit: number
+  month: CatalogPrice
+  year: CatalogPrice
+}
+
+/** GET /api/billing/catalog: every priced plan's tiers in ascending order of limit. The server owns every price,
+ *  the yearly one included; nothing here multiplies. */
+export interface PriceCatalog {
+  currency: string
+  vat_rate: number
+  yearly_months: number
+  plans: Record<string, CatalogTier[]>
+}
+
+export async function getCatalog(): Promise<PriceCatalog> {
+  return apiRequest<PriceCatalog>('/api/billing/catalog')
 }
 
 export async function updateBillingSettings(params: {

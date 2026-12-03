@@ -84,17 +84,18 @@ export const TERMS: Record<string, GlossaryTerm> = {
   visitor_identity: {
     title: 'Visitor identity',
     definition: IDENTITY_COPY.identityDefinition,
+    docs: 'visitors#what-a-visitor-is-here',
   },
   availability: {
     title: 'Availability',
     definition:
-      'The share of uptime checks that came back healthy across the range. A degraded check — an unexpected status code under 500, or a response slower than 5 s — counts against it, and a failure only counts once the checker has confirmed it. Days are your site’s calendar days.',
+      "The share of checks that found your site up, out of the checks that found it up or down, across the range. A check that could not see your site (a bot check, or a refusal such as a 403 or a 429) counts neither way, and a slow answer counts as up. An outage counts once three checks in a row confirm it. Days are your site's calendar days.",
     docs: 'uptime#availability',
   },
   response_time: {
     title: 'Response time',
     definition:
-      'Average response time across every timed check, failures included. Exact p50 and p95 come from raw checks (kept 90 days) on ranges up to 8 days; longer ranges fall back to the stored daily average, labelled ‘avg’ — never an invented percentile.',
+      "Average response time across the checks that reached your site, failed ones included. The answer to a bot check is left out, since the firewall sends it. Exact p50 and p95 come from raw checks (kept 90 days) on ranges up to 8 days. Longer ranges use the stored daily average, labelled 'avg'.",
     docs: 'uptime#response-time',
   },
   checks: {
@@ -106,7 +107,7 @@ export const TERMS: Record<string, GlossaryTerm> = {
   incidents: {
     title: 'Incidents',
     definition:
-      'Confirmed down or degraded episodes — the durable record. Raw checks are purged after 90 days; incidents are kept.',
+      'Confirmed outages, and the stretches Pulse could not check your site, kept as a lasting record. Raw checks are deleted after 90 days and incidents stay.',
     docs: 'uptime#incidents',
   },
   recent_checks: {
@@ -162,7 +163,7 @@ export const TERMS: Record<string, GlossaryTerm> = {
   events: {
     title: 'Events',
     definition:
-      'Counts firings, not people — one visitor firing the same event six times reads 6. Expanding a row loads that event\'s property keys and recorded values.',
+      'A visitor who sends the same event six times counts as 1 in visitors and 6 in events. Conversion is the share of all visitors in the range who sent it. Press an event to see the values of its properties.',
     docs: 'dashboard#events',
   },
   exits: {
@@ -195,26 +196,31 @@ export const TERMS: Record<string, GlossaryTerm> = {
       'Pageviews count page loads, so a reload more than five seconds later adds one. A reload adds no visitor, and neither does a return trip on the same day; a reader who returns on another day counts again. Visitors over a range add up each day’s unique visitors. Bounce and duration stay session-scoped: they describe a visit, not a visitor.',
     docs: 'dashboard#pages',
   },
+  // The Journeys flow and the Pages page's own columns (the list, 17-11-2026). Each links to its section of the docs
+  // since 24-11-2026 (the sections shipped with the release, docs#115); a term without a section carries no link
+  // rather than one that 404s.
+  journeys_flow: {
+    title: 'Journeys',
+    definition:
+      'Each column is one step of a visitor\'s day on the site: the page they started on, then their second page, and so on. A count sits beside every page, and the rest of a step is grouped as Other pages. Left the site counts the visitors who went no further. Press a page or a line between two pages to follow its journeys, and press Other pages to see the pages it holds.',
+    docs: 'user-journeys#journeys-flow',
+  },
+  pages_list: {
+    title: 'Pages',
+    definition:
+      'Change is a row\'s views against the period before. Bounce is the share of visits that started on a page and saw no other page. Exit rate is the share of a page\'s views that ended a visit. Time on page is the average time a page was on screen and in use. Scroll is how far down a page its visitors got, on average.',
+    docs: 'pages#pages-list',
+  },
   peak_hours: {
     title: 'Peak hours',
     definition:
       'Bucketed by the site\'s own wall clock, not the viewer\'s, so everyone sees the same grid. Hours with no measured value contribute no weight to averages.',
     docs: 'dashboard#peak-hours',
   },
-  outbound_domains: {
-    title: 'Outbound domains',
-    definition:
-      'Clicks on links to any other hostname, grouped by destination — so your own apps on another subdomain count too. Counts are clicks, not people.',
-  },
   outbound_links: {
     title: 'Outbound links',
     definition:
       'Each destination link on its own row, with the path after the host. A row opens the link. Counts are clicks, not people.',
-  },
-  outbound_pages: {
-    title: 'Outbound from page',
-    definition:
-      'The page a visitor was on when they clicked out — where your site sends people away, not where they went.',
   },
   referrers: {
     title: 'Referrers',
@@ -290,81 +296,75 @@ export const TERMS: Record<string, GlossaryTerm> = {
 
   // ── search-console ──
   bing_clicks_impressions_ctr: {
-    title: 'Clicks / Impressions / CTR (Bing)',
+    title: "Bing's figures",
     definition:
-      'Site-level daily figures are all the synced endpoint returns — no average position. The per-query endpoint isn\'t synced: it carries no dates and could not honour the date picker.',
+      'Bing shares clicks and impressions for the whole site, day by day. It shares no position, and its figures for each search come without dates, so Pulse does not show them.',
     docs: 'search-console#bing-metrics',
   },
   bing_timezone_days: {
-    title: 'Bing\'s day, Bing\'s timezone',
+    title: "Bing's days",
     definition:
-      'Each daily row is bucketed in Bing\'s reporting day — a Pacific offset, stored verbatim — which can differ from a Google calendar day by up to 24 hours.',
+      "Bing counts each day in its own time zone (Pacific time), so one of its days can differ from one of Google's by up to a day.",
     docs: 'search-console#bing-day-timezone',
   },
   search_avg_ctr: {
-    title: 'Avg CTR (Search)',
+    title: 'Click rate (Search)',
     definition:
-      'Clicks divided by impressions across the whole period, recomputed from summed counts rather than averaged across daily CTRs — not an average of averages.',
+      "Pulse divides the period's clicks by its impressions, so a busy day counts for more than a quiet one.",
     docs: 'search-console#search-avg-ctr',
   },
   search_avg_position: {
-    title: 'Avg position (Search)',
+    title: 'Position (Search)',
     definition:
-      'Impression-weighted mean rank. Only the date-only sync carries a daily position; before backfill it shows an em dash, never a guess. The chart is inverted: higher is better.',
+      "Where the site appeared in Google's results on average, weighted by impressions. Lower is better, so the chart puts the best position at the top. Days from before Pulse had Google's daily totals show no position.",
     docs: 'search-console#search-avg-position',
   },
   search_clicks: {
     title: 'Clicks (Search)',
     definition:
-      'Tiles and chart read the date-only sync that matches Search Console; the tables read a query-dimensioned one that undercounts, so the two will not sum.',
+      "Clicks from Google's results to the site. The figures at the top come from Google's daily totals. The lists come from a report that leaves out rare searches, so they add up to less.",
     docs: 'search-console#search-clicks',
   },
   search_data_source_gate: {
-    title: 'Search data source (why tables and tiles differ)',
+    title: 'Why the lists add up to less',
     definition:
-      'Search Console drops anonymised queries when a query dimension is requested, so that sync undercounts. Tiles, the chart and the Days table switch to the date-only sync after a zero-error backfill; the query and page tables never do.',
+      "Google leaves rare searches out of any report broken down by search, to protect privacy. The figures, the chart and the Days list use Google's daily totals, which count them. The other lists cannot, so they add up to less.",
     docs: 'search-console#search-data-source-gate',
   },
   search_days_view: {
-    title: 'Days view',
+    title: 'Days',
     definition:
-      'Per-date breakdown, newest first, mirroring Search Console\'s own Dates table. CTR is recomputed from each row\'s clicks and impressions rather than trusted from the response.',
+      "The list shows each day's clicks, impressions, click rate and position, newest first, as Search Console's own list of dates does.",
     docs: 'search-console#search-days-view',
-  },
-  search_granularity_rollup: {
-    title: 'Weekly / monthly rollup',
-    definition:
-      'Clicks and impressions are summed; CTR is recomputed from those sums, never averaged. Position is impression-weighted, and a bucket where no day has one stays empty.',
-    docs: 'search-console#search-granularity-rollup',
   },
   search_impressions: {
     title: 'Impressions (Search)',
     definition:
-      'Same two sources as Clicks (Search): tiles from the date-only sync, tables from the query-dimensioned one that undercounts, so the two will not sum.',
+      "How often the site appeared in Google's results. The figures at the top come from Google's daily totals and the lists from a report that leaves out rare searches, so the lists add up to less.",
     docs: 'search-console#search-impressions',
   },
   search_new_queries_chip: {
     title: 'New queries',
     definition:
-      'Distinct queries absent from the preceding period of the same length. The count is exact; the list you can open is capped at 100. The chip hides at zero.',
+      "Queries that showed the site in Google's results this period and not in the period before, which has the same length. The count covers all of them, and the list shows the 100 most searched.",
     docs: 'search-console#search-new-queries',
   },
   search_opportunities: {
-    title: 'Opportunities (Search)',
+    title: 'Opportunities',
     definition:
-      'Queries averaging position 4–20 with at least 10 impressions, ranked by impressions. "Potential" is a model — impressions × 8.5% — not a Google figure or a measured gain.',
+      "Searches where the site ranks between 4 and 20 on average, just off the top of the first page, with at least 10 impressions. Could gain is the clicks a search would get at the click rate this site gets in the top three places, less the clicks it gets now. Pulse measures that rate over the same period and needs at least 100 impressions in the top three places to do so. It is an estimate, not a figure from Google.",
     docs: 'search-console#search-opportunities',
   },
   search_query_trend: {
-    title: 'Query position trend',
+    title: 'Position over time',
     definition:
-      'One query\'s daily average position, drawn inverted so a taller bar is a better rank. Fewer than two days of data says so instead of drawing a flat line.',
+      "The chart draws this query's average position each day, with a better position standing higher. With fewer than two days of data, it says so instead of drawing a flat line.",
     docs: 'search-console#search-query-trend',
   },
   search_row_tables: {
-    title: 'Queries / Pages / Countries / Devices tables',
+    title: 'The lists',
     definition:
-      'Read from the query-dimensioned source Google undercounts. Sorting runs in the browser over the top 200 rows by clicks; the table says so when the period holds more.',
+      "The lists come from Google's report by search and page, which leaves out rare searches. A sorted list orders the 200 rows with the most clicks, and it says so when the period has more.",
     docs: 'search-console#search-row-tables',
   },
 
@@ -470,7 +470,7 @@ export const TERMS: Record<string, GlossaryTerm> = {
   check_provenance: {
     title: 'Where a check comes from',
     definition:
-      'Runs on Pulse\'s own Lighthouse runner, not Google\'s PageSpeed Insights. The engine is pinned to 13.4.1 and recorded per row, so the instrument stays fixed.',
+      'Pulse runs each check on its own Lighthouse runner, separate from Google\'s PageSpeed Insights. The Lighthouse version is pinned, and every check records the version it ran on.',
     docs: 'pagespeed#check-provenance',
   },
   median_of_three: {
@@ -540,48 +540,6 @@ export const TERMS: Record<string, GlossaryTerm> = {
     docs: 'pagespeed#trend-trailing-median',
   },
 
-  // ── user-journeys ──
-  journey_depth_density: {
-    title: 'Depth and Paths (journeys)',
-    definition:
-      'Steps plotted (2–6), and pages kept per step before the rest roll into (other). Raising the pages limit splits (other) open; it adds no sessions.',
-    docs: 'user-journeys#journey-depth-density',
-  },
-  journey_dropoff: {
-    title: 'Drop-off (journeys)',
-    definition:
-      'The change in session count from the previous step: negative when fewer reached this one, positive when paths converged. Step 1 has no previous step, so it shows nothing rather than 0%.',
-    docs: 'user-journeys#journey-dropoff',
-  },
-  journey_entry_point: {
-    title: 'Entry page (journeys)',
-    definition:
-      'Journeys start on any page. To follow the ones that began on one page, add an Entry page filter.',
-    docs: 'user-journeys#journey-entry-point',
-  },
-  journey_lens: {
-    title: 'Lens (journeys)',
-    definition:
-      'Pinning a page highlights every hop connected to it across every step it appears at, and dims the rest. Hovering without pinning highlights only that row\'s own flow.',
-    docs: 'user-journeys#journey-lens',
-  },
-  journey_other_bucket: {
-    title: '(other) — journeys',
-    definition:
-      'Pages beyond a step\'s Paths limit are rolled into one row, not dropped: counts are kept, identities collapse. (other) to (other) hops are not drawn; the footer says how many.',
-    docs: 'user-journeys#journey-other-bucket',
-  },
-  journey_step: {
-    title: 'Step (journeys)',
-    definition:
-      // The columns are LABELLED from 1 (StepHeader renders `Step {index+1}`),
-      // so this must count from 1 too — a panel that says "0" beside a header
-      // reading "Step 1" teaches the reader the wrong thing about the very
-      // label it is attached to.
-      'Each column is one hop: step 1 is where sessions started, step k is where they were after k−1 recorded hops. Counts are sessions, out of that column\'s total; a one-page session made no hop, so it is in no column.',
-    docs: 'user-journeys#journey-step',
-  },
-
   // ── funnels ──
   funnel_exit_pages: {
     title: 'Exit pages (funnels)',
@@ -634,11 +592,9 @@ export const DIMENSION_TERM: Record<string, string> = {
   exit_pages: 'exits',
   // Content signals.
   scroll: 'scroll_depth',
-  // Outbound — `links` alone would read as a page-set, and `pages` would
-  // collide with the Content card's term, so all three map explicitly.
-  domains: 'outbound_domains',
-  links: 'outbound_links',
-  from_page: 'outbound_pages',
+  // The Pages block's Outbound tab (15-11-2026) is the old Outbound card's Links list, so it says that list's
+  // sentence. The card, with its Domains and From page views and their two terms, left on 16-11-2026.
+  outbound: 'outbound_links',
 }
 
 /**

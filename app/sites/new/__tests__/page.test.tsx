@@ -30,7 +30,7 @@ vi.mock('@/lib/api/sites', () => ({
   getSite: (id: string) => getSite(id),
   getSitesOverview: vi.fn().mockResolvedValue([]),
 }))
-const getSubscription = vi.fn().mockResolvedValue({ plan_id: 'pioneer' }) // limit 3 (lib/plans.ts)
+const getSubscription = vi.fn().mockResolvedValue({ plan_id: 'free' }) // limit 5 (lib/plans.ts)
 vi.mock('@/lib/api/billing', () => ({
   getSubscription: () => getSubscription(),
 }))
@@ -68,6 +68,10 @@ import NewSitePage from '../page'
 const mk = (id: string): Site =>
   ({ id, user_id: 'u', domain: `${id}.example`, name: id, uptime_enabled: false, created_at: '2026-09-11T20:00:00Z' }) as Site
 
+// The free plan allows 5 sites: FOUR is one short of the limit, FIVE is at it.
+const FOUR = ['one', 'two', 'three', 'four'].map(mk)
+const FIVE = [...FOUR, mk('five')]
+
 // A sibling inside the same provider, standing in for the other useSites()
 // consumers mounted alongside /sites/new (the shell, the sidebar switcher):
 // its bound mutate lets a test change the shared list from "elsewhere".
@@ -102,33 +106,33 @@ beforeEach(() => {
 
 describe('NewSitePage plan-limit gate', () => {
   it('creating the site that fills the limit keeps the success screen — no bounce, no "limit reached"', async () => {
-    listSites.mockResolvedValue([mk('one'), mk('two')]) // 2 of 3
-    const third = mk('three')
-    createSite.mockResolvedValue(third)
+    listSites.mockResolvedValue(FOUR) // 4 of 5
+    const fifth = mk('five')
+    createSite.mockResolvedValue(fifth)
     const { cache } = renderPage()
 
     const submit = await screen.findByRole('button', { name: /create|add/i })
     await waitFor(() => expect(submit).not.toBeDisabled())
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'three' } })
-    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'three.example' } })
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'five' } })
+    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'five.example' } })
     fireEvent.click(submit)
 
     await screen.findByTestId('script-setup-block')
     // The write really landed in the shared cache, and the gate did not re-fire on it.
-    await waitFor(() => expect((cache.get('sites') as { data?: Site[] }).data).toHaveLength(3))
-    expect(screen.getByTestId('script-setup-block').textContent).toBe('three')
+    await waitFor(() => expect((cache.get('sites') as { data?: Site[] }).data).toHaveLength(5))
+    expect(screen.getByTestId('script-setup-block').textContent).toBe('five')
     expect(replace).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
   })
 
   it('"Edit site details" after filling the limit returns to the form with the at-limit notice and Create OFF at once — never a bounce', async () => {
-    listSites.mockResolvedValue([mk('one'), mk('two')])
-    createSite.mockResolvedValue(mk('three'))
+    listSites.mockResolvedValue(FOUR)
+    createSite.mockResolvedValue(mk('five'))
     renderPage()
     const submit = await screen.findByRole('button', { name: /create|add/i })
     await waitFor(() => expect(submit).not.toBeDisabled())
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'three' } })
-    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'three.example' } })
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'five' } })
+    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'five.example' } })
     fireEvent.click(submit)
     await screen.findByTestId('script-setup-block')
 
@@ -147,85 +151,85 @@ describe('NewSitePage plan-limit gate', () => {
 
   it('a stored site that no longer exists makes the visit an ARRIVAL — at the limit it bounces like one', async () => {
     sessionStorage.setItem('pulse_last_created_site', JSON.stringify({ id: 'gone' }))
-    listSites.mockResolvedValue([mk('one'), mk('two'), mk('three')]) // 3 of 3, none of them "gone"
+    listSites.mockResolvedValue(FIVE) // 5 of 5, none of them "gone"
     getSite.mockRejectedValue(new Error('404'))
     renderPage()
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'))
-    expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/limit reached \(3 sites\)/))
+    expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/limit reached \(5 sites\)/))
     expect(sessionStorage.getItem('pulse_last_created_site')).toBeNull()
   })
 
   it('reloading the success screen at the limit is not an arrival — even when the sites list settles before the site does', async () => {
     // sessionStorage still names the created site; the page rehydrates it with
-    // getSite. Make the unrelated sites list resolve FIRST (3 of 3) and hold the
+    // getSite. Make the unrelated sites list resolve FIRST (5 of 5) and hold the
     // site fetch back, which is the ordering that used to bounce.
-    sessionStorage.setItem('pulse_last_created_site', JSON.stringify({ id: 'three' }))
-    listSites.mockResolvedValue([mk('one'), mk('two'), mk('three')])
+    sessionStorage.setItem('pulse_last_created_site', JSON.stringify({ id: 'five' }))
+    listSites.mockResolvedValue(FIVE)
     let releaseSite!: (s: Site) => void
     getSite.mockReturnValue(new Promise<Site>((r) => { releaseSite = r }))
     renderPage()
 
     await waitFor(() => expect(listSites).toHaveBeenCalled())
     // Give the limit effect every chance to fire on the settled list.
-    await waitFor(() => expect(getSite).toHaveBeenCalledWith('three'))
+    await waitFor(() => expect(getSite).toHaveBeenCalledWith('five'))
     await new Promise((r) => setTimeout(r, 50))
     expect(replace).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
 
-    releaseSite(mk('three'))
+    releaseSite(mk('five'))
     await screen.findByTestId('script-setup-block')
-    expect(screen.getByTestId('script-setup-block').textContent).toBe('three')
+    expect(screen.getByTestId('script-setup-block').textContent).toBe('five')
   })
 
   it('is usable before the plan check has settled — the server enforces the cap; a slow check must not dead-end the form', async () => {
-    listSites.mockResolvedValue([mk('one'), mk('two'), mk('three')]) // at the limit, not yet known to the client
+    listSites.mockResolvedValue(FIVE) // at the limit, not yet known to the client
     // EVERY plan check is slow (the check re-runs as `sites`/`loading` change,
     // and a slow billing endpoint is slow for all of them).
     let releasePlan!: (v: unknown) => void
     getSubscription.mockReturnValue(new Promise((r) => { releasePlan = r }))
-    createSite.mockRejectedValue(new Error('pioneer plan is limited to 3 site(s). Please upgrade.')) // what the server says
+    createSite.mockRejectedValue(new Error('free plan is limited to 5 site(s). Please upgrade.')) // what the server says
     renderPage()
     const submit = await screen.findByRole('button', { name: /create|add/i })
     expect(submit).not.toBeDisabled() // no hold: a check that never answered would otherwise dead-end the form
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'four' } })
-    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'four.example' } })
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'six' } })
+    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'six.example' } })
     fireEvent.click(submit)
     await waitFor(() => expect(createSite).toHaveBeenCalledTimes(1)) // the request goes out …
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1)) // … and the server's refusal is what the person sees
     expect(replace).not.toHaveBeenCalled()
-    releasePlan({ plan_id: 'pioneer' })
+    releasePlan({ plan_id: 'free' })
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/')) // once known, the arrival rule applies
   })
 
   it('never bounces a person whose own creation is in flight, even if the list fills up from elsewhere meanwhile', async () => {
-    listSites.mockResolvedValue([mk('one'), mk('two')]) // 2 of 3
+    listSites.mockResolvedValue(FOUR) // 4 of 5
     let releaseCreate!: (s: Site) => void
     createSite.mockReturnValue(new Promise<Site>((r) => { releaseCreate = r }))
     renderPage()
     const submit = await screen.findByRole('button', { name: /create|add/i })
     await waitFor(() => expect(submit).not.toBeDisabled())
-    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'three' } })
-    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'three.example' } })
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'five' } })
+    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'five.example' } })
     fireEvent.click(submit)
     await waitFor(() => expect(createSite).toHaveBeenCalledTimes(1))
 
     // A teammate's creation lands in the shared list while ours is pending.
-    await act(async () => { await mutateShared('sites', [mk('one'), mk('two'), mk('theirs')], { revalidate: false }) })
+    await act(async () => { await mutateShared('sites', [...FOUR, mk('theirs')], { revalidate: false }) })
     await new Promise((r) => setTimeout(r, 30))
     expect(replace).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
 
     // Ours resolves: its own outcome is what the person sees.
-    releaseCreate(mk('three'))
+    releaseCreate(mk('five'))
     await screen.findByTestId('script-setup-block')
     expect(replace).not.toHaveBeenCalled()
   })
 
   it('arriving AT the limit still bounces home with the limit toast, as before', async () => {
-    listSites.mockResolvedValue([mk('one'), mk('two'), mk('three')]) // 3 of 3
+    listSites.mockResolvedValue(FIVE) // 5 of 5
     renderPage()
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'))
-    expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/limit reached \(3 sites\)/))
+    expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/limit reached \(5 sites\)/))
     expect(createSite).not.toHaveBeenCalled()
   })
 

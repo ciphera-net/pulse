@@ -197,3 +197,74 @@ describe('SetupSitePage resume copy (PULSE-59)', () => {
     expect(container.textContent).not.toMatch(/workspace|organi[sz]ation/i)
   })
 })
+
+// The sign-in callback adds the site a person named on the sign-up page. When it could not, it
+// leaves the address and the reason in this tab (lib/setup/chosen-site.ts) and lands here.
+describe('SetupSitePage after the callback could not add the chosen site', () => {
+  const REASON = 'This domain is already registered to another site.'
+  const leave = (value: unknown) => sessionStorage.setItem('pulse_setup_site_handoff', JSON.stringify(value))
+
+  beforeEach(() => sessionStorage.clear())
+
+  it('opens with the address filled in and the reason under it', async () => {
+    leave({ domain: 'example.com', message: REASON, at: Date.now() })
+    render(<SetupSitePage />)
+    await waitFor(() => expect(screen.getByLabelText('Domain')).toHaveValue('example.com'))
+    expect(screen.getByText(REASON)).toBeTruthy()
+  })
+
+  // 🔴 A page never adds a site because an earlier page said so. The person presses the button.
+  it('submits nothing by itself', async () => {
+    leave({ domain: 'example.com', message: REASON, at: Date.now() })
+    render(<SetupSitePage />)
+    await waitFor(() => expect(screen.getByLabelText('Domain')).toHaveValue('example.com'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(createSite).not.toHaveBeenCalled()
+    expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it('lets the person try again with one press, and moves on when it works', async () => {
+    leave({ domain: 'example.com', message: REASON, at: Date.now() })
+    createSite.mockResolvedValueOnce(site('example.com', '2026-12-02T19:00:00Z'))
+    render(<SetupSitePage />)
+    await waitFor(() => expect(screen.getByLabelText('Domain')).toHaveValue('example.com'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add site' }))
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/setup/install'))
+    expect(createSite).toHaveBeenCalledWith(expect.objectContaining({ domain: 'example.com' }))
+  })
+
+  it('reads the record once: a later visit starts with an empty form', async () => {
+    leave({ domain: 'example.com', message: REASON, at: Date.now() })
+    const first = render(<SetupSitePage />)
+    await waitFor(() => expect(screen.getByLabelText('Domain')).toHaveValue('example.com'))
+    first.unmount()
+    expect(sessionStorage.getItem('pulse_setup_site_handoff')).toBeNull()
+    render(<SetupSitePage />)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByLabelText('Domain')).toHaveValue('')
+    expect(screen.queryByText(REASON)).toBeNull()
+  })
+
+  it('shows nothing from a record that is too old or is not a host', async () => {
+    leave({ domain: 'example.com', message: REASON, at: Date.now() - 11 * 60 * 1000 })
+    const old = render(<SetupSitePage />)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByLabelText('Domain')).toHaveValue('')
+    expect(screen.queryByText(REASON)).toBeNull()
+    old.unmount()
+
+    leave({ domain: 'https://evil.example/x', message: REASON, at: Date.now() })
+    render(<SetupSitePage />)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getByLabelText('Domain')).toHaveValue('')
+    expect(screen.queryByText(REASON)).toBeNull()
+  })
+
+  it('leaves the resume view alone when the team already has a site', async () => {
+    leave({ domain: 'example.com', message: REASON, at: Date.now() })
+    sitesState = { sites: [site('mine.example', '2026-08-01T00:00:00Z')], isLoading: false }
+    render(<SetupSitePage />)
+    expect(screen.getByText('Pick up where you left off')).toBeTruthy()
+    expect(screen.queryByText(REASON)).toBeNull()
+  })
+})

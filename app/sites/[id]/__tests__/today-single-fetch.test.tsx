@@ -99,6 +99,9 @@ vi.mock('@/lib/swr/dashboard', () => ({
   // The chart's previous-period series (PUL-19) — a separate request, not the
   // dashboard fan-out this file counts.
   useDailyStats: () => ({ data: undefined }),
+  // The banner's install status, which the surface reads too for its empty blocks' words (the same SWR entry in
+  // the app; here the banner is stubbed, so this is the one reader). Not a dashboard request either.
+  useInstallStatus: () => ({ data: undefined }),
   useDashboard: (
     siteId: string,
     start: string,
@@ -132,15 +135,18 @@ vi.mock('@/components/dashboard/FilterButton', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/RealtimeOrb', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/FilterPills', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/filter/FilterBuilder', () => ({ default: () => null }))
+// The frame's filter controls (every reader's page since 15-11-2026): the Search filter and the box of filters on.
+vi.mock('@/components/dashboard/filter/search/SearchFilter', () => ({ default: () => null }))
+vi.mock('@/components/dashboard/filter/search/FiltersBox', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/CommandDeck', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/ContentStats', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/Sources', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/Locations', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/TechSpecs', () => ({ default: () => null }))
-vi.mock('@/components/dashboard/Outbound', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/SectionHeader', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/ContentSignals', () => ({ default: () => null }))
-vi.mock('@/components/dashboard/PeakHours', () => ({ default: () => null }))
+// The frame's bottom makes reads of its own (funnels, journeys, the week's hours): not the dashboard fan-out.
+vi.mock('@/components/dashboard/DashboardBottom', () => ({ default: () => null }))
 vi.mock('@/lib/tour/TourController', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/MetricInfoTip', () => ({ TermInfoTip: () => null }))

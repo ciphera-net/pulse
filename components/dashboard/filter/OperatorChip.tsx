@@ -64,6 +64,8 @@ export default function OperatorChip({ operator, onChange, dimension }: Operator
         aria-label={`Operator: ${OPERATOR_LABELS[operator]}`}
         onClick={() => { if (!locked) setOpen(o => !o) }}
         onKeyDown={handleKeyDown}
+        // The arrows cycle the operator: the page's range keys leave them alone here (lib/keyboard/shortcuts.ts).
+        data-own-arrows=""
         className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-none border transition-colors cursor-pointer ease-apple ${
           open
             ? 'bg-neutral-800 border-brand-orange/40 text-white'
@@ -82,7 +84,14 @@ export default function OperatorChip({ operator, onChange, dimension }: Operator
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 4, scale: 0.97 }}
           transition={{ duration: DURATION_FAST, ease: EASE_APPLE }}
-          className="absolute top-full left-0 mt-1 z-10 min-w-[180px] bg-popover border border-border rounded-none shadow-lg py-1 origin-top-left"
+          // No padding: a menu's rows reach its edges (the rule is written at the date picker's rows).
+          data-menu-list=""
+          // SOLID, on purpose, where every other pop-up is glass: this menu opens INSIDE the filter builder, which is
+          // glass, and it can hang out of the builder's box. A blur inside an element that has a backdrop filter of
+          // its own reaches that element's box and no further: the part of a see-through menu below the builder
+          // would show the page sharp through its fill (measured in Chrome,
+          // lib/ui/__tests__/popups-are-glass.test.ts).
+          className="absolute top-full left-0 mt-1 z-10 min-w-[180px] bg-popover border border-border rounded-none shadow-lg origin-top-left"
         >
           {operators.map(op => (
             <button

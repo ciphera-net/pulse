@@ -9,10 +9,12 @@ import type { ReactNode } from 'react'
 // ones that actually leave the app.
 
 let search = new URLSearchParams()
+/** Every address the page wrote (router.replace), newest last. */
+let replaced: string[] = []
 vi.mock('next/navigation', () => ({
   useSearchParams: () => search,
   usePathname: () => '/demo/search',
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: (url: string) => { replaced.push(url) }, push: vi.fn() }),
 }))
 
 const mockUseCan = vi.fn<(permission: string) => boolean>(() => true)
@@ -32,9 +34,11 @@ vi.mock('@/components/ui/UpdatingChip', () => ({ UpdatingChip: () => null }))
 vi.mock('@/components/ui/animated-number', () => ({
   AnimatedNumber: ({ value, format }: { value: number; format: (v: number) => string }) => <span>{format(value)}</span>,
 }))
-vi.mock('@/components/ui/area-chart', () => ({
+vi.mock('@/components/ui/area-chart', async (importOriginal) => ({
   AreaChart: ({ children }: { children?: ReactNode }) => <div data-testid="strip">{children}</div>,
   Area: () => null, Grid: () => null, YAxis: () => null, ChartTooltip: () => null, ChartCrosshair: () => null,
+  // The Position strip's frame uses the chart's own round steps (R175).
+  niceYDomain: (await importOriginal<typeof import('@/components/ui/area-chart')>()).niceYDomain,
 }))
 vi.mock('@/components/ui/chart-stack', () => ({
   STRIP_INK: '#b3b1ad',
@@ -53,10 +57,12 @@ import {
   recorder, renderInScope, searchRoutes, type Recorder,
 } from './integrationHarness'
 
-const MAIN_MARKER = 'Search traffic'
+// The source line under the heading, on Google's main view (the bucket row this used, "Search traffic", left with R167).
+const MAIN_MARKER = 'Google reports its own days, about two days late.'
 
 beforeEach(() => {
   search = new URLSearchParams()
+  replaced = []
   mockUseCan.mockReset().mockReturnValue(true)
   rec = recorder(searchRoutes())
 })
@@ -108,13 +114,126 @@ describe('Search surface: a member (unchanged)', () => {
   it('keeps the reassurance on a failed status check', async () => {
     rec = recorder(searchRoutes({ '/integrations/gsc/status': new Error('down') }))
     renderInScope(<SearchSurface />, MEMBER)
-    expect(await screen.findByText(/Your data is intact — this is a loading problem, not a data problem\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Your data is intact\./)).toBeInTheDocument()
   })
 
   it('keeps the reassurance on a view that failed to load', async () => {
     rec = recorder(searchRoutes({ '/gsc/top-queries': new Error('down') }))
     renderInScope(<SearchSurface />, MEMBER)
-    expect(await screen.findByText(/Your data is safe — this is a loading problem\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Your data is safe\. Only loading it failed\./)).toBeInTheDocument()
+  })
+})
+
+// The fixes of 03-12-2026 (R165; S-F2 to S-F8 in Pulse/docs/plans/03-12-2026-search-page-overhaul-plan.md).
+describe('Search surface: the fixes of 03-12-2026', () => {
+  it('opens on Bing when Bing is the only engine connected (S-F2)', async () => {
+    rec = recorder(searchRoutes({ '/integrations/gsc/status': { connected: false } }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText(/Bing shares totals for the whole site/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Connect Google Search Console' })).toBeNull()
+    await waitFor(() => expect(rec.routes()).toEqual(expect.arrayContaining(['/bing/overview', '/bing/daily-totals'])))
+  })
+
+  it("keeps Google's figures when the Bing check fails (S-F3)", async () => {
+    rec = recorder(searchRoutes({ '/integrations/bing/status': new Error('down') }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText(MAIN_MARKER)).toBeInTheDocument()
+    await waitFor(() => expect(rec.routes()).toContain('/gsc/top-queries'))
+    expect(screen.queryByText(/check the search connections/)).toBeNull()
+  })
+
+  it('says the check failed when the Bing check fails and Google is not connected (S-F3)', async () => {
+    rec = recorder(searchRoutes({ '/integrations/gsc/status': { connected: false }, '/integrations/bing/status': new Error('down') }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText("Couldn't check the search connections")).toBeInTheDocument()
+  })
+
+  it("says Bing's figures failed to load, with a way to try again (S-F4)", async () => {
+    search = new URLSearchParams({ engine: 'bing' })
+    rec = recorder(searchRoutes({ '/bing/overview': new Error('down') }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText("Couldn't load Bing data")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again|retry/i })).toBeInTheDocument()
+  })
+
+  // All four figures are drawn by default, each with its change (R168); Click rate and Position were closed.
+  it('moves a count in percent, the click rate in points and the position in places (S-F8), all four by default (R168)', async () => {
+    renderInScope(<SearchSurface />, MEMBER)
+    await screen.findByText(MAIN_MARKER)
+    // 100 to 120 clicks, 2,200 to 2,400 impressions, 4.5% to 5.0%, position 6 to 5.5 (half a place gained).
+    expect(await screen.findByText('↑ 20%')).toBeInTheDocument()
+    expect(screen.getByText('↑ 9%')).toBeInTheDocument()
+    expect(screen.getByText('↑ 0.5pp')).toBeInTheDocument()
+    expect(screen.getByText('↑ 0.5')).toHaveClass('text-green-400')
+  })
+
+  // Days for every range, as the dashboard draws them (R167): no Daily, Weekly or Monthly control, and an old link's
+  // ?g=weekly changes nothing.
+  it('draws days with no bucket control, whatever an old link asks (R167)', async () => {
+    search = new URLSearchParams({ g: 'weekly' })
+    renderInScope(<SearchSurface />, MEMBER)
+    await screen.findByText(MAIN_MARKER)
+    expect(screen.queryByRole('radiogroup', { name: /granularity/i })).toBeNull()
+    expect(screen.queryByText('Weekly')).toBeNull()
+    expect(screen.queryByText('Monthly')).toBeNull()
+  })
+
+  // Could gain at this site's click rate in the top three places (R170), the position a plain number (R169), and the
+  // list pages like every other (R116).
+  it('lists opportunities with Could gain, the rate it uses, plain positions and a pager (R169, R170)', async () => {
+    const many = Array.from({ length: 25 }, (_, i) => ({
+      query: `search ${i}`, clicks: 1, impressions: 400 - i, position: 9.4, could_gain: 99 - i,
+    }))
+    rec = recorder(searchRoutes({
+      '/gsc/opportunities': { opportunities: many, total: 40, top_click_rate: 0.251 },
+    }))
+    search = new URLSearchParams({ view: 'opportunities', p: '1' })
+    const { container } = renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText('Could gain')).toBeInTheDocument()
+    expect(await screen.findByText(/in the top three places, 25\.1% in this period/)).toBeInTheDocument()
+    expect(screen.getByText('99')).toBeInTheDocument()
+    // A plain grey number, no chip.
+    const pos = screen.getAllByText('9.4')[0]
+    expect(pos.className).toContain('text-neutral-400')
+    expect(pos.className).not.toMatch(/\bbg-/)
+    expect(screen.queryByText('Potential')).toBeNull()
+    // The second page is read by its offset, and the pager is there.
+    await waitFor(() => expect(rec.reads.some((r) => r.route === '/gsc/opportunities' && r.endpoint.includes('offset=25'))).toBe(true))
+    expect(container.querySelector('[aria-label="Pages of opportunities"]')).not.toBeNull()
+  })
+
+  it('says why there is no Could gain when the site has too few impressions in the top three places (R170)', async () => {
+    rec = recorder(searchRoutes({
+      '/gsc/opportunities': { opportunities: [{ query: 'bike lights', clicks: 4, impressions: 300, position: 11.2, could_gain: null }], total: 1, top_click_rate: null },
+    }))
+    search = new URLSearchParams({ view: 'opportunities' })
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText(/needs at least 100 impressions in the top three places/)).toBeInTheDocument()
+    expect(screen.getByText('11.2')).toBeInTheDocument()
+  })
+
+  it('opens a picked search that is not on the page above the list (S-F6)', async () => {
+    search = new URLSearchParams({ expand: 'velo shop' })
+    const { container } = renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText('Picked search')).toBeInTheDocument()
+    const picked = container.querySelector('[data-search-picked]') as HTMLElement
+    expect(picked.textContent).toContain('velo shop')
+    await waitFor(() => expect(rec.reads.some((r) => r.route === '/gsc/query-pages' && r.endpoint.includes('velo'))).toBe(true))
+  })
+
+  it('says a picked search failed to load, with a way to try again, instead of loading for ever', async () => {
+    search = new URLSearchParams({ expand: 'velo shop' })
+    rec = recorder(searchRoutes({ '/gsc/query-pages': new Error('down') }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText("Couldn't load this search")).toBeInTheDocument()
+  })
+
+  it('goes to the last page when the address names a page past the end (S-F7)', async () => {
+    search = new URLSearchParams({ p: '9' })
+    renderInScope(<SearchSurface />, MEMBER)
+    await screen.findByText(MAIN_MARKER)
+    await waitFor(() => expect(replaced.length).toBeGreaterThan(0))
+    expect(replaced[replaced.length - 1]).not.toContain('p=')
   })
 })
 
@@ -157,7 +276,7 @@ describe('Search surface: the sample site at /demo (public, full fidelity)', () 
   it('words a failed status check for a visitor, who has no data of their own to be reassured about', async () => {
     rec = recorder(searchRoutes({ '/integrations/gsc/status': new Error('down') }))
     renderInScope(<SearchSurface />, DEMO)
-    expect(await screen.findByText('The connection status request failed.')).toBeInTheDocument()
+    expect(await screen.findByText('Pulse could not check the search connections.')).toBeInTheDocument()
     expect(screen.queryByText(/Your data/)).toBeNull()
   })
 
@@ -199,11 +318,11 @@ describe('Search surface: the sample site at /demo (public, full fidelity)', () 
   it('shows Bing from its overview and its daily totals', async () => {
     search = new URLSearchParams({ engine: 'bing' })
     renderInScope(<SearchSurface />, DEMO)
-    expect(await screen.findByText(/Site totals only\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Bing shares totals for the whole site/)).toBeInTheDocument()
     await waitFor(() => expect(rec.routes()).toEqual(expect.arrayContaining(['/bing/overview', '/bing/daily-totals'])))
     // Bing's rail: three metrics, no position.
     expect(screen.getByText('Clicks')).toBeInTheDocument()
-    expect(screen.queryByText('Avg position')).toBeNull()
+    expect(screen.queryByText('Position')).toBeNull()
   })
 })
 

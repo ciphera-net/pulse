@@ -866,6 +866,14 @@ function TooltipBox({
     setMounted(true);
   }, []);
 
+  // The card is measured WHEN IT IS DRAWN. It is not in the document until the
+  // pointer is on the chart (and never before this component has mounted), so an
+  // effect keyed on the two sizes alone never ran with the card there: the side
+  // was decided from the starting guess of 180 px for a card that is 224 px wide
+  // (w-56). In a band 44 px wide near the chart's right edge the card was then
+  // drawn past the chart, where the deck's overflow cuts it (measured on the
+  // dashboard's main chart, 15-11-2026: 33 px past the chart, 22 px cut).
+  // `visible` and `mounted` are what put the card in the document.
   useLayoutEffect(() => {
     if (tooltipRef.current) {
       const w = tooltipRef.current.offsetWidth;
@@ -877,7 +885,7 @@ function TooltipBox({
         setTooltipHeight(h);
       }
     }
-  }, [tooltipWidth, tooltipHeight]);
+  }, [tooltipWidth, tooltipHeight, visible, mounted]);
 
   const shouldFlipX = x + tooltipWidth + offset > containerWidth;
   const targetX = shouldFlipX ? x - offset - tooltipWidth : x + offset;
@@ -915,7 +923,11 @@ function TooltipBox({
   return createPortal(
     <motion.div
       animate={{ opacity: 1 }}
-      className={cn("pointer-events-none absolute z-50", className)}
+      // Glass, as every pop-up is (styles/globals.css, `.glass-panel`). On THIS element, which is the one that fades
+      // in: a blur under an ancestor that is still fading reaches the chart only when the fade ends.
+      // w-56 fits the longest row on one line ("Visit duration | 15m 58s" ≈ 210px incl. padding): rows are nowrap,
+      // so a narrower box would clip, and wrapping is what the fixed-size ruling forbids.
+      className={cn("pointer-events-none absolute z-50 w-56 overflow-hidden rounded-none glass-panel border border-white/[0.08] text-white shadow-lg", className)}
       initial={{ opacity: 0 }}
       ref={tooltipRef}
       style={{
@@ -925,12 +937,7 @@ function TooltipBox({
       }}
       transition={{ duration: DURATION_FAST, ease: EASE_APPLE }}
     >
-      {/* w-56 fits the longest row on one line ("Visit duration | 15m 58s"
-          ≈ 210px incl. padding) — rows are nowrap, so a narrower box would
-          clip, and wrapping is what the fixed-size ruling forbids. */}
-      <div className="w-56 overflow-hidden rounded-none bg-popover border border-border text-white">
-        {children}
-      </div>
+      {children}
     </motion.div>,
     container
   );
@@ -1852,6 +1859,43 @@ export interface AreaProps {
   strokeDasharray?: string;
 }
 
+
+/**
+ * The length along `path` at which it reaches `targetX`, by binary search, or 0 when there is nothing to search.
+ *
+ * 🔴 It reads the path's LIVE length, never only the remembered one. The remembered length (pathLength) is set by an
+ * effect after the render that changed the path, so for one render it can describe a line that is gone. On an EMPTY
+ * path Chrome's getPointAtLength throws ("The element's path is empty"), and because this runs inside a render-time
+ * useMemo the throw took the whole dashboard down to its error page (17-11-2026, Visit duration on a long range whose
+ * previous period had no data). A geometry error is never a reason to lose the page, so a throw here also yields 0.
+ */
+export function lengthAtX(
+  path: Pick<SVGPathElement, "getTotalLength" | "getPointAtLength"> | null,
+  rememberedLength: number,
+  targetX: number
+): number {
+  if (!path || rememberedLength <= 0) return 0;
+  try {
+    const total = path.getTotalLength();
+    if (!(total > 0)) return 0;
+    let low = 0;
+    let high = Math.min(rememberedLength, total);
+    const tolerance = 0.5;
+    while (high - low > tolerance) {
+      const mid = (low + high) / 2;
+      const point = path.getPointAtLength(mid);
+      if (point.x < targetX) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    return (low + high) / 2;
+  } catch {
+    return 0;
+  }
+}
+
 export function Area({
   dataKey,
   fill = chartCssVars.linePrimary,
@@ -1931,6 +1975,9 @@ export function Area({
   useEffect(() => {
     if (pathRef.current && animate) {
       const len = pathRef.current.getTotalLength();
+      // An emptied line (every point missing, as the dashed previous period can be for Visit duration) measures 0:
+      // record that, or findLengthAtX searches the old length on an empty path and Chrome throws (17-11-2026).
+      if (len <= 0) setPathLength(0);
       if (len > 0) {
         setPathLength(len);
         if (!isLoaded) {
@@ -1943,26 +1990,7 @@ export function Area({
   }, [animate, innerWidth, isLoaded, data, dataKey, xScale, yScale, curve, missingAsZero]);
 
   const findLengthAtX = useCallback(
-    (targetX: number): number => {
-      const path = pathRef.current;
-      if (!path || pathLength === 0) {
-        return 0;
-      }
-      let low = 0;
-      let high = pathLength;
-      const tolerance = 0.5;
-
-      while (high - low > tolerance) {
-        const mid = (low + high) / 2;
-        const point = path.getPointAtLength(mid);
-        if (point.x < targetX) {
-          low = mid;
-        } else {
-          high = mid;
-        }
-      }
-      return (low + high) / 2;
-    },
+    (targetX: number): number => lengthAtX(pathRef.current, pathLength, targetX),
     [pathLength]
   );
 

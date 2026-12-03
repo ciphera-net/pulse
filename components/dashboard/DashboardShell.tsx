@@ -4,25 +4,22 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import dynamic from 'next/dynamic'
-import Link from 'next/link'
+import { AppLink } from '@/components/AppLink'
 import { usePathname, useRouter } from 'next/navigation'
-import { PlusIcon, LayoutDashboardIcon, PathIcon, FunnelIcon, CursorClickIcon, SearchIcon, CloudUploadIcon, HeartbeatIcon, SettingsIcon, UserMenu } from '@ciphera-net/facet'
+import { PlusIcon, LayoutDashboardIcon, PathIcon, FunnelIcon, SearchIcon, CloudUploadIcon, HeartbeatIcon, SettingsIcon, UserMenu } from '@ciphera-net/facet'
 import { Avatar, personAvatarSeed } from '@ciphera-net/facet-avatar'
+import { StarFour as StarFourIcon } from '@phosphor-icons/react'
 import { formatUpdatedLabel } from '@/lib/utils/format'
 import { useFunnelDetail, useSite } from '@/lib/swr/dashboard'
 import { usePublicSiteIdentity } from '@/lib/swr/public-site-identity'
 import { useAuth } from '@/lib/auth/context'
 import { UnnamedSession } from '@/components/account/UnnamedSession'
 import OnboardingChip from '@/components/onboarding/OnboardingChip'
+import WhatsNewButton from '@/components/whats-new/WhatsNewButton'
 import { useUserMenuTeamProps } from '@/components/dashboard/userMenuTeam'
-import { navGroups, tabFor } from '@/components/settings/nav'
-import { useTeamState } from '@/lib/hooks/useTeamState'
+import { pageFor } from '@/components/settings/nav'
 import {
   CaretDown, CaretRight, SidebarSimple, Gauge as GaugeIcon, Plugs as PlugsIcon, Tag as TagIcon, Globe as GlobeIcon,
-  GearSix, Target, Eye, ShieldCheck, Robot,
-  Buildings, UsersThree, Key, CreditCard, Bell, ClockCounterClockwise, User, Lock, DeviceMobile,
-  Heartbeat,
-  Terminal,
   EnvelopeSimple,
 } from '@phosphor-icons/react'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
@@ -30,13 +27,15 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { SidebarProvider, useSidebar } from '@/lib/sidebar-context'
 import { LiveIndicatorProvider, useLiveIndicator } from '@/lib/live-indicator-context'
 import { useSites } from '@/lib/swr/sites'
+import { usePreloadImages } from '@/lib/hooks/usePreloadImages'
+import { canHaveFavicon, siteFaviconUrl } from '@/lib/utils/favicon'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import ContentHeader from './ContentHeader'
 import { ShortcutHandler } from '@/components/keyboard/ShortcutHandler'
 import { ShortcutsOverlay } from '@/components/keyboard/ShortcutsOverlay'
 import { CommandPalette } from '@/components/command/CommandPalette'
 import ThemeMenuSwitch from '@/components/theme/ThemeMenuSwitch'
-import { DemoLabel, TryPulseFreeButton } from '@/components/public/chrome'
+import { TryPulseFreeButton } from '@/components/public/chrome'
 import { resolvePublicRoute } from '@/components/public/routes'
 import { navItemForPage } from './siteNav'
 import { postEmbedReady } from '@/lib/scope/embed'
@@ -52,8 +51,8 @@ const PAGE_META: Record<string, PageMeta> = {
   '':         { title: 'Dashboard',     icon: LayoutDashboardIcon },
   journeys:   { title: 'Journeys',      icon: PathIcon },
   funnels:    { title: 'Funnels',       icon: FunnelIcon },
-  behavior:   { title: 'Behavior',      icon: CursorClickIcon },
   search:     { title: 'Search',        icon: SearchIcon },
+  analyst:    { title: 'Analyst',       icon: StarFourIcon },
   cdn:        { title: 'CDN',           icon: CloudUploadIcon },
   uptime:     { title: 'Uptime',        icon: HeartbeatIcon },
   pagespeed:  { title: 'Performance',     icon: GaugeIcon },
@@ -88,53 +87,34 @@ const HOME_PAGE_META: Record<string, PageMeta> = {
 
 function useHomePageMeta(): PageMeta {
   const pathname = usePathname()
-  // The same team-state signal the settings rail reads (PULSE-59). The shell's
-  // user menu already reads it, so this adds no request.
-  const teamState = useTeamState()
 
   if (pathname.startsWith('/settings')) {
-    const parts = pathname.split('/').filter(Boolean)
-    const TAB_META: Record<string, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
-      general: { label: 'General', icon: GearSix },
-      goals: { label: 'Goals', icon: Target },
-      visibility: { label: 'Visibility', icon: Eye },
-      privacy: { label: 'Privacy', icon: ShieldCheck },
-      'bot-spam': { label: 'Bot & Spam', icon: Robot },
-      integrations: { label: 'Integrations', icon: PlugsIcon },
-      workspace: { label: 'General', icon: Buildings },
-      members: { label: 'Members', icon: UsersThree },
-      roles: { label: 'Roles & Permissions', icon: Key },
-      billing: { label: 'Billing', icon: CreditCard },
-      notifications: { label: 'Notifications', icon: Bell },
-      audit: { label: 'Audit Log', icon: ClockCounterClockwise },
-      profile: { label: 'Profile', icon: User },
-      security: { label: 'Security', icon: Lock },
-      devices: { label: 'Devices', icon: DeviceMobile },
-      // Three tabs the map never had (round two, P14): each read as a bare
-      // "Settings" in the top bar while its siblings named themselves.
-      monitoring: { label: 'Monitoring', icon: Heartbeat },
-      'api-keys': { label: 'API Keys', icon: Terminal },
-    }
-    const tabSlug = parts[2] ?? ''
-    const meta = TAB_META[tabSlug]
-    // No concrete tab (the `/settings` landing page, or a bare group path) — a
-    // single "Settings" crumb. Adding the "Settings" parent here would double it.
-    if (!meta) {
+    // The page's name and icon are the settings registry's (nav.ts), the same the rail and the page header read, so
+    // the three never disagree. A route the registry does not know (or `/settings` itself, which redirects) is one
+    // "Settings" crumb; adding the "Settings" parent there would double it.
+    const page = pageFor(pathname)
+    if (!page) {
       return { title: 'Settings', icon: SettingsIcon }
     }
-    // The label is the settings registry's, not this table's: the registry
-    // knows the team state (somebody alone reads "Invite people" where a team
-    // reads "Members"), and the rail and page header already use it. Tabs the
-    // registry does not list keep this table's label.
     return {
-      title: tabFor(pathname, navGroups(teamState))?.label ?? meta.label,
-      icon: meta.icon,
+      title: page.label,
+      icon: page.icon,
       parent: { title: 'Settings', icon: SettingsIcon, href: '/settings' },
     }
   }
 
   const segment = pathname.split('/').filter(Boolean)[0] ?? ''
+  // The page at /sites is called what its heading says, Your Sites (24-11-2026; it read Sites).
+  if (segment === 'sites') return HOME_PAGE_META['']
   return HOME_PAGE_META[segment] ?? { title: segment ? segment.charAt(0).toUpperCase() + segment.slice(1) : 'Your Sites', icon: GlobeIcon }
+}
+
+/**
+ * Whether the Your Sites crumb leaves a site's trail: a team with ONE site never sees that page (it opens the site's
+ * dashboard, R124), so the crumb would lead back to where the person is. Pure.
+ */
+export function hidesYourSitesCrumb(siteCount: number): boolean {
+  return siteCount === 1
 }
 
 /**
@@ -168,6 +148,9 @@ function BreadcrumbSitePicker({ currentSiteId, currentSiteName }: { currentSiteI
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const { sites } = useSites()
+  // The picker opened with no favicons and filled in 180 ms later (measured 14-11-2026): each one was only asked
+  // for once its row existed. Asked for here, when the list of sites is known.
+  usePreloadImages(sites.map((site) => (canHaveFavicon(site.domain) ? siteFaviconUrl(site.domain, 20) : null)))
   const ref = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -243,7 +226,7 @@ function BreadcrumbSitePicker({ currentSiteId, currentSiteName }: { currentSiteI
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 10, scale: 0.95 }}
           transition={{ duration: DURATION_FAST, ease: EASE_APPLE }}
-          className="fixed z-50 w-[240px] bg-popover rounded-none border border-border overflow-hidden origin-top-left"
+          className="fixed z-50 w-[240px] glass-panel border border-white/[0.08] rounded-none shadow-lg overflow-hidden origin-top-left"
           style={fixedPos ? { left: fixedPos.left, top: fixedPos.top } : undefined}
         >
           <div className="p-2">
@@ -257,7 +240,7 @@ function BreadcrumbSitePicker({ currentSiteId, currentSiteName }: { currentSiteI
               autoFocus
             />
           </div>
-          <div className="max-h-64 overflow-y-auto">
+          <div className="max-h-64 overflow-y-auto" data-menu-list="">
             {filtered.map((site) => (
               <button
                 key={site.id}
@@ -284,11 +267,13 @@ function BreadcrumbSitePicker({ currentSiteId, currentSiteName }: { currentSiteI
               <p className="text-sm text-neutral-500 text-center py-4">No sites match your search</p>
             )}
           </div>
-          <div className="border-t border-neutral-800/60 p-2">
-            <Link href="/sites/new" onClick={() => closePicker()} className="flex items-center gap-2 px-3 py-1.5 text-sm text-brand-ink hover:bg-white/[0.06] rounded-none">
+          {/* A row like the sites over it: its highlight runs the picker's width and down to its edge. In a
+              padded box of its own (`p-2`) the highlight floated inside the box, a strip of ground on every side. */}
+          <div className="border-t border-neutral-800/60" data-menu-list="">
+            <AppLink href="/sites/new" onClick={() => closePicker()} className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-brand-ink hover:bg-white/[0.06] rounded-none">
               <PlusIcon className="w-4 h-4" />
               Add new site
-            </Link>
+            </AppLink>
           </div>
         </motion.div>
       )}
@@ -359,6 +344,9 @@ function GlassTopBar({ siteId }: { siteId: string | null }) {
 
   const pageMeta = usePageMeta()
   const homeMeta = useHomePageMeta()
+  // SWR-cached and deduped with the Sidebar's own useSites(): no extra request.
+  const { sites: teamSites } = useSites()
+  const hideYourSites = hidesYourSitesCrumb(teamSites.length)
   const currentMeta = siteId ? pageMeta : homeMeta
   const PageIcon = currentMeta.icon
 
@@ -388,27 +376,30 @@ function GlassTopBar({ siteId }: { siteId: string | null }) {
             Non-interactive: there is nowhere else to switch to.
           */}
           <span className="inline-flex items-center gap-1 text-neutral-500">Pulse</span>
-          <CaretRight className="w-3 h-3 text-neutral-600" />
+          {/* With the Your Sites crumb gone, nothing follows "Pulse" until the site's name arrives: no trailing caret. */}
+          {!(siteId && hideYourSites && !siteName) && <CaretRight className="w-3 h-3 text-neutral-600" />}
           {siteId ? (
             <>
               {/* "Your Sites" does not depend on the site: while the name loads, and
                   for a site this session cannot read (PULSE-87), the trail ends here
                   instead of trailing off after "Pulse ›". */}
-              <Link href="/" className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-300 transition-colors ease-apple">
-                <GlobeIcon className="w-3.5 h-3.5" />
-                Your Sites
-              </Link>
+              {!hideYourSites && (
+                <AppLink href="/" className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-300 transition-colors ease-apple">
+                  <GlobeIcon className="w-3.5 h-3.5" />
+                  Your Sites
+                </AppLink>
+              )}
               {siteName ? (
               <>
-                <CaretRight className="w-3 h-3 text-neutral-600" />
+                {!hideYourSites && <CaretRight className="w-3 h-3 text-neutral-600" />}
                 <BreadcrumbSitePicker currentSiteId={siteId} currentSiteName={siteName} />
                 <CaretRight className="w-3 h-3 text-neutral-600" />
                 {currentMeta.parent && (
                   <>
-                    <Link href={currentMeta.parent.href} className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-300 transition-colors ease-apple">
+                    <AppLink href={currentMeta.parent.href} className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-300 transition-colors ease-apple">
                       <currentMeta.parent.icon className="w-3.5 h-3.5" />
                       {currentMeta.parent.title}
-                    </Link>
+                    </AppLink>
                     <CaretRight className="w-3 h-3 text-neutral-600" />
                   </>
                 )}
@@ -421,10 +412,10 @@ function GlassTopBar({ siteId }: { siteId: string | null }) {
             </>
           ) : currentMeta.parent ? (
             <>
-              <Link href={currentMeta.parent.href} className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-300 transition-colors ease-apple">
+              <AppLink href={currentMeta.parent.href} className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-300 transition-colors ease-apple">
                 <currentMeta.parent.icon className="w-3.5 h-3.5" />
                 {currentMeta.parent.title}
-              </Link>
+              </AppLink>
               <CaretRight className="w-3 h-3 text-neutral-600" />
               <span className="inline-flex items-center gap-1 text-neutral-400">
                 <PageIcon className="w-3.5 h-3.5" />
@@ -442,6 +433,7 @@ function GlassTopBar({ siteId }: { siteId: string | null }) {
 
       <div className="flex items-center gap-1">
         {siteId && lastUpdatedAt != null && <UpdatedIndicator lastUpdatedAt={lastUpdatedAt} />}
+        <WhatsNewButton />
         <OnboardingChip />
         <UserMenu
           auth={auth}
@@ -451,7 +443,7 @@ function GlassTopBar({ siteId }: { siteId: string | null }) {
           unidentifiedLabel={auth.vaultState === 'locked' ? <UnnamedSession /> : undefined}
           // The person's generated avatar (PUL-21): their stored seed, else the user id.
           avatar={auth.user ? <Avatar seed={personAvatarSeed({ userId: auth.user.id, avatarSeed: auth.user.avatar_seed })} size={28} /> : undefined}
-          LinkComponent={Link}
+          LinkComponent={AppLink}
           // The container props (switcher or "Invite people", team labels,
           // team settings) come from the team-state signal (PULSE-59).
           {...teamMenuProps}
@@ -546,10 +538,10 @@ function PublicTopBar({ scope }: { scope: SiteScope }) {
               <CaretRight className="w-3 h-3 text-neutral-600" />
               {meta.parent && (
                 <>
-                  <Link href={meta.parent.href} className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-300 transition-colors ease-apple">
+                  <AppLink href={meta.parent.href} className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-300 transition-colors ease-apple">
                     <meta.parent.icon className="w-3.5 h-3.5" />
                     {meta.parent.title}
-                  </Link>
+                  </AppLink>
                   <CaretRight className="w-3 h-3 text-neutral-600" />
                 </>
               )}
@@ -564,12 +556,7 @@ function PublicTopBar({ scope }: { scope: SiteScope }) {
 
       <div className="flex items-center gap-3">
         {lastUpdatedAt != null && <UpdatedIndicator lastUpdatedAt={lastUpdatedAt} />}
-        {scope.demo && (
-          <>
-            <DemoLabel />
-            <TryPulseFreeButton />
-          </>
-        )}
+        {scope.demo && <TryPulseFreeButton />}
       </div>
     </div>
   )

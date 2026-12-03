@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import Link from 'next/link'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
+import { ProgressRing } from '@/components/ui/ProgressRing'
 import { useOnboarding } from '@/lib/hooks/useOnboarding'
 import { trackOnboardingChipOpened, trackOnboardingItemClicked, trackOnboardingDismissed } from '@/lib/welcomeAnalytics'
 import { XIcon, CheckCircleIcon } from '@ciphera-net/facet'
@@ -22,41 +23,8 @@ import { Circle as CircleIcon, LockSimple as LockSimpleIcon } from '@phosphor-ic
 
 const PANEL_WIDTH = 288 // w-72
 
-function ProgressRing({ progress, size = 20 }: { progress: number; size?: number }) {
-  const strokeWidth = 2.5
-  const radius = (size - strokeWidth) / 2
-  const circumference = 2 * Math.PI * radius
-  const offset = circumference - (progress / 100) * circumference
-
-  return (
-    <svg width={size} height={size} className="rotate-[-90deg]" aria-hidden="true">
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        className="text-neutral-800"
-      />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={offset}
-        className="text-brand-ink transition-all duration-700 ease-apple"
-      />
-    </svg>
-  )
-}
-
 export default function OnboardingChip() {
-  const { items, completedCount, total, visible, dismiss } = useOnboarding()
+  const { items, completedCount, total, nextItem, visible, dismiss } = useOnboarding()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -130,7 +98,7 @@ export default function OnboardingChip() {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 10, scale: 0.95 }}
           transition={{ duration: DURATION_FAST, ease: EASE_APPLE }}
-          className="fixed w-72 bg-popover border border-border rounded-none overflow-hidden z-[100] origin-top-right"
+          className="fixed w-72 glass-panel border border-white/[0.08] rounded-none shadow-lg overflow-hidden z-[100] origin-top-right"
           style={fixedPos ? { left: fixedPos.left, top: fixedPos.top } : undefined}
         >
           <div className="p-4 pb-3">
@@ -145,7 +113,9 @@ export default function OnboardingChip() {
                 <XIcon className="h-3.5 w-3.5" />
               </button>
             </div>
-            <p className="text-xs text-neutral-500">{completedCount} of {total} completed</p>
+            <p className="text-xs text-neutral-500">
+              {completedCount} of {total} completed{nextItem ? `. Next: ${nextItem.label}` : ''}
+            </p>
           </div>
 
           <div className="h-1 bg-neutral-800">
@@ -155,7 +125,10 @@ export default function OnboardingChip() {
             />
           </div>
 
-          <div className="p-3 space-y-1">
+          {/* No padding and no space between two steps: a menu's rows reach its edges (the rule is written at the
+              date picker's rows, components/ui/DateRangePicker.tsx). A step's own `px-4` keeps its mark under the
+              heading's first letter. */}
+          <div data-menu-list="">
             {items.map((item) => {
               // A step with nowhere to go is LOCKED, not merely unfinished.
               // It used to render identically to a live row — same colour,
@@ -164,7 +137,7 @@ export default function OnboardingChip() {
               const locked = !item.completed && !item.href
               const optional = item.countsTowardCompletion === false && !item.completed
               const inner = (
-                <div className={`flex items-center gap-2.5 px-2 py-2 rounded-none text-sm transition-colors ${
+                <div className={`flex items-center gap-2.5 px-4 py-2 rounded-none text-sm transition-colors ${
                   item.completed
                     ? 'text-neutral-500'
                     : locked
@@ -181,6 +154,11 @@ export default function OnboardingChip() {
                   <span className={item.completed ? 'line-through' : ''}>{item.label}</span>
                   {locked && item.lockedReason && (
                     <span className="ml-auto shrink-0 text-[11px] text-neutral-600">{item.lockedReason}</span>
+                  )}
+                  {item.completed && item.note && (
+                    <span className="ml-auto shrink-0 rounded-none border border-neutral-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-neutral-500">
+                      {item.note}
+                    </span>
                   )}
                   {optional && (
                     <span className="ml-auto shrink-0 rounded-none border border-neutral-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-neutral-500">

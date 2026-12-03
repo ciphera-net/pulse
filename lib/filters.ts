@@ -11,6 +11,14 @@ export interface FilterSuggestion {
   value: string
   label: string
   count?: number
+  /** A city's or a region's country (ISO code), for its flag in the Filter menu; the reads of the two carry it. */
+  country?: string
+  /**
+   * Every stored value the suggestion stands for, most counted first, where stored values that read the same are
+   * one row (a list never draws the same row twice, plan section 10ab): `http` beside `https`, `www.` beside the
+   * bare host. Its filter takes all of them. Absent when the row is one stored value, `value`.
+   */
+  values?: string[]
 }
 
 export const DIMENSION_LABELS: Record<string, string> = {
@@ -30,7 +38,13 @@ export const DIMENSION_LABELS: Record<string, string> = {
   utm_term: 'UTM Term',
   utm_content: 'UTM Content',
   event_name: 'Event',
+  // The event filter's bare kind (below): keeps whole visitors, where event_name tests a row.
+  event: 'Event',
   entry_path: 'Entry page',
+  // Not in the picker (DIMENSION_CATEGORIES) yet: a row of the Locations block sets these two, and without a label
+  // its pill read "language is en-US" and "timezone is Europe/Brussels", the raw keys.
+  language: 'Language',
+  timezone: 'Timezone',
 }
 
 export const OPERATOR_LABELS: Record<string, string> = {
@@ -109,18 +123,51 @@ export function unescapeFilterValue(value: string): string {
     .replaceAll('%25', '%')
 }
 
-/** Serialize filters to query param format: "v2:browser|is|Chrome,country|is|US" */
-export function serializeFilters(filters: DimensionFilter[]): string {
+// ---------------------------------------------------------------------------
+// Match any (R65, 16-11-2026; design Pulse/docs/plans/16-11-2026-match-any-filter-design.md).
+// With two filters or more a page can count what fits EVERY filter (All, as always) or what fits AT LEAST ONE (Any).
+// The mode travels INSIDE the filters string, in front of the version: `any:v2:country|is|DE,device|is|mobile`.
+// Every carrier of filters already carries that string (the address, a saved set), and a reader that does not know
+// the prefix refuses the whole string: it can never answer All for an Any request.
+//
+// The server takes Any across dimension filters. Beside an event filter (or the old `event_name`) it refuses, and
+// one filter alone says the same under both, so `modeFor` is the ONE place that decides the mode a set is really in.
+// ---------------------------------------------------------------------------
+
+export type FilterMode = 'all' | 'any'
+export const FILTERS_ANY_PREFIX = 'any:'
+
+/** Whether these filters can be matched by Any at all: two or more, none of them an event filter. */
+export function canMatchAny(filters: DimensionFilter[]): boolean {
+  return filters.length >= 2 && !filters.some((f) => isEventKind(f.dimension) || f.dimension === 'event_name')
+}
+
+/** The mode the filters are really in: Any only where it can apply. */
+export function modeFor(filters: DimensionFilter[], mode: FilterMode): FilterMode {
+  return mode === 'any' && canMatchAny(filters) ? 'any' : 'all'
+}
+
+/** The mode a filters string (an address's, a saved set's) asks for. `any:` counts only in front of the version. */
+export function parseFilterMode(raw: string | null | undefined): FilterMode {
+  return raw?.startsWith(FILTERS_ANY_PREFIX + FILTERS_V2_PREFIX) ? 'any' : 'all'
+}
+
+/**
+ * Serialize filters to query param format: "v2:browser|is|Chrome,country|is|US", and under Match any
+ * "any:v2:browser|is|Chrome,country|is|US". Match all keeps its bytes, so no address or cached read changes.
+ */
+export function serializeFilters(filters: DimensionFilter[], mode: FilterMode = 'all'): string {
   if (!filters.length) return ''
   const body = filters
     .map(f => `${f.dimension}|${f.operator}|${f.values.map(escapeFilterValue).join(';')}`)
     .join(',')
-  return FILTERS_V2_PREFIX + body
+  return (modeFor(filters, mode) === 'any' ? FILTERS_ANY_PREFIX : '') + FILTERS_V2_PREFIX + body
 }
 
-/** Parse filters from URL search param string (v2-prefixed or legacy). */
-export function parseFiltersFromURL(raw: string): DimensionFilter[] {
-  if (!raw) return []
+/** Parse filters from URL search param string (v2-prefixed or legacy). The mode is read apart: parseFilterMode. */
+export function parseFiltersFromURL(text: string): DimensionFilter[] {
+  if (!text) return []
+  const raw = parseFilterMode(text) === 'any' ? text.slice(FILTERS_ANY_PREFIX.length) : text
   const isV2 = raw.startsWith(FILTERS_V2_PREFIX)
   const body = isV2 ? raw.slice(FILTERS_V2_PREFIX.length) : raw
   if (!body) return []
@@ -141,8 +188,118 @@ export function parseFiltersFromURL(raw: string): DimensionFilter[] {
 
 /** Build display label for a filter pill */
 export function filterLabel(f: DimensionFilter): string {
-  const dim = DIMENSION_LABELS[f.dimension] || f.dimension
+  const dim = kindLabel(f.dimension)
   const op = OPERATOR_LABELS[f.operator] || f.operator
   const val = f.values.length > 1 ? `${f.values[0]} +${f.values.length - 1}` : f.values[0]
   return `${dim} ${op} ${val}`
+}
+
+// ---------------------------------------------------------------------------
+// The event filter (owner ruling R45 of 15-11-2026; design Pulse/docs/plans/15-11-2026-event-and-outbound-link-filter-
+// design.md, sections 3 to 8). Two kinds the server reads in the v2 format only. Each keeps or leaves out WHOLE
+// visitors, everything they did that day, never single rows:
+//   * `event`: the visitors who did any of the named events that day ("is"), or none of them ("is not").
+//   * `event_property:<event>:<key>`: the visitors who did <event> with <key> matching. An outbound link is this
+//     kind on the event `outbound_link` and its property `url`. The key is escaped like a value (it may hold the
+//     format's delimiters); an event name cannot hold any of them (ingest's own rule), so it is written as is.
+// They replace `event_name` (a test on a row; every team since 23-11-2026, a beta from 16-11): an old address's
+// `event_name` is read as `event`. The server refuses the two side by side, and more than MAX_EVENT_FILTERS event filters.
+// ---------------------------------------------------------------------------
+
+export const EVENT_KIND = 'event'
+const EVENT_PROPERTY_PREFIX = 'event_property:'
+/** The most event filters one page may carry: each is one more full read of the range on the server. */
+export const MAX_EVENT_FILTERS = 2
+/** Said when a third event filter is asked for. */
+export const TOO_MANY_EVENT_FILTERS = 'A page can have at most two event filters.'
+
+/** Whether one more event filter would pass the most a page may carry (a filter equal to one on adds nothing). */
+export function eventFilterRoomFor(filter: DimensionFilter, filters: DimensionFilter[]): boolean {
+  if (!isEventKind(filter.dimension)) return true
+  if (filters.some((f) => f.dimension === filter.dimension && f.operator === filter.operator && f.values.join(';') === filter.values.join(';'))) return true
+  return filters.filter((f) => isEventKind(f.dimension)).length < MAX_EVENT_FILTERS
+}
+
+/** The categories the older picker offers: the Events category holds an event, an event's property and an outbound link in
+ * place of `event_name`. */
+export function categoriesFor(): { label: string; dimensions: readonly string[] }[] {
+  return DIMENSION_CATEGORIES.map((c) =>
+    c.dimensions.includes('event_name' as never)
+      ? { label: c.label, dimensions: c.dimensions.flatMap((d) => (d === 'event_name' ? [EVENT_KIND, EVENT_PROPERTY_SCOPE, OUTBOUND_KIND] : [d])) }
+      : { label: c.label, dimensions: c.dimensions },
+  )
+}
+export const OUTBOUND_EVENT = 'outbound_link'
+export const OUTBOUND_KEY = 'url'
+
+/** The kind of a property filter: `event_property:<event>:<key>`, the key escaped. */
+export function eventPropertyKind(event: string, key: string): string {
+  return `${EVENT_PROPERTY_PREFIX}${event.toLowerCase()}:${escapeFilterValue(key)}`
+}
+
+/** The outbound link's kind: the `url` of the `outbound_link` event. */
+export const OUTBOUND_KIND = eventPropertyKind(OUTBOUND_EVENT, OUTBOUND_KEY)
+
+/** A property filter's event and key (unescaped), or null for any other kind. */
+export function eventPropertyOf(dimension: string): { event: string; key: string } | null {
+  if (!dimension.startsWith(EVENT_PROPERTY_PREFIX)) return null
+  const rest = dimension.slice(EVENT_PROPERTY_PREFIX.length)
+  const at = rest.indexOf(':')
+  if (at <= 0) return null
+  const key = unescapeFilterValue(rest.slice(at + 1))
+  return key.trim() ? { event: rest.slice(0, at), key } : null
+}
+
+/** Whether a kind is one of the event filter's two (a test on a visitor's day, not on a row). */
+export function isEventKind(dimension: string): boolean {
+  return dimension === EVENT_KIND || eventPropertyOf(dimension) !== null
+}
+
+/**
+ * "Event property" (R45; design section 8: "a property is picked as event, then key, then value"). A kind a picker
+ * offers that is no filter of its own: it lists the page's events, an event lists its keys (`propertyKeysScope`),
+ * and a key lists the values of the kind `event_property:<event>:<key>`. Never serialised: without a colon it cannot
+ * be read as a property kind.
+ */
+export const EVENT_PROPERTY_SCOPE = 'event_property'
+
+// The keys of one event, as a list a picker reads on its way to a property ("Event property": an event, then one of
+// its keys, then a value). Never a filter: the server knows no such kind, and nothing serialises one.
+// `event_property_keys:` cannot be read as a property kind, whose prefix ends in a colon right after "property".
+const PROPERTY_KEYS_PREFIX = 'event_property_keys:'
+
+/** The read of an event's keys, as useFilterSuggestions takes it. */
+export function propertyKeysScope(event: string): string {
+  return `${PROPERTY_KEYS_PREFIX}${event.toLowerCase()}`
+}
+
+/** The event whose keys a scope reads, or null for any other scope. */
+export function propertyKeysEvent(scope: string): string | null {
+  if (!scope.startsWith(PROPERTY_KEYS_PREFIX)) return null
+  return scope.slice(PROPERTY_KEYS_PREFIX.length) || null
+}
+
+/**
+ * An old address's `event_name` filters, read as `event` (R45: an old Event link takes the new meaning), the names
+ * lower-cased as ingest stores every name. Every other filter passes as is.
+ */
+export function readEventNameAsEvent(filters: DimensionFilter[]): DimensionFilter[] {
+  if (!filters.some((f) => f.dimension === 'event_name')) return filters
+  return filters.map((f) => (f.dimension === 'event_name' ? { ...f, dimension: EVENT_KIND, values: f.values.map((v) => v.toLowerCase()) } : f))
+}
+
+/**
+ * A kind as a reader names it: "Event", "Outbound link", or a property as its event's name and its key
+ * ("Signup: Plan"). `eventLabel` names an event (the Events block's names) and `keyLabel` a key (the names of the
+ * Events block's property tabs); without them the stored names are used.
+ */
+export function kindLabel(
+  dimension: string,
+  eventLabel: (event: string) => string = (e) => e,
+  keyLabel: (event: string, key: string) => string = (_e, k) => k,
+): string {
+  if (dimension === OUTBOUND_KIND) return 'Outbound link'
+  const property = eventPropertyOf(dimension)
+  if (property) return `${eventLabel(property.event)}: ${keyLabel(property.event, property.key)}`
+  return DIMENSION_LABELS[dimension] || dimension
 }

@@ -5,10 +5,11 @@ import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { CaretRight, CaretDown } from '@phosphor-icons/react'
+import { CaretRight, CaretDown, Footprints } from '@phosphor-icons/react'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import { ErrorCard } from '@/components/ui/ErrorCard'
-import { Pagination } from '@/components/search/rowPrimitives'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { VisitsPager } from '@/components/visitors/VisitsPager'
 import { JourneyStrand } from '@/components/visitors/JourneyStrand'
 import { VisitTrail } from '@/components/visitors/VisitTrail'
 import { CountryFlag } from '@/components/ui/CountryFlag'
@@ -30,8 +31,9 @@ import {
   visitorLocalTime,
 } from '@/lib/visitors/format'
 import { IDENTITY_COPY } from '@/lib/visitors/identityWindow'
-import { deviceLabel } from '@/components/visitors/VisitorMeta'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import type { VisitRow, VisitorRange } from '@/lib/api/visitors'
+import { SkeletonBar } from '@/components/skeletons'
 
 // ─── The visitor page (approved design §9a, "The visitor page") ─────
 //
@@ -212,13 +214,15 @@ export default function VisitorDetailPage() {
           <div className="p-4" role="status">
             <span className="sr-only">Loading visits…</span>
             {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} aria-hidden="true" className="mb-3 h-9 animate-pulse rounded-none bg-neutral-800/50" />
+              <SkeletonBar key={i} aria-hidden="true" className="mb-3 h-9 animate-pulse rounded-none bg-neutral-800/50" />
             ))}
           </div>
         ) : visits.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-neutral-500">
-            {isLoading ? 'Loading…' : 'No visits in this range.'}
-          </p>
+          isLoading ? (
+            <p className="px-4 py-10 text-center text-sm text-neutral-500">Loading…</p>
+          ) : (
+            <EmptyState icon={<Footprints />} title="No visits in this range" />
+          )
         ) : (
           <>
             {visits.map((v) => (
@@ -234,7 +238,7 @@ export default function VisitorDetailPage() {
               />
             ))}
             {/* Zero-indexed component, one-indexed API — see the roster page. */}
-            <Pagination
+            <VisitsPager
               page={page - 1}
               pageSize={VISITS_PAGE_SIZE}
               total={visitsData?.total ?? 0}
@@ -264,7 +268,7 @@ export default function VisitorDetailPage() {
                 {profile.referrer === null ? EM_DASH : profile.referrer ? 'Referral' : 'Direct'}
               </ProfileCell>
               <ProfileCell label="Language" last>
-                {profile.language ?? EM_DASH}
+                {profile.language ? dimensionValueName('language', profile.language) : EM_DASH}
               </ProfileCell>
             </div>
             <div>
@@ -272,7 +276,7 @@ export default function VisitorDetailPage() {
                 {profile.country ? (
                   <span className="flex items-center gap-1.5">
                     <CountryFlag code={profile.country} className="h-3 w-[18px] rounded-none" />
-                    {countryName(profile.country)} · {profile.city ?? EM_DASH}
+                    {countryName(profile.country)} · {profile.city ? dimensionValueName('city', profile.city) : EM_DASH}
                   </span>
                 ) : (
                   EM_DASH
@@ -282,8 +286,8 @@ export default function VisitorDetailPage() {
                 {profile.browser || profile.os ? (
                   <span className="flex items-center gap-1.5">
                     <BrowserMark browser={profile.browser} />
-                    {profile.browser ?? EM_DASH} ·<OSMark os={profile.os} />
-                    {profile.os ?? EM_DASH}
+                    {profile.browser ? dimensionValueName('browser', profile.browser) : EM_DASH} ·<OSMark os={profile.os} />
+                    {profile.os ? dimensionValueName('os', profile.os) : EM_DASH}
                   </span>
                 ) : (
                   EM_DASH
@@ -296,7 +300,7 @@ export default function VisitorDetailPage() {
                   // and leaves the reader to decode a picture for the other.
                   <span className="flex items-center gap-1.5">
                     <DeviceGlyph device={profile.device_type} />
-                    {profile.device_type ? deviceLabel(profile.device_type) : EM_DASH} ·{' '}
+                    {profile.device_type ? dimensionValueName('device', profile.device_type) : EM_DASH} ·{' '}
                     {profile.screen_resolution ?? EM_DASH}
                   </span>
                 ) : (
@@ -313,7 +317,7 @@ export default function VisitorDetailPage() {
 
       {site && (
         <p className="mt-4 text-xs text-neutral-600">
-          Blank cells are data {site.domain} does not collect — not data we are hiding.
+          Blank cells are data {site.domain} does not collect.
         </p>
       )}
     </div>

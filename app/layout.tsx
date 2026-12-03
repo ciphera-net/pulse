@@ -1,6 +1,7 @@
 import { Toaster } from '@ciphera-net/facet'
 import { UndoProvider } from '@ciphera-net/facet-hold'
 import { AuthProvider } from '@/lib/auth/context'
+import { TeamNamesProvider } from '@/lib/team-names/provider'
 import SWRProvider from '@/components/SWRProvider'
 import InteractionScript from '@/components/InteractionScript'
 import PulseOwnTracker from '@/components/PulseOwnTracker'
@@ -8,8 +9,9 @@ import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 import type { Metadata, Viewport } from 'next'
 import { Geist, JetBrains_Mono } from 'next/font/google'
 import LayoutContent from './layout-content'
-import { DEFAULT_OG_IMAGE, DEFAULT_OG_IMAGES } from '@/lib/og'
+import { shareCardImages, shareCardTwitter } from '@/lib/og'
 import { themeBootScript } from '@/lib/theme'
+import { bootRecoveryScript } from '@/lib/boot-recovery'
 import '@ciphera-net/facet/styles'
 import '../styles/globals.css'
 
@@ -20,9 +22,9 @@ const SITE_URL = 'https://pulse.ciphera.net'
 // * Brand-led title (owner decision, 21-09-2026: "Pulse Analytics"). Used as the default
 // * <title> and as the OG/Twitter title; child routes set a bare page name and
 // * the template appends the brand — see `title` below.
-const SITE_TITLE = 'Pulse Analytics — Privacy-First Web Analytics'
+const SITE_TITLE = 'Pulse Analytics: privacy-first web analytics'
 const SITE_DESCRIPTION =
-  'Privacy-first web analytics. Sets no cookies and does no fingerprinting. Script under 3 KB, hosted in Switzerland.'
+  'Pulse is privacy-first web analytics. It sets no cookies and does no fingerprinting. The script is about 3 KB, and your data is stored in Switzerland.'
 
 const geist = Geist({
   subsets: ['latin'],
@@ -67,9 +69,10 @@ export const metadata: Metadata = {
   },
   // * Site-wide social defaults. Next.js shallow-merges metadata per top-level
   // * field: a child that declares its own `openGraph`/`twitter` REPLACES this
-  // * block wholesale, so any route needing the share image must re-declare it.
-  // * The homepage inherits this whole block (it declares no openGraph of its
-  // * own) and only adds a canonical — see app/page.tsx.
+  // * block wholesale, so any route needing a share card must re-declare it.
+  // * Every page here without a title of its own (sign-in, sign-up, an
+  // * invitation, the plan claims) shows this block, and with it the home
+  // * page's card (lib/og.ts).
   openGraph: {
     type: 'website',
     locale: 'en_US',
@@ -77,15 +80,9 @@ export const metadata: Metadata = {
     siteName: 'Pulse Analytics',
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    images: DEFAULT_OG_IMAGES,
+    images: shareCardImages('home'),
   },
-  twitter: {
-    card: 'summary_large_image',
-    site: '@CipheraNET',
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-    images: [DEFAULT_OG_IMAGE],
-  },
+  twitter: shareCardTwitter('home', { title: SITE_TITLE, description: SITE_DESCRIPTION }),
 }
 
 export default function RootLayout({
@@ -102,6 +99,10 @@ export default function RootLayout({
           ThemeSync takes over once React runs. */}
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript() }} />
+        {/* A page that loaded without its files (the static host unreachable for a moment)
+            reloads itself once the host answers, instead of staying on the bare skip link.
+            Inline so it runs when every file failed; bounded (lib/boot-recovery.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: bootRecoveryScript() }} />
       </head>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         {/* Warm up the CDN connection so the LCP hero image (served from
@@ -130,7 +131,11 @@ export default function RootLayout({
                 so a delete that navigates (a site) keeps its Undo; inside the
                 auth provider, whose session the deferred request needs. */}
             <UndoProvider>
-              <LayoutContent>{children}</LayoutContent>
+              {/* Encrypted team names and members' addresses: draws nothing, runs for a
+                  signed-in person on an app route, and needs the session above it. */}
+              <TeamNamesProvider>
+                <LayoutContent>{children}</LayoutContent>
+              </TeamNamesProvider>
             </UndoProvider>
             <Toaster />
           </AuthProvider>

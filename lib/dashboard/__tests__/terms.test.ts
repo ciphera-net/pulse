@@ -75,10 +75,10 @@ const CARD_TABS: Record<string, string[]> = {
   'components/dashboard/Sources.tsx': ['referrers', 'channels', 'source', 'medium', 'campaign', 'term', 'content'],
   'components/dashboard/Locations.tsx': ['map', 'countries', 'regions', 'cities', 'languages', 'timezones'],
   'components/dashboard/TechSpecs.tsx': ['browsers', 'os', 'devices', 'screens'],
-  'components/dashboard/ContentStats.tsx': ['top_pages', 'entry_pages', 'exit_pages'],
+  // Pages, Entries, Exits, and Outbound (15-11-2026), which is the old Outbound card's Links list in another place:
+  // its tab id resolves to that list's own term.
+  'components/dashboard/ContentStats.tsx': ['top_pages', 'entry_pages', 'exit_pages', 'outbound'],
   'components/dashboard/ContentSignals.tsx': ['scroll', 'events'],
-  // Outbound (08-09-2026): three views, all mapped through DIMENSION_TERM.
-  'components/dashboard/Outbound.tsx': ['domains', 'links', 'from_page'],
 }
 
 /** What a card's tab id actually resolves to at render time. */
@@ -106,6 +106,17 @@ describe('terms registry', () => {
       expect(t.definition).not.toMatch(/month|never recognised|up to \d+ days/i)
     }
     expect(TERMS.pages.definition).toContain('Visitors over a range add up each day’s unique visitors.')
+  })
+
+  /**
+   * The Events block's tip describes the block it sits on (15-11-2026): visitors beside events, a conversion, and
+   * an event pressed for its properties. The words are the picked ones; the old card's "expanding a row" is gone.
+   */
+  it('the Events tip is the picked worked example', () => {
+    expect(TERMS[DIMENSION_TERM.events ?? 'events'].definition).toBe(
+      'A visitor who sends the same event six times counts as 1 in visitors and 6 in events. Conversion is the share of all visitors in the range who sent it. Press an event to see the values of its properties.',
+    )
+    expect(TERMS.events.definition).not.toMatch(/expanding|firings|—|–/i)
   })
 
   it('every term referenced by a template exists in the registry', () => {
@@ -155,8 +166,8 @@ describe('terms registry', () => {
   //
   // Reachability has four shapes, and only the first is greppable by intent:
   // a literal at the call site (`<TermInfoTip term="peak_hours" />`,
-  // `TERMS['search_new_queries_chip']`); dot access (`TERMS.journey_other_bucket`
-  // in SankeyJourney, `TERMS.journey_entry_point` on the journeys page); a
+  // `TERMS['search_new_queries_chip']`); dot access (`TERMS.visitors` and
+  // `TERMS.bounce_rate` in CommandDeck's metric rail); a
   // card's TAB ID that equals the key and reaches the registry through
   // DimensionInfoTip's identity fallback (`'browsers'` in TechSpecs' Tab
   // union); and a VALUE in DIMENSION_TERM / UPTIME_TERM. The first three are
@@ -208,9 +219,15 @@ describe('terms registry', () => {
         `${file}: two tabs resolve to the same sentence`,
       ).toBe(sentences.length)
     }
-    // And across cards: no two dimension terms may share a definition.
-    const all = Object.values(CARD_TABS).flat().map(resolve).filter((t) => TERMS[t]).map((t) => TERMS[t].definition)
+    // And across cards: no two dimension terms may share a definition. A term is counted once however many tab
+    // ids reach it.
+    const terms = [...new Set(Object.values(CARD_TABS).flat().map(resolve).filter((t) => TERMS[t]))]
+    const all = terms.map((t) => TERMS[t].definition)
     expect(new Set(all).size, 'two dimension terms share a definition').toBe(all.length)
+    // No two tab ids share a term: the one pair that did (the Outbound card's Links tab and the Pages block's
+    // Outbound tab, one list in two arrangements) ended with the card on 16-11-2026. A new pair is a decision.
+    const shared = Object.entries(DIMENSION_TERM).filter(([, term], _, list) => list.filter(([, other]) => other === term).length > 1).map(([tab]) => tab).sort()
+    expect(shared).toEqual([])
   })
 
   it('every dimension-card tab id is the one the component actually holds', () => {

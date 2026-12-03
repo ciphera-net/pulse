@@ -59,10 +59,26 @@ describe('guardedPointChange', () => {
     expect(guardedPointChange(100, 0, 9)).toBeNull()
   })
 
-  it('returns null (not "new") when nothing moved or the base is a rate appearing from nowhere', () => {
-    expect(guardedPointChange(20, 20, 100)).toBeNull()
-    // sub-0.05 movement rounds to 0 and must not render a "↑0pp" badge
-    expect(guardedPointChange(20.04, 20, 100)).toBeNull()
+  it('returns a measured 0 (never null or "new") when the rate held steady, drawn as a grey 0pp', () => {
+    expect(guardedPointChange(20, 20, 100)).toEqual({ type: 'pp', value: 0 })
+    // Movement under 0.05 rounds to 0 in either direction, and never comes back as -0 (an arrow would pick a side).
+    for (const now of [20.04, 19.96]) {
+      const change = guardedPointChange(now, 20, 100)
+      expect(change).toEqual({ type: 'pp', value: 0 })
+      expect(change?.type === 'pp' && Object.is(change.value, 0)).toBe(true)
+    }
+  })
+})
+
+describe('a change that rounds to nothing (29-11-2026)', () => {
+  it('is a measured 0% in either direction, never -0', () => {
+    for (const now of [1000, 1004, 996]) {
+      const change = pctChange(now, 1000)
+      expect(change).toEqual({ type: 'pct', value: 0 })
+      expect(change?.type === 'pct' && Object.is(change.value, 0)).toBe(true)
+    }
+    // Half a percent is a move.
+    expect(pctChange(1005, 1000)).toEqual({ type: 'pct', value: 1 })
   })
 })
 

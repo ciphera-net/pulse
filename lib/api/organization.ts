@@ -12,6 +12,8 @@ export interface Organization {
   plan_tier?: string
   updated_at?: string
   onboarding_completed_at: string | null
+  /** The team switched beta features on (Settings → Beta): every beta /me lists (pulse-backend's list) reaches it. */
+  beta_features_enabled: boolean
 }
 
 export interface OrganizationMember {
@@ -129,11 +131,27 @@ export async function completeOnboarding(organizationId: string): Promise<void> 
   })
 }
 
-// Update team details
-export async function updateOrganization(organizationId: string, name: string, slug: string): Promise<Organization> {
+/**
+ * Rename the team (owner or admin). Only the name is sent: the team's slug is internal (unique, never in a URL), so the
+ * server keeps the one it has.
+ */
+export async function updateOrganization(organizationId: string, name: string): Promise<Organization> {
   return await authFetch<Organization>(`/organizations/${organizationId}`, {
     method: 'PUT',
-    body: JSON.stringify({ name, slug }),
+    body: JSON.stringify({ name }),
+  })
+}
+
+/**
+ * Switch the team's beta features on or off (owner or admin). The answer is the team as it now is,
+ * plus `features`: the betas on for this person in this team, as GET /me lists them, evaluated by
+ * the server that made the change. Put them in the /me cache (setTeamFeatures, lib/features.ts)
+ * rather than re-reading /me, which another server may answer from a list up to 15 s old.
+ */
+export async function setBetaFeatures(organizationId: string, enabled: boolean): Promise<Organization & { features: string[] }> {
+  return await authFetch<Organization & { features: string[] }>(`/organizations/${organizationId}/beta-features`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
   })
 }
 
@@ -152,6 +170,18 @@ export async function removeOrganizationMember(organizationId: string, userId: s
   await authFetch(`/organizations/${organizationId}/members/${userId}`, {
     method: 'DELETE',
     keepalive: send.keepalive,
+  })
+}
+
+/**
+ * Change a member's role (the owner only; Admin or Member, never the owner's own row). `roleId` is the team's role
+ * id for that slug, from GET /roles. The answer is the member as one item of GET /organizations/:id/members has it;
+ * the server writes "Changed member role" to the activity log.
+ */
+export async function changeMemberRole(organizationId: string, userId: string, roleId: string): Promise<OrganizationMember> {
+  return await authFetch<OrganizationMember>(`/organizations/${organizationId}/members/${userId}/role`, {
+    method: 'PUT',
+    body: JSON.stringify({ role_id: roleId }),
   })
 }
 

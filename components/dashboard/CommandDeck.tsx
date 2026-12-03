@@ -1,13 +1,11 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { AreaChart as VisxAreaChart, Area as VisxArea, Grid as VisxGrid, XAxis as VisxXAxis, YAxis as VisxYAxis, ChartTooltip as VisxChartTooltip, ReferenceLine as VisxReferenceLine } from '@/components/ui/area-chart'
 import { curveLinear } from 'd3-shape'
 import { PERIOD_ENDS_NOW } from '@/lib/constants/periods'
-import { REALTIME_EMPTY_LINE } from '@/lib/dashboard/realtimeRange'
 import { Card } from '@ciphera-net/facet'
 import { formatCompactNumber, formatDuration } from '@/lib/utils/format'
-import Select from '@/components/ui/select'
 import { ChartLine } from '@phosphor-icons/react'
 import { motion } from 'framer-motion'
 import { SPRING } from '@/lib/motion'
@@ -18,7 +16,6 @@ import { formatDateShortUTC, formatTimeUTC, formatDateFullUTC, parseSiteWallCloc
 import { guardedPctChange, guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
 import { RailDelta } from '@/components/funnels/FunnelRail'
 import RailSparkline from '@/components/dashboard/RailSparkline'
-import { EmptyState } from '@/components/ui/EmptyState'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
 import type { DailyStat, ImportedProvenance, Stats } from '@/lib/api/stats'
 import { importBoundaryDay, importBoundaryLabel, importBoundaryX, railIncludesImported } from '@/lib/dashboard/importBoundary'
@@ -26,6 +23,7 @@ import { METRIC_TERMS } from '@/lib/dashboard/terms'
 import { MetricInfoTip, buildExample } from '@/components/dashboard/MetricInfoTip'
 import { pairPreviousSeries } from '@/lib/dashboard/previousSeries'
 import type { MetricType } from '@/lib/dashboard/metrics'
+import { useDashboardFrame } from '@/lib/dashboard/frame'
 
 // ---------------------------------------------------------------------------
 // The command deck — Direction C's headline device (dashboard overhaul Phase 2,
@@ -40,8 +38,10 @@ import type { MetricType } from '@/lib/dashboard/metrics'
 // decision and hold fixed columns.
 //
 // Since 02-09-2026 the share surface mounts this deck too (the /demo
-// catch-up: the authed dashboard is the spec) — with prevStats absent and
-// intervalPicker=false, the two constraints the public-scoped read imposes.
+// catch-up: the authed dashboard is the spec) — with prevStats absent, the
+// constraint the public-scoped read imposes. The chart has no bucket picker
+// for any reader since the dashboard became the frame (removed 16-11-2026):
+// its buckets follow the range.
 // ---------------------------------------------------------------------------
 
 interface CommandDeckProps {
@@ -60,13 +60,8 @@ interface CommandDeckProps {
   interval: 'minute' | 'hour' | 'day' | 'week' | 'month'
   dateRange: { start: string; end: string }
   period?: string
-  /** Realtime mode: an empty window says so in one line (REALTIME_EMPTY_LINE). */
+  /** Realtime mode: an empty window says so in one line (CardEmptyState). */
   live?: boolean
-  multiDayInterval: 'hour' | 'day'
-  setMultiDayInterval: (interval: 'hour' | 'day') => void
-  // False on the public share surface, where the backend clamps every read to
-  // day buckets (F2) and an interval selector would be a dead control.
-  intervalPicker?: boolean
   /**
    * Imported-history provenance, as the responses said it (PULSE-118, dashboard
    * option 2): the current range's (the dashboard's `imported`) and the
@@ -84,6 +79,44 @@ interface CommandDeckProps {
   prevRange?: { start: string; end: string } | null
   /** The first day the dashboard has data for (data window `from`): earlier previous buckets stay empty. */
   prevFloor?: string | null
+  /**
+   * The Key numbers widget (dashboard widgets, PUL-88, ruling W14): the rail as a READOUT beside a chart that owns
+   * the metric. No row is selected and no orange line is drawn, and a row is not a button, because pressing it would
+   * change nothing. The trace still lifts on hover, as the rail's does.
+   */
+  readout?: boolean
+  /**
+   * How a dashboard widget draws the deck (PUL-88, review I1). Left out, the deck is exactly as it has always been:
+   * no class below changes. See DeckLayout.
+   */
+  layout?: DeckLayout
+}
+
+/**
+ * The deck at a dashboard widget's size (PUL-88, review I1; agreed with the deck's owners 27-11-2026). Replaces the
+ * stylesheet that widgets/chartVariants.ts laid over the deck's data-deck-* hooks: a size is the deck's own now, so
+ * restyling the deck cannot silently undo one.
+ *   rail    'side' (the rail beside the chart, as the page draws it), 'none' (the chart alone; its title gives way to
+ *           the widget's metric picker), 'row' (the five across, from 768 px), 'stack' (the five stacked at the
+ *           cell's full width) or 'one' (`pick`'s row alone, its label giving way to the widget's picker).
+ *   chart   'show', or 'none': no chart at all (Key numbers).
+ *   height  the deck's height in px from 768 px up (the widget's cell); below it the deck keeps its natural height.
+ */
+export interface DeckLayout {
+  rail?: 'side' | 'none' | 'row' | 'stack' | 'one'
+  chart?: 'show' | 'none'
+  height?: number
+  pick?: MetricType
+}
+
+// The rail's container at each of a widget's rails (DeckLayout). 'side' is the page's own, unchanged: a 2-column grid
+// over the chart on a phone, the column beside it from 768 px.
+const RAIL_CLASS: Record<NonNullable<DeckLayout['rail']>, string> = {
+  side: 'grid grid-cols-2 border-b border-neutral-800 md:flex md:flex-col md:border-b-0 md:border-r',
+  none: 'hidden',
+  row: 'grid grid-cols-2 border-b border-neutral-800 md:h-full md:grid-cols-5 md:border-b-0',
+  stack: 'flex h-full flex-col',
+  one: 'flex h-full flex-col',
 }
 
 // The previous period's ink: the established secondary-line token (grey in both
@@ -191,18 +224,24 @@ export default function CommandDeck({
   metric,
   onMetricChange,
   interval,
-  intervalPicker = true,
   live = false,
   dateRange,
   period,
-  multiDayInterval,
-  setMultiDayInterval,
   imported,
   prevImported,
   prevData,
   prevRange,
   prevFloor,
+  readout = false,
+  layout,
 }: CommandDeckProps) {
+  const frame = useDashboardFrame()
+  // A widget's layout (DeckLayout); without one, 'side' and a chart: the page's deck.
+  const rail = layout?.rail ?? 'side'
+  const besideChart = rail === 'side' && layout?.chart !== 'none'
+  // A row's figure: the tiles' size, or the Small widget's larger one (one number in a tile). Plain strings in the
+  // page's own order, so the deck without a layout renders byte for byte as before.
+  const figure = (rest: string) => (rail === 'one' ? `mt-3 block text-3xl ${rest}` : `mt-0.5 block text-xl ${rest}`)
   // On by default; the legend's "Previous period" entry hides it (PUL-19).
   const [showPrev, setShowPrev] = useState(true)
   const endsNow = Boolean(period && PERIOD_ENDS_NOW[period])
@@ -284,31 +323,52 @@ export default function CommandDeck({
   const railImported = railIncludesImported(imported, prevImported)
 
   const hasData = data.length > 0
-  const hasAnyNonZero = hasData && chartData.some((d) => ((d[metric] as number | null) ?? 0) > 0)
+  // "No visits in this range" says what the RANGE holds, never the selected figure (R159, audit
+  // 25-11-2026-dashboard-chart-empty-beside-numbers): a figure that is zero everywhere (a 0% bounce rate) draws its line
+  // at zero, and one never measured its gaps, beside a rail that counts the visits.
+  const hasVisits = hasData && chartData.some((d) => ((d.visitors as number | null) ?? 0) > 0)
   const activeMetric = METRICS.find((m) => m.key === metric)
 
   // ─── Render ────────────────────────────────────────────────────────
   return (
-    <Card className="w-full overflow-hidden rounded-none">
-      <div className="grid md:grid-cols-[236px_1fr] md:grid-rows-[500px]">
+    // In the new frame the deck is glass like the blocks under it (styles/globals.css, `.glass-block`): the fill
+    // comes from the class, so the Card's own is switched off.
+    <Card className={cn('w-full overflow-hidden rounded-none', frame && 'glass-block border-white/[0.08] bg-transparent', layout && 'h-full')}>
+      <div
+        className={layout
+          ? cn('grid md:grid-rows-[var(--deck-h)]', besideChart ? 'md:grid-cols-[236px_1fr]' : 'md:grid-cols-[minmax(0,1fr)]')
+          : 'grid md:grid-cols-[236px_1fr] md:grid-rows-[500px]'}
+        style={layout ? ({ '--deck-h': `${layout.height ?? 500}px` } as CSSProperties) : undefined}
+        data-deck-grid=""
+      >
         {/* KPI rail. On md+ the rows flex-stretch so the rail bottoms out level
             with the chart; on mobile it is a 2-column grid above the chart. */}
-        <div data-tour="metric-rail" className="grid grid-cols-2 border-b border-neutral-800 md:flex md:flex-col md:border-b-0 md:border-r">
-          {rows.map((m, i) => (
-            <button
+        <div data-tour="metric-rail" className={RAIL_CLASS[rail]}>
+          {(rail === 'one' ? rows.filter((m) => m.key === (layout?.pick ?? 'visitors')) : rows).map((m, i) => {
+            const selected = !readout && metric === m.key
+            const Row = readout ? 'div' : 'button'
+            return (
+            <Row
               key={m.key}
-              onClick={() => onMetricChange(m.key)}
+              {...(readout ? {} : { type: 'button' as const, onClick: () => onMetricChange(m.key) })}
+              data-deck-row={m.key}
               // The canonical sentence, reachable by screen readers without a
               // control nested inside this button (metric info layer,
               // 22-08-2026). It replaces a title= attribute that no touch or
               // keyboard user could ever reach; sighted users read the same
               // sentence in the toolbar InfoTip once the row is selected.
-              aria-describedby={`deck-def-${m.key}`}
+              aria-describedby={`deck-def-${m.key}${readout ? '-readout' : ''}`}
               className={cn(
-                'group relative flex-1 cursor-pointer overflow-hidden px-4 py-3 text-start transition-colors ease-apple',
-                'border-neutral-800 max-md:odd:border-r max-md:[&:nth-child(-n+4)]:border-b',
-                i > 0 && 'md:border-t',
-                metric === m.key && 'bg-neutral-800/40',
+                rail === 'stack'
+                  ? 'group relative flex-1 overflow-hidden px-6 py-3.5 text-start transition-colors ease-apple'
+                  : rail === 'one'
+                    ? 'group relative flex flex-1 flex-col justify-start overflow-hidden px-4 pb-0 pt-3 text-start transition-colors ease-apple'
+                    : 'group relative flex-1 overflow-hidden px-4 py-3 text-start transition-colors ease-apple',
+                readout ? 'cursor-default' : 'cursor-pointer',
+                rail === 'stack' ? 'border-neutral-800' : rail === 'one' ? null : 'border-neutral-800 max-md:odd:border-r max-md:[&:nth-child(-n+4)]:border-b',
+                rail === 'row' && 'md:flex md:min-w-0 md:flex-col md:justify-start md:px-6 md:pb-0 md:pt-5',
+                i > 0 && (rail === 'row' ? 'md:border-l' : rail === 'stack' ? 'border-t' : rail === 'one' ? null : 'md:border-t'),
+                selected && 'bg-neutral-800/40',
               )}
             >
               {/* The ghost trace: grey at rest, orange on hover, orange while
@@ -320,54 +380,57 @@ export default function CommandDeck({
                 // by VISITS (migration-164 rule), never re-derived per person.
                 data={chartData}
                 dataKey={m.key}
-                active={metric === m.key}
+                active={selected}
                 dashedTail={Boolean(period && PERIOD_ENDS_NOW[period])}
                 // Mirror the big chart's missing-as-zero rule (its VisxArea
                 // flag below) — the mini must draw the shape the chart draws.
                 missingAsZero={plotsMissingAsZero(m.key)}
               />
-              {metric === m.key && (
+              {selected && (
                 <motion.span
+                  data-deck-active-line=""
                   layoutId="deckActiveMetric"
                   className="absolute bottom-0 left-0 top-0 z-10 w-[2px] bg-brand-orange"
                   transition={SPRING}
                 />
               )}
               <div className="relative z-10">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className={cn('truncate text-[13px]', metric === m.key ? 'text-brand-ink' : 'text-neutral-400')}>
+                <div className={rail === 'one' ? 'flex min-h-7 items-center justify-between gap-2' : 'flex items-baseline justify-between gap-2'} data-deck-row-head="">
+                  <span className={cn('truncate text-[13px]', selected ? 'text-brand-ink' : 'text-neutral-400', rail === 'one' && 'invisible')} data-deck-row-label="">
                     {m.label}
                   </span>
                   <RailDelta change={m.change} invert={m.isNegative} />
                 </div>
                 {m.value == null
-                  ? <span className="mt-0.5 block text-xl font-semibold text-neutral-600">—</span>
+                  ? <span className={figure('font-semibold text-neutral-600')}>—</span>
                   : m.isCount
                     ? (
-                        <CompactNumber value={m.value} className="mt-0.5 block text-xl font-semibold tabular-nums text-white">
+                        <CompactNumber value={m.value} className={figure('font-semibold tabular-nums text-white')}>
                           <AnimatedNumber value={m.value} format={m.format as (v: number) => string} />
                         </CompactNumber>
                       )
-                    : <AnimatedNumber value={m.value} format={m.format as (v: number) => string} className="mt-0.5 block text-xl font-semibold tabular-nums text-white" />}
-                <span className="mt-0.5 block truncate text-[11px] text-neutral-500">
+                    : <AnimatedNumber value={m.value} format={m.format as (v: number) => string} className={figure('font-semibold tabular-nums text-white')} />}
+                <span className="mt-0.5 block truncate text-[11px] text-neutral-500" data-deck-row-context="">
                   {m.context}
                   {railImported && IMPORT_MERGED_METRICS.has(m.key) && ' · incl. imported days'}
                 </span>
               </div>
-              <span id={`deck-def-${m.key}`} className="sr-only">
+              <span id={`deck-def-${m.key}${readout ? '-readout' : ''}`} className="sr-only">
                 {m.title}
               </span>
-            </button>
-          ))}
+            </Row>
+            )
+          })}
         </div>
 
         {/* Hero chart — fills the deck; the rail stretches to match. */}
-        <div className="flex min-w-0 flex-col">
+        {layout?.chart !== 'none' && (
+        <div className="flex min-w-0 flex-col" data-deck-chart="">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-3">
             {/* The toolbar names the selected metric, so ONE resident glyph
                 here reaches all six definitions — the rail rows stay clean
                 (metric info layer, 22-08-2026). */}
-            <span data-tour="chart-toolbar" className="flex items-center gap-1 text-xs font-medium text-neutral-400">
+            <span data-tour="chart-toolbar" className={cn('flex items-center gap-1 text-xs font-medium text-neutral-400', rail === 'none' && 'invisible')}>
               {metric === 'visitors' && interval === 'day' ? 'Daily unique visitors' : activeMetric?.label}
               <MetricInfoTip metric={metric} example={buildExample(metric, stats)} />
             </span>
@@ -377,7 +440,9 @@ export default function CommandDeck({
                 previous dates are not repeated here — the tooltip names the
                 previous day of every bucket. */}
             {hasPrevSeries && (
-              <div className="order-last flex w-full items-center gap-4 md:order-none md:ml-auto md:w-auto">
+              // md:mr-4: the 16 px the bucket picker's slot left after the legend, kept when the picker went
+              // (16-11-2026), so the legend stays where it was.
+              <div className="order-last flex w-full items-center gap-4 md:order-none md:ml-auto md:mr-4 md:w-auto">
                 <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-neutral-400">
                   <LegendLine color="var(--chart-1)" />
                   {activeMetric?.label}
@@ -398,32 +463,6 @@ export default function CommandDeck({
                 </button>
               </div>
             )}
-            <div className="ml-auto flex items-center gap-2 md:ml-0">
-              {/* 1h and 24h are fixed-granularity rolling windows, and a
-                  single-day range is fixed HOURLY (owner ruling 02-09-2026:
-                  minute granularity belongs to the 1h range alone) — a
-                  selector on any of them would disagree with the chart it
-                  claims to control. intervalPicker=false (the public share
-                  surface) hides it entirely: the backend clamps public-scoped
-                  reads to day buckets (F2 — an hourly bucket with one visitor
-                  is that person's arrival time), so the selector there was a
-                  control wired to nothing. Past a year the SERVER picks week
-                  or month buckets (All time) and echoes them in `interval`;
-                  the selector then offered "1 day" over weekly points — so it
-                  goes whenever the chart is not drawn in the buckets it
-                  offers. */}
-              {!intervalPicker || period === '1h' || period === '24h' || dateRange.start === dateRange.end || interval === 'week' || interval === 'month' ? null : (
-                <Select
-                  variant="input"
-                  value={multiDayInterval}
-                  onChange={(value) => setMultiDayInterval(value as 'hour' | 'day')}
-                  options={[
-                    { value: 'hour', label: '1 hour' },
-                    { value: 'day', label: '1 day' },
-                  ]}
-                />
-              )}
-            </div>
           </div>
 
           {/* The GRID ROW is the deck's height authority (H2 pick, 01-09-2026:
@@ -432,26 +471,16 @@ export default function CommandDeck({
               what flex-1 gives it and the rail tiles flex-stretch into the
               same 500. Mobile keeps its smaller floor. fillParent (not
               aspectRatio) lets the plot use all of it. */}
-          <div className="min-h-[288px] flex-1 px-2.5 pb-2 pt-1">
-            {live && !hasAnyNonZero ? (
-              <div className="flex h-full min-h-72 flex-col items-center justify-center">
-                <EmptyState icon={<ChartLine />} title={REALTIME_EMPTY_LINE} className="py-0" />
-              </div>
-            ) : !hasData ? (
+          <div className={cn('min-h-[288px] flex-1 px-2.5 pb-2 pt-1', rail === 'none' && 'md:min-h-0')} data-deck-plot="">
+            {!hasData || !hasVisits ? (
+              // One state for the chart with nothing to draw. In realtime it reads the realtime line (or, while
+              // somebody is on the site, that the window has no visits), as every block does.
               <div className="flex h-full min-h-72 flex-col items-center justify-center">
                 <CardEmptyState
+                  live={live}
                   icon={<ChartLine />}
-                  title="No visitors yet"
-                  description="Your traffic chart will come alive once visitors start arriving. Share your site to get the first data point."
-                  className="py-0"
-                />
-              </div>
-            ) : !hasAnyNonZero ? (
-              <div className="flex h-full min-h-72 flex-col items-center justify-center">
-                <CardEmptyState
-                  icon={<ChartLine />}
-                  title={`No ${activeMetric?.label.toLowerCase()} recorded`}
-                  description="Try expanding the time range or checking back later."
+                  kind="visits"
+                  fresh="Visitors are drawn here from the first visit on."
                   className="py-0"
                 />
               </div>
@@ -604,6 +633,7 @@ export default function CommandDeck({
             )}
           </div>
         </div>
+        )}
       </div>
     </Card>
   )

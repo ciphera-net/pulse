@@ -5,31 +5,37 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "generate:sri": "node scripts/generate-sri.js",
     "generate:timezones": "node scripts/generate-timezone-countries.mjs",
     "build:scripts": "node scripts/build-scripts.mjs",
     "build:worker": "node scripts/build-worker.mjs",
-    "prebuild": "npm run build:scripts && npm run generate:sri && npm run build:worker",
+    "prebuild": "npm run build:scripts && npm run build:worker",
     "build": "next build --webpack",
+    "postbuild": "node scripts/check-pwa-output.mjs",
     "start": "next start",
     "lint": "eslint .",
     "type-check": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:smoke": "playwright test tests/settings-smoke.spec.ts",
+    "test:crypto-vectors": "playwright test -c playwright.vectors.config.ts",
     "lint:fix": "eslint . --fix",
-    "test:tz-positive": "PULSE_TEST_TZ=Pacific/Kiritimati vitest run lib/utils/__tests__/formatDate.test.ts components/settings/unified/tabs/__tests__/WorkspaceBillingTab.test.tsx components/uptime/__tests__/uptimeMetrics.test.ts lib/visitors lib/import"
+    "test:tz-positive": "PULSE_TEST_TZ=Pacific/Kiritimati vitest run lib/utils/__tests__/formatDate.test.ts components/settings/unified/tabs/__tests__/WorkspaceBillingTab.test.tsx components/uptime/__tests__/uptimeMetrics.test.ts components/analyst/__tests__/steps.test.ts components/analyst/__tests__/turn.test.ts lib/visitors lib/import components/search/__tests__/searchMetrics.test.ts"
   },
   "dependencies": {
-    "@ciphera-net/auth": "0.4.0",
-    "@ciphera-net/facet": "^0.25.2",
+    "@assistant-ui/react": "0.15.31",
+    "@assistant-ui/react-markdown": "0.14.24",
+    "@ciphera-net/auth": "0.5.0",
+    "@ciphera-net/facet": "^0.25.7",
     "@ciphera-net/facet-avatar": "^0.1.0",
-    "@ciphera-net/facet-hold": "^0.1.0",
+    "@ciphera-net/facet-hold": "^0.1.3",
     "@ciphera-net/facet-tailwind": "^0.3.0",
     "@ciphera-net/facet-tokens": "^0.1.0",
-    "@ciphera-net/pulse-integrations": "0.1.0",
-    "@ciphera-net/pulse-oauth": "0.1.0",
+    "@ciphera-net/pulse-integrations": "0.1.3",
+    "@ciphera-net/pulse-oauth": "0.2.0",
     "@ciphera-net/tessera": "0.3.0",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
+    "@dnd-kit/utilities": "3.2.2",
     "@ducanh2912/next-pwa": "^10.2.9",
     "@phosphor-icons/react": "^2.1.10",
     "@radix-ui/react-dialog": "^1.1.15",
@@ -56,7 +62,7 @@
     "framer-motion": "^12.23.26",
     "i18n-iso-countries": "^7.14.0",
     "iso-3166-2": "^1.0.0",
-    "next": "^16.1.1",
+    "next": "^16.4.5",
     "radix-ui": "^1.4.3",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
@@ -74,6 +80,10 @@
     "react-simple-maps": {
       "react": "$react",
       "react-dom": "$react-dom"
+    },
+    "serialize-javascript": "^7.1.3",
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
     }
   },
   "devDependencies": {
@@ -96,6 +106,6 @@
     "postcss": "^8.4.40",
     "tailwindcss": "^3.4.7",
     "typescript": "5.9.3",
-    "vitest": "^4.0.18"
+    "vitest": "^4.1.12"
   }
 }

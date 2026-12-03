@@ -9,22 +9,27 @@ import { formatNumber } from '@/lib/utils/format'
 import type { MapHover } from './MapView'
 import { MapHeadline } from './MapHeadline'
 import { CountryFlag } from '@/components/ui/CountryFlag'
-import { hasFlag } from '@/lib/flags'
-import iso3166 from 'iso-3166-2'
-import { TIMEZONE_COUNTRY } from '@/lib/timezone-countries.gen'
-import { formatLanguage } from '@/lib/dashboard/language'
+import { flagUrl, hasFlag } from '@/lib/flags'
+import { getGroupFlagCode, getTimezoneCountry } from '@/lib/dashboard/placeFlags'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
+import { mergeSameRows } from '@/lib/dashboard/sameRows'
 
 const MapView = dynamic(() => import('./MapView'), { ssr: false })
-import { GlobeIcon, Switcher } from '@ciphera-net/facet'
+import { GlobeIcon } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { GlobeHemisphereWest } from '@phosphor-icons/react'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { CardFooter, FRAME_CARD, FRAME_CARD_BODY, useDashboardFrame } from '@/lib/dashboard/frame'
 import { ShieldCheck, Detective, Broadcast } from '@phosphor-icons/react'
 import { useFullDimensionList, type FullListKind } from '@/lib/swr/dashboard'
 import { type DimensionFilter } from '@/lib/filters'
-import { MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/components/dashboard/MetricRowStat'
+import { DIMENSION_ROW, MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/components/dashboard/MetricRowStat'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
+import { usePreloadImages } from '@/lib/hooks/usePreloadImages'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
 import { DimensionInfoTip } from '@/components/dashboard/MetricInfoTip'
+import { SortHead, VISITORS_COLUMN, VISITORS_DESC, byVisitors, sortRows, type Sort } from '@/components/dashboard/SortHead'
 
 interface AudienceProps {
   countries: Array<{ country: string; pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null }>
@@ -76,36 +81,7 @@ const LIMIT = 7
 const TAB_TO_DIMENSION: Record<string, string> = { countries: 'country', regions: 'region', cities: 'city', languages: 'language', timezones: 'timezone' }
 const TAB_TO_KIND: Partial<Record<Tab, FullListKind>> = { countries: 'countries', regions: 'regions', cities: 'cities', languages: 'languages', timezones: 'timezones' }
 
-// * IANA timezone → ISO country code, from IANA tzdata's own zone.tab + backward links
-// * (lib/timezone-countries.gen.ts, regenerate with scripts/generate-timezone-countries.mjs).
-// * It was a hand-written list of ~45 zones, so most rows had no flag (PULSE-170). A zone that
-// * belongs to no country (UTC, Etc/*, the Etc/Unknown placeholder) returns '' and the row shows
-// * the same grey globe the Languages tab uses for "no country" (PULSE-179, the owner's T-A).
-export function getTimezoneCountry(tz: string): string {
-  if (!tz || tz === 'Unknown') return ''
-  return TIMEZONE_COUNTRY[tz] ?? ''
-}
-
-// * A grouped language row's flag code (PULSE-173): the server-computed
-// * `flag_region` when it names a code we have art for, else the group key's
-// * CLDR likely-subtag region (e.g. "ja" -> "JP") when THAT has art, else ''
-// * (globe). `flag_region` already encodes "which member, if any, earned the
-// * flag" (the most-visited member that carries a region) — this function only ever adds the
-// * bare-key fallback and the hasFlag gate, never re-picks a member.
-function getGroupFlagCode(item: { language?: string; flag_region?: string | null }): string {
-  const key = item.language ?? ''
-  if (!key || key === 'Unknown') return ''
-  const region = (item.flag_region ?? '').toUpperCase()
-  if (region && hasFlag(region)) return region
-  try {
-    const likely = new Intl.Locale(key).maximize().region
-    if (likely && hasFlag(likely)) return likely
-  } catch {
-    // Not a resolvable BCP47 primary subtag — no fallback flag, same as an
-    // unresolvable code anywhere else on this card.
-  }
-  return ''
-}
+// The timezone and grouped-language flag rules live in lib/dashboard/placeFlags.ts, shared with the Filter menu.
 
 // * Get the country code to show a flag for any item in any tab. `grouped`
 // * (PULSE-173) is true only for the Languages tab's grouped-by-base rows,
@@ -131,26 +107,18 @@ function getItemFlagCode(item: { country?: string; language?: string; timezone?:
   }
 }
 
-function formatTimezone(tz: string): string {
-  if (tz === 'Unknown') return 'Unknown'
-  try {
-    const now = new Date()
-    const formatter = new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'shortOffset' })
-    const parts = formatter.formatToParts(now)
-    const offset = parts.find(p => p.type === 'timeZoneName')?.value || ''
-    return `${tz} (${offset})`
-  } catch {
-    return tz
-  }
-}
-
 export default function Audience({ countries, cities, regions, languages, languageGroups, timezones, geoDataLevel = 'full', collectAudienceData = true, siteId, dateRange, totals, previousVisitors, filters, memberFeatures = true, onFilter, live = false, liveMinutes, importedCards }: AudienceProps) {
+  const frame = useDashboardFrame()
   const [activeTab, setActiveTab] = useState<Tab>('countries')
+  // In the frame the column's name sorts every list tab, high to low and low to high (the Pages tab's device, R41).
+  const [sort, setSort] = useState<Sort<'visitors'>>(VISITORS_DESC)
   type AudienceItem = {
     country?: string; city?: string; region?: string; language?: string; timezone?: string
     pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null
     // PULSE-173, grouped language rows only:
     members?: string[]; locale_count?: number; flag_region?: string | null
+    // A row made of several stored values that read the same (lib/dashboard/sameRows.ts): what a press filters by.
+    sameAs?: string[]
   }
 
   // PULSE-173: grouped mode is keyed on the PROP's presence, not its length.
@@ -203,77 +171,14 @@ export default function Audience({ countries, cities, regions, languages, langua
     return <CountryFlag code={countryCode} className="w-5 h-5 rounded-none" />
   }
 
-  const getCountryName = (code: string) => {
-    if (!code || code === 'Unknown') return 'Unknown'
-
-    switch (code) {
-      case 'T1': return 'Tor Network'
-      case 'A1': return 'Anonymous Proxy'
-      case 'A2': return 'Satellite Provider'
-      case 'O1': return 'Other'
-      case 'EU': return 'Europe'
-      case 'AP': return 'Asia/Pacific'
-    }
-
-    try {
-      const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
-      return regionNames.of(code) || code
-    } catch (e) {
-      return code
-    }
-  }
-
-  const getRegionName = (regionCode: string, countryCode: string) => {
-    // Check for special country codes first
-    switch (countryCode) {
-      case 'T1': return 'Tor Network'
-      case 'A1': return 'Anonymous Proxy'
-      case 'A2': return 'Satellite Provider'
-      case 'O1': return 'Other'
-      case 'EU': return 'Europe'
-      case 'AP': return 'Asia/Pacific'
-    }
-
-    if (!regionCode || regionCode === 'Unknown' || !countryCode || countryCode === 'Unknown') return 'Unknown'
-
-    try {
-      const countryData = iso3166.data[countryCode]
-      if (!countryData || !countryData.sub) return regionCode
-
-      // ISO 3166-2 structure keys are typically "US-OR"
-      const fullCode = `${countryCode}-${regionCode}`
-      const regionData = countryData.sub[fullCode]
-
-      if (regionData && regionData.name) {
-        return regionData.name
-      }
-
-      return regionCode
-    } catch (e) {
-      return regionCode
-    }
-  }
-
-  const getCityName = (city: string) => {
-    // Check for special codes that might appear in city field
-    switch (city) {
-      case 'T1': return 'Tor Network'
-      case 'A1': return 'Anonymous Proxy'
-      case 'A2': return 'Satellite Provider'
-      case 'O1': return 'Other'
-    }
-
-    if (!city || city === 'Unknown') return 'Unknown'
-    return city
-  }
-
+  // Every value is named as every page names it (lib/dimensions/valueName.ts), this block's naming being the reference.
   const getItemLabel = (item: AudienceItem): string => {
     switch (activeTab) {
-      case 'countries': return getCountryName(item.country ?? '')
-      case 'regions': return getRegionName(item.region ?? '', item.country ?? '')
-      case 'cities': return getCityName(item.city ?? '')
-      case 'languages': return formatLanguage(item.language ?? '')
-      case 'timezones': return formatTimezone(item.timezone ?? '')
+      case 'countries': return dimensionValueName('country', item.country ?? '')
+      case 'regions': return dimensionValueName('region', item.region ?? '', { country: item.country ?? '' })
+      case 'cities': return dimensionValueName('city', item.city ?? '')
+      case 'languages': return dimensionValueName('language', item.language ?? '')
+      case 'timezones': return dimensionValueName('timezone', item.timezone ?? '')
       default: return ''
     }
   }
@@ -296,6 +201,7 @@ export default function Audience({ countries, cities, regions, languages, langua
   // visitors the row's numbers describe. Every other tab, and an ungrouped
   // language row, keeps the single-value behaviour unchanged.
   const getItemFilterValues = (item: AudienceItem): string[] | undefined => {
+    if (item.sameAs && item.sameAs.length > 0) return item.sameAs
     if (isLanguageGrouped) {
       if (item.members && item.members.length > 0) return item.members
       // A grouped row with no `members` (a backend that omitted it, as a shared
@@ -345,7 +251,14 @@ export default function Audience({ countries, cities, regions, languages, langua
 
   const isVisualTab = activeTab === 'map'
   const rawData = isVisualTab ? [] : getData()
-  const data = filterUnknown(rawData)
+  // A row is its mark and its label. Stored values that draw the same row (two spellings of one locale, a code
+  // in two cases) are one row, and a press on it filters by all of them: lib/dashboard/sameRows.ts.
+  const sameRows = (items: AudienceItem[]) => mergeSameRows(
+    items,
+    (item) => `${getItemFlagCode(item, activeTab, isLanguageGrouped) ?? ''}|${getItemLabel(item)}`,
+    (parts) => (parts.length > 1 ? { sameAs: [...new Set(parts.flatMap((part) => getItemFilterValues(part) ?? []))] } : {}),
+  )
+  const data = sameRows(filterUnknown(rawData))
   const hasData = isVisualTab
     ? (countries && filterUnknown(countries).length > 0)
     : (data && data.length > 0)
@@ -363,85 +276,88 @@ export default function Audience({ countries, cities, regions, languages, langua
   )
   // Gate on wantsFullList: stale hook-state from another range must never
   // outrank the fan-out rows (the frozen-blocks bug, 01-09-2026).
-  const fullClean = wantsFullList && fullData ? filterUnknown(fullData) : null
-  const allData = fullClean && fullClean.length >= data.length ? fullClean : data
+  const fullClean = wantsFullList && fullData ? sameRows(filterUnknown(fullData)) : null
+  const fetched = fullClean && fullClean.length >= data.length ? fullClean : data
+  // Sorted before paging, so a page (and the flags read ahead for its neighbours) is a slice of the asked order.
+  // Ties keep the server's order; the bars still measure against the largest row, whatever the order.
+  const sortable = frame && !isVisualTab
+  const allData = sortable ? sortRows(fetched, sort, byVisitors) : fetched
   const pageCount = isVisualTab ? 1 : Math.max(1, Math.ceil(allData.length / LIMIT))
   // Page state keys on the context: a tab/filter/range change reads as page 1,
-  // and a shrinking list clamps at read time.
-  const [page, setPage] = useCardPage(`${activeTab}|${filters ?? ''}|${dateRange?.start}|${dateRange?.end}|${liveMinutes ?? ''}`, pageCount)
+  // and a shrinking list clamps at read time. In the frame a new order does too.
+  const [page, setPage] = useCardPage(`${activeTab}|${filters ?? ''}|${dateRange?.start}|${dateRange?.end}|${liveMinutes ?? ''}${sortable ? `|${sort.key}:${sort.dir}` : ''}`, pageCount)
 
   const displayedData = (!isVisualTab && hasData) ? allData.slice((page - 1) * LIMIT, page * LIMIT) : []
+  // The flags of this page and of the pages on either side, asked for before a page flip needs them.
+  usePreloadImages(
+    isVisualTab
+      ? []
+      : allData.slice(Math.max(0, (page - 2) * LIMIT), (page + 1) * LIMIT).map((item) => {
+          const code = getItemFlagCode(item, activeTab, isLanguageGrouped)
+          return hasFlag(code) ? flagUrl(code) : null
+        }),
+  )
   const emptySlots = Math.max(0, LIMIT - displayedData.length)
 
-  const getDisabledMessage = () => {
-    if (activeTab === 'languages' || activeTab === 'timezones') {
-      return 'Audience data collection is disabled in site settings'
-    }
-    if (geoDataLevel === 'none') {
-      return 'Geographic data collection is disabled in site settings'
-    }
-    if (geoDataLevel === 'country' && (activeTab === 'regions' || activeTab === 'cities')) {
-      return `${activeTab === 'regions' ? 'Region' : 'City'} tracking is disabled. Only country-level data is collected.`
-    }
-    return 'No data available'
+  // What is not collected for this site, in Pulse's one empty state (R57, 16-11-2026). The switches behind it left
+  // settings by ruling (R2) and their stored values stay, so the block says what is off and offers no setting.
+  const offState = (): { title: string; description: string } => {
+    if (activeTab === 'languages' || activeTab === 'timezones') return { title: 'Languages and timezones are off', description: 'This site does not collect them.' }
+    if (geoDataLevel === 'none') return { title: 'Locations are off', description: 'This site does not collect where its visitors are.' }
+    // Countries only: the regions and cities tabs.
+    return { title: `${activeTab === 'regions' ? 'Regions' : 'Cities'} are off`, description: 'This site collects countries only.' }
   }
 
   return (
-    <div ref={containerRef} data-tour="dimension-card" data-tour-card="locations" className="bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0">
+    <div ref={containerRef} data-tour="dimension-card" data-tour-card="locations" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
         <div className="flex items-center justify-between mb-4">
-          {/* One Facet Switcher for every dimension card (owner pick C0, 06-09-2026);
-              the overflow wrapper keeps a narrow card scrollable, as the tab row was. */}
-          <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-            <Switcher
-              size="sm"
-              tone="solid"
-              aria-label="Audience view"
-              options={[
-                { value: 'map', label: 'Map' },
-                { value: 'countries', label: 'Countries' },
-                { value: 'regions', label: 'Regions' },
-                { value: 'cities', label: 'Cities' },
-                { value: 'languages', label: 'Languages' },
-                { value: 'timezones', label: 'Timezones' },
-              ]}
-              value={activeTab}
-              onChange={(v) => setActiveTab(v as Tab)}
-            />
-          </div>
+          {/* One Facet Switcher for every dimension card (pick C0, 06-09-2026), or one menu tab where the strip does
+              not fit (BlockTabs, R163). */}
+          <BlockTabs
+            aria-label="Audience view"
+            tabs={[
+              { value: 'map', label: 'Map' },
+              { value: 'countries', label: 'Countries' },
+              { value: 'regions', label: 'Regions' },
+              { value: 'cities', label: 'Cities' },
+              { value: 'languages', label: 'Languages' },
+              { value: 'timezones', label: 'Timezones' },
+            ]}
+            value={activeTab}
+            onChange={setActiveTab}
+          />
           <DimensionInfoTip tab={activeTab} className="ms-2 me-auto" />
           <div className="flex min-w-0 shrink items-center gap-1.5">
-            <MetricUnitLabel />
+            {sortable ? <SortHead columns={VISITORS_COLUMN} sort={sort} onSort={setSort} /> : <MetricUnitLabel />}
           </div>
         </div>
 
-        <div className="flex-1 min-h-[270px]">
+        <div className={frame ? FRAME_CARD_BODY : 'flex-1 min-h-[270px]'}>
           {isTabDisabled() ? (
-            <div className="h-full flex flex-col items-center justify-center text-center px-4">
-              <p className="text-neutral-400 text-sm">{getDisabledMessage()}</p>
-            </div>
+            <EmptyState icon={<GlobeHemisphereWest />} {...offState()} className="h-full py-6" />
           ) : isVisualTab ? (
             hasData ? (
               inView ? (
-                <div className="flex h-full flex-col">
-                  <MapHeadline total={totals?.visitors ?? null} previous={previousVisitors ?? null} hover={mapHover} />
+                // In the frame the block keeps its size, so the map is drawn INSIDE the body: the drawing fills
+                // it and the headline lies over the map's lower left corner (open ocean). The box has its final
+                // size from the moment the tab is chosen, before the drawing's code has loaded, so nothing moves
+                // when it arrives. Outside the frame the headline sits above a map as tall as its width makes
+                // it, which is what grows the block.
+                <div className={frame ? 'relative h-full' : 'flex h-full flex-col'}>
+                  <MapHeadline total={totals?.visitors ?? null} previous={previousVisitors ?? null} hover={mapHover} overlay={frame} />
                   <MapView
                     data={filterUnknown(countries) as { country: string; pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null }[]}
                     onHoverCountry={onHoverCountry}
+                    fill={frame}
                   />
                 </div>
               ) : null
             ) : (
               <CardEmptyState
-              live={live}
+                live={live}
                 icon={<GlobeHemisphereWest />}
-                title="Your first visitor hasn't arrived"
-                publicTitle="No visitors yet"
-                description="Countries and cities will light up on this map as traffic flows in from around the world."
-                action={{
-                label: 'Install tracking script',
-                href: '/settings/site/general',
-                onClick: () => sessionStorage.setItem('pulse_active_site', siteId),
-              }}
+                kind="visits"
+                fresh="The countries your visitors come from are shown here."
               />
             )
           ) : (
@@ -463,7 +379,7 @@ export default function Audience({ countries, cities, regions, languages, langua
                     <CascadeRow key={itemKey} index={idx}>
                       <Row
                         {...(canFilter ? { type: 'button' as const, onClick: () => canFilter && onFilter({ dimension: dim, operator: 'is', values: filterValues! }) } : {})}
-                        className={`interactive-row w-full text-left relative overflow-hidden flex items-center justify-between h-9 group rounded-none px-2 -mx-2${canFilter ? ' cursor-pointer' : ''}`}
+                        className={`interactive-row ${DIMENSION_ROW}${canFilter ? ' cursor-pointer' : ''}`}
                       >
                         <RowBar width={barWidth} index={idx} />
                         <div className="relative flex-1 truncate text-white flex items-center gap-3">
@@ -488,15 +404,17 @@ export default function Audience({ countries, cities, regions, languages, langua
             <CardEmptyState
               live={live}
               icon={<GlobeHemisphereWest />}
-              title={`No ${activeTab} data yet`}
-              description={`${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}-level breakdowns appear once enough visitors arrive to generate meaningful geographic data.`}
+              kind="visits"
+              fresh="The countries your visitors come from are shown here."
             />
           )
         )}
         </div>
 
-      <ImportedCardNote card={TAB_DIMENSION[activeTab] ? importedCards?.[TAB_DIMENSION[activeTab]!] : null} dimension={TAB_DIMENSION[activeTab]} />
-      <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label={activeTab} />
+      <CardFooter>
+        <ImportedCardNote card={TAB_DIMENSION[activeTab] ? importedCards?.[TAB_DIMENSION[activeTab]!] : null} dimension={TAB_DIMENSION[activeTab]} />
+        <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label={activeTab} />
+      </CardFooter>
     </div>
   )
 }

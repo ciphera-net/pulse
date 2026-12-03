@@ -1,15 +1,23 @@
 # Changelog
 
-All notable changes to Pulse (frontend and product) are documented in this file.
+**This file is no longer updated.** Since 7 November 2026, Pulse's changes are published every week at
+[docs.ciphera.net/changelog/pulse](https://docs.ciphera.net/changelog/pulse), one dated post per week. The entries
+below are kept as history.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and Pulse uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers stopped at **1.0.0**
+(16-08-2026), whose entry describes the public read API's stability guarantee. The hosted app has carried no version
+number since, and the next section covers 17 August to 7 November 2026.
 
-**1.0.0** was released on 16-08-2026. The stability guarantee it carries is the
-public read API's — see that entry for what it does and does not cover.
-
-## [Unreleased]
+## 17 August to 7 November 2026
 
 ### Added
+
+- **Beta features.** Settings has a new **Beta** tab with one switch, **Show beta
+  features**. When your team's owner or an admin turns it on, everyone in the team
+  gets the Pulse features that are still in beta. The first one is Google Analytics
+  import. Beta features can still change, and some may be removed. Every member can
+  see whether the switch is on, and each change is recorded in your audit log as
+  *Changed beta features setting*.
 
 - **Export has moved to Settings, and the file is made from the full data.**
   Settings → Site → Export replaces the download button on the dashboard chart.
@@ -178,6 +186,13 @@ public read API's — see that entry for what it does and does not cover.
 
 ### Fixed
 
+- **Excluding your own visits stays put.** Settings → Privacy → **Your own visits** now has two
+  links, **Stop counting me** and **Count me again**, and each does only what it says. Until now
+  the one link switched counting each time it opened, so reloading the page it opened, opening it
+  from a bookmark, or a tab the browser restored after a restart turned counting back on. Your site
+  now shows a short note saying what happened, including when the browser refused to save the
+  choice or already asks sites not to track it. A campaign tag that merely contained the words
+  `pulse-ignore` no longer switches it either. Tracking script 1.8.0.
 - When the dashboard failed to load, the error replaced the whole page, including the
   date picker and the realtime toggle, so the only way to try another range was to
   edit the address. The toolbar now stays above the error, and Retry is unchanged.
@@ -234,6 +249,28 @@ public read API's — see that entry for what it does and does not cover.
   true the moment this page existed, so it has been rewritten rather than left to age.
 
 ### Changed
+
+- **Settings is one list of ten pages.** General, Goals, Sharing, Privacy, Data, Team,
+  Billing, Developers, Account and Notifications replace the Site, Team and Account
+  groups and their 21 tabs. The five site pages name their site at the top, every page
+  is laid out the same way, and the words say what each setting does. Every old
+  settings address still works and opens the page that holds it now.
+  - **General** shows whether the tracking script is sending data, any events Pulse
+    turned away, what the script counts, and how many bot and spam events Pulse kept
+    out of your stats. Bot filtering is always on.
+  - **Sharing** holds the public dashboard, growth reports and scheduled emails.
+    **Data** holds Search Console, Bing, Bunny CDN, imports and exports, and a
+    connected service can be connected again without losing what Pulse fetched.
+  - **Privacy** shows how long your data is kept: the most your plan allows.
+  - **Team**: the owner can change a person's role. Roles are owner, admin and
+    member, each explained where it is chosen.
+  - **Developers**: an API key no longer has a role, and a revoked key leaves the list.
+  - **Notifications** holds every email switch, Pulse's and Ciphera ID's sign-in
+    emails, on one page.
+  - **How often performance checks run** is now set on the Performance page.
+  - **Gone:** the seven data collection switches (no site had changed one; Pulse
+    keeps collecting everything and filtering bots), the team slug field, the public
+    dashboard password, *Hide unknown locations* and the Roles page.
 
 - **A visitor is recognised for one day, at most.** From each site’s own midnight at the start of 27-10-2026, Pulse derives one id per visitor per day from the IP address and browser, with a random key made for that site and that day. Five minutes after the site’s day ends, Ciphera deletes the key and keeps no copy of it, so Pulse cannot recompute that day’s ids. Requests from the same IP address and browser are one visitor and one session within a day, and a reader first seen at 23:50 is recognised for ten minutes. No visitor id is written any more.
 
@@ -409,6 +446,20 @@ public read API's — see that entry for what it does and does not cover.
   long-standing off-by-one between the headline and the daily chart.
 
 ### Removed
+
+- **The option to lock the tracking script to one version is gone.** Settings →
+  General and the install panel no longer offer it (it was called Subresource
+  Integrity). Every site gets the current script from
+  `https://js.ciphera.net/script.js`, so fixes reach your site without you
+  changing anything. A locked script already on your site stays as it was; to
+  get updates, copy the script again and replace it. If your site has a strict
+  Content Security Policy, allow `https://js.ciphera.net` by its address in
+  `script-src`.
+
+- **Traffic alerts.** Pulse no longer emails your team when a site's traffic
+  falls or rises sharply compared with recent weeks, and site settings no longer
+  show the traffic check. Alerts for uptime, for a tracking script that stops
+  sending, and for events Pulse turns away work as before.
 
 - **Small numbers are no longer hidden anywhere.** Every row and every metric
   now shows at any size, filtered or not. A shared dashboard shows the same top
@@ -921,7 +972,6 @@ internal endpoints and the schema continue to change.
 
 ---
 
-[Unreleased]: https://github.com/ciphera-net/pulse/compare/v0.13.0-alpha...HEAD
 [0.13.0-alpha]: https://github.com/ciphera-net/pulse/releases/tag/v0.13.0-alpha
 [0.12.0-alpha]: https://github.com/ciphera-net/pulse/compare/v0.11.1-alpha...v0.12.0-alpha
 [0.11.1-alpha]: https://github.com/ciphera-net/pulse/compare/v0.11.0-alpha...v0.11.1-alpha

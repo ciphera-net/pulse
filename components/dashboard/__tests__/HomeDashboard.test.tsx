@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { SWRConfig } from 'swr'
-import type { ReactNode } from 'react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { SWRConfig, useSWRConfig } from 'swr'
+import { useState, type ReactNode } from 'react'
 
 // Every render gets its OWN SWR cache (a fresh Map provider): the module-level
 // default cache would otherwise carry a site list or a deleted list from one
@@ -19,10 +19,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push, replace }),
 }))
 
+// The entry redirect's decision, set per test (null: the session has entered, or nothing is remembered).
+const lastSite = vi.hoisted(() => ({ target: null as string | null }))
 vi.mock('@/lib/last-site', () => ({
   getLastSiteId: () => null,
   markSessionEntered: () => true,
-  entryRedirectTarget: () => null,
+  entryRedirectTarget: () => lastSite.target,
 }))
 
 const listSites = vi.fn()
@@ -42,21 +44,22 @@ vi.mock('@/lib/api/sites', () => ({
   permanentDeleteSite: (...a: unknown[]) => permanentDeleteSite(...a),
 }))
 
-vi.mock('@/lib/api/billing', () => ({
-  getSubscription: vi.fn().mockResolvedValue(null),
+// The plan and the header's count are HomeDashboard.team-switch.test.tsx's (the real header and hooks run there).
+vi.mock('@/lib/swr/dashboard', () => ({
+  useSubscription: () => ({ data: { plan_id: 'free' }, error: undefined }),
 }))
 
-vi.mock('@/components/sites/FleetDeck', () => ({
-  default: ({ sites }: { sites: Array<{ id: string }> }) => (
-    <div data-testid="fleet-deck">{sites.map((s) => s.id).join(',')}</div>
-  ),
-}))
 vi.mock('@/components/sites/FleetHeader', () => ({
   default: () => <div data-testid="fleet-header" />,
 }))
+vi.mock('@/components/sites/SitesDeck', () => ({
+  default: ({ sites }: { sites: Array<{ id: string }> }) => (
+    <div data-testid="sites-deck">{sites.map((s) => s.id).join(',')}</div>
+  ),
+}))
 
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => true }))
-vi.mock('@/lib/plans', () => ({ getSitesLimitForPlan: () => null }))
+vi.mock('@/lib/plans', () => ({ siteLimitOf: () => null }))
 vi.mock('@/components/skeletons', () => ({
   SitesListSkeleton: () => <div data-testid="skeleton" />,
   useMinimumLoading: (loading: boolean) => loading,
@@ -77,6 +80,8 @@ vi.mock('@ciphera-net/facet', () => ({
 }))
 
 import HomeDashboard from '../HomeDashboard'
+import { beginTeamSwitch } from '@/lib/auth/teamSwitchPending'
+import { useSites, useDeletedSites } from '@/lib/swr/sites'
 import { toast } from '@ciphera-net/facet'
 import { resetDeferred, commitLast, undoLast } from '@/lib/hold/__tests__/facetHoldStandIn'
 
@@ -86,6 +91,7 @@ const scheduled = { id: 's2', name: 'Old Co', domain: 'old.co', deleted_at: '202
 beforeEach(() => {
   push.mockClear()
   replace.mockClear()
+  lastSite.target = null
   listSites.mockReset().mockResolvedValue([activeSite])
   listDeletedSites.mockReset().mockResolvedValue([scheduled])
   restoreSite.mockClear().mockResolvedValue(undefined)
@@ -97,20 +103,20 @@ beforeEach(() => {
 })
 
 describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
-  it('lists a site pending deletion and opens the permanent-only hold dialog from Delete Now', async () => {
+  it('lists a site pending deletion and opens the permanent-only hold dialog from Delete now', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
-    expect(screen.getByRole('dialog', { name: 'Delete Old Co forever?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
+    expect(screen.getByRole('dialog', { name: 'Delete Old Co now?' })).toBeInTheDocument()
     // permanentOnly: no secondary toggle to the soft variant.
-    expect(screen.queryByRole('button', { name: 'Delete permanently now instead' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete now, without the 7 days' })).toBeNull()
   })
 
-  it('confirming Delete Now hides the row at once and sends nothing until the window runs out', async () => {
+  it('confirming Delete now hides the row at once and sends nothing until the window runs out', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Hold to delete forever' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hold to delete now' }))
 
     await waitFor(() => expect(screen.queryByText('Old Co')).toBeNull())
     expect(permanentDeleteSite).not.toHaveBeenCalled()
@@ -122,8 +128,8 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
   it('commitLast({ keepalive: true }) passes keepalive through', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Hold to delete forever' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hold to delete now' }))
     await commitLast({ keepalive: true })
     expect(permanentDeleteSite).toHaveBeenCalledWith('s2', { keepalive: true })
   })
@@ -131,8 +137,8 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
   it('Undo restores the row and sends nothing', async () => {
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Hold to delete forever' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hold to delete now' }))
     await waitFor(() => expect(screen.queryByText('Old Co')).toBeNull())
 
     undoLast()
@@ -144,12 +150,12 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
     permanentDeleteSite.mockRejectedValueOnce(new Error('Server error'))
     render(withFreshCache(<HomeDashboard />))
     await screen.findByText('Old Co')
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Now' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Hold to delete forever' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete now' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hold to delete now' }))
     await waitFor(() => expect(screen.queryByText('Old Co')).toBeNull())
 
     await commitLast()
-    expect(toast.error).toHaveBeenCalledWith('Server error')
+    expect(toast.error).toHaveBeenCalledWith("Couldn't delete Old Co. Try again.")
     expect(await screen.findByText('Old Co')).toBeInTheDocument()
   })
 
@@ -160,12 +166,14 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
 
     await waitFor(() => expect(restoreSite).toHaveBeenCalledWith('s2'))
-    expect(toast.success).toHaveBeenCalledWith('Site restored successfully')
+    expect(toast.success).toHaveBeenCalledWith('Site restored')
     // The refresh re-reads the deleted list; it no longer carries this site.
     await waitFor(() => expect(screen.queryByText('Old Co')).toBeNull())
   })
 
   it('a soft delete confirmed elsewhere is reachable here: refreshing the SWR keys shows the newly scheduled site', async () => {
+    // Two sites, so the page stays (a team with one site and nothing scheduled opens that site instead, R124).
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
     // Nothing scheduled yet when the page first loads.
     listDeletedSites.mockResolvedValueOnce([]).mockResolvedValueOnce([scheduled])
     const { useRefreshSiteLists } = await import('@/lib/swr/sites')
@@ -190,5 +198,158 @@ describe('HomeDashboard, Scheduled for deletion (PUL-28)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'refresh elsewhere' }))
     await waitFor(() => expect(screen.getByText('Old Co')).toBeInTheDocument())
+  })
+})
+
+describe('HomeDashboard, Your Sites (R124, 24-11-2026; every team since 30-11-2026)', () => {
+  it('sends a team with one site straight to its dashboard, and never shows the list', async () => {
+    listDeletedSites.mockReset().mockResolvedValue([])
+    render(withFreshCache(<HomeDashboard />))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/s1'))
+    expect(screen.queryByTestId('sites-deck')).toBeNull()
+  })
+
+  it('keeps the page while a site waits to be deleted, with its rows and buttons', async () => {
+    render(withFreshCache(<HomeDashboard />))
+    await screen.findByTestId('sites-deck')
+    expect(replace).not.toHaveBeenCalled()
+    expect(screen.getByText('Scheduled for deletion')).toBeInTheDocument()
+    expect(screen.getByText('Old Co')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete now' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(restoreSite).toHaveBeenCalledWith('s2'))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Site restored'))
+  })
+
+  it('shows two sites as cards and sends nobody anywhere', async () => {
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
+    listDeletedSites.mockReset().mockResolvedValue([])
+    render(withFreshCache(<HomeDashboard />))
+    expect((await screen.findByTestId('sites-deck')).textContent).toBe('s1,s3')
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('holds its skeleton until both lists are in, so a one-site team never sees the list flash', async () => {
+    // The sites list answers; the deleted list has not yet.
+    listDeletedSites.mockReset().mockReturnValue(new Promise(() => {}))
+    render(withFreshCache(<HomeDashboard />))
+    await waitFor(() => expect(listSites).toHaveBeenCalled())
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('sites-deck')).toBeNull()
+    expect(replace).not.toHaveBeenCalled()
+  })
+})
+
+/** Stands in for AuthProvider.refresh's purge inside a switch: every key cleared, the mounted ones refetched. */
+function Purge() {
+  const { mutate } = useSWRConfig()
+  return <button onClick={() => void mutate(() => true, undefined, { revalidate: true })}>purge</button>
+}
+
+/**
+ * The menu's path: a site page whose sidebar has read both lists (so they are cached), then Your Sites, opened by the
+ * menu before it switches (pulse#1154).
+ */
+function SitePageThenYourSites() {
+  const [home, setHome] = useState(false)
+  useSites()
+  useDeletedSites()
+  return (
+    <>
+      <button onClick={() => setHome(true)}>your sites</button>
+      <Purge />
+      {home && <HomeDashboard />}
+    </>
+  )
+}
+
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+
+// The signal is module state: every switch a case starts is ended after it, even when an expectation failed first.
+const started: Array<() => void> = []
+const startSwitch = () => { const end = beginTeamSwitch(); started.push(end); return end }
+afterEach(() => { started.splice(0).forEach((end) => end()) })
+
+/** On the site page with both lists read, start the menu's switch and open Your Sites. Returns the switch's end. */
+async function switchFromSitePage() {
+  render(withFreshCache(<SitePageThenYourSites />))
+  await waitFor(() => expect(listDeletedSites).toHaveBeenCalled())
+  await settle()
+  const end = startSwitch()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'your sites' })) })
+  return end
+}
+
+const sitesOfB = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}`, name: `B ${i + 1}`, domain: `b${i + 1}.io` }))
+
+// 02-12-2026: the account menu passes through this page before it switches (pulse#1154), so the page renders under the
+// team being LEFT, its lists still cached. The one-site rule opened that team's only site, the switch landed on it,
+// and the reader got "This site is in <team>" with the dashboard's toast (measured on production; audit
+// Pulse/docs/audits/01-12-2026-dashboard-error-after-team-switch.md, "02-12"). Each case below fails without the gate.
+describe('HomeDashboard while the account menu switches teams (02-12-2026)', () => {
+  it('opens no site from the lists of the team being left', async () => {
+    listDeletedSites.mockReset().mockResolvedValue([])
+    const end = await switchFromSitePage()
+    expect(screen.getByTestId('sites-deck').textContent).toBe('s1')
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+
+    // Control: the same lists with no switch under way are a one-site team's, sent to its site.
+    act(() => end())
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/s1'))
+  })
+
+  it('lands on the new team\'s list: the switch clears the old lists before it ends', async () => {
+    listDeletedSites.mockReset().mockResolvedValue([])
+    const end = await switchFromSitePage()
+
+    listSites.mockReset().mockResolvedValue(sitesOfB(2))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'purge' })) })
+    act(() => end())
+
+    await waitFor(() => expect(screen.getByTestId('sites-deck').textContent).toBe('b1,b2'))
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('a new team with one site still opens it, once its own lists are in', async () => {
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
+    listDeletedSites.mockReset().mockResolvedValue([])
+    const end = await switchFromSitePage()
+
+    listSites.mockReset().mockResolvedValue(sitesOfB(1))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'purge' })) })
+    act(() => end())
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/b1'))
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('makes no entry redirect from the team being left either; it decides once the switch has ended', async () => {
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
+    listDeletedSites.mockReset().mockResolvedValue([])
+    lastSite.target = 's1'
+    const end = await switchFromSitePage()
+    await settle()
+    expect(replace).not.toHaveBeenCalled()
+
+    // Control: decided when the switch ends (in the app the cache is cleared first, so on the new team's list).
+    act(() => end())
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/s1'))
+  })
+
+  it('opened before any list was read, it holds its skeleton through the switch and then shows the list', async () => {
+    listSites.mockReset().mockResolvedValue([activeSite, { id: 's3', name: 'Beta', domain: 'beta.io' }])
+    listDeletedSites.mockReset().mockResolvedValue([])
+    const end = startSwitch()
+    render(withFreshCache(<HomeDashboard />))
+    await waitFor(() => expect(listDeletedSites).toHaveBeenCalled())
+    await settle()
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument()
+
+    // A switch that ends without clearing anything (it failed) must not leave the skeleton behind.
+    act(() => end())
+    expect((await screen.findByTestId('sites-deck')).textContent).toBe('s1,s3')
+    expect(replace).not.toHaveBeenCalled()
   })
 })

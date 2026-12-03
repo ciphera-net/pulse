@@ -5,16 +5,21 @@ import type { ImportedProvenance } from '@/lib/api/stats'
 import type { ImportedDimension } from '@/lib/import/source-display'
 import { useMemo, useState } from 'react'
 import { getBrowserIcon, getOSIcon, getDeviceIcon } from '@/lib/utils/icons'
+import { mergeSameRows } from '@/lib/dashboard/sameRows'
+import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { Monitor } from '@phosphor-icons/react'
 import { DeviceMobile } from '@phosphor-icons/react'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { CardFooter, FRAME_CARD, FRAME_CARD_BODY, useDashboardFrame } from '@/lib/dashboard/frame'
 import { useFullDimensionList, type FullListKind } from '@/lib/swr/dashboard'
 import { type DimensionFilter } from '@/lib/filters'
-import { MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/components/dashboard/MetricRowStat'
+import { DIMENSION_ROW, MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/components/dashboard/MetricRowStat'
 import { DimensionInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
-import { Switcher } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
+import { SortHead, VISITORS_COLUMN, VISITORS_DESC, byVisitors, sortRows, type Sort } from '@/components/dashboard/SortHead'
 
 interface TechSpecsProps {
   browsers: Array<{ browser: string; pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null }>
@@ -64,20 +69,22 @@ const RAW_NAME_KEY: Record<Tab, keyof RawTechRow> = {
   screens: 'screen_resolution',
 }
 
-function capitalize(s: string): string {
-  if (!s) return s
-  // Preserve intentional casing (e.g. macOS, iOS, webOS, ChromeOS, FreeBSD)
-  if (s !== s.toLowerCase() && s !== s.toUpperCase()) return s
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
 const LIMIT = 7
 
 const TAB_TO_DIMENSION: Record<string, string> = { browsers: 'browser', os: 'os', devices: 'device', screens: 'screen_resolution' }
 
+/** What a row of a tab reads: its name with a capital, its own casing kept ("iOS"), as every page names it (lib/dimensions/valueName.ts). */
+const rowName = (tab: Tab, name: string) => dimensionValueName(TAB_TO_DIMENSION[tab], name)
+
 export default function TechSpecs({ browsers, os, devices, screenResolutions, collectDeviceInfo = true, collectScreenResolution = true, siteId, dateRange, totals, filters, memberFeatures = true, onFilter, live = false, liveMinutes, importedCards }: TechSpecsProps) {
+  const frame = useDashboardFrame()
   const [activeTab, setActiveTab] = useState<Tab>('browsers')
-  type TechItem = { name: string; pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null; icon: React.ReactNode }
+  // In the frame the column's name sorts the rows, high to low and low to high (the Pages tab's device, R41).
+  const [sort, setSort] = useState<Sort<'visitors'>>(VISITORS_DESC)
+  // `names`: a row made of several stored names that read the same (lib/dashboard/sameRows.ts), what a press filters by.
+  type TechItem = { name: string; names?: string[]; pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null; icon: React.ReactNode }
+  // A row reads its name with a capital (rowName). Stored names that read the same (`mobile` beside `Mobile`) are one row.
+  const sameRows = (items: TechItem[], tab: Tab) => mergeSameRows(items, (item) => rowName(tab, item.name), (parts) => (parts.length > 1 ? { names: parts.map((part) => part.name) } : {}))
 
 
   // Filter out "Unknown" entries that result from disabled collection
@@ -111,18 +118,15 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
     return false
   }
 
-  const getDisabledMessage = () => {
-    if (!collectDeviceInfo && (activeTab === 'browsers' || activeTab === 'os' || activeTab === 'devices')) {
-      return 'Device info collection is disabled in site settings'
-    }
-    if (!collectScreenResolution && activeTab === 'screens') {
-      return 'Screen resolution collection is disabled in site settings'
-    }
-    return 'No data available'
-  }
+  // What is not collected for this site, in Pulse's one empty state (R57, 16-11-2026). The switches behind it left
+  // settings by ruling (R2) and their stored values stay, so the block says what is off and offers no setting.
+  const offState = (): { title: string; description: string } =>
+    activeTab === 'screens'
+      ? { title: 'Screen sizes are off', description: 'This site does not collect them.' }
+      : { title: 'Browsers and devices are off', description: 'This site does not collect browsers, operating systems or devices.' }
 
   const rawData = getRawData()
-  const data = filterUnknown(rawData)
+  const data = sameRows(filterUnknown(rawData) as TechItem[], activeTab)
   const hasData = data && data.length > 0
 
   // The dashboard fan-out carries only the top 10 per dimension — when the
@@ -141,54 +145,51 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
         : activeTab === 'os' ? getOSIcon(name)
           : activeTab === 'devices' ? getDeviceIcon(name)
             : <Monitor className="text-neutral-500" />
-    return filterUnknown((fullRaw ?? []).map(row => {
+    return sameRows(filterUnknown((fullRaw ?? []).map(row => {
       const name = (row[nameKey] as string) ?? ''
       return { name, pageviews: row.pageviews, visitors: row.visitors, bounce_rate: row.bounce_rate, avg_duration: row.avg_duration, icon: iconFor(name) }
-    }))
+    })) as TechItem[], activeTab)
   }, [fullRaw, activeTab])
 
   // Gate on wantsFullList: stale hook-state from another range must never
   // outrank the fan-out rows (the frozen-blocks bug, 01-09-2026).
-  const allData = wantsFullList && fullRaw && fullData.length >= data.length ? fullData : data
+  const fetched = wantsFullList && fullRaw && fullData.length >= data.length ? fullData : data
+  // Sorted before paging, so a page is a slice of the asked order. Ties keep the server's order; the bars still
+  // measure against the largest row, whatever the order.
+  const allData = frame ? sortRows(fetched, sort, byVisitors) : fetched
   const pageCount = Math.max(1, Math.ceil(allData.length / LIMIT))
   // Page state keys on the context: a tab/filter/range change reads as page 1,
-  // and a shrinking list clamps at read time.
-  const [page, setPage] = useCardPage(`${activeTab}|${filters ?? ''}|${dateRange?.start}|${dateRange?.end}|${liveMinutes ?? ''}`, pageCount)
+  // and a shrinking list clamps at read time. In the frame a new order does too.
+  const [page, setPage] = useCardPage(`${activeTab}|${filters ?? ''}|${dateRange?.start}|${dateRange?.end}|${liveMinutes ?? ''}${frame ? `|${sort.key}:${sort.dir}` : ''}`, pageCount)
 
   const displayedData = hasData ? allData.slice((page - 1) * LIMIT, page * LIMIT) : []
   const emptySlots = Math.max(0, LIMIT - displayedData.length)
 
   return (
-    <div data-tour="dimension-card" data-tour-card="tech" className="bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0">
+    <div data-tour="dimension-card" data-tour-card="tech" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
       <div className="flex items-center justify-between mb-4">
-        {/* One Facet Switcher for every dimension card (owner pick C0, 06-09-2026);
-            the overflow wrapper keeps a narrow card scrollable, as the tab row was. */}
-        <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-          <Switcher
-            size="sm"
-            tone="solid"
-            aria-label="Technology view"
-            options={[
-              { value: 'browsers', label: 'Browsers' },
-              { value: 'os', label: 'OS' },
-              { value: 'devices', label: 'Devices' },
-              { value: 'screens', label: 'Screens' },
-            ]}
-            value={activeTab}
-            onChange={(v) => setActiveTab(v as Tab)}
-          />
-        </div>
+        {/* One Facet Switcher for every dimension card (pick C0, 06-09-2026), or one menu tab where the strip does
+            not fit (BlockTabs, R163). */}
+        <BlockTabs
+          aria-label="Technology view"
+          tabs={[
+            { value: 'browsers', label: 'Browsers' },
+            { value: 'os', label: 'OS' },
+            { value: 'devices', label: 'Devices' },
+            { value: 'screens', label: 'Screens' },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
         <DimensionInfoTip tab={activeTab} className="ms-2 me-auto" />
         <div className="flex min-w-0 shrink items-center gap-1.5">
-          <MetricUnitLabel />
+          {frame ? <SortHead columns={VISITORS_COLUMN} sort={sort} onSort={setSort} /> : <MetricUnitLabel />}
         </div>
       </div>
 
-      <div className="flex-1 min-h-[270px]">
+      <div className={frame ? FRAME_CARD_BODY : 'flex-1 min-h-[270px]'}>
         {isTabDisabled() ? (
-          <div className="h-full flex flex-col items-center justify-center text-center px-4">
-            <p className="text-neutral-400 text-sm">{getDisabledMessage()}</p>
-          </div>
+          <EmptyState icon={<DeviceMobile />} {...offState()} className="h-full py-6" />
         ) : hasData ? (
           <CascadeGroup flipKey={`${activeTab}-${page}`} className="space-y-2">
             {displayedData.map((item, i) => {
@@ -199,13 +200,13 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
               return (
                 <CascadeRow key={item.name} index={i}>
                   <Row
-                    {...(canFilter ? { type: 'button' as const, onClick: () => canFilter && onFilter({ dimension: dim, operator: 'is', values: [item.name] }) } : {})}
-                    className={`interactive-row w-full text-left relative overflow-hidden flex items-center justify-between h-9 group rounded-none px-2 -mx-2${canFilter ? ' cursor-pointer' : ''}`}
+                    {...(canFilter ? { type: 'button' as const, onClick: () => canFilter && onFilter({ dimension: dim, operator: 'is', values: item.names ?? [item.name] }) } : {})}
+                    className={`interactive-row ${DIMENSION_ROW}${canFilter ? ' cursor-pointer' : ''}`}
                   >
                     <RowBar width={barWidth} index={i} />
                     <div className="relative flex-1 truncate text-white flex items-center gap-3">
                       {item.icon && <span className="text-lg">{item.icon}</span>}
-                      <span className="truncate">{capitalize(item.name)}</span>
+                      <span className="truncate">{rowName(activeTab, item.name)}</span>
                     </div>
                     <MetricRowStat row={item} totals={totals} />
                   </Row>
@@ -218,21 +219,18 @@ export default function TechSpecs({ browsers, os, devices, screenResolutions, co
           </CascadeGroup>
         ) : (
           <CardEmptyState
-              live={live}
+            live={live}
             icon={<DeviceMobile />}
-            title="No devices detected yet"
-            description="Browser, OS, and screen data appears automatically as visitors arrive. No extra setup needed."
-            action={{
-                label: 'Install tracking script',
-                href: '/settings/site/general',
-                onClick: () => sessionStorage.setItem('pulse_active_site', siteId),
-              }}
+            kind="visits"
+            fresh="Your visitors' browsers and devices are listed here."
           />
         )}
       </div>
 
-      <ImportedCardNote card={importedCards?.[TAB_DIMENSION[activeTab]]} dimension={TAB_DIMENSION[activeTab]} />
-      <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label={activeTab} />
+      <CardFooter>
+        <ImportedCardNote card={importedCards?.[TAB_DIMENSION[activeTab]]} dimension={TAB_DIMENSION[activeTab]} />
+        <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label={activeTab} />
+      </CardFooter>
     </div>
   )
 }
