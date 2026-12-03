@@ -1,3 +1,4 @@
+import { formatDateShortUTC } from '@/lib/utils/formatDate'
 import { describe, expect, it } from 'vitest'
 import {
   parseActiveMetrics,
@@ -75,8 +76,22 @@ describe('rollupSeries', () => {
   it('monthly buckets on the 1st', () => {
     const out = rollupSeries([...daily, day('2026-07-30', 5, 500, 2.0)], 'monthly')
     expect(out).toHaveLength(2)
-    expect(out[0].date.getMonth()).toBe(6) // July
+    expect(out[0].date.getUTCMonth()).toBe(6) // July
     expect(out[1].clicks).toBe(6)
+  })
+
+  // 03-12-2026 (S-F1): a day's Date is its UTC midnight, so the chart's UTC axis and card name the day Google named,
+  // wherever the reader is. It was local midnight, the day before in UTC east of UTC: every date read a day early in
+  // Europe. This file also runs at UTC+14 (test:tz-positive), where local midnight is the previous day in UTC.
+  it('names each bucket by the day Google named, wherever the reader is', () => {
+    const out = rollupSeries([day('2026-12-01', 1, 10, 3.0), day('2026-12-07', 1, 10, 3.0)], 'daily')
+    expect(out[0].date.toISOString()).toBe('2026-12-01T00:00:00.000Z')
+    expect(formatDateShortUTC(out[0].date).startsWith('01/12')).toBe(true)
+    // Weekly: Tue 01-12 belongs to the week of Mon 30-11, Mon 07-12 starts its own.
+    const weeks = rollupSeries([day('2026-12-01', 1, 10, 3.0), day('2026-12-07', 2, 10, 3.0)], 'weekly')
+    expect(weeks.map((w) => w.date.toISOString().slice(0, 10))).toEqual(['2026-11-30', '2026-12-07'])
+    // Monthly: the 1st, in UTC.
+    expect(rollupSeries([day('2026-12-31', 1, 10, 3.0)], 'monthly')[0].date.toISOString()).toBe('2026-12-01T00:00:00.000Z')
   })
 
   it('a bucket with no position days stays null — never 0', () => {

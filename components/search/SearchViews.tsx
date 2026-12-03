@@ -7,9 +7,10 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { CaretDown, MagnifyingGlass, FileText, GlobeHemisphereWest, Monitor, CalendarBlank, Target } from '@phosphor-icons/react'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { cn } from '@/lib/utils'
-import { useGSCTopQueries, useGSCTopPages, useGSCDailyTotals } from '@/lib/swr/dashboard'
+import { useGSCTopQueries, useGSCTopPages, useGSCDailyTotals, useGSCQueryPages } from '@/lib/swr/dashboard'
 import { SegmentedControl } from '@ciphera-net/facet'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { ErrorCard } from '@/components/ui/ErrorCard'
 import { NewQueriesChip } from './NewQueriesChip'
 import { QueryExpansion, PageExpansion } from './SearchExpansion'
 import { CountriesView, DevicesView, OpportunitiesView } from './SearchSimpleViews'
@@ -19,6 +20,8 @@ import {
   StandardHeader,
   Pagination,
   ViewBody,
+  useClampPage,
+  ViewSkeleton,
   stripProtocol,
   parseSort,
   serializeSort,
@@ -170,6 +173,38 @@ function ExpandableRows({
   )
 }
 
+/**
+ * A search opened that is not on the list's page in view: one picked from the new searches, which are rarely among
+ * the first rows by clicks, or one an address names. It opens above the list with its figures summed from its pages
+ * (03-12-2026, S-F6: the pick opened nothing unless the search was on the page in view).
+ */
+function PickedQuery({ siteId, dateRange, query, toggleExpand }: RangeProps & { query: string; toggleExpand: (key: string) => void }) {
+  const { data, error, mutate } = useGSCQueryPages(siteId, query, dateRange.start, dateRange.end)
+  if (!data && error) {
+    return (
+      <div className="border-b border-border" data-search-picked="">
+        <ErrorCard title="Couldn't load this search" description={query} onRetry={() => { void mutate() }} className="py-6" />
+      </div>
+    )
+  }
+  if (!data) return <ViewSkeleton rows={1} />
+  const pages = data.pages ?? []
+  const clicks = pages.reduce((n, p) => n + p.clicks, 0)
+  const impressions = pages.reduce((n, p) => n + p.impressions, 0)
+  const position = impressions > 0 ? pages.reduce((n, p) => n + p.position * p.impressions, 0) / impressions : 0
+  return (
+    <div className="border-b border-border" data-search-picked="">
+      <div className="px-3 pt-2 text-[11px] text-neutral-500">Picked search</div>
+      <ExpandableRows
+        rows={[{ key: query, label: query, title: query, clicks, impressions, ctr: impressions > 0 ? clicks / impressions : 0, position }]}
+        expand={query}
+        toggleExpand={toggleExpand}
+        renderExpansion={(row) => <QueryExpansion siteId={siteId} start={dateRange.start} end={dateRange.end} query={row.key} />}
+      />
+    </div>
+  )
+}
+
 function QueriesView({ siteId, dateRange, page, setPage, expand, toggleExpand, sort, onSort }: ExpandableProps) {
   const sorted = sort != null
   const { data, error, isLoading, mutate } = useGSCTopQueries(
@@ -182,8 +217,12 @@ function QueriesView({ siteId, dateRange, page, setPage, expand, toggleExpand, s
   }))
   const rows = sorted ? sortRows(allRows, sort).slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : allRows
   const total = data?.total ?? 0
+  useClampPage(page, PAGE_SIZE, sorted ? Math.min(total, SORT_FETCH) : total, !!data && !error, setPage)
+  const picked = expand && data && !rows.some((r) => r.key === expand) ? expand : null
   return (
     <>
+      {/* Keyed by the search: its read keeps the previous answer while loading, which must never sit under another name. */}
+      {picked && <PickedQuery key={picked} siteId={siteId} dateRange={dateRange} query={picked} toggleExpand={toggleExpand} />}
       <StandardHeader label="Query" sort={sort} onSort={onSort} term="search_row_tables" />
       <ViewBody
         isLoading={isLoading}
@@ -222,6 +261,7 @@ function PagesView({ siteId, dateRange, page, setPage, expand, toggleExpand, sor
   }))
   const rows = sorted ? sortRows(allRows, sort).slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : allRows
   const total = data?.total ?? 0
+  useClampPage(page, PAGE_SIZE, sorted ? Math.min(total, SORT_FETCH) : total, !!data && !error, setPage)
   return (
     <>
       <StandardHeader label="Page" sort={sort} onSort={onSort} term="search_row_tables" />
@@ -274,6 +314,7 @@ function DaysView({ siteId, dateRange, page, setPage, sort, onSort }: DaysProps)
     return sortRows(base, sort)
   }, [data, sort])
 
+  useClampPage(page, PAGE_SIZE, rows.length, !!data && !error, setPage)
   const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
   const maxImpr = Math.max(...rows.map((r) => r.impressions), 0)
 
@@ -327,7 +368,8 @@ export default function SearchViews({ siteId, dateRange }: RangeProps) {
   const sort = parseSort(searchParams.get('s'))
 
   const setView = useCallback((v: View) => updateParams({ view: v === 'queries' ? null : v, p: null, expand: null }), [updateParams])
-  const setPage = useCallback((p: number) => updateParams({ p: p <= 0 ? null : String(p) }), [updateParams])
+  // A new page closes the opened row: a row opened on one page would otherwise pin itself above the next (PickedQuery).
+  const setPage = useCallback((p: number) => updateParams({ p: p <= 0 ? null : String(p), expand: null }), [updateParams])
   const toggleExpand = useCallback((key: string) => updateParams({ expand: expand === key ? null : key }), [updateParams, expand])
   const pickNewQuery = useCallback((query: string) => updateParams({ view: null, expand: query, p: null }), [updateParams])
 

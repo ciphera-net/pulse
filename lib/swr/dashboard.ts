@@ -1149,7 +1149,8 @@ export function useBingOverview(siteId: string, start: string, end: string) {
   const { data: status } = useBingStatus(siteId)
   return useSiteSWR<{ overview: BingOverview; date_basis: BingDateBasis }>(
     siteId, 'demo',
-    (siteKey) => status?.connected ? ['bing-overview', siteKey, start, end] : null,
+    // The dates too, as every Google read waits for them (03-12-2026, S-F5): they are '' until the period resolves.
+    (siteKey) => status?.connected && start && end ? ['bing-overview', siteKey, start, end] : null,
     (ref) => getBingOverview(ref, start, end),
     { ...dashboardSWRConfig, keepPreviousData: true }
   )
@@ -1160,7 +1161,7 @@ export function useBingDailyTotals(siteId: string, start: string, end: string) {
   const { data: status } = useBingStatus(siteId)
   return useSiteSWR<{ daily_totals: BingDailyRow[]; date_basis: BingDateBasis }>(
     siteId, 'demo',
-    (siteKey) => status?.connected ? ['bing-daily-totals', siteKey, start, end] : null,
+    (siteKey) => status?.connected && start && end ? ['bing-daily-totals', siteKey, start, end] : null,
     (ref) => getBingDailyTotals(ref, start, end),
     { ...dashboardSWRConfig, keepPreviousData: true }
   )

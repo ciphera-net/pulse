@@ -13,7 +13,7 @@ import { AnimatedNumber } from '@/components/ui/animated-number'
 import { CompactNumber } from '@/components/ui/compact-number'
 import { AreaChart, Area, Grid, YAxis, ChartTooltip } from '@/components/ui/area-chart'
 import { ChartStack, ChartStackAxis, useChartStack, STRIP_INK, STRIP_MARKER } from '@/components/ui/chart-stack'
-import { guardedPctChange, type PctChangeResult } from '@/lib/utils/pctChange'
+import { guardedPctChange, guardedPointChange, type PctChangeResult } from '@/lib/utils/pctChange'
 import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
 import { cn } from '@/lib/utils'
 import { TERMS } from '@/lib/dashboard/terms'
@@ -65,17 +65,35 @@ interface InstrumentPanelProps {
 }
 
 // ─── Deltas (same guarded language as the dashboard KPIs) ────────
+//
+// A count moves in percent, a rate in points and a position in places (03-12-2026, S-F8): a click rate from 2.0% to
+// 2.2% read "up 10%" and a position from 10 to 9 "down 10%". A position's change counts the places gained, so it is
+// up and green when the position's number falls, as the opened search's "4.2 → 6.4 ↓ 2.2" already said.
 
-function DeltaBadge({ change, invert = false }: { change: PctChangeResult; invert?: boolean }) {
-  if (!change || change.type !== 'pct') return null
+/** A row's change: a percent for a count, points for the click rate, places for the position. */
+export type RowDelta = PctChangeResult | { type: 'places'; value: number }
+
+/** The places a position gained (previous minus current, to one decimal); null when either side has no position or
+ *  the period before had too few impressions to compare (the same guard as the other rows). */
+export function guardedPlacesChange(current: number, previous: number, previousBase: number, minBase = 10): RowDelta {
+  if (previousBase < minBase || !(current > 0) || !(previous > 0)) return null
+  return { type: 'places', value: Math.round((previous - current) * 10) / 10 || 0 }
+}
+
+const DELTA_UNIT = { pct: '%', pp: 'pp', places: '' } as const
+
+function DeltaBadge({ change }: { change: RowDelta }) {
+  if (!change || change.type === 'new') return null
+  const unit = DELTA_UNIT[change.type]
+  const size = (v: number) => (change.type === 'pct' ? String(Math.abs(v)) : Math.abs(v).toFixed(1))
   if (change.value === 0) {
-    return <span className="text-xs tabular-nums text-neutral-500">0%</span>
+    return <span className="text-xs tabular-nums text-neutral-500">{`${size(0)}${unit}`}</span>
   }
+  // Up is better for every row: a position's change already counts the places it gained.
   const up = change.value > 0
-  const good = invert ? !up : up
   return (
-    <span className={`text-xs font-medium tabular-nums ${good ? 'text-green-400' : 'text-red-400'}`}>
-      {up ? '↑' : '↓'} {Math.abs(change.value)}%
+    <span className={`text-xs font-medium tabular-nums ${up ? 'text-green-400' : 'text-red-400'}`}>
+      {up ? '↑' : '↓'} {size(change.value)}{unit}
     </span>
   )
 }
@@ -179,7 +197,7 @@ function Strip({ series, metric, dashedTail }: { series: SeriesPoint[]; metric: 
 export interface InstrumentRow {
   key: MetricKey
   value: number
-  delta: PctChangeResult
+  delta: RowDelta
 }
 
 // * The rail row is a toggle <button> (Show / active), so its explanation
@@ -250,7 +268,6 @@ export function InstrumentCore({
 
         {rows.map(({ key, value, delta }, rowIndex) => {
           const isOn = active.includes(key)
-          const invert = key === 'position'
           const term = termFor?.(key)
           // The first rail cell is the stack's measured rail — one is enough.
           const railProps = rowIndex === 0 ? { 'data-chart-stack-rail': '' } : {}
@@ -311,7 +328,7 @@ export function InstrumentCore({
                     className="mt-0.5 text-xl font-semibold tabular-nums text-white"
                   />
                 )}
-                <DeltaBadge change={delta} invert={invert} />
+                <DeltaBadge change={delta} />
                 {term && (
                   <span id={`search-def-${key}`} className="sr-only">
                     {TERMS[term]?.definition}
@@ -401,11 +418,14 @@ export default function InstrumentPanel({ siteId, dateRange, overview, granulari
   const rows: InstrumentRow[] = METRIC_ORDER.map((key) => {
     const value = overviewValue(overview, key)
     const prev = overviewPrev(overview, key)
-    return {
-      key,
-      value,
-      delta: guardedPctChange(value, prev, key === 'clicks' || key === 'impressions' ? prev : overview.prev_impressions),
-    }
+    // The rates and the position compare only with enough impressions before; the counts with enough of themselves.
+    const delta: RowDelta =
+      key === 'ctr'
+        ? guardedPointChange(value * 100, prev * 100, overview.prev_impressions)
+        : key === 'position'
+          ? guardedPlacesChange(value, prev, overview.prev_impressions)
+          : guardedPctChange(value, prev, prev)
+    return { key, value, delta }
   })
 
   return (

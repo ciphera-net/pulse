@@ -6,7 +6,12 @@ import { formatCompactNumber } from '@/lib/utils/format'
 // the ?m= URL grammar for which are plotted, and the granularity rollup that
 // turns the daily series into weekly/monthly buckets. Dates here are plain
 // YYYY-MM-DD strings bucketed by Google in the property's own reporting
-// timezone — rolling them up is pure date-string math, no timezone resolution.
+// timezone, so rolling them up is calendar math with no timezone in it: a day's
+// Date is that day's UTC MIDNIGHT and every getter on it is a UTC one, as the
+// chart's axis and card read it (formatDateShortUTC). Until 03-12-2026 it was
+// LOCAL midnight, which east of UTC is the previous day in UTC: every date on
+// the chart read one day early across Europe (S-F1 in
+// Pulse/docs/plans/03-12-2026-search-page-overhaul-plan.md).
 // ---------------------------------------------------------------------------
 
 export type MetricKey = 'clicks' | 'impressions' | 'ctr' | 'position'
@@ -80,18 +85,21 @@ export interface SeriesPoint {
   position: number | null
 }
 
-const dayDate = (isoDate: string) => new Date(isoDate + 'T00:00:00')
+/** A Search day's Date: its UTC midnight (see the header). */
+export const dayDate = (isoDate: string) => new Date(isoDate + 'T00:00:00Z')
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
 
 function bucketStart(isoDate: string, g: Granularity): string {
   if (g === 'daily') return isoDate
   const d = dayDate(isoDate)
   if (g === 'monthly') {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
+    return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-01`
   }
-  // * Weekly buckets start on Monday (getDay(): Sun=0 … Sat=6).
-  const offset = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - offset)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  // * Weekly buckets start on Monday (getUTCDay(): Sun=0 … Sat=6).
+  const offset = (d.getUTCDay() + 6) % 7
+  d.setUTCDate(d.getUTCDate() - offset)
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
 }
 
 // * Sums are exact; CTR is recomputed from the sums (never averaged); position
