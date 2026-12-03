@@ -45,7 +45,10 @@ import { Marks, nameOf, Place, ROW, Source, VisitorName } from './parts'
 //   1180 px        and Source
 // Beside the panel (R121, R122) the list keeps Place, Device and Source in narrower columns, and Events and Visits step
 // out (the panel counts both): Place 112 px and Device 56 from 700 px of list, Source 136 from 760 (a source's whole
-// name: duckduckgo.com needs 109 px of text), Pages 48, 12 px between. The name takes two parts of the room left to
+// name: duckduckgo.com needs 109 px of text), Pages 48, 12 px between. From 808 px of list (760 and Place's 48 more,
+// so the name keeps the room Source left it; the list beside the folded panel at a 1440 px window is 1122) Place takes
+// 160 px: measured on production 02-12-2026, 112 px showed whole the city of 96% of 30 days' visits and 160 px shows
+// 99.5% (Frankfurt am Main, the most common long one, is 118 px of text after the flag and its gap, 24 px). The name takes two parts of the room left to
 // their day's one and never less than the widest name needs, 212 px ("Thoughtful Cartographer" is 158 px of 14 px Geist,
 // the widest of the 1,024 the pseudonyms make, with its caret and avatar), so the panel narrows their day, never a name.
 // A number column alone has two sets of classes: `on` when it is the phone's pick, `off` when it is not. Written out
@@ -85,7 +88,7 @@ const LAYOUT = {
   },
   beside: {
     name: 'flex-[2] min-w-[212px]',
-    place: 'ml-3 hidden w-28 shrink-0 cq-[700px]:block',
+    place: 'ml-3 hidden w-28 shrink-0 cq-[700px]:block cq-[808px]:w-40',
     device: 'ml-3 hidden w-14 shrink-0 cq-[700px]:block',
     source: 'ml-3 hidden w-[136px] shrink-0 cq-[760px]:block',
     way: `${WAY} ml-3`,

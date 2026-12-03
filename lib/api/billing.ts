@@ -84,6 +84,43 @@ export interface SubscriptionDetails {
   pending_limit?: number
   pending_interval?: string
   payment_failed_at?: string
+  /** The price agreed with this team, when its subscription was created by accepting an offer: what its first period
+   *  cost and what each renewal costs. Absent at the price list. */
+  agreed_price?: AgreedPrice | null
+}
+
+/** An accepted offer's prices, in EUR cents (each with Belgian VAT and without, as the catalog carries them). */
+export interface AgreedPrice {
+  offer_id: string
+  first: CatalogPrice
+  renewal: CatalogPrice
+  /** The price list's price when the offer was made; null for a size the list does not hold. */
+  list: CatalogPrice | null
+  /** True while the team's last payment is the one that accepted the offer, so it is in the period its first price
+   *  paid for; false from the first renewal on. */
+  first_period: boolean
+}
+
+/** An open offer made to this team (GET /api/billing/offer): a plan, size and interval at a first-period price and a
+ *  renewal price, accepted at checkout until `accept_by` (a calendar date, "YYYY-MM-DD", inclusive). */
+export interface BillingOffer {
+  id: string
+  plan_id: string
+  event_limit: number
+  billing_interval: 'month' | 'year'
+  first: CatalogPrice
+  renewal: CatalogPrice
+  list: CatalogPrice | null
+  accept_by: string
+  status: string
+  expired: boolean
+  created_at: string
+}
+
+/** The team's open offer, or null when it has none (or its last day to accept has passed). */
+export async function getBillingOffer(): Promise<BillingOffer | null> {
+  const res = await apiRequest<{ offer: BillingOffer | null }>('/api/billing/offer')
+  return res.offer ?? null
 }
 
 export async function getSubscription(): Promise<SubscriptionDetails> {
@@ -193,8 +230,12 @@ export interface CreateCheckoutParams {
   postal_code: string
   /** Which surface started this checkout — the server maps it to Mollie's
    *  redirect/cancel URLs (a closed enum server-side, never a URL). Absent
-   *  means the onboarding wizard, the historical default. */
-  return_to?: 'setup' | 'switch'
+   *  means the onboarding wizard, the historical default. "billing" returns to
+   *  Settings → Billing, where an offer is accepted. */
+  return_to?: 'setup' | 'switch' | 'billing'
+  /** Accepts an open offer made to this team: the first payment charges its first price. plan_id, interval and limit
+   *  must be the offer's. */
+  offer_id?: string
 }
 
 export async function createCheckoutSession(params: CreateCheckoutParams): Promise<{ url: string }> {
@@ -273,6 +314,8 @@ export interface CalculateVATParams {
   limit: number
   country: string
   vat_id?: string
+  /** Prices the estimate at an open offer made to this team (its first price), as its checkout charges it. */
+  offer_id?: string
 }
 
 export async function calculateVAT(params: CalculateVATParams, signal?: AbortSignal): Promise<VATResult> {

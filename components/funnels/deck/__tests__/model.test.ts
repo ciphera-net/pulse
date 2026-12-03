@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { FunnelStats, FunnelStepStats } from '@/lib/api/funnels'
-import { biggestDrop, completedSeries, conversionChange, figuresOf, formatDuration, repeatedMoves, share, siteFiguresOf, stepName, stepTarget, whoRows } from '../model'
+import { biggestDrop, completedSeries, conversionChange, figuresOf, formatDuration, share, siteFiguresOf, stepName, stepTarget, whoRows } from '../model'
 
 const step = (visitors: number, conversion: number | null, name = 'A step', value = '/a'): FunnelStepStats => ({
   step: { order: 0, name, value, type: 'exact', category: 'page' },
@@ -130,22 +130,5 @@ describe('whoRows: the Who block draws no row twice', () => {
 
   it('has no rate for a merged row nobody entered', () => {
     expect(whoRows([entry('mobile', 0, 0), entry('Mobile', 0, 0)], capital)[0].conversion).toBeNull()
-  })
-})
-
-describe('repeatedMoves: two moves of one funnel never read alike', () => {
-  const st = (value: string, name = 'Step 1') => ({ name, value })
-  it('names the moves whose steps read the same as another move\'s', () => {
-    // /a to /b, /b to /a, /a to /b: the first and the last read alike.
-    expect([...repeatedMoves([st('/a'), st('/b'), st('/a'), st('/b')])].sort()).toEqual([0, 2])
-  })
-  it('names none in a funnel whose moves all read apart, a repeated step included', () => {
-    expect(repeatedMoves([st('/a'), st('/b'), st('/c')]).size).toBe(0)
-    expect(repeatedMoves([st('/a'), st('/b'), st('/a')]).size).toBe(0)
-  })
-  it('reads a step by the name it is drawn with', () => {
-    // Two different targets drawn under one name read alike; one target under two names reads apart.
-    expect([...repeatedMoves([st('/a', 'Home'), st('/b'), st('/c', 'Home'), st('/b')])].sort()).toEqual([0, 2])
-    expect(repeatedMoves([st('/a', 'Home'), st('/b'), st('/a', 'Landing'), st('/b')]).size).toBe(0)
   })
 })

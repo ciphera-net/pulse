@@ -29,6 +29,9 @@ let mockTeamState: 'alone' | 'team' | null = 'team'
 vi.mock('@/lib/hooks/useTeamState', () => ({ useTeamState: () => mockTeamState }))
 
 vi.mock('@/lib/api/billing', () => ({
+  // No offer unless a test sets one (PUL-105).
+  getBillingOffer: vi.fn().mockResolvedValue(null),
+  getSubscription: vi.fn(),
   updatePaymentMethod: vi.fn(),
   getPaymentMethodUpdate: vi.fn(),
   cancelSubscription: vi.fn(),
@@ -168,6 +171,8 @@ beforeEach(() => {
   vi.mocked(billingApi.getPaymentMethodUpdate).mockReset()
   vi.mocked(billingApi.updateBillingSettings).mockReset()
   vi.mocked(billingApi.downloadInvoicePDF).mockReset()
+  vi.mocked(billingApi.getBillingOffer).mockReset().mockResolvedValue(null)
+  vi.mocked(billingApi.getSubscription).mockReset()
   vi.mocked(toast.success).mockClear()
   vi.mocked(toast.error).mockClear()
   vi.mocked(toast.warning).mockClear()
@@ -755,11 +760,124 @@ describe('Invoices (R24 rows)', () => {
 
 describe('the words in the source', () => {
   it('carry no em or en dash and no three-dot ellipsis outside comments', () => {
-    for (const file of ['BillingPage.tsx', 'BillingDetailsSection.tsx', 'InvoicesSection.tsx', 'PaymentMethodDialog.tsx', 'CancelPlanDialog.tsx', 'planState.ts']) {
+    for (const file of ['BillingPage.tsx', 'BillingDetailsSection.tsx', 'InvoicesSection.tsx', 'PaymentMethodDialog.tsx', 'CancelPlanDialog.tsx', 'planState.ts', 'offer.ts']) {
       const stripped = readFileSync(join(__dirname, '..', file), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
       expect(stripped, file).not.toMatch(/[—–]/)
       expect(stripped.replace(/\.\.\.(?=[A-Za-z_$[(])/g, ''), file).not.toMatch(/\.\.\./)
       expect(stripped, file).not.toMatch(/\b(please|simply|just)\b/i)
     }
+  })
+})
+
+describe('an offer (PUL-105: A3 while it is open, C1 once paid)', () => {
+  const OFFER: billingApi.BillingOffer = {
+    id: '6f1c2b3a-0000-4000-8000-000000000001',
+    plan_id: 'business',
+    event_limit: 250000,
+    billing_interval: 'year',
+    first: { price: 25000, business_price: 20661 },
+    renewal: { price: 29000, business_price: 23967 },
+    list: { price: 29000, business_price: 23967 },
+    accept_by: '2026-12-31',
+    status: 'open',
+    expired: false,
+    created_at: '2026-11-05T10:00:00Z',
+  }
+  const granted: SubscriptionDetails = {
+    ...business,
+    next_charge_on: null,
+    grant_expires_on: '2026-12-31',
+    has_payment_method: false,
+    pageview_limit: 250000,
+  }
+  const agreed = (firstPeriod: boolean): SubscriptionDetails => ({
+    ...business,
+    billing_interval: 'year',
+    pageview_limit: 250000,
+    next_charge_on: '2027-12-02',
+    agreed_price: { offer_id: OFFER.id, first: OFFER.first, renewal: OFFER.renewal, list: OFFER.list, first_period: firstPeriod },
+  })
+  const offerLine = () => document.querySelector('[data-billing-offer]')?.textContent ?? null
+  const figures = async () => {
+    const plan = await planSection()
+    await waitFor(() => expect(within(plan).getByText('Price')).toBeInTheDocument())
+    return (plan.querySelector('[data-billing-facts="figures"]') as HTMLElement).textContent
+  }
+
+  it('a team on a grant: Accept offer is the main button, and a line under the plan says what the offer is', async () => {
+    mockSubscription = granted
+    vi.mocked(billingApi.getBillingOffer).mockResolvedValue(OFFER)
+    renderPage()
+    await waitFor(() => expect(offerLine()).not.toBeNull())
+    expect(offerLine()).toBe(
+      'Ciphera offers this team Business with 250,000 events a month, at €250.00 for the first year and €290.00 a year after that. You can accept it until 31 Dec.',
+    )
+    const main = document.querySelector('[data-billing-main]') as HTMLElement
+    expect(main.textContent).toBe('Accept offer')
+    fireEvent.click(main)
+    expect(mockPush).toHaveBeenCalledWith(`/switch?offer=${OFFER.id}`)
+  })
+
+  it('somebody alone is addressed as themselves', async () => {
+    mockSubscription = granted
+    mockTeamState = 'alone'
+    vi.mocked(billingApi.getBillingOffer).mockResolvedValue(OFFER)
+    renderPage()
+    await waitFor(() => expect(offerLine()).toMatch(/^Ciphera offers you Business with 250,000 events a month/))
+  })
+
+  it('the admin and members read the line, and only the owner gets the button', async () => {
+    mockSubscription = granted
+    mockCanManage = false
+    vi.mocked(billingApi.getBillingOffer).mockResolvedValue(OFFER)
+    renderPage()
+    await waitFor(() => expect(offerLine()).not.toBeNull())
+    expect(document.querySelector('[data-billing-main]')).toBeNull()
+  })
+
+  it('a team that pays through a subscription is not shown an offer: checkout could not accept it', async () => {
+    vi.mocked(billingApi.getBillingOffer).mockResolvedValue(OFFER)
+    renderPage()
+    await planSection()
+    await waitFor(() => expect(vi.mocked(billingApi.getBillingOffer)).toHaveBeenCalled())
+    expect(offerLine()).toBeNull()
+    expect((document.querySelector('[data-billing-main]') as HTMLElement).textContent).toBe('Change plan')
+  })
+
+  it('after paying: the Price figure says what the first year cost and what the plan renews at (C1)', async () => {
+    mockSubscription = agreed(true)
+    renderPage()
+    const text = await figures()
+    expect(text).toContain('€250.00 the first year')
+    expect(text).toContain('€206.61 without VAT. It renews at €290.00 a year on 2 Dec 2027.')
+  })
+
+  it('from the first renewal on, the renewal price reads like any price', async () => {
+    mockSubscription = agreed(false)
+    renderPage()
+    const text = await figures()
+    expect(text).toContain('€290.00 a year')
+    expect(text).toContain('€239.67 without VAT')
+    expect(text).not.toContain('the first year')
+  })
+
+  it('back from Mollie: confirmed only once the agreed price is on the subscription', async () => {
+    mockSubscription = granted
+    vi.mocked(billingApi.getSubscription)
+      .mockResolvedValueOnce(granted)
+      .mockResolvedValue(agreed(true))
+    window.history.replaceState({}, '', '/settings/organization/billing?from=checkout')
+    renderPage()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Payment confirmed'))
+    expect(vi.mocked(billingApi.getSubscription).mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(window.location.search).toBe('')
+  })
+
+  it('cancelled at Mollie: nothing was charged and the offer stays open', async () => {
+    mockSubscription = granted
+    window.history.replaceState({}, '', '/settings/organization/billing?canceled=true')
+    renderPage()
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Nothing was charged, and the offer is still open.'))
+    expect(window.location.search).toBe('')
   })
 })
