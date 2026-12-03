@@ -223,8 +223,14 @@ export default function Select({
                 // No padding, and a divider with no margin: a menu's rows reach its edges (the rule is written at
                 // the date picker's rows, components/ui/DateRangePicker.tsx).
                 data-menu-list=""
+                // A panel drawn on the body, outside any dialog's box (./dialog.tsx treats a press in it as the
+                // dialog's own).
+                data-floating-panel=""
                 className="fixed glass-panel border border-white/[0.08] rounded-none shadow-lg z-[300] overflow-y-auto"
                 style={{
+                  // A modal dialog switches pointer events off on the body, and this panel is a child of the body:
+                  // without this it took no press inside a dialog (03-12-2026, the funnel editor's Type list).
+                  pointerEvents: 'auto',
                   left: coords.left,
                   width: coords.width,
                   minWidth: Math.max(coords.width, 140),
