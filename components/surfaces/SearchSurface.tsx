@@ -22,16 +22,15 @@ import { UpdatingChip } from '@/components/ui/UpdatingChip'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SegmentedControl } from '@ciphera-net/facet'
 import { FAVICON_SERVICE_URL } from '@/lib/utils/favicon'
-import { METRIC_ORDER, METRIC_LABEL, parseGranularity, type Granularity } from '@/components/search/searchMetrics'
+import { METRIC_ORDER, METRIC_LABEL } from '@/components/search/searchMetrics'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 
 // ---------------------------------------------------------------------------
-// Search Console — the instrument-panel layout. One range control (the
-// picker, exclusively in the search providers' own vocabulary — see
-// GSC_PICKER_PRESETS), a granularity control that rolls the daily series up
-// client-side, and the InstrumentPanel
-// where each metric row is both the KPI tile and the chart strip. Table views
-// live in SearchViews below, sharing the same URL-synced date state.
+// Search: the instrument-panel layout. One range control (the picker), and the
+// InstrumentPanel, where each metric row is both the figure and its chart strip,
+// drawn in days for every range as the dashboard draws them (03-12-2026, R167:
+// the Daily, Weekly and Monthly switch is gone). Table views live in SearchViews
+// below, sharing the same URL-synced date state.
 //
 // SCOPE (PUL-34 Phase 2). The page reads its site from the SiteScope, never from
 // the path, because /demo renders this same component in a public scope. A public
@@ -54,12 +53,6 @@ const cascade = (delay: number) => ({
 // * 25-09-2026 — replacing the providers' own exclusive vocabulary of 13-08). Rows the
 // * providers cannot serve (Today and Yesterday, because Search Console reports each
 // * day about two days late) are greyed with that reason, from the data window.
-
-const GRANULARITY_OPTIONS = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
-]
 
 // * The engine control carries each engine's favicon through the same
 // * same-origin proxy the referrer rows use — identity at a glance, no
@@ -96,8 +89,8 @@ function SearchConsolePage() {
   const { data: bingStatus, error: bingStatusError, mutate: retryBingStatus } = useBingStatus(siteId)
   const connected = gscStatus?.connected
 
-  // * Engine lives in the URL like granularity does, so a Bing view survives a refresh and can be
-  // * linked to. 'google' is the default and writes no param.
+  // * Engine lives in the URL, so a Bing view survives a refresh and can be linked to. 'google' is the default and
+  // * writes no param.
   const bingConnected = bingStatus?.connected ?? false
   const engineParam = searchParams.get('engine')
   // * Falls back to Google whenever Bing is not connected, so a stale ?engine=bing link after a
@@ -122,12 +115,6 @@ function SearchConsolePage() {
   // as the window's own DATES here, not as period=all: Search Console has no server
   // range cap (gscDateRange), so the dates are exactly what the server would resolve.
   const fetchRange = fetchableRange(periodReady, dateRange)
-  const granularity = parseGranularity(searchParams.get('g'))
-
-  const setGranularity = useCallback(
-    (g: Granularity) => write({ g: g === 'daily' ? null : g }),
-    [write],
-  )
 
   const setEngine = useCallback(
     (e: string) => write({ engine: e === 'google' ? null : e }),
@@ -287,26 +274,11 @@ function SearchConsolePage() {
         </div>
       </div>
 
-      {/* One toolbar for BOTH engines: the granularity is a chart control and
-          travels with the instrument, not with one engine. */}
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <span className="flex items-center gap-1 text-xs text-neutral-500">
-          Search traffic
-          <TermInfoTip term="search_granularity_rollup" />
-        </span>
-        <SegmentedControl
-          aria-label="Chart granularity"
-          value={granularity}
-          onChange={(v) => setGranularity(v as Granularity)}
-          options={GRANULARITY_OPTIONS}
-        />
-      </div>
-
       {/* Bing: the same instrument with the metric set Bing honestly has — see BingPanel. */}
       {engine === 'bing' ? (
         <motion.div {...cascade(0)}>
           {/* fetchRange (from staging) gates the fetch until the period resolves — both engines use it. */}
-          <BingPanel siteId={siteId} dateRange={fetchRange} granularity={granularity} />
+          <BingPanel siteId={siteId} dateRange={fetchRange} />
         </motion.div>
       ) : (
       /* Content — the chip covers range changes, the ErrorCard covers failures */
@@ -326,7 +298,7 @@ function SearchConsolePage() {
           <>
             {/* Instrument panel — each metric row is tile and strip at once */}
             <motion.div {...cascade(0)}>
-              <InstrumentPanel siteId={siteId} dateRange={fetchRange} overview={overview} granularity={granularity} />
+              <InstrumentPanel siteId={siteId} dateRange={fetchRange} overview={overview} />
             </motion.div>
 
             {/* Six-view table system — queries / pages / countries / devices / days / opportunities */}

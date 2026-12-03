@@ -337,12 +337,6 @@ export const TERMS: Record<string, GlossaryTerm> = {
       "The list shows each day's clicks, impressions, click rate and position, newest first, as Search Console's own list of dates does.",
     docs: 'search-console#search-days-view',
   },
-  search_granularity_rollup: {
-    title: 'Weeks and months',
-    definition:
-      "A week or a month adds up its days' clicks and impressions. Its click rate comes from those totals and its position is weighted by impressions. A week where no day has a position shows none.",
-    docs: 'search-console#search-granularity-rollup',
-  },
   search_impressions: {
     title: 'Impressions (Search)',
     definition:
@@ -358,7 +352,7 @@ export const TERMS: Record<string, GlossaryTerm> = {
   search_opportunities: {
     title: 'Opportunities',
     definition:
-      'Queries where the site ranks between 4 and 20, just off the top of the first page, with at least 10 impressions. Potential estimates the clicks a query could bring at 8.5% of its impressions; it is not a figure from Google.',
+      "Searches where the site ranks between 4 and 20 on average, just off the top of the first page, with at least 10 impressions. Could gain is the clicks a search would get at the click rate this site gets in the top three places, less the clicks it gets now. Pulse measures that rate over the same period and needs at least 100 impressions in the top three places to do so. It is an estimate, not a figure from Google.",
     docs: 'search-console#search-opportunities',
   },
   search_query_trend: {

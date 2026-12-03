@@ -9,17 +9,18 @@ import { CompactNumber } from '@/components/ui/compact-number'
 import { alpha3ToAlpha2 } from '@/lib/utils/countryCodes'
 import { SkeletonLine } from '@/components/skeletons'
 import { ErrorCard } from '@/components/ui/ErrorCard'
-import { PositionBadge } from './PositionBadge'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { canWrite, useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { CardPager } from '@/components/dashboard/CardPager'
 
 // ---------------------------------------------------------------------------
-// The one row grammar for the Search Console views. A card, mono sentence-case
-// column headers, h-9 rows with a proportional orange bar behind the label and
-// a fixed-width tabular metric block on the right (Clicks / Impressions / CTR /
+// The one row grammar for the Search views. A card, sentence-case column
+// headers, h-9 rows with a proportional orange bar behind the label and a
+// fixed-width tabular metric block on the right (Clicks, Impressions, Click rate,
 // Position) that headers and rows share so columns always line up. Impressions
-// and CTR fold away below sm to keep the label legible on narrow screens.
+// and Click rate fold away below sm to keep the label legible on narrow screens.
+// Every figure is a plain grey number, as the dashboard's rows draw theirs
+// (03-12-2026, R169: the position was a coloured chip, orange on the first page).
 // ---------------------------------------------------------------------------
 
 // Shared column widths — identical class strings in the header and every row.
@@ -32,6 +33,9 @@ const W = {
 } as const
 
 export const formatCTR = (ctr: number) => `${(ctr * 100).toFixed(1)}%`
+
+/** A position, to one decimal, as the figure at the top writes it. */
+export const formatPosition = (position: number) => position.toFixed(1)
 
 // Protocol + trailing slash stripped for a cleaner page URL; full URL goes in title.
 export const stripProtocol = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
@@ -70,9 +74,11 @@ export function StandardMetrics({ clicks, impressions, ctr, position }: Standard
       <CompactNumber value={clicks} className={cn(W.clicks, 'text-right text-neutral-300')} />
       <CompactNumber value={impressions} className={cn('hidden sm:inline-block', W.impressions, 'text-right text-neutral-400')} />
       <span className={cn('hidden sm:inline-block', W.ctr, 'text-right text-neutral-400')}>{formatCTR(ctr)}</span>
-      <span className={cn(W.position, 'flex justify-end')}>
-        {position == null ? <span className="text-neutral-600">&mdash;</span> : <PositionBadge position={position} />}
-      </span>
+      {position == null ? (
+        <span className={cn(W.position, 'text-right text-neutral-600')}>&mdash;</span>
+      ) : (
+        <span className={cn(W.position, 'text-right text-neutral-400')}>{formatPosition(position)}</span>
+      )}
     </span>
   )
 }
@@ -90,7 +96,7 @@ export function SortHorizonNote({ total, label }: { total: number; label: string
   if (total <= SORT_FETCH) return null
   return (
     <p className="border-t border-border px-3 py-2 text-xs text-neutral-500">
-      Sorted across the top {SORT_FETCH} {label} by clicks — narrow the range to reach the rest.
+      Sorted across the {SORT_FETCH} {label} with the most clicks. Narrow the range to reach the rest.
     </p>
   )
 }

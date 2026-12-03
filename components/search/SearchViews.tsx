@@ -416,7 +416,7 @@ export default function SearchViews({ siteId, dateRange }: RangeProps) {
         {view === 'countries' && <CountriesView siteId={siteId} dateRange={dateRange} page={page} setPage={setPage} sort={sort} onSort={onSort} />}
         {view === 'devices' && <DevicesView siteId={siteId} dateRange={dateRange} sort={sort} onSort={onSort} />}
         {view === 'days' && <DaysView siteId={siteId} dateRange={dateRange} page={page} setPage={setPage} sort={sort} onSort={onSort} />}
-        {view === 'opportunities' && <OpportunitiesView siteId={siteId} dateRange={dateRange} />}
+        {view === 'opportunities' && <OpportunitiesView siteId={siteId} dateRange={dateRange} page={page} setPage={setPage} />}
       </div>
     </div>
   )

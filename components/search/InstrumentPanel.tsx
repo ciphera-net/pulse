@@ -23,12 +23,11 @@ import {
   METRIC_LABEL,
   parseActiveMetrics,
   serializeActiveMetrics,
-  rollupSeries,
+  dailySeries,
   formatMetricValue,
   isCountMetric,
   overviewValue,
   overviewPrev,
-  type Granularity,
   type MetricKey,
   type SeriesPoint,
 } from './searchMetrics'
@@ -61,7 +60,6 @@ interface InstrumentPanelProps {
   siteId: string
   dateRange: { start: string; end: string }
   overview: GSCOverview
-  granularity: Granularity
 }
 
 // ─── Deltas (same guarded language as the dashboard KPIs) ────────
@@ -106,46 +104,18 @@ function metricOf(p: SeriesPoint, key: MetricKey): number | null {
   return p[key]
 }
 
-/** The card header: the bucket's identity in the deck's own forms. Bucket
- *  dates are calendar days stamped as UTC — UTC getters, never local. */
-function bucketTitle(p: SeriesPoint, granularity: Granularity): string {
-  if (granularity === 'monthly') {
-    return p.date.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-  }
-  if (granularity === 'weekly') return `Week of ${formatDateShortUTC(p.date)}`
+/** The card header: the day, in the deck's own form. A day's date is its UTC
+ *  midnight: UTC getters, never local. */
+function dayTitle(p: SeriesPoint): string {
   return formatDateFullUTC(p.date)
 }
 
-/** The shared axis label for a bucket date. */
-function axisLabel(d: Date, granularity: Granularity): string {
-  if (granularity === 'monthly') return d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-  if (granularity === 'weekly') return `wk ${formatDateShortUTC(d)}`
-  return formatDateShortUTC(d)
-}
-
-/**
- * Is the LAST bucket still accumulating? Derived from the bucket's own extent
- * against the range's end date (both server-resolved), never from `now()`.
- * Daily buckets are complete by construction — Google reports whole days with
- * a lag. A week or month whose end lies past the range's last day is partial.
- */
-function lastBucketPartial(series: SeriesPoint[], granularity: Granularity, rangeEnd: string): boolean {
-  if (granularity === 'daily' || series.length < 2) return false
-  const last = series[series.length - 1].date
-  const end = new Date(`${rangeEnd}T00:00:00Z`).getTime()
-  if (!Number.isFinite(end)) return false
-  const bucketEnd = new Date(last)
-  if (granularity === 'weekly') bucketEnd.setUTCDate(bucketEnd.getUTCDate() + 6)
-  else {
-    bucketEnd.setUTCMonth(bucketEnd.getUTCMonth() + 1)
-    bucketEnd.setUTCDate(0)
-  }
-  return bucketEnd.getTime() > end
-}
-
 // ─── One strip: the instrument at strip height ───────────────────
+//
+// Every point is a whole day Google (or Bing) has reported, so no strip draws a dashed, still-filling last point: that
+// was for a week or a month the range cut short, and the chart draws days only (03-12-2026, R167).
 
-function Strip({ series, metric, dashedTail }: { series: SeriesPoint[]; metric: MetricKey; dashedTail: boolean }) {
+function Strip({ series, metric }: { series: SeriesPoint[]; metric: MetricKey }) {
   const { hoverIndex, setHoverIndex } = useChartStack()
   const inverted = metric === 'position'
   const isCount = metric === 'clicks' || metric === 'impressions'
@@ -168,7 +138,6 @@ function Strip({ series, metric, dashedTail }: { series: SeriesPoint[]; metric: 
           // a gap, never a fabricated 0 on an inverted axis.
           breakAtMissing={inverted}
           curve={curveLinear}
-          dashedTailFrom={dashedTail && series.length >= 2 ? series.length - 2 : undefined}
           dataKey={metric}
           fadeStrokeEdges={false}
           fill={STRIP_INK}
@@ -209,8 +178,6 @@ export interface InstrumentRow {
 export function InstrumentCore({
   rows,
   series,
-  granularity,
-  rangeEnd,
   active,
   onToggle,
   isValidating,
@@ -224,9 +191,6 @@ export function InstrumentCore({
 }: {
   rows: InstrumentRow[]
   series: SeriesPoint[]
-  granularity: Granularity
-  /** The range's last day (server-resolved) — decides the dashed tail. */
-  rangeEnd: string
   active: MetricKey[]
   onToggle: (key: MetricKey) => void
   isValidating: boolean
@@ -241,9 +205,8 @@ export function InstrumentCore({
   // * Transitional state while a site's gsc_daily backfill runs: the series
   // * exists but carries no position. The strip says so instead of plotting 0s.
   const hasPositionSeries = useMemo(() => series.some((p) => p.position != null), [series])
-  const dashedTail = useMemo(() => lastBucketPartial(series, granularity, rangeEnd), [series, granularity, rangeEnd])
 
-  const title = useCallback((p: Record<string, unknown>) => bucketTitle(p as unknown as SeriesPoint, granularity), [granularity])
+  const title = useCallback((p: Record<string, unknown>) => dayTitle(p as unknown as SeriesPoint), [])
   const cardRows = useCallback(
     (p: Record<string, unknown>) =>
       active.map((key) => {
@@ -252,7 +215,6 @@ export function InstrumentCore({
       }),
     [active],
   )
-  const fmtAxis = useCallback((d: Date) => axisLabel(d, granularity), [granularity])
 
   return (
     <ChartStack
@@ -349,7 +311,7 @@ export function InstrumentCore({
                     </p>
                   </div>
                 ) : (
-                  <Strip dashedTail={dashedTail} metric={key} series={series} />
+                  <Strip metric={key} series={series} />
                 )}
               </div>
             </div>
@@ -360,9 +322,7 @@ export function InstrumentCore({
         <div className="flex border-t border-border">
           <div className={cn(RAIL_W, 'shrink-0 border-r border-border')} />
           <div className="min-w-0 flex-1">
-            {series.length > 0 && (
-              <ChartStackAxis formatLabel={fmtAxis} numTicks={10} ticks={granularity === 'daily' ? 'nice' : 'buckets'} />
-            )}
+            {series.length > 0 && <ChartStackAxis formatLabel={formatDateShortUTC} numTicks={10} ticks="nice" />}
           </div>
         </div>
 
@@ -393,7 +353,7 @@ const GOOGLE_METRIC_TERM: Record<MetricKey, string> = {
   position: 'search_avg_position',
 }
 
-export default function InstrumentPanel({ siteId, dateRange, overview, granularity }: InstrumentPanelProps) {
+export default function InstrumentPanel({ siteId, dateRange, overview }: InstrumentPanelProps) {
   const searchParams = useSearchParams()
   const write = useQueryParamsWriter()
 
@@ -410,10 +370,7 @@ export default function InstrumentPanel({ siteId, dateRange, overview, granulari
 
   const { data, error, isLoading, isValidating, mutate } = useGSCDailyTotals(siteId, dateRange.start, dateRange.end)
 
-  const series = useMemo(
-    () => rollupSeries(data?.daily_totals ?? [], granularity),
-    [data, granularity],
-  )
+  const series = useMemo(() => dailySeries(data?.daily_totals ?? []), [data])
 
   const rows: InstrumentRow[] = METRIC_ORDER.map((key) => {
     const value = overviewValue(overview, key)
@@ -432,8 +389,6 @@ export default function InstrumentPanel({ siteId, dateRange, overview, granulari
     <InstrumentCore
       rows={rows}
       series={series}
-      granularity={granularity}
-      rangeEnd={dateRange.end}
       active={active}
       onToggle={toggleMetric}
       isValidating={isValidating && !!data}
