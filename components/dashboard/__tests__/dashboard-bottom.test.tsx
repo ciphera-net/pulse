@@ -297,6 +297,22 @@ describe('ConversionBlock: one funnel as the Funnels page draws it (beta new-fun
     expect(link.textContent).toContain('30s')
   })
 
+  it('says which visits a funnel counts before its name, with the beta (R177), and nothing without it', () => {
+    const ads = [{ dimension: 'utm_source', operator: 'is', values: ['google'] }, { dimension: 'utm_medium', operator: 'is', values: ['cpc'] }]
+    const withVisits = [{ ...funnel('f-a', 'Signup'), visits: ads }, funnel('f-b', 'Checkout')]
+    h.useFunnels.mockReturnValue(answer(withVisits))
+    h.useFunnelListStats.mockImplementation((site: string, start: string) => (!site ? idle : start === prevRange.start ? answer(before) : answer(now)))
+    flags.useFeature.mockReturnValue(true)
+    const { unmount } = inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} prevRange={prevRange} />)
+    const tag = document.querySelector('[data-funnel-visits-tag]')
+    expect(tag?.textContent).toBe('UTM source google +1')
+    expect(tag?.getAttribute('title')).toBe('Counts only visits where UTM source is google and UTM medium is cpc')
+    unmount()
+    flags.useFeature.mockReturnValue(false)
+    inFrame(<ConversionBlock siteId={SITE} dateRange={dateRange} prevRange={prevRange} />)
+    expect(document.querySelector('[data-funnel-visits-tag]')).toBeNull()
+  })
+
   it('compares with the period before the dashboard compares with, under the same filters', () => {
     flags.useFeature.mockReturnValue(true)
     loaded()

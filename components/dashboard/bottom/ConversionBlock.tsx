@@ -14,6 +14,7 @@ import { TabMenu } from '@/components/dashboard/TabMenu'
 import { FunnelColumns, formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { FigureCell, railBefore, StepColumns, type Figure } from '@/components/funnels/deck/DeckParts'
 import { useFunnelPick } from '@/lib/dashboard/funnelPick'
+import { VisitsTag } from '@/components/funnels/deck/visits'
 import { figuresOf } from '@/components/funnels/deck/model'
 import { beforeState, type BeforeState } from '@/components/pages/list/before'
 import { CardFooter, FRAME_CARD, FRAME_CARD_BODY } from '@/lib/dashboard/frame'
@@ -408,9 +409,11 @@ export default function ConversionBlock({ siteId, dateRange, period, prevRange, 
     } else {
       if (ranked.length > 1) foot = { href: scopeHref(scope, 'funnels'), text: `All ${ranked.length} funnels` }
       // Two or more: the picker. One: its name, with nothing to choose.
-      right = ranked.length > 1
+      const named = ranked.length > 1
         ? <FunnelPicker value={current.funnel.id} options={ranked.map((r) => ({ value: r.funnel.id, label: r.funnel.name }))} onChange={setPicked} />
         : <span className="min-w-0 max-w-[240px] truncate text-xs text-neutral-400" data-testid="funnel-name">{current.funnel.name}</span>
+      // R177: the visits the funnel counts, before its name (only with the beta's view of the funnel).
+      right = beta && current.funnel.visits?.length ? <span className="flex min-w-0 items-center gap-2"><VisitsTag funnel={current.funnel} className="max-w-[160px]" />{named}</span> : named
       const href = scopeHref(scope, 'funnels', `/${current.funnel.id}`)
       const stats = funnelStats?.[current.funnel.id]
       if (current.entered > 0 && beta && stats) {

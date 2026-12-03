@@ -34,6 +34,7 @@ import { dashboardCapabilities } from '@/lib/dashboard/capabilities'
 import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { fetchableRange, serverResolvedPeriod } from '@/lib/dashboard/resolveRange'
 import { parseFiltersFromURL, serializeFilters, type DimensionFilter } from '@/lib/filters'
+import { VisitsTag } from './visits'
 import { useCan } from '@/lib/auth/permissions'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { usePendingKeys } from '@/lib/hold/pending'
@@ -283,6 +284,8 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
                           <FunnelIcon className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
                           <span className="min-w-0 shrink-[0.1] truncate text-sm text-white" title={l.funnel.name}>{l.funnel.name}</span>
                           <span className="hidden shrink-0 text-[11px] text-neutral-500 cq-[550px]:inline">{l.funnel.steps.length} steps</span>
+                          {/* R177: the visits the funnel counts, beside its name. */}
+                          <VisitsTag funnel={l.funnel} className="hidden max-w-[220px] cq-[550px]:inline-flex" />
                         </div>
                         {/* Above the row's button, as the Pages rows' bars are, so a bar answers a hover (R145); a press on
                             it opens the row as the rest of the row does. */}

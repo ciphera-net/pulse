@@ -86,11 +86,14 @@ export function SuggestInput({
   glyph,
   registerRef,
   onPanelOpenChange,
+  leading,
 }: {
   value: string
   onChange: (v: string) => void
   placeholder: string
   ariaLabel: string
+  /** An icon inside the field, before the text (the value's own mark). */
+  leading?: React.ReactNode
   /** For a visible label's htmlFor. */
   id?: string
   /** What the panel says when nothing matches, and when the suggestions failed to load. */
@@ -183,6 +186,9 @@ export function SuggestInput({
   // down to a ~4px sliver.
   return (
     <div className="relative w-full min-w-0 sm:w-auto sm:flex-1">
+      {leading && (
+        <span className="pointer-events-none absolute inset-y-0 start-0 z-10 flex w-10 items-center justify-center text-neutral-500 [&>img]:h-4 [&>img]:w-4 [&>span]:h-4 [&>span]:w-4 [&>svg]:h-4 [&>svg]:w-4" aria-hidden="true">{leading}</span>
+      )}
       <input
         ref={registerRef}
         id={id}
@@ -202,7 +208,7 @@ export function SuggestInput({
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className={`${inputClass} ${invalid ? invalidClass : ''}`}
+        className={`${inputClass} ${invalid ? invalidClass : ''}${leading ? ' pl-10' : ''}`}
       />
       {open && (
         <div
