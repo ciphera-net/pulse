@@ -4,32 +4,37 @@ import * as React from 'react'
 import { Monitor, DeviceMobile, DeviceTablet } from '@phosphor-icons/react'
 import { CountryFlag as CdnFlag } from '@/components/ui/CountryFlag'
 import { cn } from '@/lib/utils'
-import { formatNumber, formatCompactNumber } from '@/lib/utils/format'
 import { CompactNumber } from '@/components/ui/compact-number'
 import { alpha3ToAlpha2 } from '@/lib/utils/countryCodes'
 import { SkeletonLine } from '@/components/skeletons'
 import { ErrorCard } from '@/components/ui/ErrorCard'
-import { PositionBadge } from './PositionBadge'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { canWrite, useOptionalSiteScope } from '@/lib/scope/SiteScope'
+import { CardPager } from '@/components/dashboard/CardPager'
 
 // ---------------------------------------------------------------------------
-// The one row grammar for the Search Console views. A card, mono sentence-case
-// column headers, h-9 rows with a proportional orange bar behind the label and
-// a fixed-width tabular metric block on the right (Clicks / Impressions / CTR /
+// The one row grammar for the Search views. A card, sentence-case column
+// headers, h-9 rows with a proportional orange bar behind the label and a
+// fixed-width tabular metric block on the right (Clicks, Impressions, Click rate,
 // Position) that headers and rows share so columns always line up. Impressions
-// and CTR fold away below sm to keep the label legible on narrow screens.
+// and Click rate fold away below sm to keep the label legible on narrow screens.
+// Every figure is a plain grey number, as the dashboard's rows draw theirs
+// (03-12-2026, R169: the position was a coloured chip, orange on the first page).
 // ---------------------------------------------------------------------------
 
 // Shared column widths — identical class strings in the header and every row.
 const W = {
   clicks: 'w-14 sm:w-20',
   impressions: 'sm:w-24',
-  ctr: 'sm:w-16',
+  // Wide enough for its name, "Click rate", the figures' own word for it (R139, 03-12-2026; it said CTR).
+  ctr: 'sm:w-20',
   position: 'w-14',
 } as const
 
 export const formatCTR = (ctr: number) => `${(ctr * 100).toFixed(1)}%`
+
+/** A position, to one decimal, as the figure at the top writes it. */
+export const formatPosition = (position: number) => position.toFixed(1)
 
 // Protocol + trailing slash stripped for a cleaner page URL; full URL goes in title.
 export const stripProtocol = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
@@ -68,9 +73,11 @@ export function StandardMetrics({ clicks, impressions, ctr, position }: Standard
       <CompactNumber value={clicks} className={cn(W.clicks, 'text-right text-neutral-300')} />
       <CompactNumber value={impressions} className={cn('hidden sm:inline-block', W.impressions, 'text-right text-neutral-400')} />
       <span className={cn('hidden sm:inline-block', W.ctr, 'text-right text-neutral-400')}>{formatCTR(ctr)}</span>
-      <span className={cn(W.position, 'flex justify-end')}>
-        {position == null ? <span className="text-neutral-600">&mdash;</span> : <PositionBadge position={position} />}
-      </span>
+      {position == null ? (
+        <span className={cn(W.position, 'text-right text-neutral-600')}>&mdash;</span>
+      ) : (
+        <span className={cn(W.position, 'text-right text-neutral-400')}>{formatPosition(position)}</span>
+      )}
     </span>
   )
 }
@@ -79,7 +86,7 @@ export function StandardMetrics({ clicks, impressions, ctr, position }: Standard
 
 // Pure sort logic lives in tableSort.ts; re-exported here so every view keeps
 // one import site for the table grammar.
-export { parseSort, serializeSort, sortRows, SORT_FETCH, type SortCol, type SortState } from './tableSort'
+export { parseSort, serializeSort, sortRows, barShares, SORT_FETCH, type SortCol, type SortState } from './tableSort'
 import { SORT_FETCH, type SortCol, type SortState } from './tableSort'
 
 // * Footnote shown when a sort is active but the period holds more rows than
@@ -88,7 +95,7 @@ export function SortHorizonNote({ total, label }: { total: number; label: string
   if (total <= SORT_FETCH) return null
   return (
     <p className="border-t border-border px-3 py-2 text-xs text-neutral-500">
-      Sorted across the top {SORT_FETCH} {label} by clicks — narrow the range to reach the rest.
+      Sorted across the {SORT_FETCH} {label} with the most clicks. Narrow the range to reach the rest.
     </p>
   )
 }
@@ -152,7 +159,7 @@ export function StandardHeader({
       <div className="ml-3 flex shrink-0 items-center gap-3">
         <HeaderCell col="clicks" label="Clicks" width={W.clicks} sort={sort} onSort={onSort} />
         <HeaderCell col="impressions" label="Impressions" width={W.impressions} hideBelowSm sort={sort} onSort={onSort} />
-        <HeaderCell col="ctr" label="CTR" width={W.ctr} hideBelowSm sort={sort} onSort={onSort} />
+        <HeaderCell col="ctr" label="Click rate" width={W.ctr} hideBelowSm sort={sort} onSort={onSort} />
         <HeaderCell col="position" label="Position" width={W.position} sort={sort} onSort={onSort} />
       </div>
     </div>
@@ -191,32 +198,15 @@ export function deviceIcon(device: string) {
 
 // ─── Pagination ──────────────────────────────────────────────────
 
-function PageButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="inline-flex h-10 items-center rounded-none border border-border px-3 text-sm text-neutral-300 transition-colors duration-fast ease-apple hover:border-neutral-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border disabled:hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
-    >
-      {label}
-    </button>
-  )
-}
-
-export function Pagination({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
+/**
+ * The dashboard's pager under a list (R116: every Pulse list pages with CardPager), in place of the Previous and Next
+ * buttons this page had (03-12-2026). `page` is the address's 0-based page; the pager counts from 1.
+ */
+export function Pagination({ page, pageSize, total, onPage, label }: { page: number; pageSize: number; total: number; onPage: (p: number) => void; label: string }) {
   if (total <= pageSize) return null
-  const from = page * pageSize + 1
-  const to = Math.min((page + 1) * pageSize, total)
   return (
-    <div className="flex items-center justify-between border-t border-border px-3 py-2.5">
-      <span className="text-xs tabular-nums text-neutral-500">
-        {formatNumber(from)}&ndash;{formatNumber(to)} of {formatNumber(total)}
-      </span>
-      <div className="flex items-center gap-2">
-        <PageButton label="Previous" disabled={page === 0} onClick={() => onPage(page - 1)} />
-        <PageButton label="Next" disabled={to >= total} onClick={() => onPage(page + 1)} />
-      </div>
+    <div className="border-t border-border pb-2.5">
+      <CardPager page={page + 1} pageCount={Math.ceil(total / pageSize)} onPageChange={(p) => onPage(p - 1)} label={label} />
     </div>
   )
 }
@@ -288,7 +278,7 @@ export function ViewBody({
         title="Couldn't load this view"
         description={
           memberCopy
-            ? 'The Search Console request failed for this period. Your data is safe — this is a loading problem.'
+            ? 'The Search Console request failed for this period. Your data is safe. Only loading it failed.'
             : 'The Search Console request failed for this period.'
         }
         onRetry={onRetry}

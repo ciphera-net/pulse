@@ -1,3 +1,4 @@
+import type { DimensionFilter } from '@/lib/filters'
 import apiRequest, { type SendOptions } from './client'
 import { sitePath, type SiteRef } from '@/lib/scope/site-ref'
 
@@ -35,6 +36,12 @@ export interface Funnel {
   name: string
   description: string
   steps: FunnelStep[]
+  /**
+   * The conditions a visit must meet to count in this funnel, every one of them (the Funnels beta's Visits card): the
+   * server applies them to every count of the funnel, on top of the page's filters. [] (or absent, from an older
+   * server) counts every visit.
+   */
+  visits?: DimensionFilter[]
   created_at: string
   updated_at: string
 }
@@ -81,6 +88,8 @@ export interface CreateFunnelRequest {
   name: string
   description: string
   steps: Omit<FunnelStep, 'order'>[]
+  /** Absent on an edit keeps the funnel's own visits (today's popup never sends them); [] counts every visit. */
+  visits?: DimensionFilter[]
 }
 
 export interface FunnelTrends {
@@ -148,12 +157,13 @@ export async function deleteFunnel(siteId: string, funnelId: string, send: SendO
 
 /** Run the funnel engine over an UNSAVED definition — the modal's live preview. */
 /** `signal` lets an editor drop a measurement it no longer needs: the server stops its day queries (F13). */
-export async function previewFunnel(siteId: string, steps: Omit<FunnelStep, 'order'>[], startDate: string, endDate: string, period?: string, signal?: AbortSignal): Promise<FunnelStats> {
+export async function previewFunnel(siteId: string, steps: Omit<FunnelStep, 'order'>[], startDate: string, endDate: string, period?: string, signal?: AbortSignal, visits?: DimensionFilter[]): Promise<FunnelStats> {
   const params = new URLSearchParams()
   appendRange(params, startDate, endDate, period)
   return apiRequest<FunnelStats>(`/sites/${siteId}/funnels/preview?${params.toString()}`, {
     method: 'POST',
-    body: JSON.stringify({ steps: steps.map((s, i) => ({ ...s, order: i })) }),
+    // `visits`: the unsaved funnel's, measured as they would count once saved.
+    body: JSON.stringify({ steps: steps.map((s, i) => ({ ...s, order: i })), ...(visits?.length ? { visits } : {}) }),
     ...(signal ? { signal } : {}),
   })
 }

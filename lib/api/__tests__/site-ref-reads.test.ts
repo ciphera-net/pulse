@@ -123,7 +123,7 @@ const READS: ReadCase[] = [
   { name: 'gsc.getGSCNewQueries', call: (s) => gsc.getGSCNewQueries(s, D1, D2), rest: `/gsc/new-queries?${RANGE}` },
   { name: 'gsc.getGSCTopCountries', call: (s) => gsc.getGSCTopCountries(s, D1, D2, 50, 0), rest: `/gsc/top-countries?${RANGE}&limit=50&offset=0` },
   { name: 'gsc.getGSCTopDevices', call: (s) => gsc.getGSCTopDevices(s, D1, D2), rest: `/gsc/top-devices?${RANGE}` },
-  { name: 'gsc.getGSCOpportunities', call: (s) => gsc.getGSCOpportunities(s, D1, D2, 50), rest: `/gsc/opportunities?${RANGE}&limit=50` },
+  { name: 'gsc.getGSCOpportunities', call: (s) => gsc.getGSCOpportunities(s, D1, D2, 50, 25), rest: `/gsc/opportunities?${RANGE}&limit=50&offset=25` },
   { name: 'gsc.getGSCQueryTrend', call: (s) => gsc.getGSCQueryTrend(s, 'privacy', D1, D2), rest: `/gsc/query-trend?query=privacy&${RANGE}` },
 
   { name: 'bing.getBingStatus', call: (s) => bing.getBingStatus(s), rest: '/integrations/bing/status' },

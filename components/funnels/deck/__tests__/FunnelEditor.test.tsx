@@ -100,7 +100,7 @@ describe('FunnelEditor, creating', { timeout: 20_000 }, () => {
     expect(onSubmit).toHaveBeenCalledWith({ name: 'Pricing to signup', description: '', steps: [
       { name: 'Pricing', category: 'page', type: 'exact', value: '/pricing' },
       { name: 'Signup', category: 'page', type: 'exact', value: '/signup' },
-    ] })
+    ], visits: [] })
     await waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 

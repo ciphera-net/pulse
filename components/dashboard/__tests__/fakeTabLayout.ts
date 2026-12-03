@@ -7,11 +7,13 @@ import { act } from '@testing-library/react'
 // jsdom lays nothing out: every width is 0, so every strip "fits". Here the strip's wrapper (`[data-block-tabs]`)
 // holds the full strip (`layout.strip` wide) or the one menu tab (`layout.oneTab`), in a slot of `layout.slot`; the
 // element marked `data-row` is the header row, `layout.row` wide; a radio is a tab 29 px from the window's left
-// edge. ResizeObserver is a fake that a test fires by hand with `resized(element)`.
+// edge. The strip's own box (its radiogroup, the Switcher's track) is as wide as the strip; the wrapper's scroll width
+// adds `layout.overhang`, the part of the track's gliding thumb that sticks out of it for a moment after a tab's name
+// narrows (03-12-2026). ResizeObserver is a fake that a test fires by hand with `resized(element)`.
 // ---------------------------------------------------------------------------
 
 /** A 390 px phone: the Locations block's six tabs need 427 px and have 246 (measured on the demo, 03-12-2026). */
-export const PHONE = { strip: 427, oneTab: 110, slot: 246, row: 358 }
+export const PHONE = { strip: 427, oneTab: 110, slot: 246, row: 358, overhang: 0 }
 export const layout = { ...PHONE }
 
 export class FakeResizeObserver {
@@ -46,6 +48,7 @@ export function installFakeTabLayout() {
   const saved = {
     scrollWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth'),
     clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth'),
+    offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth'),
   }
   let rect: { mockRestore: () => void } | null = null
   // Only this global is swapped and put back: a file's own stubs (an IntersectionObserver) stay as they are.
@@ -60,6 +63,14 @@ export function installFakeTabLayout() {
       configurable: true,
       get(this: HTMLElement) {
         const drawn = this.getAttribute('data-block-tabs')
+        return drawn === 'strip' ? layout.strip + layout.overhang : drawn === 'menu' ? layout.oneTab : 0
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.getAttribute('role') !== 'radiogroup') return 0
+        const drawn = this.closest('[data-block-tabs]')?.getAttribute('data-block-tabs')
         return drawn === 'strip' ? layout.strip : drawn === 'menu' ? layout.oneTab : 0
       },
     })
@@ -90,5 +101,7 @@ export function installFakeTabLayout() {
     else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth
     if (saved.clientWidth) Object.defineProperty(Element.prototype, 'clientWidth', saved.clientWidth)
     else delete (Element.prototype as unknown as Record<string, unknown>).clientWidth
+    if (saved.offsetWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', saved.offsetWidth)
+    else delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth
   })
 }

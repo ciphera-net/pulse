@@ -113,6 +113,27 @@ describe('BlockTabs: the strip where it fits, one menu tab where it does not (R1
     expect(wrapper().getAttribute('data-block-tabs')).toBe('menu')
   })
 
+  it('a strip that fits stays the strip while the thumb sticks out of it (a laptop, after a tab\'s name narrows)', () => {
+    // 03-12-2026, on a laptop: picking Term in the Sources block narrowed its Campaigns tab, the Switcher's thumb still
+    // had the old width for a moment and stuck out of the strip, and the strip became one tab for good. The thumb is
+    // drawn over the strip; the strip itself fits with room to spare.
+    layout.strip = 300
+    layout.slot = 600
+    layout.overhang = 40
+    render(<Block />)
+    expect(wrapper().getAttribute('data-block-tabs')).toBe('strip')
+    // A new view is a new drawing (measured again before the paint), and the strip's own slot is watched too.
+    fireEvent.click(screen.getByRole('radio', { name: 'Cities' }))
+    expect(wrapper().getAttribute('data-block-tabs')).toBe('strip')
+    resized(wrapper())
+    expect(wrapper().getAttribute('data-block-tabs')).toBe('strip')
+    // The rule itself is unchanged: a strip wider than its slot is still one tab (a narrower header, a narrower slot).
+    layout.row = 300
+    layout.slot = 250
+    resized(row())
+    expect(wrapper().getAttribute('data-block-tabs')).toBe('menu')
+  })
+
   it('a press on the name lists every view, the open one ticked, hanging from the tab\'s left edge', () => {
     render(<Block />)
     fireEvent.click(namePart())

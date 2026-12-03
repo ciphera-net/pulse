@@ -10,10 +10,9 @@ import { SkeletonCard } from '@/components/skeletons'
 import type { GSCDailyTotal } from '@/lib/api/gsc'
 import { InstrumentCore, type InstrumentRow } from './InstrumentPanel'
 import {
-  rollupSeries,
+  dailySeries,
   parseActiveSubset,
   serializeActiveSubset,
-  type Granularity,
   type MetricKey,
 } from './searchMetrics'
 
@@ -36,16 +35,15 @@ import {
 // ---------------------------------------------------------------------------
 
 const BING_METRICS: MetricKey[] = ['clicks', 'impressions', 'ctr']
-const BING_DEFAULT_ACTIVE: MetricKey[] = ['clicks', 'impressions']
+// All three drawn alike, as Google's four are (03-12-2026, R168).
+const BING_DEFAULT_ACTIVE: MetricKey[] = ['clicks', 'impressions', 'ctr']
 
 export default function BingPanel({
   siteId,
   dateRange,
-  granularity,
 }: {
   siteId: string
   dateRange: { start: string; end: string }
-  granularity: Granularity
 }) {
   const searchParams = useSearchParams()
   const write = useQueryParamsWriter()
@@ -78,13 +76,13 @@ export default function BingPanel({
 
   const overview = overviewData?.overview
 
-  // * Bing rows carry no position; rollupSeries already treats an absent
-  // * position as "no day in the bucket has one" and emits null, which is
-  // * exactly the honest value. The dates are plain calendar days the backend
-  // * already resolved out of Bing's WCF offset — no timezone maths here.
+  // * Bing rows carry no position; dailySeries treats an absent position as
+  // * "the day has none" and emits null, which is exactly the honest value. The
+  // * dates are plain calendar days the backend already resolved out of Bing's
+  // * WCF offset, so there is no timezone maths here.
   const series = useMemo(
-    () => rollupSeries((dailyData?.daily_totals ?? []) as unknown as GSCDailyTotal[], granularity),
-    [dailyData, granularity],
+    () => dailySeries((dailyData?.daily_totals ?? []) as unknown as GSCDailyTotal[]),
+    [dailyData],
   )
 
   // Until the figures' read answers, the panel says why it has none (03-12-2026, S-F4): it drew nothing while loading
@@ -140,8 +138,6 @@ export default function BingPanel({
       <InstrumentCore
         rows={rows}
         series={series}
-        granularity={granularity}
-        rangeEnd={dateRange.end}
         active={active}
         onToggle={toggleMetric}
         isValidating={overviewValidating && !!overview}
@@ -159,9 +155,8 @@ export default function BingPanel({
 
       {/* The limit, stated where someone would otherwise go looking for the missing tables. */}
       <p className="mt-2 text-xs text-neutral-500">
-        Site totals only. Bing&rsquo;s API does not expose per-query data by date, so there are no
-        query or page tables for this engine. Days are bucketed in Bing&rsquo;s own timezone and may
-        differ from Google&rsquo;s by up to a day.
+        Bing shares totals for the whole site, not its searches or pages, so this view has no lists. Bing counts
+        days in its own time zone, which can differ from Google&apos;s by up to a day.
       </p>
     </div>
   )
