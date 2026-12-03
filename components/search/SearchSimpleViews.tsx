@@ -15,6 +15,7 @@ import {
   CountryFlag,
   deviceIcon,
   Pagination,
+  useClampPage,
   ViewBody,
   sortRows,
   SortHorizonNote,
@@ -66,6 +67,7 @@ export function CountriesView({ siteId, dateRange, page, setPage, sort, onSort }
   const allRows = data?.countries ?? []
   const rows = sorted ? sortRows(allRows, sort).slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : allRows
   const total = data?.total ?? 0
+  useClampPage(page, PAGE_SIZE, sorted ? Math.min(total, SORT_FETCH) : total, !!data && !error, setPage)
   const maxClicks = Math.max(...rows.map((r) => r.clicks), 0)
   return (
     <>

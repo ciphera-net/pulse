@@ -9,10 +9,12 @@ import type { ReactNode } from 'react'
 // ones that actually leave the app.
 
 let search = new URLSearchParams()
+/** Every address the page wrote (router.replace), newest last. */
+let replaced: string[] = []
 vi.mock('next/navigation', () => ({
   useSearchParams: () => search,
   usePathname: () => '/demo/search',
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: (url: string) => { replaced.push(url) }, push: vi.fn() }),
 }))
 
 const mockUseCan = vi.fn<(permission: string) => boolean>(() => true)
@@ -57,6 +59,7 @@ const MAIN_MARKER = 'Search traffic'
 
 beforeEach(() => {
   search = new URLSearchParams()
+  replaced = []
   mockUseCan.mockReset().mockReturnValue(true)
   rec = recorder(searchRoutes())
 })
@@ -115,6 +118,67 @@ describe('Search surface: a member (unchanged)', () => {
     rec = recorder(searchRoutes({ '/gsc/top-queries': new Error('down') }))
     renderInScope(<SearchSurface />, MEMBER)
     expect(await screen.findByText(/Your data is safe — this is a loading problem\./)).toBeInTheDocument()
+  })
+})
+
+// The fixes of 03-12-2026 (R165; S-F2 to S-F8 in Pulse/docs/plans/03-12-2026-search-page-overhaul-plan.md).
+describe('Search surface: the fixes of 03-12-2026', () => {
+  it('opens on Bing when Bing is the only engine connected (S-F2)', async () => {
+    rec = recorder(searchRoutes({ '/integrations/gsc/status': { connected: false } }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText(/Site totals only\./)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Connect Google Search Console' })).toBeNull()
+    await waitFor(() => expect(rec.routes()).toEqual(expect.arrayContaining(['/bing/overview', '/bing/daily-totals'])))
+  })
+
+  it("keeps Google's figures when the Bing check fails (S-F3)", async () => {
+    rec = recorder(searchRoutes({ '/integrations/bing/status': new Error('down') }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText(MAIN_MARKER)).toBeInTheDocument()
+    await waitFor(() => expect(rec.routes()).toContain('/gsc/top-queries'))
+    expect(screen.queryByText(/check the search connections/)).toBeNull()
+  })
+
+  it('says the check failed when the Bing check fails and Google is not connected (S-F3)', async () => {
+    rec = recorder(searchRoutes({ '/integrations/gsc/status': { connected: false }, '/integrations/bing/status': new Error('down') }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText(/check the search connections/)).toBeInTheDocument()
+  })
+
+  it("says Bing's figures failed to load, with a way to try again (S-F4)", async () => {
+    search = new URLSearchParams({ engine: 'bing' })
+    rec = recorder(searchRoutes({ '/bing/overview': new Error('down') }))
+    renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText("Couldn't load Bing data")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again|retry/i })).toBeInTheDocument()
+  })
+
+  it('moves a count in percent, the click rate in points and the position in places (S-F8)', async () => {
+    search = new URLSearchParams({ m: 'clicks,impressions,ctr,position' })
+    renderInScope(<SearchSurface />, MEMBER)
+    await screen.findByText(MAIN_MARKER)
+    // 100 to 120 clicks, 2,200 to 2,400 impressions, 4.5% to 5.0%, position 6 to 5.5 (half a place gained).
+    expect(await screen.findByText('↑ 20%')).toBeInTheDocument()
+    expect(screen.getByText('↑ 9%')).toBeInTheDocument()
+    expect(screen.getByText('↑ 0.5pp')).toBeInTheDocument()
+    expect(screen.getByText('↑ 0.5')).toHaveClass('text-green-400')
+  })
+
+  it('opens a picked search that is not on the page above the list (S-F6)', async () => {
+    search = new URLSearchParams({ expand: 'velo shop' })
+    const { container } = renderInScope(<SearchSurface />, MEMBER)
+    expect(await screen.findByText('Picked search')).toBeInTheDocument()
+    const picked = container.querySelector('[data-search-picked]') as HTMLElement
+    expect(picked.textContent).toContain('velo shop')
+    await waitFor(() => expect(rec.reads.some((r) => r.route === '/gsc/query-pages' && r.endpoint.includes('velo'))).toBe(true))
+  })
+
+  it('goes to the last page when the address names a page past the end (S-F7)', async () => {
+    search = new URLSearchParams({ p: '9' })
+    renderInScope(<SearchSurface />, MEMBER)
+    await screen.findByText(MAIN_MARKER)
+    await waitFor(() => expect(replaced.length).toBeGreaterThan(0))
+    expect(replaced[replaced.length - 1]).not.toContain('p=')
   })
 })
 

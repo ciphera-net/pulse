@@ -241,6 +241,18 @@ export function ViewSkeleton({ rows = 10 }: { rows?: number }) {
   )
 }
 
+/**
+ * A page number past the list's end (an old link, a list a sync made shorter) goes to the list's last page. It said
+ * "No queries in this period" there, with no pager to go back by (03-12-2026, S-F7).
+ */
+export function useClampPage(page: number, pageSize: number, total: number, ready: boolean, setPage: (p: number) => void) {
+  React.useEffect(() => {
+    if (!ready || page === 0) return
+    const last = Math.max(0, Math.ceil(total / pageSize) - 1)
+    if (page > last) setPage(last)
+  }, [ready, page, pageSize, total, setPage])
+}
+
 // ─── Stateful card body (skeleton / error / empty / rows) ────────
 
 // Shared by every view: first-load skeleton (only when isLoading && !data, so

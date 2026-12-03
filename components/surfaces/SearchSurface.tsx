@@ -101,8 +101,11 @@ function SearchConsolePage() {
   const bingConnected = bingStatus?.connected ?? false
   const engineParam = searchParams.get('engine')
   // * Falls back to Google whenever Bing is not connected, so a stale ?engine=bing link after a
-  // * disconnect renders the Google view instead of an empty panel with no explanation.
-  const engine: 'google' | 'bing' = engineParam === 'bing' && bingConnected ? 'bing' : 'google'
+  // * disconnect renders the Google view instead of an empty panel with no explanation. A site with Bing and no
+  // * Search Console opens on Bing (03-12-2026, S-F2): it opened on an empty Google view, and the engine control only
+  // * shows when both are connected, so Bing was out of reach.
+  const onlyBing = bingConnected && gscStatus?.connected === false
+  const engine: 'google' | 'bing' = (engineParam === 'bing' && bingConnected) || onlyBing ? 'bing' : 'google'
 
   // Search Console retains ~480 days and its API accepts them, so this page
   // opts into the wider ceiling; every analytics page keeps the 366-day one. The data
@@ -149,11 +152,13 @@ function SearchConsolePage() {
   }, [site?.domain])
 
   // ─── Route-level state: a DEAD status check is a failure, stated as one ──
-  // Both status hooks gate the whole page, so a persistently failing request
-  // used to leave the skeleton up forever — a failed check must render an
-  // error with a retry, never an infinite loading state. Checked BEFORE the
-  // skeleton gate: `undefined + error` means SWR has given up, not "loading".
-  if ((gscStatus === undefined && gscStatusError) || (bingStatus === undefined && bingStatusError)) {
+  // A persistently failing status request used to leave the skeleton up forever — a failed check must render an
+  // error with a retry, never an infinite loading state. Checked BEFORE the skeleton gate: `undefined + error` means
+  // SWR has given up, not "loading". Google's check gates the page; Bing's only where Google is not connected, as
+  // Bing is then all the page could show (03-12-2026, S-F3: a failed Bing check hid Google's figures too). Anywhere
+  // else a failed Bing check leaves Bing out.
+  const bingCheckFailed = bingStatus === undefined && !!bingStatusError
+  if ((gscStatus === undefined && gscStatusError) || (bingCheckFailed && gscStatus?.connected === false)) {
     return (
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pb-8">
         <div className="mb-6">
@@ -179,7 +184,7 @@ function SearchConsolePage() {
   }
 
   // ─── Skeleton only on the very first load ──
-  if (gscStatus === undefined || bingStatus === undefined || (connected && engine === 'google' && overview === undefined && overviewLoading)) {
+  if (gscStatus === undefined || (bingStatus === undefined && !bingCheckFailed) || (connected && engine === 'google' && overview === undefined && overviewLoading)) {
     return <SearchSkeleton />
   }
 

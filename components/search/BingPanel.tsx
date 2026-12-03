@@ -4,7 +4,9 @@ import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useQueryParamsWriter } from '@/lib/hooks/useQueryParamsWriter'
 import { useBingOverview, useBingDailyTotals } from '@/lib/swr/dashboard'
-import { guardedPctChange } from '@/lib/utils/pctChange'
+import { guardedPctChange, guardedPointChange } from '@/lib/utils/pctChange'
+import { ErrorCard } from '@/components/ui/ErrorCard'
+import { SkeletonCard } from '@/components/skeletons'
 import type { GSCDailyTotal } from '@/lib/api/gsc'
 import { InstrumentCore, type InstrumentRow } from './InstrumentPanel'
 import {
@@ -85,7 +87,27 @@ export default function BingPanel({
     [dailyData, granularity],
   )
 
-  if (!overview) return null
+  // Until the figures' read answers, the panel says why it has none (03-12-2026, S-F4): it drew nothing while loading
+  // and nothing when the read failed, with no way to try again.
+  if (!overview) {
+    if (overviewError) {
+      return (
+        <ErrorCard
+          title="Couldn't load Bing data"
+          description="The request for Bing's figures failed for this period."
+          onRetry={() => {
+            void retryOverview()
+            void retryDaily()
+          }}
+        />
+      )
+    }
+    return (
+      <div className="rounded-none border border-border bg-card p-4" aria-busy="true" data-bing-loading="">
+        <SkeletonCard className="h-64" />
+      </div>
+    )
+  }
 
   // * The base is previous IMPRESSIONS for every metric, not the metric's own
   // * previous value. guardedPctChange suppresses the comparison below minBase
@@ -103,10 +125,14 @@ export default function BingPanel({
     impressions: overview.prev_total_impressions,
     ctr: overview.prev_ctr,
   }
+  // A click rate moves in points (03-12-2026, S-F8), the counts in percent.
   const rows: InstrumentRow[] = BING_METRICS.map((key) => ({
     key,
     value: current[key],
-    delta: guardedPctChange(current[key], previous[key], previous.impressions),
+    delta:
+      key === 'ctr'
+        ? guardedPointChange(current.ctr * 100, previous.ctr * 100, previous.impressions)
+        : guardedPctChange(current[key], previous[key], previous.impressions),
   }))
 
   return (
