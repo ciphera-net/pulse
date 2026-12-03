@@ -12,6 +12,8 @@ import {
   getPeriodPriceCents,
   getPlanPricing,
   getSitesLimitForPlan,
+  nearestListTier,
+  siteLimitOf,
   getMaxRetentionMonthsForPlan,
   getRetentionOptionsForPlan,
   eventMeterView,
@@ -213,5 +215,32 @@ describe('eventMeterView (the sidebar events card, 09-11-2026)', () => {
   it('shows nothing when there is no count or no plan limit (unknown is never 0)', () => {
     expect(eventMeterView(meter(null))).toBeNull()
     expect(eventMeterView({ limit: 0, usage: 10, ceiling: null })).toBeNull()
+  })
+})
+
+describe('siteLimitOf: the number the server enforces', () => {
+  it("the server's site_limit wins: an accepted offer's own, or the plan's", () => {
+    expect(siteLimitOf({ plan_id: 'business', site_limit: 60 })).toBe(60)
+    expect(siteLimitOf({ plan_id: 'business', site_limit: 25 })).toBe(25)
+  })
+  it("the server's 0 is no cap", () => {
+    expect(siteLimitOf({ plan_id: 'pioneer', site_limit: 0 })).toBeNull()
+  })
+  it('an older server without site_limit falls back to the plan table', () => {
+    expect(siteLimitOf({ plan_id: 'business' })).toBe(getSitesLimitForPlan('business'))
+    expect(siteLimitOf(null)).toBe(getSitesLimitForPlan('free'))
+  })
+})
+
+describe('nearestListTier: where a size picker starts for a custom size', () => {
+  it('a list size is itself', () => {
+    expect(nearestListTier(250000)).toBe(250000)
+  })
+  it('a custom size starts at the largest list size not above it', () => {
+    expect(nearestListTier(20000000)).toBe(10000000)
+    expect(nearestListTier(3000000)).toBe(2500000)
+  })
+  it('a size under the smallest list size starts at the smallest', () => {
+    expect(nearestListTier(5000)).toBe(10000)
   })
 })

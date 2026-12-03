@@ -14,7 +14,7 @@ import { oneSiteTarget } from '@/components/sites/oneSite'
 import DeleteSiteModal from '@/components/sites/DeleteSiteModal'
 import { toast, getAuthErrorMessage } from '@ciphera-net/facet'
 import { useCan } from '@/lib/auth/permissions'
-import { getSitesLimitForPlan } from '@/lib/plans'
+import { siteLimitOf } from '@/lib/plans'
 import { SitesListSkeleton, useMinimumLoading, useSkeletonFade } from '@/components/skeletons'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Globe } from '@phosphor-icons/react'
@@ -105,7 +105,7 @@ export default function HomeDashboard() {
 
   // * Nothing is counted against a guess: no cap while the plan loads, and none when it could not be read.
   const siteCap: SiteCap = subscription
-    ? capFor(getSitesLimitForPlan(subscription.plan_id))
+    ? capFor(siteLimitOf(subscription))
     : subscriptionError ? { kind: 'none' } : { kind: 'loading' }
   const atLimit = siteCap.kind === 'limit' && sites.length >= siteCap.limit
   // * null while the list is being read (first load, or after a team switch cleared it): no "0/5" in the meantime.

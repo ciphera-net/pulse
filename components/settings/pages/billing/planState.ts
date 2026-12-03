@@ -139,11 +139,15 @@ export function planEndsOn(sub: SubscriptionDetails, now: Date): string | null {
 /**
  * When a waiting plan change applies. The server's own rule (ChangePlanHandler): a change that costs the same or less
  * waits for the renewal; one that costs more applies once its prorated payment goes through (copy deck §10.8.9). By
- * price, not by events: yearly 100,000 to monthly 250,000 costs less and waits. Both prices come from the catalog, the
- * yearly one included, so nothing here multiplies. Null when either price is unknown.
+ * price, not by events: yearly 100,000 to monthly 250,000 costs less and waits. The server sends its own answer
+ * (`pending_change_timing`, which prices a team paying an agreed price at that price); without it, both prices come
+ * from the catalog, the yearly one included, so nothing here multiplies. Null when either price is unknown.
  */
 export function pendingChangeTiming(sub: SubscriptionDetails, catalog: PriceCatalog | undefined): 'renewal' | 'payment' | null {
   if (!sub.pending_plan_id || typeof sub.pending_limit !== 'number') return null
+  // The server's own answer first: it prices the current plan as the change was priced (an agreed price, a custom size
+  // the catalog does not hold). The catalog rule below is for an older server.
+  if (sub.pending_change_timing === 'payment' || sub.pending_change_timing === 'renewal') return sub.pending_change_timing
   const current = getPeriodPriceCents(catalog, sub.plan_id, eventMeter(sub).limit, sub.billing_interval)
   const pending = getPeriodPriceCents(catalog, sub.pending_plan_id, sub.pending_limit, sub.pending_interval || sub.billing_interval)
   if (current === null || pending === null) return null

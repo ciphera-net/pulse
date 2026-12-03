@@ -144,6 +144,16 @@ describe('a waiting plan change', () => {
     expect(pendingChangeTiming(sub, CATALOG)).toBe('payment')
   })
 
+  it("the server's own timing wins: it prices a custom size or an agreed price the catalog does not know", () => {
+    // 20,000,000 is no list size, so the catalog rule cannot say; the server priced the change against the agreed price.
+    const custom = { ...paid, event_limit: 20000000, pageview_limit: 20000000, pending_plan_id: 'business', pending_limit: 10000000, pending_interval: 'year' }
+    expect(pendingChangeTiming(custom, CATALOG)).toBeNull()
+    expect(pendingChangeTiming({ ...custom, pending_change_timing: 'renewal' }, CATALOG)).toBe('renewal')
+    // Where the catalog would say otherwise (an agreed price below the list price), the server's answer stands.
+    const up = { ...paid, pending_plan_id: 'business', pending_limit: 250000, pending_interval: 'month' }
+    expect(pendingChangeTiming({ ...up, pending_change_timing: 'renewal' }, CATALOG)).toBe('renewal')
+  })
+
   it('no prices, no claim about when', () => {
     const sub = { ...paid, pending_plan_id: 'business', pending_limit: 10000, pending_interval: 'month' }
     expect(pendingChangeTiming(sub, undefined)).toBeNull()

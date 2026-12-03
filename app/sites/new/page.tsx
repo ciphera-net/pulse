@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { createSite, getSite, type Site } from '@/lib/api/sites'
 import { useSites, useSitesCache } from '@/lib/swr/sites'
 import { getSubscription } from '@/lib/api/billing'
-import { getSitesLimitForPlan, formatPlanName } from '@/lib/plans'
+import { siteLimitOf, formatPlanName } from '@/lib/plans'
 import { trackSiteCreatedFromDashboard, trackSiteCreatedScriptCopied } from '@/lib/welcomeAnalytics'
 import { toast } from '@ciphera-net/facet'
 import { siteCreateError } from '@/lib/api/siteErrors'
@@ -123,7 +123,7 @@ export default function NewSitePage() {
     const checkLimits = async () => {
       try {
         const subscription = await getSubscription()
-        const limit = subscription?.plan_id ? getSitesLimitForPlan(subscription.plan_id) : null
+        const limit = subscription?.plan_id ? siteLimitOf(subscription) : null
         setSiteLimit(limit)
         if (limit != null && sites.length >= limit && !createdHereRef.current) {
           toast.error(`${formatPlanName(subscription.plan_id)} plan limit reached (${limit} site${limit === 1 ? '' : 's'}). Please upgrade to add more sites.`)

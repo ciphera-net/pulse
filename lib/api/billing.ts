@@ -48,6 +48,9 @@ export interface SubscriptionDetails {
   cancel_effective_at?: string
   /** Number of sites for the org (billing usage). Present when backend supports usage API. */
   sites_count?: number
+  /** How many sites the team may have: its plan's, or an accepted offer's own while it pays at it (0: no cap). The
+   *  number the server enforces when a site is added (pulse-backend teamSiteLimit); absent from an older server. */
+  site_limit?: number
   /** Pageviews in the current metering window. Sent for EVERY org, including
    *  free-tier ones and orgs with no billing row — it used to be hardcoded to 0
    *  for those, which made the over-cap banner unreachable for exactly the
@@ -83,6 +86,9 @@ export interface SubscriptionDetails {
   pending_plan_id?: string
   pending_limit?: number
   pending_interval?: string
+  /** When the pending change applies, by the server's own rule (the current plan priced as the change was: at an agreed
+   *  price when the team pays one). Absent when it cannot say, or from an older server. */
+  pending_change_timing?: 'payment' | 'renewal'
   payment_failed_at?: string
   /** The price agreed with this team, when its subscription was created by accepting an offer: what its first period
    *  cost and what each renewal costs. Absent at the price list. */

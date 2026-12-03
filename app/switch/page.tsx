@@ -10,7 +10,7 @@ import { useAuth } from '@/lib/auth/context'
 import { useSubscription } from '@/lib/swr/dashboard'
 import { getBillingOffer, getCatalog, getSubscription, changePlan, estimatePlanChange, type PlanChangeEstimate } from '@/lib/api/billing'
 import { calendarDay } from '@/components/settings/pages/billing/planState'
-import { PLAN_CATALOG, TRAFFIC_TIERS, eventMeter, getPlanPricing, formatPlanName } from '@/lib/plans'
+import { PLAN_CATALOG, TRAFFIC_TIERS, eventMeter, getPlanPricing, formatPlanName, nearestListTier } from '@/lib/plans'
 import PlanChoiceCard from '@/components/billing/PlanChoiceCard'
 import TierSlider from '@/components/billing/TierSlider'
 import PlanSummary from '@/components/checkout/PlanSummary'
@@ -244,7 +244,7 @@ function SwitchPlanContent() {
       ? paramLimit
       : isValidTier(eventMeter(subscription).limit)
         ? eventMeter(subscription).limit
-        : TRAFFIC_TIERS[0].value
+        : nearestListTier(eventMeter(subscription).limit)
     setSelectedLimit(limit)
 
     // Prefill checkout billing details from what the org already told us —
@@ -378,6 +378,15 @@ function SwitchPlanContent() {
 
   const currentPricing = getPlanPricing(catalog, currentPlan, currentLimit)
   const newPricing = getPlanPricing(catalog, selectedPlan, selectedLimit)
+  // A team paying an agreed price is shown that price a month (its renewal price, which the server prices the change
+  // against), a custom size the catalog does not hold included; else the catalog's for its size.
+  const agreedRenewalCents = subscription.agreed_price?.renewal.price
+  const currentMonthly: number | null =
+    typeof agreedRenewalCents === 'number'
+      ? agreedRenewalCents / 100 / (currentInterval === 'year' ? 12 : 1)
+      : currentPricing
+        ? currentInterval === 'year' ? currentPricing.effectiveMonthly : currentPricing.monthly
+        : null
 
   // ── Return-from-Mollie states override the step UI entirely ──
   if (payment !== 'none') {
@@ -607,7 +616,7 @@ function SwitchPlanContent() {
                     <p className="text-sm text-neutral-400">{formatLimit(currentLimit)} events</p>
                     <p className="text-xs text-neutral-500 mt-0.5">
                       {currentInterval === 'year' ? 'Yearly' : 'Monthly'} billing
-                      {currentPricing ? ` · ${formatEuro(currentInterval === 'year' ? currentPricing.effectiveMonthly : currentPricing.monthly)}/mo` : ''}
+                      {currentMonthly !== null ? ` · ${formatEuro(currentMonthly)}/mo` : ''}
                     </p>
                   </div>
 
