@@ -42,10 +42,12 @@ export interface TabMenuOption<V extends string> {
  * each side (Facet's `h-7 px-2.5 border`). The parts reach over that padding and border to the segment's own edges.
  */
 const PART = '-my-px inline-flex h-7 items-center'
-/** The name: from the segment's left edge to the hairline, 10 px of air before it. */
-const NAME_PART = `${PART} -ms-[11px] ps-[11px] pe-2.5`
+/** The name: from the segment's left edge to the hairline, 10 px of air before it. Where even one tab has too little
+ *  room (the Events block's header on a 390 px phone is 16 px short), the name gives way and ends in "…"; the caret
+ *  never does (03-12-2026). */
+const NAME_PART = `${PART} min-w-0 -ms-[11px] ps-[11px] pe-2.5`
 /** The caret: 27 px from the hairline to the segment's right edge. */
-const CARET_PART = `${PART} -me-[11px] w-[27px] justify-center border-s`
+const CARET_PART = `${PART} shrink-0 -me-[11px] w-[27px] justify-center border-s`
 
 /**
  * The label of a tab that is also a menu: the open view's name, then the caret in a part of its own.
@@ -79,7 +81,7 @@ export function TabMenuLabel({
   onNamePress?: () => void
 }) {
   return (
-    <span ref={labelRef} className="inline-flex items-center whitespace-nowrap" data-tab-menu-label="">
+    <span ref={labelRef} className="inline-flex min-w-0 items-center whitespace-nowrap" data-tab-menu-label="">
       <span
         data-tab-menu-name=""
         // The menu tells a press that opens or closes it from a press anywhere else by this mark (TabMenu).
@@ -97,7 +99,7 @@ export function TabMenuLabel({
         }}
       >
         {name && <span className="sr-only">{name}: </span>}
-        {choice}
+        <span className="min-w-0 truncate" data-tab-menu-choice="">{choice}</span>
         {/* Said to a screen reader in words: the Switcher's option is a radio and cannot carry aria-haspopup. */}
         {onNamePress ? (
           <span className="sr-only">, press to choose another view</span>
