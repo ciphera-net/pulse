@@ -1,15 +1,17 @@
 'use client'
 
 // The beta Funnels page's create and edit popup (R154, R155; plan Pulse/docs/plans/24-11-2026-funnels-overhaul-plan.md):
-// a form of step cards drawn with Pulse's own parts. A name, then one card for each step: its name with arrows and
+// a form of step cards drawn with Pulse's own parts. A name, then the Visits card (R177: every visit, or only those
+// meeting conditions saved with the funnel, ./visits.tsx), then one card for each step: its name with arrows and
 // a bin, then Type, Operator and Value in one row (stacked on a phone), and Add filter on an event step; Add step under
 // the cards. When creating, the ready-made funnels from the site's own data sit on one line above the name (R141 (6)).
+// R177 also gives the popup its icons: every list and its options, each field's mark, the title and the footer.
 // One line under the steps says what the funnel counts over the page's dates, measured as you edit; a measurement the
 // editor no longer needs is cancelled (F13). Errors stay on their card when steps move or go (F12). Today's popup
 // (../FunnelModal.tsx) stays for the page without the beta; this one reuses its suggestion field.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowSquareOut, CaretDown, CaretUp, FileText, House, Lightning, Plus, Trash, X } from '@phosphor-icons/react'
+import { ArrowSquareOut, CaretDown, CaretUp, ChartBar, Check, FileText, Funnel as FunnelIcon, House, Lightning, Path, Plus, Tag, TextAa, Trash, X } from '@phosphor-icons/react'
 import { Button, Input, Spinner, toast } from '@ciphera-net/facet'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import Select from '@/components/ui/select'
@@ -26,6 +28,8 @@ import {
   apiStepOf, defaultName, draftOf, hostOf, MAX_FILTERS, MAX_STEPS, OUTBOUND_EVENT, periodWords, problemOf, readyMadeFunnels, validate,
   type Draft, type Kind, type Match, type ReadyMade, type Suggestion,
 } from './editor'
+import { OP_ICONS, VisitsCard, cleanVisits, iconed, visitsOf } from './visits'
+import type { DimensionFilter } from '@/lib/filters'
 
 const LINE = 'border-white/[0.08]'
 const LABEL = 'mb-1 block text-xs font-medium text-neutral-400'
@@ -50,6 +54,8 @@ const FILTER_OPS: { value: StepPropertyFilter['operator']; label: string }[] = [
   { value: 'contains', label: 'contains' },
   { value: 'not_contains', label: 'does not contain' },
 ]
+// R177: every list carries its options' marks (a kind as its suggestions draw it, an operator, the property's tag).
+const opsOf = <T extends string>(o: { value: T; label: string }[]) => iconed(o, (v) => OP_ICONS[v])
 
 const blank = (id: number): Draft => ({ id, kind: 'page', match: 'exact', value: '', name: '', filters: [] })
 const placeholderOf = (d: Draft) => (d.kind === 'event' ? 'signup' : d.kind === 'outbound' ? 'strava.com' : d.match === 'exact' ? '/pricing' : d.match === 'contains' ? '/blog/' : '^/docs/.*')
@@ -60,6 +66,11 @@ function glyphOf(k: Kind, v: string) {
   if (k === 'outbound') return <ArrowSquareOut className={glyphCls} aria-hidden="true" />
   return v === '/' ? <House className={glyphCls} aria-hidden="true" /> : <FileText className={glyphCls} aria-hidden="true" />
 }
+const KIND_OPTIONS = iconed(KINDS, (k) => glyphOf(k as Kind, ''))
+const MATCH_OPTIONS = opsOf(MATCHES)
+const ONLY_IS_OPTIONS = opsOf(ONLY_IS)
+const FILTER_OP_OPTIONS = opsOf(FILTER_OPS)
+
 /** A card the server can measure: a value, no refused pattern, and a property on every filter. */
 const measurable = (d: Draft) => !!d.value.trim() && !problemOf(d) && !(d.kind === 'event' && d.filters.some((f) => !f.key.trim()))
 
@@ -93,6 +104,11 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
     return [blank(nextId.current++), blank(nextId.current++)]
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // R177: the visits the funnel counts, null for every visit (the Visits card, ./visits.tsx).
+  const [visits, setVisitsState] = useState<DimensionFilter[] | null>(() => visitsOf(initialData))
+  const setVisits = (v: DimensionFilter[] | null) => { setVisitsState(v); clear('visits') }
+  // The visits as the server measures and stores them: [] for every visit.
+  const sentVisits = useMemo(() => cleanVisits(visits), [visits])
   const [saving, setSaving] = useState(false)
 
   // ── What the site offers, once per open: its pages, events and outbound destinations (the last 30 days) ──
@@ -130,14 +146,14 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
 
   // ── The measurement while editing (F13: a newer one cancels the one in flight) ──
   const [preview, setPreview] = useState<{ status: 'idle' | 'loading' | 'ready' | 'error'; stats?: FunnelStats }>({ status: 'idle' })
-  const shape = JSON.stringify(drafts.map((d) => { const s = apiStepOf(d, []); return [s.category, s.type, s.value, s.property_filters] }))
+  const shape = JSON.stringify([sentVisits, drafts.map((d) => { const s = apiStepOf(d, []); return [s.category, s.type, s.value, s.property_filters] })])
   const usable = drafts.length >= 2 && drafts.every(measurable)
   useEffect(() => {
     if (!isOpen || !dateRange || !usable) { setPreview({ status: 'idle' }); return }
     const ctrl = new AbortController()
     setPreview((p) => ({ status: p.stats ? 'ready' : 'loading', stats: p.stats }))
     const t = setTimeout(() => {
-      previewFunnel(siteId, drafts.map((d) => apiStepOf(d, events ?? [])), dateRange.start, dateRange.end, apiPeriod, ctrl.signal)
+      previewFunnel(siteId, drafts.map((d) => apiStepOf(d, events ?? [])), dateRange.start, dateRange.end, apiPeriod, ctrl.signal, sentVisits)
         .then((stats) => { if (!ctrl.signal.aborted) setPreview({ status: 'ready', stats }) })
         .catch(() => { if (!ctrl.signal.aborted) setPreview({ status: 'error' }) })
     }, 600)
@@ -167,12 +183,14 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
 
   const submit = async () => {
     const found = validate(name, drafts)
+    // A condition without a value is said where it is, never dropped in silence.
+    if (visits !== null && (visits.length === 0 || visits.some((f) => !f.values.some((x) => x.trim())))) found.visits = 'Every condition needs a value, or choose All visits.'
     setErrors(found)
-    const first = ['name', ...drafts.map((d) => `step-${d.id}`)].find((k) => k in found)
+    const first = ['name', 'visits', ...drafts.map((d) => `step-${d.id}`)].find((k) => k in found)
     if (first) { fields.current.get(first)?.focus(); return }
     setSaving(true)
     try {
-      await onSubmit({ name: name.trim(), description, steps: drafts.map((d) => apiStepOf(d, events ?? [])) })
+      await onSubmit({ name: name.trim(), description, steps: drafts.map((d) => apiStepOf(d, events ?? [])), visits: sentVisits })
       onClose()
     } catch {
       toast.error("Couldn't save the funnel. Try again.")
@@ -206,7 +224,10 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
         data-funnel-editor=""
       >
         <div className={`shrink-0 border-b px-6 py-4 pe-14 ${LINE}`}>
-          <DialogTitle className="text-lg font-semibold text-white">{creating ? 'Create funnel' : 'Edit funnel'}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 text-lg font-semibold text-white">
+            <FunnelIcon className="h-5 w-5 shrink-0 text-neutral-400" aria-hidden="true" />
+            {creating ? 'Create funnel' : 'Edit funnel'}
+          </DialogTitle>
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
@@ -221,6 +242,7 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
                   className="inline-flex h-8 max-w-full items-center rounded-none border border-white/[0.08] px-3 text-sm text-neutral-300 transition-colors duration-fast ease-apple hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                   data-editor-ready-item=""
                 >
+                  <Path className="me-1.5 h-3.5 w-3.5 shrink-0 text-neutral-500" aria-hidden="true" />
                   <span className="truncate">{r.name}</span>
                 </button>
               ))}
@@ -237,30 +259,36 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
               placeholder="Signup flow"
               maxLength={100}
               aria-invalid={!!errors.name}
-              className={cn(errors.name && 'border-red-500/60')}
+              icon={<TextAa className="h-4 w-4" aria-hidden="true" />}
+              className={cn('pl-10', errors.name && 'border-red-500/60')}
             />
             {errors.name && <p className="mt-1 text-xs text-red-400">{errors.name}</p>}
           </div>
+
+          <VisitsCard siteId={siteId} value={visits} onChange={setVisits} onPanelOpenChange={onPanelOpenChange} error={errors.visits} />
 
           <div className="space-y-3" data-editor-cards="">
             {drafts.map((d, i) => {
               const problem = problemOf(d)
               const error = errors[`step-${d.id}`]
               const said = problem ?? error
-              const ops = d.kind === 'page' ? MATCHES : ONLY_IS
+              const ops = d.kind === 'page' ? MATCH_OPTIONS : ONLY_IS_OPTIONS
               return (
                 <div key={d.id} className={`space-y-3 border bg-white/[0.02] p-4 ${LINE}`} data-editor-card={i}>
                   <div className="flex items-end gap-1">
                     <div className="min-w-0 flex-1">
                       <label htmlFor={`funnel-editor-step-${d.id}`} className={LABEL}>Step {i + 1} name</label>
-                      <input
-                        id={`funnel-editor-step-${d.id}`}
-                        value={d.name}
-                        onChange={(ev) => update(d.id, { name: ev.target.value })}
-                        placeholder={defaultName(d, events ?? []) || 'Name this step'}
-                        maxLength={100}
-                        className={FIELD}
-                      />
+                      <div className="relative">
+                        <span className="pointer-events-none absolute inset-y-0 start-0 flex w-10 items-center justify-center" aria-hidden="true">{glyphOf(d.kind, d.value.trim())}</span>
+                        <input
+                          id={`funnel-editor-step-${d.id}`}
+                          value={d.name}
+                          onChange={(ev) => update(d.id, { name: ev.target.value })}
+                          placeholder={defaultName(d, events ?? []) || 'Name this step'}
+                          maxLength={100}
+                          className={cn(FIELD, 'pl-10')}
+                        />
+                      </div>
                     </div>
                     <button type="button" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => move(d.id, -1)} className={ICON_BTN}>
                       <CaretUp className="h-4 w-4" aria-hidden="true" />
@@ -277,7 +305,7 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
                     <div className="min-w-0" data-editor-type={i}>
                       <span className={LABEL}>Type</span>
                       {/* The typed value survives a change of type: a mis-press must not throw work away. */}
-                      <Select variant="input" fullWidth value={d.kind} onChange={(v) => update(d.id, { kind: v as Kind, match: v === 'page' ? d.match : 'exact' })} options={KINDS} />
+                      <Select variant="input" fullWidth value={d.kind} onChange={(v) => update(d.id, { kind: v as Kind, match: v === 'page' ? d.match : 'exact' })} options={KIND_OPTIONS} />
                     </div>
                     <div className="min-w-0" data-editor-operator={i}>
                       <span className={LABEL}>Operator</span>
@@ -295,6 +323,7 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
                         items={d.kind === 'page' ? pages : d.kind === 'event' ? events : links}
                         failed={d.kind === 'page' ? failed.pages : d.kind === 'event' ? failed.events : failed.links}
                         glyph={(v) => glyphOf(d.kind, v)}
+                        leading={glyphOf(d.kind, d.value.trim())}
                         registerRef={register(`step-${d.id}`)}
                         onPanelOpenChange={onPanelOpenChange}
                         emptyText="No matches. You can type any value."
@@ -315,11 +344,14 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
                           <div key={j} className="grid grid-cols-1 gap-2 sm:grid-cols-3" data-editor-filter={j}>
                             <div className="min-w-0">
                               <label htmlFor={`funnel-editor-fkey-${d.id}-${j}`} className={LABEL}>Property</label>
-                              <input id={`funnel-editor-fkey-${d.id}-${j}`} value={f.key} onChange={(ev) => setF({ key: ev.target.value })} placeholder="plan" className={FIELD} />
+                              <div className="relative">
+                                <span className="pointer-events-none absolute inset-y-0 start-0 flex w-10 items-center justify-center" aria-hidden="true"><Tag className={glyphCls} /></span>
+                                <input id={`funnel-editor-fkey-${d.id}-${j}`} value={f.key} onChange={(ev) => setF({ key: ev.target.value })} placeholder="plan" className={cn(FIELD, 'pl-10')} />
+                              </div>
                             </div>
                             <div className="min-w-0">
                               <span className={LABEL}>Operator</span>
-                              <Select variant="input" fullWidth value={f.operator} onChange={(v) => setF({ operator: v as StepPropertyFilter['operator'] })} options={FILTER_OPS} />
+                              <Select variant="input" fullWidth value={f.operator} onChange={(v) => setF({ operator: v as StepPropertyFilter['operator'] })} options={FILTER_OP_OPTIONS} />
                             </div>
                             <div className="min-w-0">
                               <label htmlFor={`funnel-editor-fval-${d.id}-${j}`} className={LABEL}>Value</label>
@@ -370,7 +402,7 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
             </button>
           </div>
 
-          {counts}
+          {counts && <div className="flex items-start gap-2"><ChartBar className="mt-0.5 h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />{counts}</div>}
         </div>
 
         <div className={`flex shrink-0 items-center gap-2 border-t px-6 py-3 ${LINE}`}>
@@ -382,7 +414,7 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
           <span className="ms-auto" />
           <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button variant="default" onClick={submit} disabled={saving}>
-            {saving && <Spinner className="h-4 w-4" />}
+            {saving ? <Spinner className="h-4 w-4" /> : creating ? <Plus className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
             {creating ? 'Create funnel' : 'Save changes'}
           </Button>
         </div>

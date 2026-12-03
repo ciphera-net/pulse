@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback, useLayoutEffect } from 'react'
+import { useState, useRef, useEffect, useCallback, useLayoutEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { cn } from '@ciphera-net/facet'
@@ -9,6 +9,13 @@ export interface SelectOption {
   value: string
   label: string
   divider?: boolean
+  /** Drawn before the label, in the list and on the closed field when this option is picked (16 px, muted). */
+  icon?: ReactNode
+}
+
+/** An option's icon in its 16 px slot, in the muted ink the app gives icons beside text. */
+function OptionIcon({ icon }: { icon: ReactNode }) {
+  return <span className="flex h-4 w-4 shrink-0 items-center justify-center text-neutral-500 [&>img]:h-4 [&>img]:w-4 [&>svg]:h-4 [&>svg]:w-4" aria-hidden="true">{icon}</span>
 }
 
 export interface SelectProps {
@@ -194,8 +201,9 @@ export default function Select({
         aria-expanded={isOpen}
         aria-activedescendant={isOpen ? highlightedId : undefined}
       >
-        <span className={cn('truncate', !selectedOption && placeholder ? 'text-muted-foreground' : '')}>
-          {displayLabel}
+        <span className={cn('flex min-w-0 items-center gap-2', !selectedOption && placeholder ? 'text-muted-foreground' : '')}>
+          {selectedOption?.icon && <OptionIcon icon={selectedOption.icon} />}
+          <span className="truncate">{displayLabel}</span>
         </span>
         <svg
           className={cn(
@@ -262,7 +270,10 @@ export default function Select({
                       highlightedIndex === index && 'bg-accent'
                     )}
                   >
-                    <span className="truncate">{option.label}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      {option.icon && <OptionIcon icon={option.icon} />}
+                      <span className="truncate">{option.label}</span>
+                    </span>
                     {value === option.value && (
                       <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />

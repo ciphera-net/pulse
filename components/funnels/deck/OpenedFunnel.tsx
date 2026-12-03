@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils'
 import { railBefore, StepColumns } from './DeckParts'
 import { LeftBlock, WhoBlock, type BlockRange } from './FunnelBlocks'
 import { completedSeries, figuresOf, formatDuration, share, stepName, stepTarget } from './model'
+import { VisitsLine } from './visits'
 
 const DASH = '—'
 const LINE = 'border-white/[0.08]'
@@ -150,6 +151,8 @@ function ActionsLine({ funnel, actions }: { funnel: Funnel; actions: FunnelActio
     <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 ${LINE}`} data-funnel-actions="">
       {/* The steps never cut: a long funnel takes a second line. */}
       <span className="flex min-w-0 flex-1 basis-[240px] flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-neutral-400">
+        {/* R177: which visits the funnel counts, at the head of its steps. */}
+        <VisitsLine funnel={funnel} />
         {funnel.steps.map((st, i) => (
           <span key={i} className="inline-flex items-center gap-1.5 whitespace-nowrap">
             {i > 0 && <ArrowRight className="h-3 w-3 shrink-0 text-neutral-600" aria-hidden="true" />}
