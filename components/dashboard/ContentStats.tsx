@@ -6,7 +6,7 @@ import type { ImportedDimension } from '@/lib/import/source-display'
 import { useState } from 'react'
 import { TopPage } from '@/lib/api/stats'
 import { ArrowSquareOut, FileText } from '@phosphor-icons/react'
-import { Switcher } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CardFooter, FRAME_CARD, FRAME_CARD_BODY, useDashboardFrame } from '@/lib/dashboard/frame'
@@ -168,18 +168,14 @@ export default function ContentStats({ topPages, entryPages, exitPages, domain, 
   return (
     <div data-tour="dimension-card" data-tour-card="content" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
         <div className="flex items-center justify-between mb-4">
-          {/* One Facet Switcher for every dimension card (owner pick C0, 06-09-2026);
-              the overflow wrapper keeps a narrow card scrollable, as the tab row was. */}
-          <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-            <Switcher
-              size="sm"
-              tone="solid"
-              aria-label="Pages view"
-              options={tabs.map((tab) => ({ value: tab, label: getTabLabel(tab) }))}
-              value={activeTab}
-              onChange={(v) => setActiveTab(v as Tab)}
-            />
-          </div>
+          {/* One Facet Switcher for every dimension card (pick C0, 06-09-2026), or one menu tab where the strip does
+              not fit (BlockTabs, R163). */}
+          <BlockTabs
+            aria-label="Pages view"
+            tabs={tabs.map((tab) => ({ value: tab, label: getTabLabel(tab) }))}
+            value={activeTab}
+            onChange={setActiveTab}
+          />
           <DimensionInfoTip tab={activeTab} className="ms-2 me-auto" />
           {/* No denominator note in the header (owner call 19-08) — the modal
               keeps its explanation, where search could otherwise mislead. */}

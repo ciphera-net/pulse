@@ -10,7 +10,7 @@ import ScrollDepthBars from './ScrollDepthBars'
 import GoalStats from './GoalStats'
 import EventsBlock from './events/EventsBlock'
 import { DimensionInfoTip } from '@/components/dashboard/MetricInfoTip'
-import { Switcher } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { FRAME_CARD, useDashboardFrame } from '@/lib/dashboard/frame'
 import { EVENTS_IMPORTED_WORD } from '@/lib/dashboard/events'
 
@@ -111,21 +111,17 @@ function TodaysContentSignals({ scrollDepth, goalCounts, siteId, dateRange, memb
   return (
     <>
       <div className="flex items-center justify-between mb-4">
-        {/* One Facet Switcher for every dimension card (design pick C0, 06-09-2026);
-            the overflow wrapper keeps a narrow card scrollable, as the tab row was. */}
-        <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-          <Switcher
-            size="sm"
-            tone="solid"
-            aria-label="Content signals"
-            options={[
-              { value: 'scroll', label: 'Scroll depth' },
-              { value: 'events', label: 'Events' },
-            ]}
-            value={activeTab}
-            onChange={(v) => setActiveTab(v as Tab)}
-          />
-        </div>
+        {/* One Facet Switcher for every dimension card (design pick C0, 06-09-2026), or one menu tab where the strip
+            does not fit (BlockTabs, R163). */}
+        <BlockTabs
+          aria-label="Content signals"
+          tabs={[
+            { value: 'scroll', label: 'Scroll depth' },
+            { value: 'events', label: 'Events' },
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
         <DimensionInfoTip tab={activeTab} className="ms-2 me-auto" />
         {activeTab === 'scroll' && scrollSessions > 0 && (
           <span className="shrink-0 whitespace-nowrap text-[11px] text-neutral-500">

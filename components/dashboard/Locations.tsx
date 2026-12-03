@@ -15,7 +15,8 @@ import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { mergeSameRows } from '@/lib/dashboard/sameRows'
 
 const MapView = dynamic(() => import('./MapView'), { ssr: false })
-import { GlobeIcon, Switcher } from '@ciphera-net/facet'
+import { GlobeIcon } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { GlobeHemisphereWest } from '@phosphor-icons/react'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -310,25 +311,21 @@ export default function Audience({ countries, cities, regions, languages, langua
   return (
     <div ref={containerRef} data-tour="dimension-card" data-tour-card="locations" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
         <div className="flex items-center justify-between mb-4">
-          {/* One Facet Switcher for every dimension card (owner pick C0, 06-09-2026);
-              the overflow wrapper keeps a narrow card scrollable, as the tab row was. */}
-          <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-            <Switcher
-              size="sm"
-              tone="solid"
-              aria-label="Audience view"
-              options={[
-                { value: 'map', label: 'Map' },
-                { value: 'countries', label: 'Countries' },
-                { value: 'regions', label: 'Regions' },
-                { value: 'cities', label: 'Cities' },
-                { value: 'languages', label: 'Languages' },
-                { value: 'timezones', label: 'Timezones' },
-              ]}
-              value={activeTab}
-              onChange={(v) => setActiveTab(v as Tab)}
-            />
-          </div>
+          {/* One Facet Switcher for every dimension card (pick C0, 06-09-2026), or one menu tab where the strip does
+              not fit (BlockTabs, R163). */}
+          <BlockTabs
+            aria-label="Audience view"
+            tabs={[
+              { value: 'map', label: 'Map' },
+              { value: 'countries', label: 'Countries' },
+              { value: 'regions', label: 'Regions' },
+              { value: 'cities', label: 'Cities' },
+              { value: 'languages', label: 'Languages' },
+              { value: 'timezones', label: 'Timezones' },
+            ]}
+            value={activeTab}
+            onChange={setActiveTab}
+          />
           <DimensionInfoTip tab={activeTab} className="ms-2 me-auto" />
           <div className="flex min-w-0 shrink items-center gap-1.5">
             {sortable ? <SortHead columns={VISITORS_COLUMN} sort={sort} onSort={setSort} /> : <MetricUnitLabel />}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CaretDown, Check } from '@phosphor-icons/react'
@@ -30,6 +30,11 @@ import { panelSurface } from '@/lib/dashboard/frame'
 export interface TabMenuOption<V extends string> {
   value: V
   label: string
+  /**
+   * The views this one belongs with, named by a small grey heading over the first of them (R164, 03-12-2026: the
+   * Sources block's five campaign views under "Campaigns" in its one menu tab). Options of one group sit together.
+   */
+  group?: string
 }
 
 /**
@@ -52,6 +57,9 @@ const CARET_PART = `${PART} -me-[11px] w-[27px] justify-center border-s`
  *
  * `onCaretPress` is the caret's alone: the press stops there, so the tab's own click never hears it and the
  * caller decides in one place what it does (choose the tab, open or close the list).
+ *
+ * `onNamePress` makes the name a second way to the list (a block's ONE menu tab on a phone, BlockTabs: R163). With
+ * it, a press on the name does what the caret does, and the tab is said as the view alone, then what a press does.
  */
 export function TabMenuLabel({
   name,
@@ -60,6 +68,7 @@ export function TabMenuLabel({
   open,
   labelRef,
   onCaretPress,
+  onNamePress,
 }: {
   name: string
   choice: string
@@ -67,22 +76,34 @@ export function TabMenuLabel({
   open: boolean
   labelRef: RefObject<HTMLSpanElement | null>
   onCaretPress: () => void
+  onNamePress?: () => void
 }) {
   return (
     <span ref={labelRef} className="inline-flex items-center whitespace-nowrap" data-tab-menu-label="">
       <span
         data-tab-menu-name=""
+        // The menu tells a press that opens or closes it from a press anywhere else by this mark (TabMenu).
+        {...(onNamePress ? { 'data-tab-menu-toggle': '' } : {})}
         className={NAME_PART}
         // On the chosen tab the name has nothing left to choose. The press stops here: only the keyboard's press
-        // (on the button itself) and the caret reach the list.
+        // (on the button itself) and the caret reach the list. On a menu tab of its own, the name opens it too.
         onClick={(e) => {
+          if (onNamePress) {
+            e.stopPropagation()
+            onNamePress()
+            return
+          }
           if (selected) e.stopPropagation()
         }}
       >
-        <span className="sr-only">{name}: </span>
+        {name && <span className="sr-only">{name}: </span>}
         {choice}
         {/* Said to a screen reader in words: the Switcher's option is a radio and cannot carry aria-haspopup. */}
-        {selected && <span className="sr-only">, press again to choose another view</span>}
+        {onNamePress ? (
+          <span className="sr-only">, press to choose another view</span>
+        ) : (
+          selected && <span className="sr-only">, press again to choose another view</span>
+        )}
       </span>
       <span
         data-tab-menu-caret=""
@@ -115,18 +136,24 @@ const EDGE = 8
 const ROW = 'flex items-center gap-2 w-full whitespace-nowrap text-left px-3 py-1.5 text-sm transition-colors focus:outline-none focus-visible:bg-accent'
 const ROW_ON = `${ROW} text-foreground`
 const ROW_OFF = `${ROW} text-muted-foreground hover:text-foreground hover:bg-accent`
+// A group's heading (R164): a row's own two columns, so its word starts where the names do, smaller and greyer than
+// a view that is not chosen. Nothing to press: it is said once, as the name of its group.
+const HEADING = 'flex items-center gap-2 whitespace-nowrap px-3 pt-2.5 pb-1 text-xs text-neutral-500'
 
 /**
  * Where the menu goes: under the tab, its right edge on the tab's (the caret is the tab's right end, and the list
- * hangs from the caret); above the tab when there is no room under it; pushed in from the window's edges. Pure,
- * so it can be tested without a layout.
+ * hangs from the caret), or with `align: 'start'` its left edge on the tab's (a block's one menu tab, which starts
+ * the block's header); above the tab when there is no room under it; pushed in from the window's edges. Pure, so it
+ * can be tested without a layout.
  */
 export function placeTabMenu(
-  tab: { right: number; top: number; bottom: number },
+  tab: { left?: number; right: number; top: number; bottom: number },
   menu: { width: number; height: number },
   viewport: { width: number; height: number },
+  align: 'start' | 'end' = 'end',
 ): { left: number; top: number } {
-  const left = Math.max(EDGE, Math.min(tab.right - menu.width, viewport.width - menu.width - EDGE))
+  const wanted = align === 'start' && tab.left !== undefined ? tab.left : tab.right - menu.width
+  const left = Math.max(EDGE, Math.min(wanted, viewport.width - menu.width - EDGE))
   const below = tab.bottom + GAP
   const fitsBelow = below + menu.height <= viewport.height - EDGE
   const above = tab.top - GAP - menu.height
@@ -146,10 +173,24 @@ interface TabMenuProps<V extends string> {
   onClose: () => void
   /** Glass, as every pop-up in the new frame (lib/dashboard/frame.tsx). */
   glass?: boolean
+  /** Which edge of the tab the menu hangs from: its right (the caret's, by default) or its left (`start`). */
+  align?: 'start' | 'end'
 }
 
-export function TabMenu<V extends string>({ open, anchorRef, label, options, value, onChange, onClose, glass = true }: TabMenuProps<V>) {
+/** Options in runs: one run per group, in order (an option with no group is a run of its own kind). */
+function runsOf<V extends string>(options: readonly TabMenuOption<V>[]): { group?: string; options: TabMenuOption<V>[] }[] {
+  const runs: { group?: string; options: TabMenuOption<V>[] }[] = []
+  for (const option of options) {
+    const last = runs[runs.length - 1]
+    if (last && last.group === option.group) last.options.push(option)
+    else runs.push({ group: option.group, options: [option] })
+  }
+  return runs
+}
+
+export function TabMenu<V extends string>({ open, anchorRef, label, options, value, onChange, onClose, glass = true, align = 'end' }: TabMenuProps<V>) {
   const menuRef = useRef<HTMLDivElement>(null)
+  const groupId = useId()
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   /** Where the tab was when the menu was placed: a scroll that leaves it there is not the page moving under the menu. */
   const placedFrom = useRef<{ left: number; top: number } | null>(null)
@@ -171,12 +212,13 @@ export function TabMenu<V extends string>({ open, anchorRef, label, options, val
     placedFrom.current = { left: t.left, top: t.top }
     setPos(
       placeTabMenu(
-        { right: t.right, top: t.top, bottom: t.bottom },
+        { left: t.left, right: t.right, top: t.top, bottom: t.bottom },
         { width: menu.offsetWidth || WIDTH, height: menu.offsetHeight },
         { width: document.documentElement.clientWidth, height: window.innerHeight },
+        align,
       ),
     )
-  }, [open, tabButton])
+  }, [open, tabButton, align])
 
   // The open view takes the focus, so the arrow keys start from it.
   useEffect(() => {
@@ -205,8 +247,9 @@ export function TabMenu<V extends string>({ open, anchorRef, label, options, val
       const tab = tabButton()
       if (tab?.contains(target)) {
         const part = target instanceof Element ? target.closest('[data-tab-menu-name], [data-tab-menu-caret]') : null
-        // The name has nothing to open or close: a press on it is a press anywhere else.
-        if (!part || part.hasAttribute('data-tab-menu-caret')) return
+        // The name has nothing to open or close: a press on it is a press anywhere else. Except on a menu tab of
+        // its own, whose name opens and closes the list as the caret does (its click does that).
+        if (!part || part.hasAttribute('data-tab-menu-caret') || part.hasAttribute('data-tab-menu-toggle')) return
       }
       close(false)
     }
@@ -293,25 +336,39 @@ export function TabMenu<V extends string>({ open, anchorRef, label, options, val
           // (320 px fits inside the 8 px edges of any window from 336 px up, every phone included.)
           style={{ minWidth: WIDTH, width: 'max-content', maxWidth: MAX_WIDTH, ...(pos ?? { left: -9999, top: -9999 }) }}
         >
-          {options.map((option) => {
-            const on = option.value === value
+          {runsOf(options).map((run, r) => {
+            const rows = run.options.map((option) => {
+              const on = option.value === value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  tabIndex={-1}
+                  className={on ? ROW_ON : ROW_OFF}
+                  title={option.label}
+                  onClick={() => {
+                    onChange(option.value)
+                    close(true)
+                  }}
+                >
+                  <Check weight="bold" aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 ${on ? 'opacity-100' : 'opacity-0'}`} />
+                  <span className="min-w-0 truncate">{option.label}</span>
+                </button>
+              )
+            })
+            if (!run.group) return <Fragment key={`run-${r}`}>{rows}</Fragment>
+            // A group is named by its heading, and the arrow keys pass over the heading (it is no menu item).
+            const headingId = `${groupId}-${r}`
             return (
-              <button
-                key={option.value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={on}
-                tabIndex={-1}
-                className={on ? ROW_ON : ROW_OFF}
-                title={option.label}
-                onClick={() => {
-                  onChange(option.value)
-                  close(true)
-                }}
-              >
-                <Check weight="bold" aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 ${on ? 'opacity-100' : 'opacity-0'}`} />
-                <span className="min-w-0 truncate">{option.label}</span>
-              </button>
+              <div key={`run-${r}`} role="group" aria-labelledby={headingId} className="flex flex-col" data-tab-menu-group="">
+                <div id={headingId} className={HEADING} data-tab-menu-heading="">
+                  <span className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {run.group}
+                </div>
+                {rows}
+              </div>
             )
           })}
         </motion.div>

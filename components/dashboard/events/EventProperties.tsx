@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { CaretLeft, Tag } from '@phosphor-icons/react'
-import { Switcher } from '@ciphera-net/facet'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
 import { DestinationIcon } from '@/components/dashboard/DestinationIcon'
@@ -139,17 +139,14 @@ export function EventProperties({ siteId, row, name, windowKey, dateRange, perio
           <span className="truncate">{name}</span>
         </h3>
         {keys && activeKey && (
-          <div className="min-w-0 flex-1 overflow-x-auto scrollbar-hide pb-1">
-            <Switcher
-              size="sm"
-              // Orange, as every block's tabs are (R41).
-              tone="solid"
-              aria-label={`Properties of ${name}`}
-              options={keys.map((k) => ({ value: k.key, label: propertyName(event, k.key) }))}
-              value={activeKey}
-              onChange={setChosen}
-            />
-          </div>
+          // Orange, as every block's tabs are (R41); one menu tab where the strip does not fit (R163).
+          <BlockTabs
+            className="flex-1"
+            aria-label={`Properties of ${name}`}
+            tabs={keys.map((k) => ({ value: k.key, label: propertyName(event, k.key) }))}
+            value={activeKey}
+            onChange={setChosen}
+          />
         )}
         {keys && keys.length > 0 && <SortHead columns={VALUE_COLUMNS} sort={sort} onSort={setSort} className={`${GAP} ms-auto`} />}
       </div>

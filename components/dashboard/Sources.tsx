@@ -20,10 +20,11 @@ import { DimensionInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
 import { usePreloadImages } from '@/lib/hooks/usePreloadImages'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
-import { Select, Switcher } from '@ciphera-net/facet'
+import { Select } from '@ciphera-net/facet'
 import { docsUrl } from '@/lib/docs'
 import { CardFooter, FRAME_CARD, FRAME_CARD_BODY, useDashboardFrame } from '@/lib/dashboard/frame'
 import { TabMenu, TabMenuLabel } from '@/components/dashboard/TabMenu'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { campaignViewReader, readCampaignView, writeCampaignView } from '@/lib/dashboard/campaignView'
 import { campaignRowLabel, campaignViewRows, type UtmDimension } from '@/lib/dashboard/campaignRows'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
@@ -65,6 +66,8 @@ const UTM_OPTIONS: { value: UtmDimension; label: string }[] = [
   { value: 'term', label: 'Term' },
   { value: 'content', label: 'Content' },
 ]
+/** A campaign view in the one menu tab's list (BlockTabs): `campaigns:` and the dimension. */
+const CAMPAIGN_VIEW = 'campaigns:'
 
 interface SourcesProps {
   referrers: Array<{ referrer: string; pageviews: number; visitors?: number; bounce_rate?: number | null; avg_duration?: number | null }>
@@ -271,36 +274,52 @@ export default function Sources({
   return (
     <div data-tour="dimension-card" data-tour-card="referrers" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
       <div className="flex items-center justify-between gap-2 mb-4">
-        {/* The overflow wrapper keeps a narrow card scrollable, as the tab row was. */}
-        <div className="min-w-0 overflow-x-auto scrollbar-hide pb-1">
-          <Switcher
-            size="sm"
-            tone="solid"
-            aria-label="Sources view"
-            options={[
+        {/* The strip, or one menu tab where it does not fit (BlockTabs, R163). */}
+        <BlockTabs
+          aria-label="Sources view"
+          tabs={[
+            { value: 'referrers', label: 'Referrers' },
+            { value: 'channels', label: 'Channels' },
+            {
+              value: 'campaigns',
+              name: 'Campaigns',
+              label: frame
+                ? <TabMenuLabel name="Campaigns" choice={utmLabel} selected={view === 'campaigns'} open={utmMenuOpen && view === 'campaigns'} labelRef={campaignsTabRef} onCaretPress={pressCampaignsCaret} />
+                : 'Campaigns',
+            },
+          ]}
+          value={view}
+          onChange={(v) => {
+            // The Switcher calls this for a press on the tab that is already open too. In the frame the tab's
+            // two parts keep a pointer's presses to themselves (the name chooses, the caret opens the list), so
+            // a second press that arrives here is the keyboard's: it opens (and closes) the list.
+            if (frame && v === 'campaigns' && view === 'campaigns') {
+              setUtmMenuOpen((open) => !open)
+              return
+            }
+            setUtmMenuOpen(false)
+            setView(v)
+          }}
+          // In the frame the one menu tab lists the five campaign views themselves, under a heading (R164), as the
+          // Campaigns tab's own list does; outside it they stay behind the Select.
+          menu={frame ? {
+            options: [
               { value: 'referrers', label: 'Referrers' },
               { value: 'channels', label: 'Channels' },
-              {
-                value: 'campaigns',
-                label: frame
-                  ? <TabMenuLabel name="Campaigns" choice={utmLabel} selected={view === 'campaigns'} open={utmMenuOpen && view === 'campaigns'} labelRef={campaignsTabRef} onCaretPress={pressCampaignsCaret} />
-                  : 'Campaigns',
-              },
-            ]}
-            value={view}
-            onChange={(v) => {
-              // The Switcher calls this for a press on the tab that is already open too. In the frame the tab's
-              // two parts keep a pointer's presses to themselves (the name chooses, the caret opens the list), so
-              // a second press that arrives here is the keyboard's: it opens (and closes) the list.
-              if (frame && v === 'campaigns' && view === 'campaigns') {
-                setUtmMenuOpen((open) => !open)
-                return
-              }
+              ...UTM_OPTIONS.map((o) => ({ value: `${CAMPAIGN_VIEW}${o.value}`, label: o.label, group: 'Campaigns' })),
+            ],
+            value: view === 'campaigns' ? `${CAMPAIGN_VIEW}${utm}` : view,
+            onChange: (v) => {
               setUtmMenuOpen(false)
-              setView(v as View)
-            }}
-          />
-        </div>
+              if (v.startsWith(CAMPAIGN_VIEW)) {
+                setView('campaigns')
+                pickUtm(v.slice(CAMPAIGN_VIEW.length) as UtmDimension)
+              } else {
+                setView(v as View)
+              }
+            },
+          } : undefined}
+        />
         <DimensionInfoTip tab={infoTipKey} className="ms-2 me-auto" />
         <div className="flex min-w-0 shrink items-center gap-2">
           {view === 'campaigns' && !frame && (
