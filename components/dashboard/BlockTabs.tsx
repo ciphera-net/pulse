@@ -75,6 +75,19 @@ export function roomOf(wrap: HTMLElement): HTMLElement {
 /** The one tab is at most its slot's width, and its segment may shrink below its words (Facet's segment does not). */
 const ONE_TAB = 'max-w-full [&_[role=radio]]:min-w-0'
 
+/**
+ * Whether the full strip is wider than its slot. It reads the strip's own box (the Switcher's track, its radiogroup),
+ * never the wrapper's scrollWidth. The track's orange thumb is placed absolutely and glides to the open tab's place
+ * and width, so for a moment after a tab's name narrows (the Sources block's Campaigns tab going from "Campaign" to
+ * "Term") it keeps its old width and sticks out of the track. The scroll box counted that as overflow, and on a laptop,
+ * where nothing resizes afterwards, the strip became one tab and stayed one (03-12-2026). offsetWidth, not a rect: a
+ * block that scales in would scale a rect but not the slot's clientWidth. (1 px of slack for subpixel widths.)
+ */
+function overflows(wrap: HTMLElement): boolean {
+  const track = wrap.querySelector<HTMLElement>('[role="radiogroup"]')
+  return (track ? track.offsetWidth : wrap.scrollWidth) > wrap.clientWidth + 1
+}
+
 export function BlockTabs<V extends string>({ 'aria-label': ariaLabel, tabs, value, onChange, menu, className }: BlockTabsProps<V>) {
   const frame = useDashboardFrame()
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -86,12 +99,12 @@ export function BlockTabs<V extends string>({ 'aria-label': ariaLabel, tabs, val
   // reads the campaign view it is on, so a new view can make the strip wider).
   const drawn = `${tabs.map((tab) => tab.value).join('|')}>${value}>${menu?.value ?? ''}`
 
-  // After each new drawing of the full strip, before it is painted: does it fit? (1 px of slack for subpixel widths.)
+  // After each new drawing of the full strip, before it is painted: does it fit?
   useLayoutEffect(() => {
     if (compact) return
     const wrap = wrapRef.current
     if (!wrap) return
-    setCompact(wrap.scrollWidth > wrap.clientWidth + 1)
+    setCompact(overflows(wrap))
   }, [compact, drawn])
 
   // Whether the one tab is drawn, for the observer below (which outlives renders).
@@ -113,7 +126,7 @@ export function BlockTabs<V extends string>({ 'aria-label': ariaLabel, tabs, val
         setCompact(false)
       })
       const now = wrapRef.current
-      if (now && now.scrollWidth > now.clientWidth + 1) flushSync(() => setCompact(true))
+      if (now && overflows(now)) flushSync(() => setCompact(true))
     }
     const fonts = typeof document !== 'undefined' ? document.fonts : undefined
     if (fonts && fonts.status !== 'loaded') void fonts.ready.then(again)
