@@ -9,9 +9,11 @@ import type { ReactNode } from 'react'
 import { Gauge } from '@phosphor-icons/react'
 import { CloudUploadIcon, FunnelIcon, HeartbeatIcon, SearchIcon } from '@ciphera-net/facet'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { useInstallScriptAction } from '@/components/monitoring/StartsAtFirstEvent'
 import { FRAME_SURFACE } from '@/lib/dashboard/frame'
 import { memberScope, scopeHref, useOptionalSiteScope, type SitePage } from '@/lib/scope/SiteScope'
-import { useBunnyStatus, useFunnels, useGSCStatus, usePerformanceConfig, useUptimeStatus } from '@/lib/swr/dashboard'
+import { useBunnyStatus, useFunnels, useGSCStatus, usePerformanceConfig, useSite, useUptimeStatus } from '@/lib/swr/dashboard'
+import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 
 export const SETUP: Record<string, { page: SitePage; icon: ReactNode; title: string; line: string; action: string; needs: string }> = {
   search: { page: 'search', icon: <SearchIcon />, title: 'No Search Console yet', line: 'Connect it to see the clicks Google sends this site.', action: 'Connect Search Console', needs: 'This site has not connected Search Console yet. The widget shows how to connect it.' },
@@ -20,6 +22,16 @@ export const SETUP: Record<string, { page: SitePage; icon: ReactNode; title: str
   funnels: { page: 'funnels', icon: <FunnelIcon />, title: 'No funnels yet', line: 'A funnel shows how many visitors get from one step to the next.', action: 'Create a funnel', needs: 'This site has no funnel yet. The widget shows how to create one.' },
   performance: { page: 'performance', icon: <Gauge />, title: 'Performance checks are off', line: "Turn them on to score this site's speed on a phone and a computer.", action: 'Turn on checks', needs: 'Performance checks are off for this site. The widget shows how to turn them on.' },
 }
+
+/**
+ * The Uptime and Performance widgets of a site that has not sent its first event, in a team with the beta
+ * monitoring-on-by-default (option A, picked 03-12-2026): the pages' own titles (StartsAtFirstEvent) and their one
+ * action, with a line short enough for a tile. The gallery's preview is the tile itself, so it says the same.
+ */
+const STARTS_AT_FIRST_EVENT = {
+  uptime: { title: 'Uptime monitoring turns on by itself', line: (domain: string) => `It starts as soon as ${domain} sends its first event.` },
+  performance: { title: 'Performance checks turn on by themselves', line: (domain: string) => `They start as soon as ${domain} sends its first event.` },
+} as const
 
 /** True when the widget's page is not set up, false when it is, null while that is not known yet. */
 function useGsc(siteId: string) { const { data } = useGSCStatus(siteId); return data ? !data.connected : null }
@@ -49,12 +61,39 @@ function SetupProbe({ hook, siteId, range, children }: { hook: (siteId: string, 
  * over the tile's own glass and fitted to a tile's height.
  */
 export function SetupAction({ id, siteId }: { id: string; siteId: string }) {
+  if (id === 'uptime' || id === 'performance') return <MonitoringSetupAction id={id} siteId={siteId} />
+  return <SetupTile id={id} siteId={siteId} />
+}
+
+/** The step the site has not taken, and the page where it is taken. */
+function SetupTile({ id, siteId }: { id: string; siteId: string }) {
   const setup = SETUP[id]
   const scope = useOptionalSiteScope() ?? memberScope(siteId)
   if (!setup) return null
   return (
     <div className={`${FRAME_SURFACE} h-full overflow-hidden`} data-setup-action={id}>
       <EmptyState icon={setup.icon} title={setup.title} description={setup.line} action={{ label: setup.action, href: scopeHref(scope, setup.page) }} className="h-full gap-1.5 py-4" />
+    </div>
+  )
+}
+
+/**
+ * Uptime and Performance. In the beta, before the site's first event, each turns on by itself, so the tile says so and
+ * offers the script's install (the pages' action, to the site's settings) instead of a step the site does not need.
+ * While that is not known yet the tile holds its glass with nothing on it, so it never says "No monitor yet" and then
+ * changes its mind. Anywhere else, and on a public page (useStartsAtFirstEvent answers "neither" there without a
+ * read), it is the set-up tile above.
+ */
+function MonitoringSetupAction({ id, siteId }: { id: keyof typeof STARTS_AT_FIRST_EVENT; siteId: string }) {
+  const { data: site } = useSite(siteId)
+  const starts = useStartsAtFirstEvent(site)
+  const action = useInstallScriptAction(siteId)
+  if (starts === null) return <div className={`${FRAME_SURFACE} h-full overflow-hidden`} data-setup-action={id} aria-busy="true" />
+  if (!starts[id] || !site) return <SetupTile id={id} siteId={siteId} />
+  const words = STARTS_AT_FIRST_EVENT[id]
+  return (
+    <div className={`${FRAME_SURFACE} h-full overflow-hidden`} data-setup-action={id} data-starts-at-first-event="">
+      <EmptyState icon={SETUP[id].icon} title={words.title} description={words.line(site.domain)} action={action} className="h-full gap-1.5 py-4" />
     </div>
   )
 }
