@@ -9,7 +9,7 @@ import { CaretRight, CaretDown, Footprints } from '@phosphor-icons/react'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Pagination } from '@/components/search/rowPrimitives'
+import { VisitsPager } from '@/components/visitors/VisitsPager'
 import { JourneyStrand } from '@/components/visitors/JourneyStrand'
 import { VisitTrail } from '@/components/visitors/VisitTrail'
 import { CountryFlag } from '@/components/ui/CountryFlag'
@@ -238,7 +238,7 @@ export default function VisitorDetailPage() {
               />
             ))}
             {/* Zero-indexed component, one-indexed API — see the roster page. */}
-            <Pagination
+            <VisitsPager
               page={page - 1}
               pageSize={VISITS_PAGE_SIZE}
               total={visitsData?.total ?? 0}
