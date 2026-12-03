@@ -51,6 +51,10 @@ import { Marks, nameOf, Place, ROW, Source, VisitorName } from './parts'
 // 99.5% (Frankfurt am Main, the most common long one, is 118 px of text after the flag and its gap, 24 px). The name takes two parts of the room left to
 // their day's one and never less than the widest name needs, 212 px ("Thoughtful Cartographer" is 158 px of 14 px Geist,
 // the widest of the 1,024 the pseudonyms make, with its caret and avatar), so the panel narrows their day, never a name.
+// NOR MORE THAN A NAME CAN USE (03-12-2026): from 660 px of list, where their day shows, the name column stops at
+// 228 px (the widest name, 212, and the on-the-site-now dot after it, 14) and their day takes the rest of the room, so
+// a wide list draws more of a visitor's pages before "+n" instead of an empty space after every name. Under 660 px the
+// name has the row to itself and keeps all of it.
 // A number column alone has two sets of classes: `on` when it is the phone's pick, `off` when it is not. Written out
 // whole, so the stylesheet holds every class.
 // ---------------------------------------------------------------------------
@@ -73,21 +77,24 @@ export const FIRST_SORT: Sort<Key> = { key: 'last_seen', dir: 'desc' }
 /** A page of the list, the server's. */
 export const PER_PAGE = 25
 
-/** Their day, from 660 px of room: it shares what the fixed columns leave with the name (half each alone). */
+/** Their day, from 660 px of room: it shares what the fixed columns leave with the name, and takes all of it once the
+ *  name has the 228 px a name can use (NAME_FITS). */
 const WAY = 'hidden min-w-0 flex-1 cq-[660px]:block'
+/** The most a name column can use: the widest name with its caret and avatar (212 px) and the on-the-site-now dot (14). */
+const NAME_FITS = 'cq-[660px]:max-w-[228px]'
 /** The number columns beside the panel (R121, R122): Pages narrower (its figure is short), Events and Visits out. */
 const BESIDE_NUMBER: Record<Key, string> = { pageviews: 'w-12 inline-flex', visits: 'hidden', events: 'hidden', last_seen: 'w-16 inline-flex' }
 /** The other columns, the list alone and beside the panel (R121); a head and its rows take the same classes. */
 const LAYOUT = {
   alone: {
-    name: 'flex-1',
+    name: `flex-1 ${NAME_FITS}`,
     place: 'ml-4 hidden w-36 shrink-0 cq-[960px]:block',
     device: 'ml-4 hidden w-16 shrink-0 cq-[960px]:block',
     source: 'ml-4 hidden w-40 shrink-0 cq-[1180px]:block',
     way: `${WAY} ml-4`,
   },
   beside: {
-    name: 'flex-[2] min-w-[212px]',
+    name: `flex-[2] min-w-[212px] ${NAME_FITS}`,
     place: 'ml-3 hidden w-28 shrink-0 cq-[700px]:block cq-[808px]:w-40',
     device: 'ml-3 hidden w-14 shrink-0 cq-[700px]:block',
     source: 'ml-3 hidden w-[136px] shrink-0 cq-[760px]:block',

@@ -214,6 +214,11 @@ describe('VisitorsList', () => {
     // place shows whole: its head and every row's cell together.
     expect(headOf('Place').className).toContain('cq-[808px]:w-40')
     expect(document.querySelector('[data-visitor-line="key-1"] [data-place]')?.closest('[class*="cq-[700px]:block"]')?.className).toContain('cq-[808px]:w-40')
+    // 03-12-2026: nor more than a name can use once their day shows (the widest name and the on-the-site-now dot,
+    // 228 px), so their day takes the rest of a wide list: the head and every row's name together.
+    expect(headOf('Visitor').className).toContain('cq-[660px]:max-w-[228px]')
+    expect(document.querySelector('[data-visitor-line="key-1"] > span')?.className).toContain('cq-[660px]:max-w-[228px]')
+    expect(document.querySelector('[data-visitor-line="key-2"] > span')?.className).toContain('cq-[660px]:max-w-[228px]')
     // Events steps out of the list (the panel counts it), on every width the list has beside the panel.
     expect(document.querySelector('[data-visitor-events]')?.className).toMatch(/(^|\s)hidden(\s|$)/)
     expect(document.querySelector('[data-visitor-events]')?.className).not.toContain('cq-[960px]:inline-flex')
@@ -234,6 +239,9 @@ describe('VisitorsList', () => {
     expect(document.querySelector('[data-visitor-events]')?.className).toContain('cq-[960px]:inline-flex')
     expect(document.querySelector('[data-visitor-visits]')?.className).toContain('inline-flex')
     expect(headOf('Visitor').className).not.toContain('min-w-[212px]')
+    // The same most a name can use alone, from the width where their day shows.
+    expect(headOf('Visitor').className).toContain('cq-[660px]:max-w-[228px]')
+    expect(document.querySelector('[data-visitor-line="key-1"] > span')?.className).toContain('cq-[660px]:max-w-[228px]')
     expect(root().getAttribute('data-split-fold')).toBeNull()
   })
 
