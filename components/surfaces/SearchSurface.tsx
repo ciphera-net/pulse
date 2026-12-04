@@ -6,6 +6,7 @@ import { DURATION_BASE, EASE_APPLE } from '@/lib/motion'
 import { useSearchParams } from 'next/navigation'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import { useUrlDateRange, SEARCH_CONSOLE_MAX_DAYS } from '@/lib/hooks/useUrlDateRange'
+import type { Period } from '@/lib/hooks/periodUrl'
 import { fetchableRange } from '@/lib/dashboard/resolveRange'
 import { useQueryParamsWriter } from '@/lib/hooks/useQueryParamsWriter'
 import { MagnifyingGlass } from '@phosphor-icons/react'
@@ -69,6 +70,10 @@ function engineLabel(domain: string, text: string) {
   )
 }
 
+
+/** The views the rebuilt Search page cannot show: a search engine has no data for today or yesterday yet, nor by
+ * the hour (R190). */
+const SEARCH_UNAVAILABLE: readonly Period[] = ['today', 'yesterday', 'realtime', '30m', '1h', '6h', '24h']
 export default function SearchSurface() {
   const scope = useSiteScope()
   // Checked in this wrapper, before the page's hooks run, so an unserved scope reads nothing.
@@ -113,6 +118,10 @@ function SearchConsolePage() {
     window: dataWindow,
     maxDays: SEARCH_CONSOLE_MAX_DAYS,
     timezone: site?.timezone,
+    // The rebuilt page (beta new-search): a search engine reports days late, so a trailing row ends on the newest day
+    // it has (Last 7 days is seven days of data, as in Search Console), and the views it cannot show (today,
+    // yesterday, a live window: R190), carried in from the dashboard or remembered, are read as the last 7 days.
+    ...(newSearch ? { lateData: true, unavailable: SEARCH_UNAVAILABLE, fallback: '7' as const } : {}),
   })
   // Passed to the child panels too — their SWR keys null out on an empty date,
   // so they hold instead of fetching a range the user did not choose. All time travels

@@ -204,6 +204,20 @@ export interface PageRangeOptions {
   retentionMonths?: number | null
   /** The calendar's caption ("Days follow the site's timezone · …"). */
   daysCaption?: string
+  /** The page's data arrives days late: its trailing rows end on the newest day it has (ViewContext.lateData). */
+  lateData?: boolean
+  /**
+   * Periods this page cannot show (the rebuilt Search page: today, yesterday and the live windows, R190), carried in
+   * from another page (the dashboard's Today) or remembered. They are read as `fallback`: nothing is written, so the
+   * page the reader came from keeps its own view.
+   */
+  unavailable?: readonly Period[]
+  fallback?: Period
+}
+
+/** The view a page reads for what was asked: a period it cannot show becomes its fallback. Pure. */
+export function readableView(asked: RequestedView, unavailable: readonly Period[] | undefined, fallback: Period | undefined): RequestedView {
+  return unavailable?.includes(asked.period) ? { period: fallback ?? DEFAULT_PERIOD } : asked
 }
 
 /** Everything DateRangePicker needs, from one object — so menu and fetch cannot drift. */
@@ -286,7 +300,8 @@ export interface UrlDateRange {
 }
 
 export function useUrlDateRange(options: PageRangeOptions): UrlDateRange {
-  const { surface, window: dataWindow, timezone, modes, rollingMinutes, retentionMonths, daysCaption } = options
+  const { surface, window: dataWindow, timezone, modes, rollingMinutes, retentionMonths, daysCaption, lateData } = options
+  const unavailableKey = (options.unavailable ?? []).join(',')
   const maxDays = options.maxDays ?? ANALYTICS_MAX_DAYS
   const searchParams = useSearchParams()
   const write = useQueryParamsWriter()
@@ -359,8 +374,9 @@ export function useUrlDateRange(options: PageRangeOptions): UrlDateRange {
       if (stored && !isMode(stored.period)) return stored
       return { period: DEFAULT_PERIOD }
     })()
-    return fixedWindows ? toShareView(asked) : asked
-  }, [urlHasPeriod, rawPeriod, rawStart, rawEnd, stored, isMode, fixedWindows])
+    return fixedWindows ? toShareView(asked) : readableView(asked, options.unavailable, options.fallback)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlHasPeriod, rawPeriod, rawStart, rawEnd, stored, isMode, fixedWindows, unavailableKey, options.fallback])
 
   const view = useMemo(
     () =>
@@ -374,9 +390,10 @@ export function useUrlDateRange(options: PageRangeOptions): UrlDateRange {
         modes: fixedWindows ? undefined : modes,
         surface,
         retentionMonths,
+        lateData,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [requested, siteNow, dataWindow, maxDays, modesKey, surface, retentionMonths, fixedWindows],
+    [requested, siteNow, dataWindow, maxDays, modesKey, surface, retentionMonths, fixedWindows, lateData],
   )
 
   const activeRollingMinutes = fixedWindows ? null : (rollingMinutes?.[view.period] ?? null)
@@ -449,8 +466,8 @@ export function useUrlDateRange(options: PageRangeOptions): UrlDateRange {
   )
 
   const rows = useMemo(
-    () => (fixedWindows ? shareRows() : viewRows({ surface, now: siteNow, window: dataWindow, retentionMonths })),
-    [fixedWindows, surface, siteNow, dataWindow, retentionMonths],
+    () => (fixedWindows ? shareRows() : viewRows({ surface, now: siteNow, window: dataWindow, retentionMonths, lateData })),
+    [fixedWindows, surface, siteNow, dataWindow, retentionMonths, lateData],
   )
   const footnote = useMemo(
     () =>
