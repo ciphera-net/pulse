@@ -171,7 +171,7 @@ export default function JourneysFlowPage({ siteId }: { siteId: string }) {
   } else {
     const all = deep.total_sessions + onePage
     body = (
-      <section className={`${FRAME_SURFACE} relative min-w-0 p-6 [container-type:inline-size]`} data-journeys-block="" data-tour="journeys-canvas">
+      <section className={`${FRAME_SURFACE} relative min-w-0 p-6 [container-type:inline-size]`} data-journeys-block="">
         <UpdatingChip active={isValidating} />
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="flex items-center gap-1.5">

@@ -7,8 +7,8 @@
 //
 // Three consumers read a site id in this file and each shows something different
 // when it is truthy — the breadcrumb (site picker, site name, Live dot), the
-// content header, and the command palette, whose "Pages" group and product-tour
-// action are gated on nothing but that value. Passing the rail's site to all of
+// content header, and the command palette, whose "Pages" group is gated on
+// nothing but that value. Passing the rail's site to all of
 // them would quietly add nine ⌘K destinations to a screen that never offered
 // one, so this pins the split rather than trusting the comment on it.
 import { describe, it, expect, vi, beforeEach } from 'vitest'

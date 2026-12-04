@@ -147,7 +147,6 @@ vi.mock('@/components/dashboard/SectionHeader', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/ContentSignals', () => ({ default: () => null }))
 // The frame's bottom makes reads of its own (funnels, journeys, the week's hours): not the dashboard fan-out.
 vi.mock('@/components/dashboard/DashboardBottom', () => ({ default: () => null }))
-vi.mock('@/lib/tour/TourController', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/MetricInfoTip', () => ({ TermInfoTip: () => null }))
 vi.mock('@/components/ui/ErrorCard', () => ({ ErrorCard: () => null }))

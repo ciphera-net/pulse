@@ -68,7 +68,7 @@ const idle = { data: undefined, error: undefined, isLoading: false, mutate: vi.f
 const totals = { pageviews: 453, visitors: 314 }
 const dateRange = { start: '2026-11-08', end: '2026-11-14' }
 const inFrame = (ui: React.ReactElement) => render(<DashboardFrameProvider>{ui}</DashboardFrameProvider>)
-const card = () => document.querySelector('[data-tour="dimension-card"]') as HTMLElement
+const card = () => document.querySelector('[data-sort-block]') as HTMLElement
 const classes = (el: Element) => new Set(el.className.split(/\s+/).filter(Boolean))
 
 const referrers = ['google.com', 'linkedin.com', 'chatgpt.com', 'bing.com', 'ddg.gg', 'x.com', 'reddit.com', 'startpage.com']
@@ -197,8 +197,8 @@ describe('Events: the last block, across both columns', () => {
     expect(screen.queryByRole('radio', { name: 'Scroll depth' })).toBeNull()
     expect(listPane().querySelectorAll('[data-event]').length).toBe(7)
     expect(card().querySelector('[data-events-pane="properties"]')).toBeTruthy()
-    // The tour still finds the block by the one attribute.
-    expect(card().getAttribute('data-tour-card')).toBe('content-signals')
+    // The sortable heads find the block by its marker.
+    expect(card().getAttribute('data-sort-block')).toBe('content-signals')
   })
 
   it('does not read the page capture, which is the scroll tab\'s alone', () => {

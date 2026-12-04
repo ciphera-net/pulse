@@ -343,7 +343,7 @@ export default function CommandDeck({
       >
         {/* KPI rail. On md+ the rows flex-stretch so the rail bottoms out level
             with the chart; on mobile it is a 2-column grid above the chart. */}
-        <div data-tour="metric-rail" className={RAIL_CLASS[rail]}>
+        <div data-deck-rail="" className={RAIL_CLASS[rail]}>
           {(rail === 'one' ? rows.filter((m) => m.key === (layout?.pick ?? 'visitors')) : rows).map((m, i) => {
             const selected = !readout && metric === m.key
             const Row = readout ? 'div' : 'button'
@@ -430,7 +430,7 @@ export default function CommandDeck({
             {/* The toolbar names the selected metric, so ONE resident glyph
                 here reaches all six definitions — the rail rows stay clean
                 (metric info layer, 22-08-2026). */}
-            <span data-tour="chart-toolbar" className={cn('flex items-center gap-1 text-xs font-medium text-neutral-400', rail === 'none' && 'invisible')}>
+            <span data-deck-toolbar="" className={cn('flex items-center gap-1 text-xs font-medium text-neutral-400', rail === 'none' && 'invisible')}>
               {metric === 'visitors' && interval === 'day' ? 'Daily unique visitors' : activeMetric?.label}
               <MetricInfoTip metric={metric} example={buildExample(metric, stats)} />
             </span>

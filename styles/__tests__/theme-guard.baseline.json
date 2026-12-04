@@ -27,6 +27,5 @@
   "lib/chunk-recovery.ts": 1,
   "lib/dashboard/heatmapGrid.ts": 5,
   "lib/skeleton/band.ts": 4,
-  "lib/skeleton/dither.ts": 2,
-  "lib/tour/TourController.tsx": 1
+  "lib/skeleton/dither.ts": 2
 }

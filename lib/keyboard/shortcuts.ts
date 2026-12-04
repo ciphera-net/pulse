@@ -1,5 +1,3 @@
-import { isTourActive } from '@/lib/tour/constants'
-
 // ─── The keys that pick a date range (16-11-2026, R13: shortcuts for the ranges and the filter) ───
 //
 // Plausible's letters (plausible.io/docs/keyboard-shortcuts, read 16-11-2026), so somebody moving
@@ -51,7 +49,7 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 
 /**
  * Whether a key press may act as a page shortcut: one key, with no ⌘, Ctrl or Alt, not held down,
- * not typed into a field, not already handled, and not while the product tour owns the screen.
+ * not typed into a field, and not already handled.
  *
  * "Already handled" is what keeps `g` + a letter from doing two things: ShortcutHandler listens on the
  * document and prevents the letter's default when it navigates, and every page shortcut listens on the
@@ -62,7 +60,6 @@ export function isPageShortcut(e: KeyboardEvent): boolean {
   if (e.defaultPrevented || e.repeat) return false
   if (e.metaKey || e.ctrlKey || e.altKey) return false
   if (isTypingTarget(e.target)) return false
-  if (isTourActive()) return false
   return true
 }
 

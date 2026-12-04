@@ -272,7 +272,7 @@ export default function Sources({
   const infoTipKey: Tab = view === 'campaigns' ? utm : view
 
   return (
-    <div data-tour="dimension-card" data-tour-card="referrers" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
+    <div data-sort-block="referrers" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
       <div className="flex items-center justify-between gap-2 mb-4">
         {/* The strip, or one menu tab where it does not fit (BlockTabs, R163). */}
         <BlockTabs

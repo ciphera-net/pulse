@@ -93,7 +93,7 @@ async function openShare(page: Page) {
   // origin (a bounce anywhere else is a failure, never a capture).
   // Since 06-09-2026 the campaign rows live behind the Sources card's third
   // view (owner pick BH) — open it before asserting on the header.
-  const card = page.locator('[data-tour-card="referrers"]')
+  const card = page.locator('[data-sort-block="referrers"]')
   await expect(card).toBeVisible({ timeout: 60_000 })
   await card.getByRole('radio', { name: 'Campaigns' }).click()
   expect(new URL(page.url()).origin).toBe(new URL(BASE_URL).origin)

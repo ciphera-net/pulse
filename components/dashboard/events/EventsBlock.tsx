@@ -22,8 +22,7 @@ import { EventProperties, PaneLine } from './EventProperties'
 // ---------------------------------------------------------------------------
 // The Events block of the new dashboard frame (design Pulse/docs/plans/14-11-2026-dashboard-overhaul-2-plan.md
 // §10t and §10ad; rulings R34, R37, R41 and R51). It runs across both columns and holds TWO panes, drawn inside the
-// block's card (../ContentSignals.tsx holds the card's root for both arrangements of the page, which the tour finds
-// the block by):
+// block's card (../ContentSignals.tsx holds the card's root for both arrangements of the page):
 //
 //   left   the events as a list: who did it (visitors), how often (events), and its conversion, the share of the
 //          range's visitors who did it. Two tabs: the site's own events, and the automatic ones under names of

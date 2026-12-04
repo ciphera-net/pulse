@@ -86,7 +86,6 @@ vi.mock('@/components/dashboard/FilterButton', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/FilterPills', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/filter/FilterBuilder', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => null }))
-vi.mock('@/lib/tour/TourController', () => ({ default: () => null }))
 
 import DashboardSurface from '@/components/surfaces/DashboardSurface'
 
@@ -130,7 +129,6 @@ beforeAll(async () => {
     import('@/components/dashboard/CommandDeck'),
     import('@/components/dashboard/ContentSignals'),
     import('@/components/dashboard/DashboardBottom'),
-    import('@/lib/tour/TourController'),
   ])
 })
 

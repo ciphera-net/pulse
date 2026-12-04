@@ -199,7 +199,6 @@ export default function OnboardingChip() {
       <button
         ref={buttonRef}
         type="button"
-        data-tour="onboarding-chip"
         onClick={handleToggle}
         aria-expanded={open}
         aria-haspopup="true"

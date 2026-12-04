@@ -99,22 +99,6 @@ describe('every pop-up the app draws itself is glass', () => {
   })
 })
 
-describe("the product tour's pop-up, which driver.js builds and the stylesheet dresses", () => {
-  const css = read('styles/globals.css')
-  const rule = css.match(/\n\.driver-popover\.pulse-tour \{\n([^}]*)\}/)?.[1] ?? ''
-
-  it('has the menus\' glass, to the value', () => {
-    expect(rule).toContain('background: rgb(var(--popover) / var(--glass-panel));')
-    expect(rule).toContain('backdrop-filter: blur(40px) saturate(1.5);')
-    expect(rule).toContain('-webkit-backdrop-filter: blur(40px) saturate(1.5);')
-    expect(rule).toContain('border: 1px solid rgb(var(--white) / 0.08);')
-    // The same numbers as the menus' rule, so the two cannot drift apart unseen.
-    const menus = css.match(/\n  \.glass-panel,[^{]*\{\n([^}]*)\}/)?.[1] ?? ''
-    expect(menus).toContain('background-color: rgb(var(--popover) / var(--glass-panel));')
-    expect(menus).toContain('backdrop-filter: blur(40px) saturate(1.5);')
-  })
-})
-
 describe("the phone's settings sheet", () => {
   const source = read('components/settings/SettingsShell.tsx')
 

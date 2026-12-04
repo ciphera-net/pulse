@@ -107,7 +107,7 @@ describe('glass on pop-ups and menus, on every page, for every reader', () => {
       calendar={{ max: '2026-11-14', maxDays: 366, range: { start: '2026-11-08', end: '2026-11-14' } }}
     />
   )
-  const openPicker = () => fireEvent.click(document.querySelector('[data-tour="date-range-picker"]') as HTMLElement)
+  const openPicker = () => fireEvent.click(document.querySelector('[data-date-range-trigger]') as HTMLElement)
 
   it('the date menu is glass', () => {
     render(picker())
