@@ -23,6 +23,7 @@ import {
   EnvelopeSimple,
 } from '@phosphor-icons/react'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
+import { arrivingByRise } from '@/lib/dashboard-rise'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SidebarProvider, useSidebar } from '@/lib/sidebar-context'
 import { LiveIndicatorProvider, useLiveIndicator } from '@/lib/live-indicator-context'
@@ -127,6 +128,14 @@ export function hidesYourSitesCrumb(siteCount: number): boolean {
  */
 export function pageWrapperKey(pathname: string): string {
   return pathname === '/settings' || pathname.startsWith('/settings/') ? '/settings' : pathname
+}
+
+/**
+ * The page wrapper's classes. A page that arrives by the setup screen's rise (lib/dashboard-rise.ts) is already
+ * moving as a whole picture, so its own fade-and-rise is left out that once: two motions at once otherwise. Pure.
+ */
+export function pageWrapperClass(arrivedByRise: boolean): string {
+  return arrivedByRise ? 'pt-4' : 'animate-in fade-in slide-in-from-bottom-4 pt-4'
 }
 
 // Load sidebar only on the client — prevents SSR flash
@@ -599,6 +608,10 @@ export default function DashboardShell({
   const pathname = usePathname()
   const closeMobile = useCallback(() => setMobileOpen(false), [])
   const openMobile = useCallback(() => setMobileOpen(true), [])
+  // The page this shell first drew, when it arrived by the setup screen's rise: its entrance is skipped, once. Any
+  // move after it plays the entrance as before (state set while rendering, so the next path clears it).
+  const [riseKey, setRiseKey] = useState<string | null>(() => (arrivingByRise() ? pageWrapperKey(pathname) : null))
+  if (riseKey !== null && riseKey !== pageWrapperKey(pathname)) setRiseKey(null)
 
   // `siteId` is now also set on /settings/site/*, where it keeps the SIDEBAR in
   // site mode. Nothing ELSE may follow it there: those routes are still a
@@ -674,7 +687,7 @@ export default function DashboardShell({
                * header floated 16px down with rows showing above it). */}
               <div
                 key={pageWrapperKey(pathname)}
-                className="animate-in fade-in slide-in-from-bottom-4 pt-4"
+                className={pageWrapperClass(riseKey === pageWrapperKey(pathname))}
                 style={{ animationDuration: '500ms', animationTimingFunction: 'var(--ease-apple)' }}
               >
                 {children}

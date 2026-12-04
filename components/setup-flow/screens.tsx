@@ -4,7 +4,7 @@
 // adds Pulse to (the site)?" and the setup screen, with the route on the left and the person's own site on the right
 // while the install check looks by itself. The lab's b.tsx and c.tsx (Pulse/docs/data/02-12-2026-onboarding-flow-lab/
 // lab/) with the site's own values. The dashboard's rise is part 4: here "Open the dashboard" leaves for it.
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { Button, Switcher } from '@ciphera-net/facet'
 import { CaretRight } from '@phosphor-icons/react'
 import type { Integration } from '@/lib/integrations'
@@ -13,6 +13,7 @@ import { HorizonScene, type HorizonReach } from './horizon'
 import { fade, lift } from './motion'
 import { CheckRows, RouteBody, RouteIcon, RouteLabel, Seen, useCheckView } from './routes'
 import { ROUTES, type Route, type SetupFlow } from './state'
+import { DashboardPeek } from './peek'
 import { Device, FootScene, GLASS_PANEL, GLASS_SURFACE, Ground, LiveDot, PANE, PulseBrand, SHEET_SHADOW, SiteIcon, SiteTabs } from './scene'
 
 /**
@@ -60,6 +61,13 @@ export interface Leave {
   leaveLabel: string
   /** The button's words once the first visit is in: "Open the dashboard", or the checkout's. */
   openLabel: string
+  /**
+   * What that button does: raise the dashboard waiting at the foot into the real one (lib/dashboard-rise.ts), or, for
+   * the checkout, leave as the header does. Without it the button leaves.
+   */
+  open?: () => void
+  /** The frame of the dashboard waiting at the foot, for the rise to start from. */
+  peekRef?: RefObject<HTMLDivElement | null>
 }
 
 /**
@@ -185,6 +193,8 @@ export function SetupScreen({
   leave,
   leaveLabel,
   openLabel,
+  open,
+  peekRef,
   onCopy,
   onAddressChanged,
 }: {
@@ -224,7 +234,7 @@ export function SetupScreen({
                 <p className="mt-2.5 text-pretty text-[15px] leading-relaxed text-neutral-400">
                   The script is in and the first visit has arrived. Your dashboard fills in from here.
                 </p>
-                <Button onClick={leave} className="mt-6 h-12 w-full rounded-none text-[15px] font-semibold" data-open-dashboard="">
+                <Button onClick={open ?? leave} className="mt-6 h-12 w-full rounded-none text-[15px] font-semibold" data-open-dashboard="">
                   {openLabel}
                 </Button>
               </div>
@@ -266,6 +276,8 @@ export function SetupScreen({
           </div>
         </div>
       </main>
+      {/* The empty dashboard (R55): under the window until the first visit, then at the foot, ready to rise. */}
+      <DashboardPeek up={flow.live} frameRef={peekRef} />
     </Ground>
   )
 }

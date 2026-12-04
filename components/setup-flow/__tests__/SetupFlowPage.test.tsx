@@ -6,9 +6,10 @@ import type { ReactNode } from 'react'
 // The setup flow's entry (the flow plan, section 7.1): when /setup/install draws it, and how it feeds the two screens
 // from the app's reads. The screens are stand-ins that keep the props they are given; their own tests draw them.
 const push = vi.fn()
+const prefetch = vi.fn()
 let search = new URLSearchParams()
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push, replace: (to: string) => (search = new URLSearchParams(to.split('?')[1] ?? '')) }),
+  useRouter: () => ({ push, prefetch, replace: (to: string) => (search = new URLSearchParams(to.split('?')[1] ?? '')) }),
   useSearchParams: () => search,
   usePathname: () => '/setup/install',
 }))
@@ -50,12 +51,16 @@ vi.mock('@/lib/api/sites', () => ({
 }))
 const startInstallCheck = vi.fn()
 vi.mock('@/lib/api/install-check', () => ({ startInstallCheck: (...a: unknown[]) => startInstallCheck(...a) }))
-const tracked = { copied: vi.fn(), picked: vi.fn(), continued: vi.fn() }
+const tracked = { copied: vi.fn(), picked: vi.fn(), continued: vi.fn(), completed: vi.fn() }
 vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeScriptCopied: () => tracked.copied(),
   trackWelcomePlatformPicked: (p: string) => tracked.picked(p),
   trackWelcomeInstallContinued: (i: boolean) => tracked.continued(i),
+  trackWelcomeCompleted: (a: boolean) => tracked.completed(a),
 }))
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1' } }) }))
+const completeOnboarding = vi.fn()
+vi.mock('@/lib/api/organization', () => ({ completeOnboarding: (...a: unknown[]) => completeOnboarding(...a) }))
 vi.mock('@ciphera-net/facet', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // The two screens keep what they were given.
@@ -90,7 +95,8 @@ beforeEach(() => {
   status = { install_status: 'never_installed' }
   question = null
   setupScreen = null
-  for (const f of [push, setSite, completeStep, addSite, statusMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, tracked.copied, tracked.picked, tracked.continued]) f.mockReset()
+  for (const f of [push, prefetch, setSite, completeStep, addSite, statusMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, tracked.copied, tracked.picked, tracked.continued, tracked.completed]) f.mockReset()
+  completeOnboarding.mockResolvedValue(undefined)
   detectFramework.mockResolvedValue({ framework: 'wordpress' })
   setSiteFramework.mockImplementation((_id: string, f: string) => Promise.resolve({ detected_framework: f }))
   verifySite.mockResolvedValue(undefined)
@@ -156,6 +162,45 @@ describe('SetupFlowPage', () => {
     expect(setupScreen.flow.live).toBe(true)
     act(() => setupScreen.leave())
     expect(tracked.continued).toHaveBeenCalledWith(true)
+  })
+  it('opens the dashboard at the first visit (R55): the setup is finished as /setup/done finishes it, and the site\'s dashboard is next', async () => {
+    status = { install_status: 'active' }
+    search = new URLSearchParams('route=self')
+    draw()
+    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
+    // The dashboard's code is fetched as soon as the first visit is in.
+    expect(prefetch).toHaveBeenCalledWith('/sites/s1')
+    expect(setupScreen.peekRef).toBeTruthy()
+    await act(async () => setupScreen.open())
+    expect(tracked.continued).toHaveBeenCalledWith(true)
+    expect(completeStep).toHaveBeenCalledWith('install')
+    expect(completeStep).toHaveBeenCalledWith('done')
+    expect(tracked.completed).toHaveBeenCalledWith(true)
+    expect(completeOnboarding).toHaveBeenCalledWith('o1')
+    // jsdom has no view transitions: the rise is a plain move, straight to the dashboard, never to /setup/done.
+    expect(push).toHaveBeenCalledWith('/sites/s1')
+    expect(push).not.toHaveBeenCalledWith('/setup/done')
+  })
+  it('a failed onboarding write does not stop the move: the site\'s creation wrote it already', async () => {
+    completeOnboarding.mockRejectedValue(new Error('403'))
+    status = { install_status: 'active' }
+    search = new URLSearchParams('route=self')
+    draw()
+    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
+    await act(async () => setupScreen.open())
+    expect(push).toHaveBeenCalledWith('/sites/s1')
+  })
+  it('with a plan picked before sign-up, the open button leaves for the checkout and nothing rises', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    status = { install_status: 'active' }
+    search = new URLSearchParams('plan=business&interval=year&limit=100000&route=self')
+    draw()
+    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
+    expect(prefetch).not.toHaveBeenCalled()
+    await act(async () => setupScreen.open())
+    expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/setup\/plan\?.*plan=business/))
+    expect(completeStep).not.toHaveBeenCalledWith('done')
+    expect(tracked.completed).not.toHaveBeenCalled()
   })
   it('does not ask a person who may not edit the site to verify it', async () => {
     canEdit = false

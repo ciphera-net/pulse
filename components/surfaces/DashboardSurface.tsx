@@ -2,7 +2,7 @@
 
 
 import { siteDaysCaption } from '@/lib/utils/timezones'
-import { useCallback, useEffect, useRef, useState, useMemo } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useSWRConfig } from 'swr'
 import {
@@ -58,6 +58,7 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { importLeftOutByFilter } from '@/lib/dashboard/importBoundary'
 import type { WindowState } from '@/lib/view/view'
 import { useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
+import { dashboardArrived } from '@/lib/dashboard-rise'
 import { postEmbedReady } from '@/lib/scope/embed'
 import { dashboardCapabilities, type DashboardCapabilities } from '@/lib/dashboard/capabilities'
 import { isLockedShare, liveListKeyMatcher } from '@/lib/dashboard/publicView'
@@ -101,6 +102,11 @@ function useSiteFacts(siteId: string): SiteFacts {
 export default function DashboardSurface() {
   const scope = useSiteScope()
   const caps = useMemo(() => dashboardCapabilities(scope), [scope])
+  // The setup screen's rise (lib/dashboard-rise.ts) waits for this page to be drawn before the browser takes its
+  // picture; a no-op on every other arrival.
+  useLayoutEffect(() => {
+    dashboardArrived()
+  }, [])
   // 🔴 A customer's share link is served FIVE routes (stats, daily, realtime, dashboard,
   // page-preview) and the site record and the data window are not among them: every other
   // route answers 404 to it. So under that scope the two reads are not made at all (a

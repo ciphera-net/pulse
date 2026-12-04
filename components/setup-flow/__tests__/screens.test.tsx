@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within, cleanup } from '@testing-library/react'
 import { getIntegration } from '@/lib/integrations'
 import type { InstallCheckState } from '@/lib/api/install-check'
 
@@ -193,6 +193,28 @@ describe('the first visit', () => {
   it('names the checkout on the button for a person who came for one', () => {
     setup(flowOf({ live: true }), { openLabel: 'Continue to checkout' })
     expect(screen.getByRole('button', { name: 'Continue to checkout' })).toBeTruthy()
+  })
+  it('the button raises the dashboard when it is given the rise (R55), and leaves without it', () => {
+    const open = vi.fn()
+    const props = setup(flowOf({ live: true, nextLook: null }), { open })
+    fireEvent.click(screen.getByRole('button', { name: 'Open the dashboard' }))
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(props.leave).not.toHaveBeenCalled()
+  })
+  it('the empty dashboard waits under the window until the first visit, then stands at the foot (R55)', () => {
+    const peekRef = { current: null as HTMLDivElement | null }
+    setup(flowOf({ live: false }), { peekRef })
+    const waiting = document.querySelector('[data-peek]')
+    expect(waiting?.getAttribute('data-peek')).toBe('down')
+    // A picture, never a control: the sheet's button is the one way on.
+    expect(waiting?.getAttribute('aria-hidden')).toBe('true')
+    expect(waiting?.querySelector('button, a, [tabindex]')).toBeNull()
+    expect(waiting?.querySelector('img')?.getAttribute('src')).toMatch(/\/overhaul\/setup-flow-v1\/dashboard-skeleton\.webp$/)
+    cleanup()
+    setup(flowOf({ live: true, nextLook: null }), { peekRef })
+    expect(document.querySelector('[data-peek]')?.getAttribute('data-peek')).toBe('up')
+    // The rise starts from this frame.
+    expect(peekRef.current).toBe(document.querySelector('.ob-peek-frame'))
   })
 })
 
