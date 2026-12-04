@@ -24,6 +24,8 @@ import { SegmentedControl } from '@ciphera-net/facet'
 import { FAVICON_SERVICE_URL } from '@/lib/utils/favicon'
 import { METRIC_ORDER, METRIC_LABEL } from '@/components/search/searchMetrics'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
+import { useFeature } from '@/lib/features'
+import { SearchPageV2 } from '@/components/search/v2/SearchPageV2'
 
 // ---------------------------------------------------------------------------
 // Search: the instrument-panel layout. One range control (the picker), and the
@@ -88,6 +90,8 @@ function SearchConsolePage() {
   const { data: gscStatus, error: gscStatusError, mutate: retryGscStatus } = useGSCStatus(siteId)
   const { data: bingStatus, error: bingStatusError, mutate: retryBingStatus } = useBingStatus(siteId)
   const connected = gscStatus?.connected
+  // The rebuilt page (beta new-search): null until /me answers, and nothing gated is drawn until then.
+  const newSearch = useFeature('new-search')
 
   // * Engine lives in the URL, so a Bing view survives a refresh and can be linked to. 'google' is the default and
   // * writes no param.
@@ -130,7 +134,7 @@ function SearchConsolePage() {
     isValidating: overviewValidating,
     error: overviewError,
     mutate: retryOverview,
-  } = useGSCOverview(siteId, fetchRange.start, fetchRange.end)
+  } = useGSCOverview(siteId, newSearch === false ? fetchRange.start : '', newSearch === false ? fetchRange.end : '')
 
   // Document title
   useEffect(() => {
@@ -207,6 +211,23 @@ function SearchConsolePage() {
   }
 
   // ─── Connected — main view ────────────────────────────────
+
+  if (newSearch === null) return <SearchSkeleton />
+  if (newSearch) {
+    return (
+      <SearchPageV2
+        siteId={siteId}
+        engine={engine}
+        setEngine={setEngine}
+        bingConnected={bingConnected && !!connected}
+        picker={picker}
+        range={fetchRange}
+        gscStatus={gscStatus}
+        mayWrite={mayWrite}
+        settingsHref={settingsHref}
+      />
+    )
+  }
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pb-8">

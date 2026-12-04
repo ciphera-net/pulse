@@ -10,6 +10,7 @@ import {
   FileText,
   FrameCorners,
   GlobeHemisphereWest,
+  MagnifyingGlass,
   MapPin,
   SignIn,
   Tag,
@@ -25,6 +26,7 @@ import { EVENT_KIND, EVENT_PROPERTY_SCOPE, OUTBOUND_KIND, eventPropertyOf, prope
  */
 export const DIMENSION_ICONS: Record<string, Icon> = {
   page: FileText,
+  keyword: MagnifyingGlass,
   referrer: ArrowSquareOut,
   channel: Broadcast,
   utm_source: Tag,
