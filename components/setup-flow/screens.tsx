@@ -21,7 +21,7 @@ import { Device, FootScene, GLASS_PANEL, GLASS_SURFACE, Ground, LiveDot, PANE, P
  * of the screen????"). This reach is past every edge of the page from a 1,024 px window to a 5,000 px one (the lab's
  * scene-edge-check.cjs).
  */
-const SETUP_REACH: HorizonReach = { left: 4200, right: 3200, up: 6000, down: 4200 }
+export const SETUP_REACH: HorizonReach = { left: 4200, right: 3200, up: 6000, down: 4200 }
 
 const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-neutral-300 [&_svg]:h-5 [&_svg]:w-5'
 const TITLE = 'text-balance font-display text-[2rem] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[2.25rem]'

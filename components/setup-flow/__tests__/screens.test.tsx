@@ -86,7 +86,7 @@ describe('the question (R40)', () => {
     fireEvent.click(answers[1])
     expect(flow.setRoute).toHaveBeenCalledWith('assistant')
     const foot = screen.getByAltText('The dashboard before its first data') as HTMLImageElement
-    expect(foot.getAttribute('src')).toMatch(/\/overhaul\/setup-flow-v1\/dashboard-skeleton\.png$/)
+    expect(foot.getAttribute('src')).toMatch(/\/overhaul\/setup-flow-v1\/dashboard-skeleton\.webp$/)
     fireEvent.click(screen.getByRole('button', { name: 'Go to the dashboard' }))
     expect(leave).toHaveBeenCalledTimes(1)
   })

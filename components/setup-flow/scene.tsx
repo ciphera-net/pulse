@@ -12,7 +12,7 @@ import { FLOW_KEYFRAMES, lift } from './motion'
 export const SETTLE = 'cubic-bezier(0.32, 0.72, 0, 1)'
 
 /** The app's own skeleton of the dashboard in its frame, as a picture (the lab's `/skeleton`, taken by foot-shots.cjs). */
-export const DASHBOARD_SKELETON = cdnUrl('/overhaul/setup-flow-v1/dashboard-skeleton.png')
+export const DASHBOARD_SKELETON = cdnUrl('/overhaul/setup-flow-v1/dashboard-skeleton.webp')
 
 // pulse.ciphera.net's own glass, to the value (pulse-website components/overhaul/PulseHeader.tsx, SURFACE and PANEL).
 export const GLASS_SURFACE = 'border border-white/[0.08] bg-[#0f0f0f]/55 backdrop-blur-xl backdrop-saturate-150'
@@ -99,7 +99,7 @@ export function Device({ src, alt, ratio = '1280 / 860', children }: { src: stri
  * below the top of the page (scene-edge-check.cjs, 03-12-2026). This reach is past the page's edges at those sizes
  * too; what is drawn near the device is unchanged.
  */
-const FOOT_REACH: HorizonReach = { left: 2400, right: 2400, up: 6000, down: 1300 }
+export const FOOT_REACH: HorizonReach = { left: 2400, right: 2400, up: 6000, down: 1300 }
 
 const FOOT_SCENE_CSS = `
 .ob-scene { position: relative; z-index: 0; width: 100%; }

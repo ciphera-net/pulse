@@ -1,8 +1,8 @@
-// The approved sign-up page's horizon: id-frontend components/pulse-signup/horizon.tsx (branch pulse-signup, 01a0ee2),
-// copied to the character, with ONE change made on the lab (03-12-2026): the scene's box is a parameter (`reach`).
-// With the default reach every number below is the sign-up page's own, so a page that passes none draws what that
-// page draws. Why: the box is sized from the device, and a screen whose device is not centred and page-wide (the
-// setup screen) showed the box's edge inside the window (scene-edge-check.cjs holds it).
+// The approved sign-up page's horizon: id-frontend components/pulse-signup/horizon.tsx, with two changes. The scene's
+// box is a parameter (`reach`, made on the lab on 03-12-2026): the box is sized from the device, and a screen whose
+// device is not centred and page-wide (the setup screen) showed the box's edge inside the window (the lab's
+// scene-edge-check.cjs holds it). And the glows are pictures drawn for the flow's own boxes (HorizonScene says why).
+import { cdnUrl } from '@/lib/cdn'
 
 /**
  * The horizon of pulse.ciphera.net's home page, behind the device on the Pulse sign-up page. A copy of pulse-website
@@ -53,8 +53,37 @@ const R = 1800
 const APEX = -70
 const CX = 500
 const CY = APEX + R
-/** How far the haze reaches beyond the rim: past the top of the page, fading as it climbs. */
-const SPREAD = 1250
+
+/** A glow as a picture: its file, its size in pixels, and the part of the scene it covers, in device units. */
+interface Glow {
+  src: string
+  w: number
+  h: number
+  crop: { x: number; y: number; w: number; h: number }
+}
+
+/**
+ * 🔴 THE TWO GLOWS AND THE GRAIN ARE PICTURES, AND MUST STAY PICTURES (since 04-12-2026, as on the live sign-up page
+ * and the home hero). As SVG (a haze under a gradient mask, three arcs under Gaussian blurs and masks, a noise filter
+ * over the whole box) WebKit repaints them on the CPU, and the lab's first move, the question giving way to the setup
+ * screen, showed no frame for about 2.4 s in Safari's engine (Pulse/docs/data/04-12-2026-signup-horizon-safari/
+ * results.md, D). A picture paints into a layer for almost nothing.
+ *
+ * The glows were drawn once by Chromium from this very markup over the setup screen's box (x -4200..4200, y
+ * -6000..4200), each cut to what it paints, so one pair serves both of the flow's scenes; each is laid at its crop and
+ * the scene clips to its own box, as the SVG's viewBox did. Proven against the SVG drawing for both scenes: nothing
+ * painted outside the crops, the worst pixel 9 levels of 255 (Pulse/docs/data/04-12-2026-setup-flow-horizon/,
+ * render-flow.mjs and check-flow.mjs). To change the drawing, render it again and publish it under a NEW path
+ * (`horizon-flow-v2/`): these files never change. The grain is the sign-up page's own tile.
+ */
+const FLOW_HZ = cdnUrl('/overhaul/horizon-flow-v1')
+export const GLOW_BACK: Glow = { src: `${FLOW_HZ}/horizon-back.webp`, w: 1550, h: 1400, crop: { x: -2600, y: -1400, w: 6200, h: 5600 } }
+export const GLOW_FRONT: Glow = { src: `${FLOW_HZ}/horizon-front.webp`, w: 2000, h: 1150, crop: { x: -1500, y: -300, w: 4000, h: 2300 } }
+/**
+ * The grain: the scene's noise drawn once over a square of 100 units, which repeats without a seam, at the filter's
+ * opacity. The opacity is the element's: baked into the tile's 8 bits, 0.045 would leave about eleven steps.
+ */
+export const GRAIN = { src: cdnUrl('/overhaul/horizon-v1/horizon-grain.webp'), units: 100, opacity: 0.045 }
 
 export function HorizonScene({ reach = HORIZON_REACH }: { reach?: HorizonReach }) {
   const VB = { x: -reach.left, y: -reach.up, w: reach.left + 1000 + reach.right, h: reach.up + reach.down }
@@ -66,26 +95,15 @@ export function HorizonScene({ reach = HORIZON_REACH }: { reach?: HorizonReach }
   const p0 = [CX + R * Math.cos(t0), CY + R * Math.sin(t0)]
   const p1 = [CX + R * Math.cos(t1), CY + R * Math.sin(t1)]
   const arc = `M ${p0[0].toFixed(1)} ${p0[1].toFixed(1)} A ${R} ${R} 0 0 1 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`
-  const k = R / (R + SPREAD)
-  const region = { x: VB.x - 200, y: VB.y - 200, width: VB.w + 400, height: VB.h + 400 }
   const box = `${VB.x} ${VB.y} ${VB.w} ${VB.h}`
-  // The mask both glows use: light from the right, so the glow fades towards the left. Each SVG carries its own copy
-  // under its own ids, because an id must be unique in the document.
-  const mask = (id: string) => (
-    <>
-      <linearGradient id={`${id}-light`} gradientUnits="userSpaceOnUse" x1={-300} y1={0} x2={2100} y2={0}>
-        <stop offset="0" stopColor="#fff" stopOpacity="0.1" />
-        <stop offset="0.45" stopColor="#fff" stopOpacity="0.36" />
-        <stop offset="0.8" stopColor="#fff" stopOpacity="0.8" />
-        <stop offset="1" stopColor="#fff" stopOpacity="1" />
-      </linearGradient>
-      {/* User-space region: the default (the path's box ±10%) clips a blurred glow into a hard band. */}
-      <mask id={id} maskUnits="userSpaceOnUse" {...region}>
-        <rect x={VB.x} y={VB.y} width={VB.w} height={VB.h} fill={`url(#${id}-light)`} />
-      </mask>
-    </>
-  )
-  // Every layer is the same box, stacked: the first sets the height, the rest lie over it.
+  /** Where a glow's crop lies in this scene's box, in percent of the box. */
+  const place = (g: Glow) => ({
+    left: `${((g.crop.x - VB.x) / VB.w) * 100}%`,
+    top: `${((g.crop.y - VB.y) / VB.h) * 100}%`,
+    width: `${(g.crop.w / VB.w) * 100}%`,
+    height: `${(g.crop.h / VB.h) * 100}%`,
+  })
+  // Every SVG layer is the scene's box, stacked over the box the aspect ratio gives.
   const LAYER = 'absolute inset-0 block h-full w-full'
   return (
     <div
@@ -94,28 +112,13 @@ export function HorizonScene({ reach = HORIZON_REACH }: { reach?: HorizonReach }
       className="pointer-events-none absolute top-0"
       style={{ left: `${-reach.left / 10}%`, width: `${VB.w / 10}%` }}
     >
-      <div className="relative" style={{ transform: `translateY(${(VB.y / VB.h) * 100}%)` }}>
+      {/* The scene's box: its height from its aspect ratio, moved up so the device's top edge is at y 0, and clipped
+          to itself, as an SVG's viewBox clips its drawing. */}
+      <div className="relative overflow-clip" style={{ aspectRatio: `${VB.w} / ${VB.h}`, transform: `translateY(${(VB.y / VB.h) * 100}%)` }}>
         {/* The back glow: the haze over the planet and the flare on the right. Rises and breathes as one layer. */}
-        <div className="hz-glow">
-          <svg viewBox={box} className="block h-auto w-full">
-            <defs>
-              <radialGradient id="hz-haze" gradientUnits="userSpaceOnUse" cx={CX} cy={CY} r={R + SPREAD}>
-                <stop offset={k} stopColor="#FD5E0F" stopOpacity="0.6" />
-                <stop offset={k + (1 - k) * 0.06} stopColor="#E54E00" stopOpacity="0.32" />
-                <stop offset={k + (1 - k) * 0.24} stopColor="#7A2300" stopOpacity="0.13" />
-                <stop offset={k + (1 - k) * 0.6} stopColor="#4A1500" stopOpacity="0.06" />
-                <stop offset="1" stopColor="#3A1000" stopOpacity="0" />
-              </radialGradient>
-              <radialGradient id="hz-flare" cx="50%" cy="50%" r="50%">
-                <stop offset="0" stopColor="#FFC58F" stopOpacity="0.5" />
-                <stop offset="0.5" stopColor="#FD5E0F" stopOpacity="0.16" />
-                <stop offset="1" stopColor="#FD5E0F" stopOpacity="0" />
-              </radialGradient>
-              {mask('hz-mask-back')}
-            </defs>
-            <circle cx={CX} cy={CY} r={R + SPREAD} fill="url(#hz-haze)" mask="url(#hz-mask-back)" />
-            <ellipse cx={1720} cy={280} rx={440} ry={300} fill="url(#hz-flare)" />
-          </svg>
+        <div className="hz-glow absolute" style={place(GLOW_BACK)} data-hz-glow="back">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a fixed CDN drawing scaled to the scene's box: next/image would add nothing */}
+          <img src={GLOW_BACK.src} alt="" width={GLOW_BACK.w} height={GLOW_BACK.h} decoding="async" fetchPriority="low" className="block h-full w-full" />
         </div>
         {/* The planet's dark disc. Still. */}
         <svg viewBox={box} className={LAYER}>
@@ -130,28 +133,11 @@ export function HorizonScene({ reach = HORIZON_REACH }: { reach?: HorizonReach }
           <circle cx={CX} cy={CY} r={R} fill="url(#hz-disc)" />
         </svg>
         {/* The front glow: the blurred light along the rim. Rises and breathes as one layer. */}
-        <div className={`hz-glow ${LAYER}`}>
-          <svg viewBox={box} className="block h-full w-full">
-            <defs>
-              {mask('hz-mask-front')}
-              <clipPath id="hz-inside">
-                <circle cx={CX} cy={CY} r={R} />
-              </clipPath>
-              <filter id="hz-b1" filterUnits="userSpaceOnUse" {...region}>
-                <feGaussianBlur stdDeviation="9" />
-              </filter>
-              <filter id="hz-b2" filterUnits="userSpaceOnUse" {...region}>
-                <feGaussianBlur stdDeviation="38" />
-              </filter>
-            </defs>
-            <path d={arc} fill="none" stroke="#FD7A2F" strokeOpacity="0.32" strokeWidth="70" filter="url(#hz-b2)" mask="url(#hz-mask-front)" />
-            <path d={arc} fill="none" stroke="#FD7A2F" strokeOpacity="0.55" strokeWidth="14" filter="url(#hz-b1)" mask="url(#hz-mask-front)" />
-            <g clipPath="url(#hz-inside)">
-              <path d={arc} fill="none" stroke="#FD5E0F" strokeOpacity="0.2" strokeWidth="46" filter="url(#hz-b1)" mask="url(#hz-mask-front)" />
-            </g>
-          </svg>
+        <div className="hz-glow absolute" style={place(GLOW_FRONT)} data-hz-glow="front">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a fixed CDN drawing scaled to the scene's box: next/image would add nothing */}
+          <img src={GLOW_FRONT.src} alt="" width={GLOW_FRONT.w} height={GLOW_FRONT.h} decoding="async" fetchPriority="low" className="block h-full w-full" />
         </div>
-        {/* The rim: drawn once, in an SVG of its own so its draw repaints nothing blurred. */}
+        {/* The rim: drawn once, in an SVG of its own so its draw repaints nothing else. */}
         <svg viewBox={box} className={LAYER}>
           <defs>
             <linearGradient id="hz-rim-fill" gradientUnits="userSpaceOnUse" x1={LIGHT.from} y1={0} x2={LIGHT.to} y2={0}>
@@ -164,16 +150,12 @@ export function HorizonScene({ reach = HORIZON_REACH }: { reach?: HorizonReach }
           </defs>
           <path className="hz-rim" d={arc} pathLength={1} fill="none" stroke="url(#hz-rim-fill)" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
-        {/* The grain over everything. Still. */}
-        <svg viewBox={box} className={LAYER}>
-          <defs>
-            <filter id="hz-grain">
-              <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" />
-              <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0" />
-            </filter>
-          </defs>
-          <rect x={VB.x} y={VB.y} width={VB.w} height={VB.h} filter="url(#hz-grain)" opacity="0.045" />
-        </svg>
+        {/* The grain over everything: one tile, repeated. Still. */}
+        <div
+          data-hz-grain=""
+          className={LAYER}
+          style={{ backgroundImage: `url("${GRAIN.src}")`, backgroundSize: `${(GRAIN.units / VB.w) * 100}% auto`, opacity: GRAIN.opacity }}
+        />
       </div>
     </div>
   )
