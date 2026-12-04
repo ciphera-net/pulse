@@ -12,6 +12,7 @@ import {
   MapPin,
   Buildings,
   FileText,
+  MagnifyingGlass,
   Tag,
   FrameCorners,
 } from '@phosphor-icons/react'
@@ -509,6 +510,8 @@ export function getFilterValueIcon(dimension: string, value: string, country?: s
       return getChannelIcon(value)
     case 'page':
       return <FileText className="text-neutral-500" />
+    case 'keyword':
+      return <MagnifyingGlass className="text-neutral-500" />
     case 'region':
       return country ? getCountryFlagIcon(country) : <MapPin className="text-neutral-500" />
     case 'city':

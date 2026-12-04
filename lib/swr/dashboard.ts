@@ -141,7 +141,7 @@ const fetchers = {
 }
 
 // * Standard SWR config for dashboard data
-const dashboardSWRConfig = {
+export const dashboardSWRConfig = {
   // 🔁 CORRECTED (PULSE-226): this used to say "Keep stale data visible while
   // revalidating (better UX)" — that is not what this flag does. SWR keeps the
   // last-known `data` rendered while a revalidation is in flight UNCONDITIONALLY
