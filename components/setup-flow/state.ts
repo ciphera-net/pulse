@@ -93,15 +93,20 @@ interface Inputs {
   canCheck: boolean
   /** A platform was picked (its registry id; the found one when the person goes back to it). */
   onPlatform?: (id: string) => void
+  /**
+   * The answer while the address names none. The setup screen asks the question, so it has none; the dashboard with
+   * the setup inside (part 4) asks nothing and starts on "I add it myself", as the lab's coming-back page does.
+   */
+  defaultRoute?: Route
 }
 
-export function useSetupFlow({ status, check, checking, run, detectedId, canCheck, onPlatform }: Inputs): SetupFlow {
+export function useSetupFlow({ status, check, checking, run, detectedId, canCheck, onPlatform, defaultRoute }: Inputs): SetupFlow {
   const params = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
 
   const inAddress = params.get('route')
-  const route: Route | null = isRoute(inAddress) ? inAddress : null
+  const route: Route | null = isRoute(inAddress) ? inAddress : (defaultRoute ?? null)
   const setRoute = useCallback(
     (next: Route | null) => {
       const q = new URLSearchParams(params.toString())

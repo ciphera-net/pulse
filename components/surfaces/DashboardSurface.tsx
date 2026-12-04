@@ -62,6 +62,7 @@ import { postEmbedReady } from '@/lib/scope/embed'
 import { dashboardCapabilities, type DashboardCapabilities } from '@/lib/dashboard/capabilities'
 import { isLockedShare, liveListKeyMatcher } from '@/lib/dashboard/publicView'
 import { isOtherTeamError } from '@/lib/api/siteErrors'
+import { SetupInPlace, useDashboardSetup } from '@/components/setup-flow/DashboardSetup'
 
 
 
@@ -344,6 +345,11 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // site still gets a window). An empty block beside that chart must not say nobody has come. While the window is
   // still on its way (`undefined`) nothing is claimed.
   const neverVisited = (installLive?.install_status ?? siteRecord?.install_status) === 'never_installed' && dataWindow === null
+
+  // The setup inside the dashboard (R42): before a site's first visit, for a member of a team with the setup flow's
+  // beta, the setup stands where the page would be. The setup module owns that beta and its rule; this page asks no
+  // flag itself (no-beta.test.ts).
+  const setup = useDashboardSetup({ member: caps.member, neverVisited, hasSite: !!siteRecord })
   const filtered = filters.length > 0
   const clearFilters = caps.filters ? handleClearFilters : undefined
   const canWiden = period !== 'all'
@@ -678,6 +684,8 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
 
   return (
     <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8 ${fadeClass}`}>
+      {/* Before a site's first visit the setup can stand in the page's place (R42); otherwise this is the page. */}
+      <SetupInPlace setup={setup} site={siteRecord}>
       <EmptyFactsProvider value={emptyFacts}>
       {liveSync}
       {toolbarRow()}
@@ -729,6 +737,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
         />
       )}
       </EmptyFactsProvider>
+      </SetupInPlace>
     </div>
   )
 }

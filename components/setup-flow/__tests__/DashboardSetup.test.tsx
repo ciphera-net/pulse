@@ -1,0 +1,233 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { SWRConfig } from 'swr'
+import type { ReactNode } from 'react'
+
+// The dashboard with the setup inside (R42; the flow plan, section 7.2): when a site's dashboard shows the setup in
+// its place, and what that setup draws from the app's reads. The routes and the check rows are stand-ins that keep the
+// props they are given; routes.test and screens.test draw them.
+let search = new URLSearchParams()
+const replace = vi.fn((to: string) => {
+  search = new URLSearchParams(to.split('?')[1] ?? '')
+})
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace, push: vi.fn() }),
+  useSearchParams: () => search,
+  usePathname: () => '/sites/s1',
+}))
+
+let flag: boolean | null = true
+vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? flag : false) }))
+let canEdit = true
+vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'sites.edit' ? canEdit : false) }))
+
+let status: { install_status: string } = { install_status: 'never_installed' }
+let preview: { screenshot: string } | null = null
+const siteMutate = vi.fn()
+vi.mock('@/lib/swr/dashboard', () => ({
+  useInstallStatus: () => ({ data: status, mutate: vi.fn() }),
+  usePagePreview: () => ({ data: preview }),
+  useSite: () => ({ data: undefined, mutate: siteMutate }),
+}))
+vi.mock('@/lib/swr/install-check', () => ({ useInstallCheck: () => ({ check: undefined }) }))
+vi.mock('@/lib/swr/sites', () => ({ useSitesCache: () => ({ addSite: vi.fn() }) }))
+
+const getSiteFresh = vi.fn()
+vi.mock('@/lib/api/sites', () => ({
+  detectFramework: () => Promise.resolve({ framework: null }),
+  getSiteFresh: (...a: unknown[]) => getSiteFresh(...a),
+  setSiteFramework: () => Promise.resolve({ detected_framework: null }),
+  verifySite: () => Promise.resolve(undefined),
+}))
+const startInstallCheck = vi.fn()
+vi.mock('@/lib/api/install-check', () => ({ startInstallCheck: (...a: unknown[]) => startInstallCheck(...a) }))
+vi.mock('@/lib/welcomeAnalytics', () => ({ trackWelcomePlatformPicked: vi.fn() }))
+vi.mock('@ciphera-net/facet', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@ciphera-net/facet')>()),
+  toast: { success: vi.fn(), error: vi.fn() },
+}))
+vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => <span data-testid="favicon" /> }))
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let routeProps: any = null
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let seenProps: any = null
+vi.mock('../routes', () => ({
+  RouteBody: (p: { route: string }) => {
+    routeProps = p
+    return <div data-testid="route-body" data-route={p.route} />
+  },
+  RouteLabel: ({ route }: { route: string }) => <span>{route}</span>,
+  CheckRows: () => <div data-testid="check-rows" />,
+  useCheckView: () => null,
+  Seen: (p: unknown) => {
+    seenProps = p
+    return <div data-testid="seen" />
+  },
+}))
+
+import { DashboardSetup, SetupInPlace, setupWantedFor, useDashboardSetup } from '../DashboardSetup'
+import type { Site } from '@/lib/api/sites'
+
+const SITE = { id: 's1', domain: 'example.com', name: 'Example', site_key: '0123456789abcdef', detected_framework: 'nextjs' } as unknown as Site
+const fresh = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  search = new URLSearchParams()
+  flag = true
+  canEdit = true
+  status = { install_status: 'never_installed' }
+  preview = null
+  routeProps = null
+  seenProps = null
+  for (const f of [replace, siteMutate, getSiteFresh, startInstallCheck]) f.mockClear()
+  startInstallCheck.mockResolvedValue({ status: 'running' })
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('setupWantedFor', () => {
+  it.each([
+    [{ member: true, flag: true, neverVisited: true }, true],
+    [{ member: true, flag: false, neverVisited: true }, false],
+    // A flag on its way, or a failed read of the flags: the page is today's, never a setup that could hide it.
+    [{ member: true, flag: null, neverVisited: true }, false],
+    [{ member: false, flag: true, neverVisited: true }, false],
+    // A site with a visit, or with imported history (a data window): its dashboard.
+    [{ member: true, flag: true, neverVisited: false }, false],
+  ])('%o: %s', (input, want) => {
+    expect(setupWantedFor(input)).toBe(want)
+  })
+})
+
+describe('useDashboardSetup', () => {
+  type P = { member: boolean; neverVisited: boolean; hasSite: boolean }
+  const hook = (p: P) => renderHook((q: P) => useDashboardSetup(q), { initialProps: p })
+
+  it('shows the setup for a member, with the beta, before the first visit', () => {
+    expect(hook({ member: true, neverVisited: true, hasSite: true }).result.current.show).toBe(true)
+  })
+  it('never without the site record, and never without the beta', () => {
+    expect(hook({ member: true, neverVisited: true, hasSite: false }).result.current.show).toBe(false)
+    flag = false
+    expect(hook({ member: true, neverVisited: true, hasSite: true }).result.current.show).toBe(false)
+  })
+  it('stays through the first visit until it is put away, and stays away', () => {
+    const { result, rerender } = hook({ member: true, neverVisited: true, hasSite: true })
+    rerender({ member: true, neverVisited: false, hasSite: true })
+    expect(result.current.show).toBe(true)
+    act(() => result.current.done())
+    expect(result.current.show).toBe(false)
+    rerender({ member: true, neverVisited: true, hasSite: true })
+    expect(result.current.show).toBe(false)
+  })
+  it('is not held for a site that had its visit before the page opened', () => {
+    const { result, rerender } = hook({ member: true, neverVisited: false, hasSite: true })
+    rerender({ member: true, neverVisited: false, hasSite: true })
+    expect(result.current.show).toBe(false)
+  })
+})
+
+const draw = (onShow = vi.fn()) =>
+  render(
+    <DashboardSetup site={SITE} onShow={onShow}>
+      <div data-testid="the-dashboard" />
+    </DashboardSetup>,
+    { wrapper: fresh },
+  )
+
+describe('DashboardSetup, before the first visit', () => {
+  it('says the dashboard starts with the first visit, and draws the steps and the watch, not the page', () => {
+    draw()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your dashboard starts with the first visit')
+    expect(document.querySelector('[data-setup-status]')?.textContent).toBe('Waiting for the first visitor')
+    expect(screen.getByTestId('route-body')).toBeTruthy()
+    expect(document.querySelector('[data-site-watch]')).toBeTruthy()
+    expect(screen.queryByTestId('the-dashboard')).toBeNull()
+    expect(document.querySelector('[data-show-dashboard]')).toBeNull()
+  })
+  it('starts on "I add it myself" with no question, and keeps another answer in the address', () => {
+    draw()
+    expect(routeProps.route).toBe('self')
+    search = new URLSearchParams('route=assistant')
+    draw()
+    expect(routeProps.route).toBe('assistant')
+  })
+  it('looks by itself on arrival, with no question asked first', () => {
+    draw()
+    act(() => void vi.advanceTimersByTime(0))
+    expect(startInstallCheck).toHaveBeenCalledTimes(1)
+    expect(startInstallCheck).toHaveBeenCalledWith('s1')
+  })
+  it('shows the site\'s own page once a capture exists, and its icon and name until then', () => {
+    draw()
+    expect(document.querySelector('[data-site-picture]')?.getAttribute('data-site-picture')).toBe('none')
+    expect(screen.getByText('Example')).toBeTruthy()
+    preview = { screenshot: 'data:image/webp;base64,AAAA' }
+    draw()
+    const img = screen.getByAltText('The home page of example.com') as HTMLImageElement
+    expect(img.getAttribute('src')).toBe('data:image/webp;base64,AAAA')
+  })
+  it('gives an editor "Look now" and the countdown, and someone who may not start a check neither', () => {
+    draw()
+    act(() => void vi.advanceTimersByTime(0))
+    expect(document.querySelector('[data-look-now]')).toBeTruthy()
+    expect(document.querySelector('[data-next-look]')).toBeTruthy()
+    canEdit = false
+    const { container } = draw()
+    expect(container.querySelector('[data-look-now]')).toBeNull()
+    expect(container.textContent).toContain('Pulse shows the first visit here as soon as it arrives.')
+  })
+  it('puts the dashboard\'s own copy of the site in step after a change of address', async () => {
+    const changed = { ...SITE, domain: 'www.example.com' }
+    getSiteFresh.mockResolvedValue(changed)
+    draw()
+    await act(async () => {
+      await seenProps.onAddressChanged('www.example.com')
+    })
+    expect(getSiteFresh).toHaveBeenCalledWith('s1')
+    expect(siteMutate).toHaveBeenCalledWith(changed, { revalidate: false })
+  })
+})
+
+describe('DashboardSetup, at the first visit', () => {
+  it('says the first visit is in, draws the page under it, and "Show the dashboard" puts it away', () => {
+    status = { install_status: 'active' }
+    const onShow = vi.fn()
+    draw(onShow)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('The first visit is in')
+    expect(document.querySelector('[data-setup-status]')?.textContent).toBe('First visit received')
+    expect(screen.getByTestId('the-dashboard')).toBeTruthy()
+    expect(screen.queryByTestId('route-body')).toBeNull()
+    expect(document.querySelector('[data-site-watch]')).toBeNull()
+    fireEvent.click(document.querySelector('[data-show-dashboard]') as HTMLElement)
+    expect(onShow).toHaveBeenCalledTimes(1)
+  })
+  it('looks no more once the first visit is in', () => {
+    status = { install_status: 'active' }
+    draw()
+    act(() => void vi.advanceTimersByTime(5 * 60 * 1000))
+    expect(startInstallCheck).not.toHaveBeenCalled()
+  })
+})
+
+describe('SetupInPlace', () => {
+  const page = <div data-testid="the-dashboard" />
+  it('is the page when the setup is not shown', () => {
+    render(<SetupInPlace setup={{ show: false, done: vi.fn() }} site={SITE}>{page}</SetupInPlace>, { wrapper: fresh })
+    expect(screen.getByTestId('the-dashboard')).toBeTruthy()
+    expect(document.querySelector('[data-setup-takeover]')).toBeNull()
+  })
+  it('is the setup when it is shown', () => {
+    render(<SetupInPlace setup={{ show: true, done: vi.fn() }} site={SITE}>{page}</SetupInPlace>, { wrapper: fresh })
+    expect(document.querySelector('[data-setup-takeover]')).toBeTruthy()
+    expect(screen.queryByTestId('the-dashboard')).toBeNull()
+  })
+  it('is the page while the site record is missing', () => {
+    render(<SetupInPlace setup={{ show: true, done: vi.fn() }} site={undefined}>{page}</SetupInPlace>, { wrapper: fresh })
+    expect(screen.getByTestId('the-dashboard')).toBeTruthy()
+  })
+})
