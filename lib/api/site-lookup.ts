@@ -48,7 +48,8 @@ function unknownShape(what: string): never {
   throw new Error(`The site look-up answered in a shape this app does not know (${what}).`)
 }
 
-function parseLook(raw: unknown): SiteLookupLook {
+/** Reads the look's half of an answer. Shared with the look-up for a change of address (site-address.ts). */
+export function parseLook(raw: unknown): SiteLookupLook {
   if (!isRecord(raw)) return unknownShape('no look for an address that can be added')
   switch (raw.status) {
     case 'found': {
