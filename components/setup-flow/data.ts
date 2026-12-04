@@ -29,13 +29,13 @@ export const tagFor = (site: FlowSite): string => trackingScript(site.domain, un
  * The script in it is the app's own text for the platform, the site's key included, so a tag an assistant adds is the
  * tag the dashboard shows.
  */
-export function assistantPrompt(site: FlowSite, platform: Integration): string {
-  const snippet = platform.snippet
-  const guide = integrationDocsUrl(platform)
+export function assistantPrompt(site: FlowSite, platform: Integration | null): string {
+  const snippet = platform?.snippet
+  const guide = platform ? integrationDocsUrl(platform) : null
   let how: string[]
-  if (platform.installMethod === 'plugin' && snippet?.cta) {
+  if (platform?.installMethod === 'plugin' && snippet?.cta) {
     how = [`1. ${snippet.note}`, '', snippet.cta.url]
-  } else if (snippet?.code) {
+  } else if (platform && snippet?.code) {
     how = [`1. In ${snippet.label}, add the script as this example shows:`, '', scriptFor(site, platform)]
   } else {
     how = [`1. Add this tag inside the <head> of every page${snippet?.label ? ` (${snippet.label})` : ''}:`, '', tagFor(site)]
@@ -45,7 +45,7 @@ export function assistantPrompt(site: FlowSite, platform: Integration): string {
     'Help me add Pulse Analytics to my website.',
     '',
     `Site: ${site.domain}`,
-    `Built with: ${platform.name}`,
+    ...(platform ? [`Built with: ${platform.name}`] : []),
     '',
     'If you can edit my project, make the change and tell me which file you changed. If you cannot, walk me through it one step at a time.',
     '',

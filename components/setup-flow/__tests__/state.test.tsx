@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { LOOK_EVERY_S, MAX_LOOKS, seenFrom, useSetupFlow } from '../state'
+
+// The setup flow's state (the flow plan, section 7.1). The router is a stand-in that records where the hook sends
+// the page; the check is a counter, so a look is a call.
+let search = new URLSearchParams()
+const replace = vi.fn((to: string) => {
+  search = new URLSearchParams(to.split('?')[1] ?? '')
+})
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => search,
+  useRouter: () => ({ replace }),
+  usePathname: () => '/setup/install',
+}))
+
+const waiting = { install_status: 'never_installed' as const, first_event_at: null, last_event_at: null, seen_on: [] }
+const active = { ...waiting, install_status: 'active' as const }
+
+function setup(over: Partial<Parameters<typeof useSetupFlow>[0]> = {}) {
+  const run = vi.fn()
+  const props = { status: waiting, check: undefined, checking: false, run, detectedId: 'nextjs', canCheck: true, ...over }
+  const hook = renderHook((p: typeof props) => useSetupFlow(p), { initialProps: props })
+  return { run, hook, props }
+}
+
+beforeEach(() => {
+  search = new URLSearchParams()
+  replace.mockClear()
+  vi.useFakeTimers()
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('seenFrom', () => {
+  it('reads a local and another address', () => {
+    expect(seenFrom([{ host: 'localhost', kind: 'local' }, { host: 'staging.example.org', kind: 'other' }])).toEqual({ local: true, other: 'staging.example.org' })
+  })
+  it('keeps the first other address, the latest by the server\'s order', () => {
+    expect(seenFrom([{ host: 'a.example', kind: 'other' }, { host: 'b.example', kind: 'other' }])?.other).toBe('a.example')
+  })
+  it('says nothing was seen for an empty list, and unknown for null or another shape', () => {
+    expect(seenFrom([])).toEqual({ local: false, other: null })
+    expect(seenFrom(null)).toBeNull()
+    expect(seenFrom(undefined)).toBeNull()
+    expect(seenFrom({ host: 'x' })).toBeNull()
+  })
+  it('leaves out an entry that is not one', () => {
+    expect(seenFrom([null, 'x', { host: 7, kind: 'other' }, { host: 'x.example', kind: 'nearby' }])).toEqual({ local: false, other: null })
+  })
+})
+
+describe('the answer and the platform', () => {
+  it('asks while the address names no answer, and keeps an answer in the address', () => {
+    const { hook } = setup()
+    expect(hook.result.current.route).toBeNull()
+    act(() => hook.result.current.setRoute('assistant'))
+    expect(replace).toHaveBeenLastCalledWith('/setup/install?route=assistant')
+  })
+  it('steps for what Pulse found, until another platform is picked; the found one leaves the address', () => {
+    const { hook } = setup()
+    expect(hook.result.current.platform?.id).toBe('nextjs')
+    act(() => hook.result.current.setPlatform('wordpress'))
+    expect(replace).toHaveBeenLastCalledWith('/setup/install?platform=wordpress')
+    act(() => hook.result.current.setPlatform('nextjs'))
+    expect(replace).toHaveBeenLastCalledWith('/setup/install')
+  })
+  it('has no platform when Pulse found none and none is picked', () => {
+    const { hook } = setup({ detectedId: null })
+    expect(hook.result.current.platform).toBeNull()
+  })
+})
+
+describe('the looks by itself', () => {
+  it('look once on arrival at an answer, then once a minute', () => {
+    search = new URLSearchParams('route=self')
+    const { run } = setup()
+    act(() => void vi.advanceTimersByTime(0))
+    expect(run).toHaveBeenCalledTimes(1)
+    act(() => void vi.advanceTimersByTime((LOOK_EVERY_S - 1) * 1000))
+    expect(run).toHaveBeenCalledTimes(1)
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+  it('do not look while the question is asked', () => {
+    const { run } = setup()
+    act(() => void vi.advanceTimersByTime(5 * LOOK_EVERY_S * 1000))
+    expect(run).not.toHaveBeenCalled()
+  })
+  it('do not look while the tab is hidden', () => {
+    search = new URLSearchParams('route=self')
+    const { run } = setup()
+    act(() => void vi.advanceTimersByTime(0))
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    act(() => void vi.advanceTimersByTime(5 * LOOK_EVERY_S * 1000))
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+  it(`stop after ${MAX_LOOKS}`, () => {
+    search = new URLSearchParams('route=self')
+    const { run, hook } = setup()
+    act(() => void vi.advanceTimersByTime(0))
+    act(() => void vi.advanceTimersByTime(3 * MAX_LOOKS * LOOK_EVERY_S * 1000))
+    expect(run).toHaveBeenCalledTimes(MAX_LOOKS)
+    expect(hook.result.current.nextLook).toBeNull()
+  })
+  it('stop once the first visit is in', () => {
+    search = new URLSearchParams('route=self')
+    const { run, hook, props } = setup()
+    act(() => void vi.advanceTimersByTime(0))
+    hook.rerender({ ...props, status: active })
+    expect(hook.result.current.live).toBe(true)
+    act(() => void vi.advanceTimersByTime(5 * LOOK_EVERY_S * 1000))
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.nextLook).toBeNull()
+  })
+  it('never look for a person who may not start a check', () => {
+    search = new URLSearchParams('route=self')
+    const { run } = setup({ canCheck: false })
+    act(() => void vi.advanceTimersByTime(5 * LOOK_EVERY_S * 1000))
+    expect(run).not.toHaveBeenCalled()
+  })
+  it('do not start a look while a check runs', () => {
+    search = new URLSearchParams('route=self')
+    const { run } = setup({ checking: true })
+    act(() => void vi.advanceTimersByTime(3 * LOOK_EVERY_S * 1000))
+    expect(run).not.toHaveBeenCalled()
+  })
+  it('"Look now" looks at once, and the next look by itself is a full minute after it', () => {
+    search = new URLSearchParams('route=self')
+    const { run, hook } = setup()
+    act(() => void vi.advanceTimersByTime(0))
+    act(() => void vi.advanceTimersByTime(30 * 1000))
+    act(() => hook.result.current.look())
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.nextLook).toBe(LOOK_EVERY_S)
+    act(() => void vi.advanceTimersByTime((LOOK_EVERY_S - 1) * 1000))
+    expect(run).toHaveBeenCalledTimes(2)
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(run).toHaveBeenCalledTimes(3)
+  })
+})
