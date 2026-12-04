@@ -23,6 +23,23 @@ describe('the developer email', () => {
     expect(INTEGRATIONS_URL).toBe('https://pulse.ciphera.net/integrations')
   })
 
+  // * The tag is the one the dashboard shows for the site, so it carries the site's key when the page has it
+  // * (tracker v1.12.0). The ruled words around it do not change.
+  it("carries the site's key in the tag when it is given one, and today's tag when it is not", () => {
+    const key = '90a89df27dc1d0fd'
+    const lines = developerEmail('example.com', key).body.split('\r\n')
+    const plain = developerEmail('example.com').body.split('\r\n')
+    expect(lines[4]).toBe('<script defer data-domain="example.com" data-site-key="90a89df27dc1d0fd" src="https://js.ciphera.net/script.js"></script>')
+    expect(lines.filter((_, i) => i !== 4)).toEqual(plain.filter((_, i) => i !== 4))
+    expect(developerEmail('example.com', key).subject).toBe(developerEmail('example.com').subject)
+    // Something that is not a key writes nothing.
+    expect(developerEmail('example.com', 'not-a-key').body).toBe(developerEmail('example.com').body)
+    expect(developerEmail('example.com', null).body).toBe(developerEmail('example.com').body)
+    // The link carries the same body.
+    const params = new URLSearchParams(developerEmailHref('example.com', key).slice('mailto:?'.length))
+    expect(params.get('body')).toBe(developerEmail('example.com', key).body)
+  })
+
   it('is a mailto link with no recipient, whose subject and body decode back exactly', () => {
     const href = developerEmailHref('example.com')
     expect(href.startsWith('mailto:?subject=')).toBe(true)

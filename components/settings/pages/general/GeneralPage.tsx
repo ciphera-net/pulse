@@ -179,6 +179,7 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
       <TrackingScriptSection
         siteId={siteId}
         domain={site.domain}
+        siteKey={site.site_key}
         framework={site.detected_framework}
         onFrameworkSaved={() => void mutate()}
       />

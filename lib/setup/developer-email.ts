@@ -16,7 +16,7 @@ export const SEND_TO_DEVELOPER_FLAG = 'send-to-developer'
 /** Every platform's guide, on Pulse's own site. */
 export const INTEGRATIONS_URL = 'https://pulse.ciphera.net/integrations'
 
-export function developerEmail(domain: string): { subject: string; body: string } {
+export function developerEmail(domain: string, siteKey?: string | null): { subject: string; body: string } {
   // * The same hostname cut as the tag's (lib/tracking-script.ts), so the words and the tag name one site.
   const site = domain.replace(/[^a-zA-Z0-9.-]/g, '')
   return {
@@ -26,7 +26,8 @@ export function developerEmail(domain: string): { subject: string; body: string 
       '',
       `I've signed up for Pulse Analytics for ${site}. Could you add its script to the head of every page?`,
       '',
-      trackingScript(domain, undefined),
+      // * With the site's key when the page has it: the developer pastes the same tag the dashboard shows.
+      trackingScript(domain, undefined, siteKey),
       '',
       `There is a guide for each platform at ${INTEGRATIONS_URL}. Once it's in, I'll see the visits in Pulse.`,
       '',
@@ -36,7 +37,7 @@ export function developerEmail(domain: string): { subject: string; body: string 
 }
 
 /** The link itself: no recipient, so the person types their developer's address in their own email app. */
-export function developerEmailHref(domain: string): string {
-  const { subject, body } = developerEmail(domain)
+export function developerEmailHref(domain: string, siteKey?: string | null): string {
+  const { subject, body } = developerEmail(domain, siteKey)
   return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }

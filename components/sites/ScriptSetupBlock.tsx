@@ -112,6 +112,9 @@ type PrivacySignalKey = (typeof PRIVACY_SIGNALS)[number]['key']
 
 export interface ScriptSetupBlockSite {
   domain: string
+  /** The site's key, written into the script as `data-site-key`. Undefined until the site exists and is loaded:
+   *  the script is then shown without one, which works. */
+  site_key?: string
   name?: string
   script_features?: Record<string, unknown>
   detected_framework?: string | null
@@ -213,8 +216,11 @@ export default function ScriptSetupBlock({
   // * The script text comes from the ONE builder (lib/tracking-script.ts), shared with the General settings page, so
   // * the two surfaces print the same tag. It is the same whatever the toggles below say (tracker v1.9.0 takes them
   // * from the site's saved settings), and it cuts the domain to the hostname character set before writing it: the
-  // * text is pasted into the customer's <head>.
-  const scriptSnippet = useMemo(() => trackingScript(site.domain, selected), [site.domain, selected])
+  // * text is pasted into the customer's <head>. It carries the site's key when the site has one loaded.
+  const scriptSnippet = useMemo(
+    () => trackingScript(site.domain, selected, site.site_key),
+    [site.domain, site.site_key, selected],
+  )
 
   const copyCsp = useCallback(() => {
     navigator.clipboard.writeText(CSP_DIRECTIVES)
@@ -400,7 +406,7 @@ export default function ScriptSetupBlock({
           code={scriptSnippet}
           copiedToast="Script copied to clipboard"
           onCopy={onScriptCopy}
-          actions={emailToDeveloper ? <EmailToDeveloper domain={site.domain} /> : undefined}
+          actions={emailToDeveloper ? <EmailToDeveloper domain={site.domain} siteKey={site.site_key} /> : undefined}
         />
       ))}
 
