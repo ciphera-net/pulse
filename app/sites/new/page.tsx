@@ -215,7 +215,7 @@ export default function NewSitePage() {
                 endpoint and then POSTed a verify the backend already performs
                 automatically on the first event received. */}
             <ScriptSetupBlock
-              site={{ domain: createdSite.domain, name: createdSite.name }}
+              site={{ domain: createdSite.domain, name: createdSite.name, site_key: createdSite.site_key }}
               siteId={createdSite.id}
               onScriptCopy={trackSiteCreatedScriptCopied}
               showFrameworkPicker

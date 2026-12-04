@@ -23,7 +23,12 @@ vi.mock('@/components/settings/shell-slots', () => ({ useSaveSlot: () => documen
 
 // The script section, the kept-out section and the two dialogs have their own hooks and tests; this file is about the
 // switches and the save.
-vi.mock('../TrackingScriptSection', () => ({ TrackingScriptSection: () => null }))
+vi.mock('../TrackingScriptSection', () => ({
+  // What the page hands the section, so a test can read it: the address and the site's key.
+  TrackingScriptSection: ({ domain, siteKey }: { domain: string; siteKey?: string }) => (
+    <div data-testid="tracking-script-section" data-domain={domain} data-site-key={siteKey ?? ''} />
+  ),
+}))
 vi.mock('../KeptOutSection', () => ({ KeptOutSection: () => null }))
 vi.mock('@/components/sites/DeleteSiteModal', () => ({ default: () => null }))
 vi.mock('@/components/settings/unified/ResetDataModal', () => ({ default: () => null }))
@@ -63,12 +68,13 @@ vi.mock('@ciphera-net/facet', () => ({
 
 import GeneralPage from '../GeneralPage'
 
-function mount(scriptFeatures: Record<string, unknown>) {
+function mount(scriptFeatures: Record<string, unknown>, siteKey?: string) {
   useSiteMock.mockReturnValue({
     data: {
       id: 's1',
       name: 'Demo',
       domain: 'example.com',
+      site_key: siteKey,
       timezone: 'Europe/Brussels',
       script_features: scriptFeatures,
       respect_dnt: true,
@@ -125,5 +131,21 @@ describe('Settings → General without the version lock', () => {
     const sent = await saveAfterTurningOffScrollDepth()
     expect(Object.keys(sent.script_features)).not.toContain('sri')
     expect(sent.script_features.scroll).toBe(false)
+  })
+})
+
+// Tracker v1.12.0 (04-12-2026): the script carries the site's own key, so the page hands the section the key of the
+// site it shows. Without it the section would print the script without a key for every site.
+describe("Settings → General and the site's key", () => {
+  it("hands the script section the site's key with its address", () => {
+    mount({}, '90a89df27dc1d0fd')
+    const section = screen.getByTestId('tracking-script-section')
+    expect(section.getAttribute('data-domain')).toBe('example.com')
+    expect(section.getAttribute('data-site-key')).toBe('90a89df27dc1d0fd')
+  })
+
+  it('hands it no key for a site whose record carries none', () => {
+    mount({})
+    expect(screen.getByTestId('tracking-script-section').getAttribute('data-site-key')).toBe('')
   })
 })

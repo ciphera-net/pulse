@@ -60,7 +60,10 @@ vi.mock('@ciphera-net/facet', () => ({
   ),
 }))
 vi.mock('@/components/sites/ScriptSetupBlock', () => ({
-  default: ({ siteId }: { siteId: string }) => <div data-testid="script-setup-block">{siteId}</div>,
+  // The site's key the page hands the block is readable, so a test can tell it was passed on.
+  default: ({ siteId, site }: { siteId: string; site: { site_key?: string } }) => (
+    <div data-testid="script-setup-block" data-site-key={site.site_key ?? ''}>{siteId}</div>
+  ),
 }))
 
 import NewSitePage from '../page'
@@ -247,5 +250,35 @@ describe('NewSitePage plan-limit gate', () => {
     fireEvent.click(submit)
     await screen.findByTestId('script-setup-block')
     expect(createSite).toHaveBeenCalledWith(expect.objectContaining({ domain: 'two.example', timezone: 'Europe/Brussels' }))
+  })
+})
+
+// Tracker v1.12.0 (04-12-2026): the script carries the site's own key. "Site created" is where most people copy the
+// script, so the block must get the key of the site that was just made, and again after a reload of that screen.
+describe("NewSitePage and the new site's key", () => {
+  const withKey = (id: string, key: string): Site => ({ ...mk(id), site_key: key }) as Site
+
+  it('hands the install block the key the server gave the site it just created', async () => {
+    listSites.mockResolvedValue([])
+    createSite.mockResolvedValue(withKey('one', '90a89df27dc1d0fd'))
+    renderPage()
+    const submit = await screen.findByRole('button', { name: /create|add/i })
+    await waitFor(() => expect(submit).not.toBeDisabled())
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'one' } })
+    fireEvent.change(screen.getByLabelText(/domain/i), { target: { value: 'one.example' } })
+    fireEvent.click(submit)
+
+    const block = await screen.findByTestId('script-setup-block')
+    expect(block.textContent).toBe('one')
+    expect(block.getAttribute('data-site-key')).toBe('90a89df27dc1d0fd')
+  })
+
+  it('hands it the key again when the screen is reloaded and the site is read back', async () => {
+    sessionStorage.setItem('pulse_last_created_site', JSON.stringify({ id: 'one' }))
+    listSites.mockResolvedValue([withKey('one', '90a89df27dc1d0fd')])
+    getSite.mockResolvedValue(withKey('one', '90a89df27dc1d0fd'))
+    renderPage()
+    const block = await screen.findByTestId('script-setup-block')
+    expect(block.getAttribute('data-site-key')).toBe('90a89df27dc1d0fd')
   })
 })

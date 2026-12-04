@@ -69,6 +69,13 @@ export interface Site {
    * Never send this back to the API and never put it in an install snippet.
    */
   display_domain?: string
+  /**
+   * The site's key: 16 characters of 0-9a-f, given by the server when the site is made and kept for the site's
+   * life. The script carries it as `data-site-key` (lib/tracking-script.ts), so a visit still finds its site where
+   * the address alone would not. Not a secret: it stands in the page source beside the address. Absent from a
+   * PUBLIC read of the record (see PublicSite), and from the answer of a server older than the key.
+   */
+  site_key?: string
   name: string
   timezone?: string
   is_public?: boolean

@@ -58,3 +58,26 @@ describe('ScriptSetupBlock without the version lock', () => {
     expect(screen.queryByText(/Lock the script/i)).toBeNull()
   })
 })
+
+// Tracker v1.12.0 (04-12-2026): the script carries the site's own key. The panel shows it for a site it was handed
+// with one, and the plain tag for a site that has none loaded yet (onboarding, before the site's record is read).
+describe("ScriptSetupBlock and the site's key", () => {
+  it('shows the script with the key of the site it is given', () => {
+    const { container } = render(
+      <ScriptSetupBlock site={{ domain: 'example.com', site_key: '90a89df27dc1d0fd' }} siteId="s1" />,
+    )
+    fireEvent.click(screen.getByText('Show script'))
+    expect(container.textContent ?? '').toContain(
+      '<script defer data-domain="example.com" data-site-key="90a89df27dc1d0fd" src="https://js.ciphera.net/script.js"></script>',
+    )
+  })
+
+  it('shows the plain script for a site that has no key loaded', () => {
+    const { container } = render(<ScriptSetupBlock site={{ domain: 'example.com' }} siteId="s1" />)
+    fireEvent.click(screen.getByText('Show script'))
+    const text = container.textContent ?? ''
+    // Non-vacuous: the tag itself is on screen.
+    expect(text).toContain('<script defer data-domain="example.com" src="https://js.ciphera.net/script.js"></script>')
+    expect(text).not.toContain('site-key')
+  })
+})

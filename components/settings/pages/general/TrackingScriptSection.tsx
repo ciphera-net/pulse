@@ -46,11 +46,14 @@ const LINK = 'text-xs font-medium text-foreground underline-offset-2 hover:under
 export function TrackingScriptSection({
   siteId,
   domain,
+  siteKey,
   framework,
   onFrameworkSaved,
 }: {
   siteId: string
   domain: string
+  /** The site's key, written into the script as `data-site-key`. Undefined: the script is shown without one. */
+  siteKey?: string
   /** The platform on record ('' or null for none). */
   framework: string | null | undefined
   onFrameworkSaved: () => void
@@ -239,7 +242,7 @@ export function TrackingScriptSection({
                 <CopyBlock
                   label={platform?.snippet?.label ?? 'Tracking script'}
                   copyName="the tracking script"
-                  code={trackingScript(domain, platform)}
+                  code={trackingScript(domain, platform, siteKey)}
                   copiedToast="Script copied"
                 />
               )}

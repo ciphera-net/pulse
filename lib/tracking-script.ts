@@ -11,6 +11,12 @@ import { renderSnippet, type Integration } from '@/lib/integrations'
  * live tags that could be read disagreed with their settings. The choices below are still the site's settings, saved
  * through featuresPayload; they just no longer change the text.
  * Design: Pulse/docs/plans/14-11-2026-one-tag-settings-from-server-design.md
+ *
+ * 🔑 Since tracker v1.12.0 the tag also carries the site's own key, `data-site-key`: the one part of the text that
+ * differs from site to site besides the address. The script sends it with every event, and the server asks it only
+ * when the address alone would refuse the visit (a site added as www.example.com whose page is on example.com, a
+ * tag placed without an address). A tag without the key works as it always did, for good.
+ * Design: Pulse/docs/plans/03-12-2026-site-key-design.md
  */
 
 // * Every copied script names the rolling files, so a site gets each new version without replacing its tag. The option
@@ -67,20 +73,31 @@ export function featuresPayload(c: ScriptChoices): Record<string, unknown> {
   return { ...c.features, interactions: c.interactions, ...c.kinds }
 }
 
+/** A site's key exactly as the server writes it. Anything else is no key, and is never written into a tag. */
+const SITE_KEY = /^[0-9a-f]{16}$/
+
 /**
  * The script text: a platform's own wiring (next/script and the like) when the platform has one, otherwise the
- * universal tag. The same for every site on the same platform, whatever its settings (see the header).
+ * universal tag. The same for every site on the same platform, whatever its settings (see the header), but for the
+ * site's own address and key.
  *
  * 🔴 The domain is cut to the hostname character set before it is written: the text is pasted into the site's
  * <head>, so a double quote in it could break out of `data-domain` and add an attacker's `src` to the site's page.
+ *
+ * 🔴 The key is written only when it IS a key (16 characters of 0-9a-f), for the same reason and for one more: a
+ * site whose key this page has not loaded gets the tag without one, never an empty or a made-up one. A tag with no
+ * key works; a tag with a wrong one would send it with every visit.
  */
-export function trackingScript(domain: string, platform: Integration | undefined): string {
+export function trackingScript(domain: string, platform: Integration | undefined, siteKey?: string | null): string {
   const safeDomain = domain.replace(/[^a-zA-Z0-9.-]/g, '')
+  const key = siteKey && SITE_KEY.test(siteKey) ? siteKey : null
   if (platform?.snippet?.code) {
-    // * No flags and no companion line: the registry's snippets still accept both for older callers.
-    return renderSnippet(platform.snippet, safeDomain, [], null)
+    // * No flags and no companion line: the registry's snippets still accept both for older callers. The registry
+    // * writes the key in the snippet's own syntax (an attribute, or an object's entry), straight after the domain.
+    return renderSnippet(platform.snippet, safeDomain, [], null, key)
   }
-  return `<script defer data-domain="${safeDomain}" src="${ROLLING_BASE}/script.js"></script>`
+  const keyAttr = key ? ` data-site-key="${key}"` : ''
+  return `<script defer data-domain="${safeDomain}"${keyAttr} src="${ROLLING_BASE}/script.js"></script>`
 }
 
 /** The two directives a site with a Content Security Policy adds. */

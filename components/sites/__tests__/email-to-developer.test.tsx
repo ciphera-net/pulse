@@ -30,6 +30,15 @@ describe('Email to developer', () => {
     expect(link.className).toBe(copy.className)
   })
 
+  it("sends the tag with the site's key when the site has one", () => {
+    render(<ScriptSetupBlock site={{ ...SITE, site_key: '90a89df27dc1d0fd' }} />)
+    const href = screen.getByRole('link', { name: 'Email to developer' }).getAttribute('href') ?? ''
+    const body = new URLSearchParams(href.slice('mailto:?'.length)).get('body') ?? ''
+    expect(body).toContain(
+      '<script defer data-domain="example.com" data-site-key="90a89df27dc1d0fd" src="https://js.ciphera.net/script.js"></script>',
+    )
+  })
+
   it('is absent while the beta is off, and the header is what it always was', () => {
     state.beta = false
     render(<ScriptSetupBlock site={SITE} />)
