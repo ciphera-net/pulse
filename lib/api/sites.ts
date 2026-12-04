@@ -297,6 +297,14 @@ export async function getSitesOverview(): Promise<SiteOverview[]> {
  * which the backend serves to the demo site only (a share link reads `site` out of its dashboard
  * payload instead), and answers with the public subset.
  */
+/**
+ * A member's site as the server has it now, past the client's two-second answer cache: for a read right after a write
+ * that changed it (a change of address renames a site named after its address, and clears its platform).
+ */
+export async function getSiteFresh(id: string): Promise<Site> {
+  return apiRequest<Site>(sitePath(id), { cache: 'no-store' })
+}
+
 export async function getSite(site: string): Promise<Site>
 export async function getSite(site: PublicSiteRef): Promise<PublicSite>
 export async function getSite(site: SiteRef): Promise<Site | PublicSite>

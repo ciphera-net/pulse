@@ -1,39 +1,18 @@
-// The approved sign-up page's look, for the pages that carry it on into Pulse (id-frontend
-// components/pulse-signup/signup-page.tsx, brand.tsx and site.tsx on branch pulse-signup): the glass recipes, the
-// brand, the live dot, the device with the horizon behind it, and the site's two tabs on the device's top edge.
-// The values are that page's, to the character; only the composition around them is the lab's.
+// The approved sign-up page's look, carried on into Pulse (id-frontend components/pulse-signup/signup-page.tsx,
+// brand.tsx and site.tsx): the glass recipes, the brand, the live dot, the device with the horizon behind it, and the
+// site's two tabs on the device's top edge. The values are that page's, to the character. What stands at the foot of
+// the question is the empty dashboard (owner, 04-12-2026, R55); the lab's other feet were options of that round and
+// are not here.
 import type { CSSProperties, ReactNode } from 'react'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
+import { cdnUrl } from '@/lib/cdn'
 import { HORIZON_CSS, HorizonLight, HorizonScene, type HorizonReach } from './horizon'
 import { FLOW_KEYFRAMES, lift } from './motion'
 
-export const CDN = 'https://cdn.ciphera.net'
-// The home page's own capture of the live demo (pulse-website components/overhaul/demo-frame.ts, HERO_POSTER).
-export const DEMO_POSTER = `${CDN}/pulse/overhaul/demo-poster-v4.png`
 export const SETTLE = 'cubic-bezier(0.32, 0.72, 0, 1)'
 
-/**
- * What stands at the foot of a screen that carries the sign-up page's scene on (owner, 03-12-2026 19:49 UTC: "the
- * demo screenshotdevice in the bottom still looks distracting.... what other options do we have? also for the signup
- * flow btw. mock this."). `demo` is today's: the device with the live demo's dashboard on it. An open round: none of
- * the four others is picked.
- *   horizon   no device: the planet's rim and its light alone, the site's two tabs on the rim
- *   off       the device stays, its screen is dark until there is something of the person's own to show
- *   skeleton  the device shows the dashboard as the app itself draws it before its data is in
- *   edge      today's device and picture, lowered until only its top edge and the tabs stand in the window
- */
-export const FEET = ['demo', 'horizon', 'off', 'skeleton', 'edge'] as const
-export type Foot = (typeof FEET)[number]
-export const FOOT_NAMES: Record<Foot, string> = {
-  demo: 'Today',
-  horizon: '1 Horizon only',
-  off: '2 Screen off',
-  skeleton: '3 Empty dashboard',
-  edge: '4 Top edge only',
-}
-export const isFoot = (v: string | null | undefined): v is Foot => !!v && (FEET as readonly string[]).includes(v)
-/** The app's own skeleton of the dashboard in its frame, as a picture (`/skeleton` on the lab, taken by foot-shots.cjs). */
-export const DASHBOARD_SKELETON = '/__lab/img/dashboard-skeleton.png'
+/** The app's own skeleton of the dashboard in its frame, as a picture (the lab's `/skeleton`, taken by foot-shots.cjs). */
+export const DASHBOARD_SKELETON = cdnUrl('/overhaul/setup-flow-v1/dashboard-skeleton.png')
 
 // pulse.ciphera.net's own glass, to the value (pulse-website components/overhaul/PulseHeader.tsx, SURFACE and PANEL).
 export const GLASS_SURFACE = 'border border-white/[0.08] bg-[#0f0f0f]/55 backdrop-blur-xl backdrop-saturate-150'
@@ -48,7 +27,8 @@ export const SCENE_STYLES = FLOW_KEYFRAMES + HORIZON_CSS
 export function PulseBrand({ iconClass = 'h-8', textClass = 'text-lg' }: { iconClass?: string; textClass?: string }) {
   return (
     <span className="flex w-fit items-center gap-2.5">
-      <img src={`${CDN}/pulse/pulse_icon_no_margins.png`} alt="" className={`${iconClass} w-auto`} />
+      {/* eslint-disable-next-line @next/next/no-img-element -- the brand's fixed CDN asset, as the setup layout draws it */}
+      <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="" className={`${iconClass} w-auto`} />
       <span className={`${textClass} font-bold tracking-tight text-white`}>Pulse</span>
     </span>
   )
@@ -81,12 +61,10 @@ export function SiteIcon({ host, name, size = 40, glyph = 24 }: { host: string; 
  * The site on the device's top edge: its icon and name, and what Pulse is doing about it. From `lg` up the two sit
  * left and right; a phone joins them. `status` is the right tab's words and whether its dot is live.
  */
-export function SiteTabs({ host, name, status, live = true, rim = false }: { host: string; name: string; status: ReactNode; live?: boolean; rim?: boolean }) {
+export function SiteTabs({ host, name, status, live = true }: { host: string; name: string; status: ReactNode; live?: boolean }) {
   const tab = `flex h-12 items-center gap-3 whitespace-nowrap ${GLASS_SURFACE}`
   return (
-    // `rim`: there is no device to sit on, so the tabs stand on the planet's rim itself. The rim passes 7% of the
-    // box's width above its top in the middle (a phone's joined tabs) and about 3% where the two tabs stand apart.
-    <div className={`absolute inset-x-0 top-0 z-10 flex -translate-y-1/2 justify-center lg:justify-between lg:px-10 ${rim ? '-mt-[7%] lg:-mt-[3%]' : ''}`} data-site-tabs={rim ? 'rim' : 'device'}>
+    <div className="absolute inset-x-0 top-0 z-10 flex -translate-y-1/2 justify-center lg:justify-between lg:px-10" data-site-tabs="">
       <div className={`${tab} pl-2 pr-4`} style={lift(520, 260)}>
         <SiteIcon host={host} name={name} size={32} glyph={20} />
         <span className="max-w-[7.5rem] truncate text-sm font-medium text-white lg:max-w-[14rem]">{name}</span>
@@ -99,16 +77,15 @@ export function SiteTabs({ host, name, status, live = true, rim = false }: { hos
   )
 }
 
-/** The home page's device: its bezel, and inside it the capture of the live demo or another picture. */
-export function Device({ src = DEMO_POSTER, alt, ratio = '1280 / 860', dim = false, children }: { src?: string | null; alt: string; ratio?: string; dim?: boolean; children?: ReactNode }) {
+/** The home page's device: its bezel, and inside it a picture, or nothing yet (`src` null: the screen is dark). */
+export function Device({ src, alt, ratio = '1280 / 860', children }: { src: string | null; alt: string; ratio?: string; children?: ReactNode }) {
   return (
     <div className="relative rounded-[30px] bg-[#161616] p-[11px] ring-1 ring-white/25">
       <div className="overflow-hidden rounded-[21px] bg-card ring-1 ring-white/[0.06]">
         <div className="relative w-full overflow-hidden bg-[#0a0a0a]" style={{ aspectRatio: ratio }}>
           {/* `src` null: the screen is off. The device is there, and nothing is on it yet. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a data URI or a fixed CDN asset */}
           {src ? <img src={src} alt={alt} className="absolute inset-0 h-full w-full object-cover object-top" /> : <div aria-hidden className="absolute inset-0" data-device-off="" />}
-          {/* `dim`: the picture stands back behind what the screen asks, by a veil of the page's own ground. */}
-          {dim && <div aria-hidden className="absolute inset-0 bg-[#0a0a0a]/[0.72]" data-device-dim="" />}
           {children}
         </div>
       </div>
@@ -137,49 +114,20 @@ const FOOT_SCENE_CSS = `
 
 /**
  * The sign-up page's scene after its opening: the device near the foot of the window with the horizon behind it and
- * the site's tabs on its top edge. From `lg` up it is fixed to the window, so a tall sheet scrolls in front of it.
- * `y` is where the device's top edge stands in the window.
+ * the site's tabs on its top edge, the empty dashboard on its screen (R55). From `lg` up it is fixed to the window, so
+ * a tall sheet scrolls in front of it.
  */
-export function FootScene({
-  host,
-  name,
-  status,
-  live,
-  dim = false,
-  foot = 'demo',
-  y,
-}: {
-  host: string
-  name: string
-  status: ReactNode
-  live?: boolean
-  dim?: boolean
-  foot?: Foot
-  y?: string
-}) {
-  // `edge`: 38 px of the device stand in the window, which is its top edge with the tabs on it and nothing of its picture.
-  const sceneY = y ?? (foot === 'edge' ? 'calc(100vh - 38px)' : 'calc(100vh - 210px)')
+export function FootScene({ host, name, status, live }: { host: string; name: string; status: ReactNode; live?: boolean }) {
   return (
-    <div className="ob-scene" style={{ '--scene-y': sceneY } as CSSProperties} data-foot={foot}>
+    <div className="ob-scene" style={{ '--scene-y': 'calc(100vh - 210px)' } as CSSProperties} data-foot="skeleton">
       <style>{FOOT_SCENE_CSS}</style>
       <div className="ob-move">
         <div className="mx-auto w-full max-w-6xl px-6 sm:px-10">
-          <div className={`ob-flow mt-[clamp(5.5rem,12vh,8rem)] ${foot === 'edge' ? 'h-[38px]' : 'h-[clamp(72px,13vh,140px)]'}`}>
+          <div className="ob-flow mt-[clamp(5.5rem,12vh,8rem)] h-[clamp(72px,13vh,140px)]">
             <div className="relative">
               <HorizonScene reach={FOOT_REACH} />
-              {foot === 'horizon' ? (
-                // The device's box without the device: the scene and the tabs keep their place and their size.
-                <div aria-hidden className="p-[11px]" data-device-gone="">
-                  <div style={{ aspectRatio: '1280 / 860' }} />
-                </div>
-              ) : (
-                <Device
-                  src={foot === 'off' ? null : foot === 'skeleton' ? DASHBOARD_SKELETON : DEMO_POSTER}
-                  alt={foot === 'skeleton' ? 'The dashboard before its first data' : foot === 'off' ? '' : 'The Pulse dashboard of the live demo site'}
-                  dim={dim && (foot === 'demo' || foot === 'edge')}
-                />
-              )}
-              <SiteTabs host={host} name={name} status={status} live={live} rim={foot === 'horizon'} />
+              <Device src={DASHBOARD_SKELETON} alt="The dashboard before its first data" />
+              <SiteTabs host={host} name={name} status={status} live={live} />
             </div>
           </div>
         </div>

@@ -63,6 +63,11 @@ export interface SetupFlow {
   checking: boolean
   /** "Look now": starts a check at once, and the next look by itself comes a full minute after it. */
   look: () => void
+  /**
+   * Whether the latest look was one the person asked for ("Look now"). A look by itself that finds no script reads as
+   * a step still open; one the person asked for gets the app's own sentence (routes.tsx, useCheckView).
+   */
+  asked: boolean
   /** Seconds to the next look by itself, or null when none is coming (running, live, hidden, or the twenty are used). */
   nextLook: number | null
   /** The first visit is in: `install_status` is `active`. */
@@ -86,15 +91,17 @@ interface Inputs {
   detectedId: string | null
   /** False where the person may not start a check (no `sites.edit`): the screen then looks at nothing by itself. */
   canCheck: boolean
+  /** A platform was picked (its registry id; the found one when the person goes back to it). */
+  onPlatform?: (id: string) => void
 }
 
-export function useSetupFlow({ status, check, checking, run, detectedId, canCheck }: Inputs): SetupFlow {
+export function useSetupFlow({ status, check, checking, run, detectedId, canCheck, onPlatform }: Inputs): SetupFlow {
   const params = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
 
-  const asked = params.get('route')
-  const route: Route | null = isRoute(asked) ? asked : null
+  const inAddress = params.get('route')
+  const route: Route | null = isRoute(inAddress) ? inAddress : null
   const setRoute = useCallback(
     (next: Route | null) => {
       const q = new URLSearchParams(params.toString())
@@ -108,6 +115,8 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
 
   const detected = useMemo(() => (detectedId && getIntegration(detectedId)) || null, [detectedId])
   const platform = platformFor(params.get('platform'), detected)
+  const pickRef = useRef(onPlatform)
+  pickRef.current = onPlatform
   const setPlatform = useCallback(
     (id: string) => {
       const q = new URLSearchParams(params.toString())
@@ -115,6 +124,7 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
       else q.set('platform', id)
       const rest = q.toString()
       router.replace(rest ? `${pathname}?${rest}` : pathname)
+      if (id) pickRef.current?.(id)
     },
     [detected, params, pathname, router],
   )
@@ -124,16 +134,22 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
 
   // The looks by itself: one on arrival, then one a minute while the tab is visible, at most MAX_LOOKS.
   const [nextLook, setNextLook] = useState<number | null>(null)
+  const [asked, setAsked] = useState(false)
   const looks = useRef(0)
   const runRef = useRef(run)
   runRef.current = run
   const busy = useRef(checking)
   busy.current = checking
   const watching = route !== null && canCheck && !live
+  // Puts the timer's own count back to a full minute; set by the effect below while it runs.
+  const restart = useRef<() => void>(() => {})
 
+  // "Look now": a look at once, and the minute starts over, on screen and in the timer.
   const look = useCallback(() => {
     if (busy.current) return
+    setAsked(true)
     void runRef.current()
+    restart.current()
     setNextLook(LOOK_EVERY_S)
   }, [])
 
@@ -142,31 +158,53 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
       setNextLook(null)
       return
     }
+    // A look by itself, started from a timer. Never inside a state updater: React may call an updater twice.
+    const byItself = () => {
+      if (looks.current >= MAX_LOOKS || busy.current) return
+      looks.current += 1
+      setAsked(false)
+      void runRef.current()
+    }
     const first = setTimeout(() => {
-      if (looks.current < MAX_LOOKS && !busy.current) {
-        looks.current += 1
-        void runRef.current()
-      }
+      byItself()
       setNextLook(looks.current < MAX_LOOKS ? LOOK_EVERY_S : null)
     }, 0)
+    let left = LOOK_EVERY_S
     const tick = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      setNextLook((s) => {
-        if (s === null) return null
-        if (s > 1) return s - 1
-        if (looks.current >= MAX_LOOKS) return null
-        if (!busy.current) {
-          looks.current += 1
-          void runRef.current()
-        }
-        return looks.current < MAX_LOOKS ? LOOK_EVERY_S : null
-      })
+      if (looks.current >= MAX_LOOKS) {
+        setNextLook(null)
+        return
+      }
+      left -= 1
+      if (left <= 0) {
+        byItself()
+        left = LOOK_EVERY_S
+      }
+      setNextLook(looks.current < MAX_LOOKS ? left : null)
     }, 1000)
+    restart.current = () => {
+      left = LOOK_EVERY_S
+    }
     return () => {
       clearTimeout(first)
       clearInterval(tick)
+      restart.current = () => {}
     }
   }, [watching])
 
-  return { route, setRoute, platform, detected, setPlatform, check, checking, look, nextLook: watching && !checking ? nextLook : null, live, seen }
+  return {
+    route,
+    setRoute,
+    platform,
+    detected,
+    setPlatform,
+    check,
+    checking,
+    look,
+    asked,
+    nextLook: watching && !checking ? nextLook : null,
+    live,
+    seen,
+  }
 }

@@ -9,6 +9,7 @@ import { verifySite } from '@/lib/api/sites'
 import { useSites } from '@/lib/swr/sites'
 import { Button, Spinner } from '@ciphera-net/facet'
 import ScriptSetupBlock from '@/components/sites/ScriptSetupBlock'
+import { SetupFlowPage, useSetupFlowOn } from '@/components/setup-flow/SetupFlowPage'
 import InstallStateBlock from '@/components/setup/InstallStateBlock'
 import SiteChip from '@/components/setup/SiteChip'
 import { EmptyState } from '@/components/ui/EmptyState'
@@ -19,7 +20,19 @@ import {
   trackWelcomeScriptCopied,
 } from '@/lib/welcomeAnalytics'
 
+/**
+ * `/setup/install`. With the beta `setup-flow` (R3) and a site, the new flow: the question, then the setup screen
+ * (components/setup-flow). Without it, today's step. The setup layout shows its loading screen while the flag and the
+ * site are not known yet, and leaves its rail out for the new flow.
+ */
 export default function SetupInstallPage() {
+  const flow = useSetupFlowOn()
+  if (flow === 'loading') return null
+  if (flow === 'on') return <SetupFlowPage />
+  return <TodayInstallPage />
+}
+
+function TodayInstallPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { site, pendingPlan, completeStep } = useSetup()

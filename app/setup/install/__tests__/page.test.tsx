@@ -51,6 +51,13 @@ vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeInstallContinued: (installed: boolean) => trackInstallContinued(installed),
 }))
 vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => <span data-testid="favicon" /> }))
+// The new setup flow (beta `setup-flow`) is its own component with its own tests (components/setup-flow); here only
+// the switch between it and today's step is pinned.
+let flowOn: 'loading' | 'on' | 'off' = 'off'
+vi.mock('@/components/setup-flow/SetupFlowPage', () => ({
+  useSetupFlowOn: () => flowOn,
+  SetupFlowPage: () => <div data-testid="setup-flow" />,
+}))
 vi.mock('@ciphera-net/facet', async () => ({
   // EmptyState draws with Facet's own button classes and cn; anything stubbed below wins.
   ...(await vi.importActual<typeof import('@ciphera-net/facet')>('@ciphera-net/facet').then((f) => ({ buttonVariants: f.buttonVariants, cn: f.cn }))),
@@ -72,6 +79,27 @@ beforeEach(() => {
   search = new URLSearchParams()
   site = { id: 's1', name: 'walltest.mubaig.com', domain: 'walltest.mubaig.com' }
   pendingPlan = null
+  flowOn = 'off'
+})
+
+describe('SetupInstallPage with the beta setup-flow', () => {
+  it('draws the new flow, and nothing of today\'s step, when the flow is on', () => {
+    flowOn = 'on'
+    render(<SetupInstallPage />)
+    expect(screen.getByTestId('setup-flow')).toBeTruthy()
+    expect(screen.queryByTestId('script-block')).toBeNull()
+    expect(screen.queryByRole('button', { name: SETUP_COPY.installContinue })).toBeNull()
+  })
+  it('draws nothing while the flag or the site is not known yet (the layout shows its loading screen)', () => {
+    flowOn = 'loading'
+    const { container } = render(<SetupInstallPage />)
+    expect(container.textContent).toBe('')
+  })
+  it('draws today\'s step when the flow is off', () => {
+    render(<SetupInstallPage />)
+    expect(screen.queryByTestId('setup-flow')).toBeNull()
+    expect(screen.getByTestId('script-block')).toBeTruthy()
+  })
 })
 
 describe('SetupInstallPage', () => {

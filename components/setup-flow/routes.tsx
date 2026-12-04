@@ -14,6 +14,7 @@ import { CheckLineRow } from '@/components/settings/pages/general/CheckLineRow'
 import { checkView, type CheckLine } from '@/components/settings/pages/general/install-check'
 import { developerEmailHref } from '@/lib/setup/developer-email'
 import { ensureInstallLink, type InstallLink } from '@/lib/api/install-link'
+import { changeSiteAddress, type SiteAddressAttachment, type SiteAddressChange } from '@/lib/api/site-address'
 import { ASSISTANTS, assistantPrompt, scriptFor, tagFor, type FlowSite } from './data'
 import type { Route, SetupFlow } from './state'
 import { LiveDot, PANE } from './scene'
@@ -92,7 +93,7 @@ function PlatformRow({ site, flow, onChange }: { site: FlowSite; flow: SetupFlow
 }
 
 /** "I add it myself": the steps for the platform, with the app's own script text and the site's key. */
-export function SelfRoute({ site, flow }: { site: FlowSite; flow: SetupFlow }) {
+export function SelfRoute({ site, flow, onCopy }: { site: FlowSite; flow: SetupFlow; onCopy?: () => void }) {
   const [picking, setPicking] = useState(false)
   const platform = flow.platform
   if (picking) {
@@ -122,7 +123,9 @@ export function SelfRoute({ site, flow }: { site: FlowSite; flow: SetupFlow }) {
   }
   const snippet = platform?.snippet
   const deploy = 'Deploy the site. Pulse sees the script by itself.'
-  const block = (label: string, code: string) => <CopyBlock label={label} code={code} copiedToast="Script copied to clipboard" className={CODE} />
+  const block = (label: string, code: string) => (
+    <CopyBlock label={label} code={code} copiedToast="Script copied to clipboard" onCopy={onCopy} className={CODE} />
+  )
   let steps: ReactNode
   if (platform && platform.installMethod === 'plugin' && snippet?.cta) {
     steps = (
@@ -332,10 +335,23 @@ export function SomeoneRoute({ site, flow, canEdit }: { site: FlowSite; flow: Se
   )
 }
 
-export function RouteBody({ route, site, flow, canEdit }: { route: Route; site: FlowSite; flow: SetupFlow; canEdit: boolean }) {
+export function RouteBody({
+  route,
+  site,
+  flow,
+  canEdit,
+  onCopy,
+}: {
+  route: Route
+  site: FlowSite
+  flow: SetupFlow
+  canEdit: boolean
+  /** The script was copied from the steps (the sign-up funnel's event). */
+  onCopy?: () => void
+}) {
   if (route === 'assistant') return <AssistantRoute site={site} flow={flow} />
   if (route === 'someone') return <SomeoneRoute site={site} flow={flow} canEdit={canEdit} />
-  return <SelfRoute site={site} flow={flow} />
+  return <SelfRoute site={site} flow={flow} onCopy={onCopy} />
 }
 
 /**
@@ -370,17 +386,134 @@ export function CheckRows({ view }: { view: { head: string; lines: CheckLine[] }
   )
 }
 
-/** What Pulse saw without a check: a visit from the person's own computer, or visits from another address. */
-export function Seen({ site, flow }: { site: FlowSite; flow: SetupFlow }) {
+const ATTACHMENT_NAMES: Record<SiteAddressAttachment, string> = {
+  search_console: 'Search Console',
+  bing: 'Bing Webmaster Tools',
+  cdn: 'Bunny CDN',
+  import: 'A data import',
+}
+
+/**
+ * Why a change of address was not made, in one sentence. The three the Settings row draws (lab/address.tsx: yours,
+ * taken, the day's limit, and Search Console for a connection) are its words; the others are mine, for the copy round.
+ */
+export function refusalLine(answer: Exclude<SiteAddressChange, { change: 'ok' }>, domain: string, typed: string): string {
+  switch (answer.change) {
+    case 'yours':
+      return `${answer.host} is already one of your sites.`
+    case 'taken':
+      return `${answer.host} is already on Pulse in another team.`
+    case 'limited':
+      return "This site's address was changed 10 times today. You can change it again tomorrow."
+    case 'attached': {
+      const names = answer.attached.map((a) => ATTACHMENT_NAMES[a])
+      const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
+      return `${list} ${names.length > 1 ? 'are' : 'is'} connected to ${domain}. Disconnect ${names.length > 1 ? 'them' : 'it'} in Integrations, then change the address.`
+    }
+    case 'locked':
+      return 'The first visit is in, so the address is locked now.'
+    case 'same':
+      return `${answer.host} is already this site's address.`
+    case 'pending_deletion':
+      return `${answer.host} belongs to a deleted site that is still in the bin.`
+    case 'invalid':
+      return `${typed} can't be a site's address.`
+  }
+}
+
+/** The other address as the button names it and as the change sends it: without `www.`, as new sites are stored (R49). */
+export const bareHost = (host: string): string => host.replace(/^www\./i, '')
+
+const keepKey = (siteId: string) => `pulse_setup_keep_address_${siteId}`
+
+/**
+ * What Pulse saw without a check: a visit from the person's own computer, or visits from another address. For another
+ * address, the lab's two buttons: "Use" changes the site's address to it (R10, until the first visit), "Keep" says the
+ * site's address is right and puts the panel away for that address on this browser. Only a person who may edit the
+ * site gets the buttons.
+ */
+export function Seen({
+  site,
+  flow,
+  canEdit,
+  onAddressChanged,
+}: {
+  site: FlowSite
+  flow: SetupFlow
+  canEdit: boolean
+  /** The site's address was changed to `host`: the caller reads the site again. */
+  onAddressChanged: (host: string) => void | Promise<void>
+}) {
+  const [kept, setKept] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(keepKey(site.id))
+    } catch {
+      return null
+    }
+  })
+  const [changing, setChanging] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   if (!flow.seen || flow.live) return null
-  if (flow.seen.other) {
+  const other = flow.seen.other
+  if (other && kept !== other) {
+    const target = bareHost(other)
+    const use = async () => {
+      setChanging(true)
+      setRefused(null)
+      let answer: SiteAddressChange
+      try {
+        answer = await changeSiteAddress(site.id, target)
+      } catch {
+        toast.error("Couldn't change the address. Try again.")
+        setChanging(false)
+        return
+      }
+      if (answer.change !== 'ok') {
+        setRefused(refusalLine(answer, site.domain, target))
+        setChanging(false)
+        return
+      }
+      // The change is made. Reading the site again is the page's own business: a failure there is said as such.
+      toast.success(`The site's address is ${answer.host} now.`)
+      try {
+        await onAddressChanged(answer.host)
+      } catch {
+        toast.error('The address is changed. Reload the page to see it everywhere.')
+      } finally {
+        setChanging(false)
+      }
+    }
+    const keep = () => {
+      setKept(other)
+      try {
+        localStorage.setItem(keepKey(site.id), other)
+      } catch {
+        // Storage that cannot be written costs the memory only: the panel is away until the page is loaded again.
+      }
+    }
     return (
       <div className={`px-4 py-3.5 ${PANE}`} style={rise()} data-seen="other">
-        <p className="text-[15px] font-medium text-white">Visits are arriving from {flow.seen.other}</p>
+        <p className="text-[15px] font-medium text-white">Visits are arriving from {other}</p>
         <p className="mt-1 text-sm leading-relaxed text-neutral-400">
-          This site is set up as {site.domain}, so Pulse does not count them yet. You can change the address in Settings until
-          the first visit is counted.
+          This site is set up as {site.domain}, so Pulse does not count them yet.{' '}
+          {/* The second sentence for a person who may not edit the site is mine: the copy round. */}
+          {canEdit ? 'Which address is right?' : 'Someone who can edit the site can change its address in Settings.'}
         </p>
+        {canEdit && (
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button onClick={use} isLoading={changing} className="h-10 rounded-none px-4 text-sm" data-seen-use="">
+              Use {target}
+            </Button>
+            <Button onClick={keep} disabled={changing} variant="outline" className="h-10 rounded-none px-4 text-sm" data-seen-keep="">
+              Keep {site.domain}
+            </Button>
+          </div>
+        )}
+        {refused && (
+          <p className="mt-2 text-sm text-red-400" role="alert" data-seen-refused="">
+            {refused}
+          </p>
+        )}
       </div>
     )
   }
