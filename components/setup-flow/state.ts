@@ -116,7 +116,6 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
   const detected = useMemo(() => (detectedId && getIntegration(detectedId)) || null, [detectedId])
   const platform = platformFor(params.get('platform'), detected)
   const pickRef = useRef(onPlatform)
-  pickRef.current = onPlatform
   const setPlatform = useCallback(
     (id: string) => {
       const q = new URLSearchParams(params.toString())
@@ -137,9 +136,13 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
   const [asked, setAsked] = useState(false)
   const looks = useRef(0)
   const runRef = useRef(run)
-  runRef.current = run
   const busy = useRef(checking)
-  busy.current = checking
+  // The latest inputs for the timers and the callbacks, kept after each render (a ref is never written during one).
+  useEffect(() => {
+    pickRef.current = onPlatform
+    runRef.current = run
+    busy.current = checking
+  })
   const watching = route !== null && canCheck && !live
   // Puts the timer's own count back to a full minute; set by the effect below while it runs.
   const restart = useRef<() => void>(() => {})
@@ -154,10 +157,7 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
   }, [])
 
   useEffect(() => {
-    if (!watching) {
-      setNextLook(null)
-      return
-    }
+    if (!watching) return
     // A look by itself, started from a timer. Never inside a state updater: React may call an updater twice.
     const byItself = () => {
       if (looks.current >= MAX_LOOKS || busy.current) return
@@ -190,6 +190,8 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
       clearTimeout(first)
       clearInterval(tick)
       restart.current = () => {}
+      // No countdown stands for a watch that has ended; a new one starts from its own first look.
+      setNextLook(null)
     }
   }, [watching])
 

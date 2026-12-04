@@ -329,7 +329,7 @@ export function SomeoneRoute({ site, flow, canEdit }: { site: FlowSite; flow: Se
         </Button>
       </div>
       <p className="text-sm leading-relaxed text-neutral-400">
-        "Email it" opens your own mail app with the message written. Pulse sends nothing and never sees the address.
+        {'"Email it" opens your own mail app with the message written. Pulse sends nothing and never sees the address.'}
       </p>
     </div>
   )
@@ -362,7 +362,8 @@ export function RouteBody({
  */
 export function useCheckView(site: FlowSite, flow: SetupFlow, asked: boolean): { head: string; lines: CheckLine[] } | null {
   return useMemo(() => {
-    const view = checkView(flow.check, site.domain, Date.now(), 'banner')
+    // The time of the check is read inside checkView, as the dashboard's install banner reads it.
+    const view = checkView(flow.check, site.domain, undefined, 'banner')
     if (!view) return null
     const lines = view.lines.map((l) => (l.fix === 'script' || l.fix === 'directives' ? { ...l, fix: null } : l))
     if (asked) return { head: view.head, lines }
