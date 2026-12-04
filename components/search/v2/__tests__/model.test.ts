@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupsFor } from '../KeywordsByPage'
+import { fieldFor, groupsFor, headed, layout } from '../KeywordsByPage'
 import { orderPages, stripOf } from '../IndexBlock'
 import { searchFiltersOf } from '../state'
 import type { SearchIndexPageV2, SearchPairV2 } from '@/lib/api/searchV2'
@@ -60,5 +60,38 @@ describe('searchFiltersOf: the Search kinds from the address', () => {
 
   it('reads nothing from no string', () => {
     expect(searchFiltersOf(null)).toEqual([])
+  })
+})
+
+/** An invented site from a seed: pages with one to four keywords, a skewed share of the clicks. */
+function inventedPairs(seed: number): SearchPairV2[] {
+  let x = (seed * 2654435761) % 4294967296
+  const rnd = () => { x = (x * 1664525 + 1013904223) % 4294967296; return x / 4294967296 }
+  const pages = 8 + Math.floor(rnd() * 30)
+  const out: SearchPairV2[] = []
+  for (let p = 0; p < pages; p++) {
+    const kws = 1 + Math.floor(rnd() * 4)
+    for (let k = 0; k < kws; k++) out.push({ path: `/p${p}`, query: `k${p}-${k}`, clicks: Math.max(1, Math.round(Math.pow(rnd(), 3) * 12)), impressions: 10, position: 5 })
+  }
+  return out
+}
+
+describe('fieldFor: every box of Keywords by page carries its name', () => {
+  // Seed 14 leaves a page a 42 px wide sliver, seed 21 a 34 px high one: drawn bare, with no name (seen on a real site).
+  it.each([14, 21])('folds a page with no room for its name into the other pages (seed %i)', (seed) => {
+    const pairs = inventedPairs(seed)
+    const plain = layout(groupsFor(pairs, 0.017), 1040, 470)
+    expect(plain.some((n) => !headed(n))).toBe(true)
+
+    const { groups, nodes } = fieldFor(pairs, 0.017, 1040, 470)
+    expect(nodes.every(headed)).toBe(true)
+    const clicks = pairs.reduce((a, p) => a + p.clicks, 0)
+    expect(groups.reduce((a, g) => a + g.v, 0)).toBe(clicks)
+    expect(groups.filter((g) => g.tail)).toHaveLength(1)
+  })
+
+  it('leaves a field whose boxes all carry their names as it is', () => {
+    const pairs = [pair('/a', 'shoes', 30), pair('/b', 'boots', 20), pair('/c', 'socks', 10)]
+    expect(fieldFor(pairs, 0.017, 1040, 470).groups.map((g) => g.page)).toEqual(['/a', '/b', '/c'])
   })
 })

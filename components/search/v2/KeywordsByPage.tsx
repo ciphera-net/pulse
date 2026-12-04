@@ -42,24 +42,27 @@ export function fitPath(path: string, room: number, per = PATH_LETTER): string {
 }
 
 interface Leaf { key: string; pair: SearchPairV2; v: number }
-interface Group { page: string; one: boolean; v: number; children: Leaf[] }
+/** A page's box, or (`tail`) the box of the pages too small for one of their own: "12 other pages", or a single such
+ * page alone, drawn as itself. */
+interface Group { page: string; one: boolean; tail: boolean; v: number; children: Leaf[] }
 
 /**
- * The pages with their tiles, the most clicks first; the pages under `pageFloor` of the clicks folded into one box
- * ("12 other pages"), as a single small page alone is drawn as itself. Pure.
+ * The pages with their tiles, the most clicks first; the pages under `pageFloor` of the clicks, and the pages in
+ * `fold`, folded into one box ("12 other pages"), as a single small page alone is drawn as itself. Pure.
  */
-export function groupsFor(pairs: readonly SearchPairV2[], pageFloor: number): Group[] {
+export function groupsFor(pairs: readonly SearchPairV2[], pageFloor: number, fold: ReadonlySet<string> = new Set()): Group[] {
   const byPage = new Map<string, SearchPairV2[]>()
   for (const p of pairs) if (p.clicks > 0) byPage.set(p.path, [...(byPage.get(p.path) ?? []), p])
   const total = pairs.reduce((a, p) => a + Math.max(0, p.clicks), 0)
   const ranked = [...byPage.entries()].map(([page, ps]) => ({ page, ps, v: ps.reduce((a, p) => a + p.clicks, 0) })).sort((a, b) => b.v - a.v || (a.page < b.page ? -1 : 1))
-  const head = ranked.filter((r) => r.v >= pageFloor * total)
-  const tail = ranked.filter((r) => r.v < pageFloor * total)
-  const groups = head.map((r) => ({ page: r.page, one: true, v: r.v, ps: r.ps }))
-  if (tail.length === 1) groups.push({ page: tail[0].page, one: true, v: tail[0].v, ps: tail[0].ps })
-  else if (tail.length) groups.push({ page: `${formatNumber(tail.length)} other pages`, one: false, v: tail.reduce((a, t) => a + t.v, 0), ps: tail.flatMap((t) => t.ps) })
+  const small = (r: { page: string; v: number }) => r.v < pageFloor * total || fold.has(r.page)
+  const head = ranked.filter((r) => !small(r))
+  const tail = ranked.filter(small)
+  const groups = head.map((r) => ({ page: r.page, one: true, tail: false, v: r.v, ps: r.ps }))
+  if (tail.length === 1) groups.push({ page: tail[0].page, one: true, tail: true, v: tail[0].v, ps: tail[0].ps })
+  else if (tail.length) groups.push({ page: `${formatNumber(tail.length)} other pages`, one: false, tail: true, v: tail.reduce((a, t) => a + t.v, 0), ps: tail.flatMap((t) => t.ps) })
   return groups.map((g) => ({
-    page: g.page, one: g.one, v: g.v,
+    page: g.page, one: g.one, tail: g.tail, v: g.v,
     children: [...g.ps].sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions || (a.query < b.query ? -1 : 1))
       .map((pair) => ({ key: `${pair.path}\u0000${pair.query}`, pair, v: pair.clicks })),
   }))
@@ -68,12 +71,13 @@ export function groupsFor(pairs: readonly SearchPairV2[], pageFloor: number): Gr
 interface Box { x0: number; y0: number; x1: number; y1: number }
 type TileNode = Box & { data: Leaf }
 type GroupNode = Box & { data: Group; children?: TileNode[] }
-const headed = (n: Box) => n.y1 - n.y0 > 46 && n.x1 - n.x0 > 44
+/** A box with room for its name on top. */
+export const headed = (n: Box) => n.y1 - n.y0 > 46 && n.x1 - n.x0 > 44
 /** The gap between two tiles, everywhere: a whole number of pixels (edges are rounded to pixels). */
 const TILE_GAP = 2
 
 /** The field: squarified, the pages as framed groups, a bar on each page. */
-function layout(groups: Group[], width: number, height: number): GroupNode[] {
+export function layout(groups: Group[], width: number, height: number): GroupNode[] {
   const root = hierarchy<{ children?: unknown[]; v?: number }>({ children: groups } as never, (d) => (d as { children?: unknown[] }).children as never)
     .sum((d) => ((d as { children?: unknown[] }).children ? 0 : (d as { v: number }).v))
   const side = (n: { depth: number }) => (n.depth === 1 ? 1 + TILE_GAP : 0)
@@ -82,6 +86,30 @@ function layout(groups: Group[], width: number, height: number): GroupNode[] {
     .paddingLeft(side).paddingRight(side).paddingBottom(side)
     .paddingInner((n) => (n.depth === 0 ? 8 : TILE_GAP)).round(true)(root as never)
   return ((root as unknown as { children?: GroupNode[] }).children ?? [])
+}
+
+/**
+ * The field as drawn: every box carries its name. Squarify can give a small page a sliver (measured on a real site:
+ * 29 by 333 px for a page of 2 clicks), too narrow for its name, drawn as a bare strip. Such a page joins the box of
+ * the other pages and the field is laid out again; when that box itself (or a lone small page) has no room, the
+ * smallest page left joins it, so it grows. Until every box is named, or every page is in that one box. Pure.
+ */
+export function fieldFor(pairs: readonly SearchPairV2[], pageFloor: number, width: number, height: number): { groups: Group[]; nodes: GroupNode[] } {
+  const fold = new Set<string>()
+  let groups = groupsFor(pairs, pageFloor, fold)
+  let nodes = layout(groups, width, height)
+  for (let i = 0; i < 200; i++) {
+    const nameless = nodes.filter((n) => !headed(n))
+    if (!nameless.length) break
+    const pages = nameless.filter((n) => !n.data.tail)
+    const heads = nodes.filter((n) => !n.data.tail)
+    const next = (pages.length ? pages : heads).reduce<GroupNode | null>((a, b) => (a && a.data.v <= b.data.v ? a : b), null)
+    if (!next) break
+    fold.add(next.data.page)
+    groups = groupsFor(pairs, pageFloor, fold)
+    nodes = layout(groups, width, height)
+  }
+  return { groups, nodes }
 }
 
 /** How far a pointed tile grows on each side: 2 px on a small tile, up to 4 px on a big one (R187). */
@@ -184,8 +212,7 @@ export function KeywordsByPage() {
   // are drawn too (the question is then what leads there).
   const { data, error, mutate } = useSearchKeywordsByPageV2(s.siteId, s.fieldQuery, s.narrowed ? 'with' : 'without', 2000)
   const pairs = useMemo(() => data?.pairs ?? [], [data])
-  const groups = useMemo(() => groupsFor(pairs, small ? 0.034 : 0.017), [pairs, small])
-  const nodes = useMemo(() => layout(groups, width, height), [groups, width, height])
+  const { groups, nodes } = useMemo(() => fieldFor(pairs, small ? 0.034 : 0.017, width, height), [pairs, small, width, height])
   const max = useMemo(() => Math.max(1, ...pairs.map((p) => p.clicks)), [pairs])
   const one = s.keyword
   const ofPage = s.page
