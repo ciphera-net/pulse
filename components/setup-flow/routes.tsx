@@ -134,9 +134,9 @@ export function SelfRoute({ site, flow, onCopy }: { site: FlowSite; flow: SetupF
           n={1}
           body={
             <Button asChild variant="outline" className="h-11 rounded-none px-4">
-              <a href={snippet.cta.url} target="_blank" rel="noopener noreferrer" data-plugin-link="">
+              <a href={snippet.cta.url} target="_blank" rel="noopener noreferrer" className="group" data-plugin-link="">
                 {snippet.cta.text}
-                <ArrowUpRight className="!h-3.5 !w-3.5 text-neutral-500" />
+                <ArrowUpRight className="!h-3.5 !w-3.5 text-neutral-500 group-hover:text-brand-ink" />
               </a>
             </Button>
           }
@@ -223,11 +223,11 @@ export function AssistantRoute({ site, flow }: { site: FlowSite; flow: SetupFlow
             <div className="grid grid-cols-3 gap-3">
               {ASSISTANTS.map((a) => (
                 <Button key={a.id} asChild variant="outline" className="h-11 rounded-none px-3">
-                  <a href={a.open(prompt)} target="_blank" rel="noopener noreferrer" onClick={() => void opened(a.name)} data-assistant={a.id}>
+                  <a href={a.open(prompt)} target="_blank" rel="noopener noreferrer" className="group" onClick={() => void opened(a.name)} data-assistant={a.id}>
                     {/* eslint-disable-next-line @next/next/no-img-element -- a fixed CDN asset, as AppMark draws it */}
                     <img src={a.mark} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 object-contain" />
                     {a.name}
-                    <ArrowUpRight className="!h-3.5 !w-3.5 text-neutral-500" />
+                    <ArrowUpRight className="!h-3.5 !w-3.5 text-neutral-500 group-hover:text-brand-ink" />
                   </a>
                 </Button>
               ))}
@@ -295,7 +295,7 @@ export function SomeoneRoute({ site, flow, canEdit }: { site: FlowSite; flow: Se
           {url ? (
             <>
               <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-neutral-200">{url}</span>
-              <a href={url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-neutral-400 hover:text-white" aria-label="Open the install page">
+              <a href={url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-neutral-400 hover:text-brand-ink" aria-label="Open the install page">
                 <ArrowSquareOut className="h-4 w-4" />
               </a>
             </>

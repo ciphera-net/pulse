@@ -15,6 +15,8 @@
   "components/performance/ScoreGauge.tsx": 4,
   "components/settings/kit/Kit.tsx": 1,
   "components/settings/pages/data/serviceLogos.tsx": 32,
+  "components/setup-flow/horizon.tsx": 11,
+  "components/setup-flow/scene.tsx": 5,
   "components/setup/Confetti.tsx": 6,
   "components/sites/FleetCard.tsx": 6,
   "components/surfaces/PerformanceSurface.tsx": 3,
