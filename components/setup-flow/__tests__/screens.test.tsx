@@ -18,7 +18,7 @@ vi.mock('@ciphera-net/facet', async () => ({
 }))
 
 import { QuestionScreen, SetupScreen, choices, routeLine } from '../screens'
-import { refusalLine } from '../routes'
+import { Seen, refusalLine } from '../routes'
 import type { FlowSite } from '../data'
 import type { Route, SetupFlow } from '../state'
 
@@ -246,6 +246,10 @@ describe('visits from another address', () => {
   it('shows nothing about it once the first visit is in', () => {
     setup(other({ live: true }))
     expect(document.querySelector('[data-seen]')).toBeNull()
+  })
+  it('the panel itself draws nothing once the first visit is in, wherever it stands', () => {
+    const { container } = render(<Seen site={SITE} flow={other({ live: true })} canEdit onAddressChanged={vi.fn()} />)
+    expect(container.innerHTML).toBe('')
   })
 })
 

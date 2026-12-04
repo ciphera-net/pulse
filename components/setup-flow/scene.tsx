@@ -1,8 +1,7 @@
 // The approved sign-up page's look, carried on into Pulse (id-frontend components/pulse-signup/signup-page.tsx,
 // brand.tsx and site.tsx): the glass recipes, the brand, the live dot, the device with the horizon behind it, and the
 // site's two tabs on the device's top edge. The values are that page's, to the character. What stands at the foot of
-// the question is the empty dashboard (owner, 04-12-2026, R55); the lab's other feet were options of that round and
-// are not here.
+// the question is the empty dashboard (R55); the lab's other feet were options of that round and are not here.
 import type { CSSProperties, ReactNode } from 'react'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { cdnUrl } from '@/lib/cdn'

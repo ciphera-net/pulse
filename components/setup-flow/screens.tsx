@@ -17,9 +17,8 @@ import { Device, FootScene, GLASS_PANEL, GLASS_SURFACE, Ground, LiveDot, PANE, P
 
 /**
  * The horizon's box on the setup screen. The device stands in the right half, at about half the width it has on the
- * sign-up page, so that page's box ended inside a wide window (owner, 03-12-2026: "whats this black space at the left
- * of the screen????"). This reach is past every edge of the page from a 1,024 px window to a 5,000 px one (the lab's
- * scene-edge-check.cjs).
+ * sign-up page, so that page's box ended inside a wide window and left a black band at its left edge. This reach is
+ * past every edge of the page from a 1,024 px window to a 5,000 px one (the lab's scene-edge-check.cjs).
  */
 export const SETUP_REACH: HorizonReach = { left: 4200, right: 3200, up: 6000, down: 4200 }
 
@@ -27,7 +26,7 @@ const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-
 const TITLE = 'text-balance font-display text-[2rem] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[2.25rem]'
 const SHEET_TITLE = 'text-balance font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white'
 
-/** The three answers to the question, each with its icon (owner, 03-12-2026: icons on all three). */
+/** The three answers to the question, each with its icon (R43). */
 export function choices(platform: Integration | null): { route: Route; title: string; line: string }[] {
   return [
     {

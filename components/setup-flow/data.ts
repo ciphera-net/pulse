@@ -21,9 +21,8 @@ export const scriptFor = (site: FlowSite, platform: Integration): string => trac
 export const tagFor = (site: FlowSite): string => trackingScript(site.domain, undefined, site.siteKey)
 
 /**
- * What an assistant is handed: the site, the file, the lines, and what to report back. Nobody reads it on the page
- * (owner, 03-12-2026: "they don't need to see the whole prompt. just the steps"): it travels in the link that opens
- * the assistant, or on the clipboard. It has to work in a chat window, which cannot touch the project, and in a coding
+ * What an assistant is handed: the site, the file, the lines, and what to report back. Nobody reads it on the page,
+ * which shows the steps only (R43): it travels in the link that opens the assistant, or on the clipboard. It has to work in a chat window, which cannot touch the project, and in a coding
  * assistant, which can, so it says what to do in either case.
  *
  * The script in it is the app's own text for the platform, the site's key included, so a tag an assistant adds is the

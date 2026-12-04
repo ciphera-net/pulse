@@ -25,7 +25,7 @@ export function routeName(route: Route, platform: Integration | null): string {
   return route === 'self' ? platform?.name ?? 'I add it myself' : route === 'assistant' ? 'AI assistant' : 'Someone else'
 }
 
-/** A route's icon (owner, 03-12-2026: "we need icons when someone clicks on nextjs or ai assitant or send to someone else"). */
+/** A route's icon: each of the three answers carries one (R43). */
 function routeIcon(route: Route, platform: Integration | null): ReactNode {
   if (route === 'assistant') return <Sparkle weight="fill" />
   if (route === 'someone') return <PaperPlaneTilt weight="fill" />
@@ -67,7 +67,7 @@ const CODE = '!border-white/[0.08] !bg-black/30 [&>div]:!border-white/[0.08] [&_
 const PICKER_ON_GLASS =
   '[&_button[aria-pressed]]:!bg-white/[0.035] [&_button[aria-pressed]:hover]:!bg-white/[0.08] [&_button[aria-pressed=true]]:!bg-white/[0.1]'
 
-/** The platform the steps are for, with the way to another (owner, 03-12-2026: the choice is never only the found one). */
+/** The platform the steps are for, with the way to another: the choice is never only the platform Pulse found. */
 function PlatformRow({ site, flow, onChange }: { site: FlowSite; flow: SetupFlow; onChange: () => void }) {
   const platform = flow.platform
   const found = !!platform && platform.id === flow.detected?.id

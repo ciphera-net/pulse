@@ -112,6 +112,12 @@ describe('the looks by itself', () => {
     act(() => void vi.advanceTimersByTime(3 * MAX_LOOKS * LOOK_EVERY_S * 1000))
     expect(run).toHaveBeenCalledTimes(MAX_LOOKS)
     expect(hook.result.current.nextLook).toBeNull()
+    // And no timer is left running for the rest of the visit.
+    expect(vi.getTimerCount()).toBe(0)
+    // "Look now" still looks, and shows no countdown that nothing would count down.
+    act(() => hook.result.current.look())
+    expect(run).toHaveBeenCalledTimes(MAX_LOOKS + 1)
+    expect(hook.result.current.nextLook).toBeNull()
   })
   it('stop once the first visit is in', () => {
     search = new URLSearchParams('route=self')

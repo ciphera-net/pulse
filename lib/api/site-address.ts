@@ -1,6 +1,6 @@
 // Changing a site's address until its first visit (pulse-backend `POST /api/v1/sites/:id/address/lookup` and
-// `PUT /api/v1/sites/:id/address`; owner ruling R10: free to change while the site has no data, locked once visits
-// are counted).
+// `PUT /api/v1/sites/:id/address`; ruling R10: free to change while the site has no data, locked once visits are
+// counted).
 //
 // The first route says what a change to a typed address would do and looks at the new address; it changes nothing.
 // The second makes the change. One verdict serves both, so a look-up never promises what the change then refuses

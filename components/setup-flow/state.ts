@@ -153,7 +153,8 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
     setAsked(true)
     void runRef.current()
     restart.current()
-    setNextLook(LOOK_EVERY_S)
+    // A countdown only while looks by themselves remain: after the last one, nothing would count it down.
+    setNextLook(looks.current < MAX_LOOKS ? LOOK_EVERY_S : null)
   }, [])
 
   useEffect(() => {
@@ -172,16 +173,18 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
     let left = LOOK_EVERY_S
     const tick = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      if (looks.current >= MAX_LOOKS) {
-        setNextLook(null)
-        return
-      }
       left -= 1
       if (left <= 0) {
         byItself()
         left = LOOK_EVERY_S
       }
-      setNextLook(looks.current < MAX_LOOKS ? left : null)
+      if (looks.current >= MAX_LOOKS) {
+        // The last look has gone out: no countdown, and no timer left running for the rest of the visit.
+        setNextLook(null)
+        clearInterval(tick)
+        return
+      }
+      setNextLook(left)
     }, 1000)
     restart.current = () => {
       left = LOOK_EVERY_S
