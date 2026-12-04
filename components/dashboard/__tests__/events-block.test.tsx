@@ -75,7 +75,7 @@ const inFrame = (ui: React.ReactElement) => render(<DashboardFrameProvider>{ui}<
 const block = (over: Partial<React.ComponentProps<typeof ContentSignals>> = {}) => (
   <ContentSignals goalCounts={goalCounts} siteId="site-1" dateRange={dateRange} totals={totals} {...over} />
 )
-const card = () => document.querySelector('[data-tour-card="content-signals"]') as HTMLElement
+const card = () => document.querySelector('[data-sort-block="content-signals"]') as HTMLElement
 const listPane = () => card().querySelector('[data-events-pane="list"]') as HTMLElement
 const propsPane = () => card().querySelector('[data-events-pane="properties"]') as HTMLElement
 const classes = (el: Element) => new Set((el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean))
@@ -96,10 +96,10 @@ const barOf = (el: HTMLElement) => el.querySelector('[aria-hidden="true"][class*
 const caretOf = (el: HTMLElement) => el.querySelector('[data-cue] svg') as SVGElement
 
 describe('the Events block in the new frame: the list beside the picked event\'s properties', () => {
-  it('is ONE block of the frame\'s size across both columns, holding two panes, and the tour still finds it', () => {
+  it('is ONE block of the frame\'s size across both columns, holding two panes, marked for the sortable heads', () => {
     inFrame(block())
     for (const c of FRAME_CARD.split(' ')) expect(classes(card()).has(c), c).toBe(true)
-    expect(card().getAttribute('data-tour')).toBe('dimension-card')
+    expect(card().getAttribute('data-sort-block')).toBe('content-signals')
     const grid = card().firstElementChild as HTMLElement
     expect(classes(grid).has('lg:grid-cols-2')).toBe(true)
     expect([...grid.children].map((s) => s.getAttribute('data-events-pane'))).toEqual(['list', 'properties'])
@@ -395,7 +395,7 @@ describe('the Pages block in the new frame: the Pages tab sorts by its two colum
   const pagesBlock = () => (
     <ContentStats topPages={pages} entryPages={pages} exitPages={[]} domain="example.com" siteId="site-1" dateRange={dateRange} totals={totals} />
   )
-  const pagesCard = () => document.querySelector('[data-tour-card="content"]') as HTMLElement
+  const pagesCard = () => document.querySelector('[data-sort-block="content"]') as HTMLElement
   const paths = () => [...pagesCard().querySelectorAll('.interactive-row .truncate')].map((el) => el.textContent)
 
   it('sorts the pages by views or visitors: high to low first, then low to high, ties in the server\'s order (R41)', () => {

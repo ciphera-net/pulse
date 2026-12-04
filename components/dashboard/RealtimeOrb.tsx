@@ -101,9 +101,6 @@ export default function RealtimeOrb({
   return (
     <button
       type="button"
-      // The product tour anchors a step to this attribute (lib/tour/anchors.ts). It moved
-      // with the control rather than being dropped, or the tour would break silently.
-      data-tour="realtime-trigger"
       data-live-orb="toggle"
       aria-pressed={live}
       aria-keyshortcuts={keyCap(REALTIME_KEY)}

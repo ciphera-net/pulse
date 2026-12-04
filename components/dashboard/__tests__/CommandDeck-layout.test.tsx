@@ -6,7 +6,7 @@ import type { Stats, DailyStat } from '@/lib/api/stats'
 // The deck at a dashboard widget's size (PUL-88, review I1): one `layout` prop in place of the stylesheet that
 // widgets/chartVariants.ts laid over the deck's hooks. Agreed with the deck's owners on four conditions, each pinned
 // here: without a layout the deck is byte for byte as before (and `readout` too); the height applies from 768 px up
-// only; each layout draws what it says; every data-deck-* and data-tour hook stays.
+// only; each layout draws what it says; every data-deck-* hook stays.
 vi.mock('@/components/ui/animated-number', () => ({
   AnimatedNumber: ({ value, format, className }: { value: number; format: (v: number) => string; className?: string }) => (
     <span className={className}>{format(value)}</span>
@@ -47,10 +47,10 @@ describe('CommandDeck without a layout', () => {
 describe('CommandDeck with a layout', () => {
   const hooks = (c: HTMLElement) => ({
     grid: c.querySelectorAll('[data-deck-grid]').length,
-    rail: c.querySelectorAll('[data-tour="metric-rail"]').length,
+    rail: c.querySelectorAll('[data-deck-rail]').length,
     rows: [...c.querySelectorAll('[data-deck-row]')].map((n) => n.getAttribute('data-deck-row')),
     chart: c.querySelectorAll('[data-deck-chart]').length,
-    toolbar: c.querySelectorAll('[data-tour="chart-toolbar"]').length,
+    toolbar: c.querySelectorAll('[data-deck-toolbar]').length,
     plot: c.querySelectorAll('[data-deck-plot]').length,
   })
   const all = ['visitors', 'pageviews', 'pages_per_visit', 'bounce_rate', 'avg_duration']
@@ -70,8 +70,8 @@ describe('CommandDeck with a layout', () => {
   it("'none': the chart alone; the rail is hidden, its title gives way and the plot gives up its floor from 768 px", () => {
     const c = deck({ rail: 'none', height: 213 })
     expect(hooks(c)).toEqual({ grid: 1, rail: 1, rows: all, chart: 1, toolbar: 1, plot: 1 })
-    expect((c.querySelector('[data-tour="metric-rail"]') as HTMLElement).className).toBe('hidden')
-    expect((c.querySelector('[data-tour="chart-toolbar"]') as HTMLElement).className.split(' ')).toContain('invisible')
+    expect((c.querySelector('[data-deck-rail]') as HTMLElement).className).toBe('hidden')
+    expect((c.querySelector('[data-deck-toolbar]') as HTMLElement).className.split(' ')).toContain('invisible')
     expect((c.querySelector('[data-deck-plot]') as HTMLElement).className.split(' ')).toEqual(expect.arrayContaining(['min-h-[288px]', 'md:min-h-0']))
     expect((c.querySelector('[data-deck-grid]') as HTMLElement).className.split(' ')).toContain('md:grid-cols-[minmax(0,1fr)]')
   })
@@ -85,7 +85,7 @@ describe('CommandDeck with a layout', () => {
 
   it("'row': the five across from 768 px, ruled between", () => {
     const c = deck({ chart: 'none', rail: 'row', height: 213 }, true)
-    expect((c.querySelector('[data-tour="metric-rail"]') as HTMLElement).className.split(' ')).toContain('md:grid-cols-5')
+    expect((c.querySelector('[data-deck-rail]') as HTMLElement).className.split(' ')).toContain('md:grid-cols-5')
     const rows = [...c.querySelectorAll('[data-deck-row]')] as HTMLElement[]
     expect(rows[0].className.split(' ')).not.toContain('md:border-l')
     expect(rows.slice(1).every((r) => r.className.split(' ').includes('md:border-l'))).toBe(true)

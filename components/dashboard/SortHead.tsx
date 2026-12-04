@@ -104,10 +104,10 @@ function inkWidth(el: Element): number {
 }
 
 /**
- * The block a head's names are measured against: a dashboard card (`data-tour-card`, the guided tour's five), or a
- * list anywhere else that marks itself `data-sort-block` (the Pages page's list), which the tour does not know.
+ * The block a head's names are measured against: whatever marks itself `data-sort-block`, the dashboard's five cards
+ * (each named: `data-sort-block="referrers"`) and the Pages page's list.
  */
-const SORT_BLOCK = '[data-tour-card], [data-sort-block]'
+const SORT_BLOCK = '[data-sort-block]'
 
 /** The names of one head and the numbers of its block, measured on the page. Null outside a block. */
 function measure(head: HTMLElement): Record<string, number> | null {

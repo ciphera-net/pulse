@@ -23,8 +23,8 @@ import { EVENTS_IMPORTED_WORD } from '@/lib/dashboard/events'
 // In the new dashboard frame the block is the Events block alone (scroll depth
 // leaves the dashboard and comes back per page on the Pages page): the events
 // as a list beside the picked event's properties, ./events/EventsBlock.tsx.
-// Either way the root is ONE element, drawn here, carrying the tour's two
-// attributes.
+// Either way the root is ONE element, drawn here, carrying the block marker
+// the sortable heads measure against (data-sort-block, SortHead.tsx).
 // ---------------------------------------------------------------------------
 
 interface ContentSignalsProps {
@@ -64,11 +64,10 @@ export { EVENTS_IMPORTED_WORD }
 type Tab = 'scroll' | 'events'
 
 export default function ContentSignals(props: ContentSignalsProps) {
-  // The card's root is HERE for both arrangements: the tour finds the block by its two attributes, and each card's
-  // key lives in one file (lib/tour/anchors.ts).
+  // The card's root is HERE for both arrangements: the sortable heads find the block by its marker.
   const frame = useDashboardFrame()
   return (
-    <div data-tour="dimension-card" data-tour-card="content-signals" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
+    <div data-sort-block="content-signals" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
       {frame ? (
         <EventsBlock
           goalCounts={props.goalCounts}

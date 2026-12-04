@@ -656,9 +656,9 @@ export default function DateRangePicker({
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        data-tour="date-range-picker"
-        // The visible label alone names a RANGE, not the control — assistive tech (and
-        // the product tour) get what the control IS.
+        data-date-range-trigger=""
+        // The visible label alone names a RANGE, not the control: assistive tech gets what
+        // the control IS.
         aria-label={ariaLabel}
         aria-expanded={isOpen}
         className={cn(buttonVariants({ variant: 'chrome', size: 'toolbar' }), 'font-normal ease-apple')}

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { PERIOD_PRESETS } from '@/lib/constants/periods'
 import {
   CUSTOM_RANGE_KEY,
@@ -12,11 +12,7 @@ import {
   somethingIsOpen,
 } from '@/lib/keyboard/shortcuts'
 
-vi.mock('@/lib/tour/constants', () => ({ isTourActive: vi.fn(() => false) }))
-import { isTourActive } from '@/lib/tour/constants'
-
 afterEach(() => {
-  vi.mocked(isTourActive).mockReturnValue(false)
   document.body.innerHTML = ''
 })
 
@@ -80,11 +76,6 @@ describe('isPageShortcut', () => {
     editable.contentEditable = 'true'
     Object.defineProperty(editable, 'isContentEditable', { value: true })
     expect(isPageShortcut(press('w', {}, editable))).toBe(false)
-  })
-
-  it('refuses everything while the product tour owns the screen', () => {
-    vi.mocked(isTourActive).mockReturnValue(true)
-    expect(isPageShortcut(press('w'))).toBe(false)
   })
 })
 

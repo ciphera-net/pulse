@@ -418,13 +418,13 @@ describe('Uptime page — the monitor could not see the site', () => {
   it('lists the stretch as "couldn\'t check", not as an outage, and charges the range no downtime for it', () => {
     blocked(unseen())
     const { container } = render(<UptimePage />)
-    const ledger = container.querySelector('[data-tour="uptime-incidents"]')
+    const ledger = container.querySelector('[data-uptime-incidents]')
     expect(ledger?.textContent).toContain("couldn't check")
     expect(ledger?.textContent).toContain('ongoing')
     expect(ledger?.textContent).toContain("Cloudflare's bot check answered")
     // The row's detail counts checks; a check that could not see the site did not fail.
     expect(ledger?.querySelector('[title]')?.getAttribute('title')).toMatch(/^62 checks/)
-    expect(container.querySelector('[data-tour="uptime-panel"]')?.textContent).not.toMatch(/\d+ outage/)
+    expect(container.querySelector('[data-uptime-panel]')?.textContent).not.toMatch(/\d+ outage/)
   })
 
   it('words a rate limit and a refusal as what they are', () => {

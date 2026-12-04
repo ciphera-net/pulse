@@ -394,7 +394,7 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
       title={cardTitle}
       xDataKey="date"
     >
-      <div data-tour="uptime-panel" className="relative">
+      <div data-uptime-panel="" className="relative">
         <UpdatingChip active={isValidating && !!data} className="right-2 top-2" />
 
         {UPTIME_METRIC_ORDER.map((key, rowIndex) => {

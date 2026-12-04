@@ -72,14 +72,13 @@ function renderPicker(overrides: Overrides = {}) {
 }
 
 function openPicker() {
-  fireEvent.click(document.querySelector('[data-tour="date-range-picker"]')!)
+  fireEvent.click(document.querySelector('[data-date-range-trigger]')!)
 }
 
 describe('DateRangePicker closed trigger', () => {
-  it('shows the label, the suffix in its own muted span, the right aria-label, and keeps data-tour', () => {
+  it('shows the label, the suffix in its own muted span, and the right aria-label', () => {
     renderPicker({ label: 'Last 7 days', suffix: 'since 26 Aug', tick: '7' })
-    const trigger = document.querySelector('[data-tour="date-range-picker"]')!
-    expect(trigger).toHaveAttribute('data-tour', 'date-range-picker')
+    const trigger = document.querySelector('[data-date-range-trigger]')!
     expect(trigger).toHaveAttribute('aria-label', 'Date range: Last 7 days, since 26 Aug')
     expect(trigger).toHaveTextContent('Last 7 days')
 
@@ -154,7 +153,7 @@ describe('DateRangePicker open — the list', () => {
 
     expect(onPick).toHaveBeenCalledTimes(1)
     expect(onPick).toHaveBeenCalledWith('today')
-    expect(document.querySelector('[data-tour="date-range-picker"]')).toHaveAttribute('aria-expanded', 'false')
+    expect(document.querySelector('[data-date-range-trigger]')).toHaveAttribute('aria-expanded', 'false')
     expect(document.querySelector('[data-view-switcher]')).toBeNull()
   })
 })
@@ -206,7 +205,7 @@ describe('DateRangePicker open — the calendar', () => {
     expect(document.querySelector('[data-view-calendar]')).not.toBeNull()
 
     // Close the picker with the calendar open, then open it again.
-    fireEvent.click(document.querySelector('[data-tour="date-range-picker"]')!)
+    fireEvent.click(document.querySelector('[data-date-range-trigger]')!)
     expect(document.querySelector('[data-view-switcher]')).toBeNull()
     openPicker()
     expect(document.querySelector('[data-view-list]')).not.toBeNull()
@@ -310,11 +309,11 @@ describe('DateRangePicker open — the calendar', () => {
     expect(screen.queryByText(/Days follow the site's timezone/)).toBeNull()
     fireEvent.click(document.querySelector('[data-row="custom"]')!)
     expect(screen.getByText("Days follow the site's timezone · Asia/Karachi")).toBeInTheDocument()
-    fireEvent.click(document.querySelector('[data-tour="date-range-picker"]')!)
+    fireEvent.click(document.querySelector('[data-date-range-trigger]')!)
     expect(screen.queryByText(/Days follow the site's timezone/)).toBeNull()
 
     rerender(<DateRangePicker {...props} calendar={{ ...CALENDAR, caption: undefined }} />)
-    fireEvent.click(document.querySelector('[data-tour="date-range-picker"]')!)
+    fireEvent.click(document.querySelector('[data-date-range-trigger]')!)
     fireEvent.click(document.querySelector('[data-row="custom"]')!)
     expect(screen.queryByText(/Days follow the site's timezone/)).toBeNull()
   })

@@ -77,9 +77,12 @@ describe('the dashboard surface: what only a member gets', () => {
     expect(page).not.toContain('usePathname')
   })
 
-  it('mounts the tour and the install banner for a member only', () => {
-    expect(page).toMatch(/\{caps\.member && <TourController \/>\}/)
+  it('mounts the install banner for a member only', () => {
     expect(page).toMatch(/\{caps\.member && <InstallBanner siteId=\{siteId\} \/>\}/)
+  })
+
+  it('mounts no product tour: it was removed on 04-12-2026', () => {
+    expect(page).not.toMatch(/TourController|lib\/tour/)
   })
 
   it('never opens the realtime socket itself: a member\'s page mounts it, a public page polls', () => {

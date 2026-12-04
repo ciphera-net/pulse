@@ -66,8 +66,6 @@ tests/*
 !tests/site-settings-save.spec.ts
 !tests/behavior-removal.spec.ts
 !tests/oauth-state-clobber.spec.ts
-!tests/ws4-tour-audit.spec.ts
-!tests/ws4-staging-tour-verify.spec.ts
 !tests/visitors-staging.spec.ts
 !tests/s3-host-only-session.spec.ts
 !tests/callback-failure-staging.spec.ts

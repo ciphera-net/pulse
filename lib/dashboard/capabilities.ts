@@ -21,8 +21,8 @@ import type { SiteScope } from '@/lib/scope/SiteScope'
  */
 export interface DashboardCapabilities {
   /**
-   * The member's own affordances: the install banner, the product tour, the realtime
-   * socket. Never in a public view: it has no account, and "set up" is not its business.
+   * The member's own affordances: the install banner and the realtime socket. Never in a
+   * public view: it has no account, and "set up" is not its business.
    */
   member: boolean
   /** The filter builder, its pills and click-to-filter rows. A filtered public-scoped read is refused. */

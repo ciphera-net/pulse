@@ -37,10 +37,6 @@ import DashboardFrame from '@/components/surfaces/DashboardFrame'
 import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import CustomizeControls from '@/components/dashboard/widgets/CustomizeControls'
 import { useDashboardWidgets } from '@/components/dashboard/widgets/store'
-
-// Client-only and off the critical path: driver.js only matters once the
-// dashboard is interactive, and the controller waits for the anchors anyway.
-const TourController = dynamic(() => import('@/lib/tour/TourController'), { ssr: false })
 import { type DimensionFilter, type FilterMode, serializeFilters, parseFiltersFromURL, parseFilterMode, modeFor, canMatchAny, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import {
   useDashboard,
@@ -684,7 +680,6 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
     <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8 ${fadeClass}`}>
       <EmptyFactsProvider value={emptyFacts}>
       {liveSync}
-      {caps.member && <TourController />}
       {toolbarRow()}
 
       {/* Install health — a fact about the SITE, above the deck, distinct from

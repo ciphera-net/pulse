@@ -240,7 +240,7 @@ export function InstrumentCore({
       title={title}
       xDataKey="date"
     >
-      <div data-tour="search-instrument" className="relative">
+      <div className="relative">
         <UpdatingChip active={isValidating} className="right-2 top-2" />
 
         {rows.map(({ key, value, delta }, rowIndex) => {

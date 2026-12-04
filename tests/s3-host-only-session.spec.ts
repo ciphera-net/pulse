@@ -84,9 +84,6 @@ test.beforeAll(async ({ browser }) => {
   page = await context.newPage()
   // A skip on staging is caught by the caller; here a failed login fails the run.
   await login(page, BASE)
-  // A fresh browser profile gets the product-tour modal over everything.
-  const skip = page.getByRole('button', { name: /skip|got it|dismiss/i }).first()
-  if (await skip.isVisible({ timeout: 3_000 }).catch(() => false)) await skip.click()
 })
 
 test.afterAll(async () => {

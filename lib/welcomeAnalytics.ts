@@ -1,7 +1,7 @@
 /**
  * Onboarding-funnel analytics: the /setup wizard steps, the two site-creation
- * events from the dashboard path, and the Getting Started chip. Same
- * triple-emit shape as lib/tour/analytics.ts: the site's own tracking script
+ * events from the dashboard path, and the Getting Started chip. Each event is
+ * emitted three ways: the site's own tracking script
  * when present, a window CustomEvent for listeners, and a capped
  * sessionStorage queue for debugging. All failure-silent — losing an
  * analytics event must never break onboarding.

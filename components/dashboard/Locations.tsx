@@ -309,7 +309,7 @@ export default function Audience({ countries, cities, regions, languages, langua
   }
 
   return (
-    <div ref={containerRef} data-tour="dimension-card" data-tour-card="locations" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
+    <div ref={containerRef} data-sort-block="locations" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
         <div className="flex items-center justify-between mb-4">
           {/* One Facet Switcher for every dimension card (pick C0, 06-09-2026), or one menu tab where the strip does
               not fit (BlockTabs, R163). */}

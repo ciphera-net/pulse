@@ -166,7 +166,7 @@ export default function ContentStats({ topPages, entryPages, exitPages, domain, 
   const emptySlots = Math.max(0, LIMIT - displayedData.length)
 
   return (
-    <div data-tour="dimension-card" data-tour-card="content" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
+    <div data-sort-block="content" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
         <div className="flex items-center justify-between mb-4">
           {/* One Facet Switcher for every dimension card (pick C0, 06-09-2026), or one menu tab where the strip does
               not fit (BlockTabs, R163). */}

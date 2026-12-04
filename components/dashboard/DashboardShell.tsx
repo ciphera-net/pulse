@@ -285,7 +285,7 @@ function BreadcrumbSitePicker({ currentSiteId, currentSiteName }: { currentSiteI
       <button
         ref={buttonRef}
         onClick={() => setOpen(!open)}
-        data-tour="site-switcher"
+        data-site-switcher=""
         className="inline-flex items-center gap-2 text-neutral-500 hover:text-neutral-300 transition-colors max-w-[180px] cursor-pointer ease-apple"
       >
         {currentSite?.domain && (
@@ -607,10 +607,10 @@ export default function DashboardShell({
   // site whose page you are not on.
   //
   // ⚠️ The command palette belongs on that list too, and is the easy one to
-  // miss: a truthy currentSiteId is the ENTIRE gate on its "Pages" group and its
-  // product-tour action, so handing it the rail's site would open ⌘K on a
-  // settings tab offering the site pages and a tour that were never reachable
-  // from there. Hence one value for everything speaking for the CURRENT PAGE,
+  // miss: a truthy currentSiteId is the ENTIRE gate on its "Pages" group, so
+  // handing it the rail's site would open ⌘K on a settings tab offering site
+  // pages that were never reachable from there. Hence one value for everything
+  // speaking for the CURRENT PAGE,
   // while `siteId` stays the rail's.
   const onSitePage = pathname.startsWith('/sites/')
   const pageSiteId = onSitePage ? siteId : null

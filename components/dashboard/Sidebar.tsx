@@ -400,7 +400,7 @@ function SidebarContent({
 
       {/* Nav Groups */}
       {siteId ? (
-        <SidebarNav data-tour="sidebar-nav" activeKey={activeKey} collapsed={c}>
+        <SidebarNav activeKey={activeKey} collapsed={c}>
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               <NavGroupHeading label={group.label} collapsed={c} />
@@ -416,7 +416,7 @@ function SidebarContent({
           ))}
         </SidebarNav>
       ) : (
-        <SidebarNav data-tour="sidebar-nav" activeKey={activeKey} collapsed={c}>
+        <SidebarNav activeKey={activeKey} collapsed={c}>
           {/* Your Sites */}
           <div>
             {c ? (

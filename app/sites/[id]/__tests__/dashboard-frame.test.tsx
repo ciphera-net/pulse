@@ -101,7 +101,6 @@ vi.mock('@/components/dashboard/FilterButton', () => ({ default: () => <button d
 vi.mock('@/components/dashboard/FilterPills', () => ({ default: () => <div data-testid="filter-pills" /> }))
 vi.mock('@/components/dashboard/filter/FilterBuilder', () => ({ default: () => <div data-testid="filter-builder" /> }))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => <div data-testid="install-banner" /> }))
-vi.mock('@/lib/tour/TourController', () => ({ default: () => <div data-testid="tour" /> }))
 
 import DashboardSurface from '@/components/surfaces/DashboardSurface'
 
@@ -141,12 +140,11 @@ let intervals: Array<string | undefined> = []
 let siteRecord: Record<string, unknown> = SITE
 
 beforeAll(async () => {
-  // The deck, the tour and two cards are next/dynamic: load them once, so every test finds them settled.
+  // The deck and two cards are next/dynamic: load them once, so every test finds them settled.
   await Promise.all([
     import('@/components/dashboard/CommandDeck'),
     import('@/components/dashboard/ContentSignals'),
     import('@/components/dashboard/DashboardBottom'),
-    import('@/lib/tour/TourController'),
   ])
 })
 
@@ -321,9 +319,8 @@ describe('the new frame', () => {
     expect((h.captured.ContentStats.outbound as { trackingOff: boolean }).trackingOff).toBe(off)
   })
 
-  it('keeps what belongs to a member: the tour and the install banner', async () => {
+  it('keeps what belongs to a member: the install banner', async () => {
     await mount()
-    expect(screen.getByTestId('tour')).toBeTruthy()
     expect(screen.getByTestId('install-banner')).toBeTruthy()
     // The filter is the member's too: the Search filter, whose panel is its own; today's popover is not drawn.
     expect(screen.getByTestId('search-filter-button')).toBeTruthy()
