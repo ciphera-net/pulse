@@ -16,6 +16,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowRight, Browser, Check, CircleNotch, Globe, Stack } from '@phosphor-icons/react'
 import { Button, InputGroup, InputGroupAddon, InputGroupInput, Select } from '@ciphera-net/facet'
 import { AppLink } from '@/components/AppLink'
+import { SkeletonCard } from '@/components/skeleton/primitives'
 import { AGREED_LIMIT_NOTICE } from '@/components/settings/pages/billing/offer'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { lookupSite, type SiteLookup } from '@/lib/api/site-lookup'
@@ -242,7 +243,7 @@ function Answer({ add }: { add: AddSite }) {
   if (look.kind === 'looking') {
     return (
       <div className={`flex items-center gap-3.5 px-4 py-3 ${CARD}`} style={rise(200)} data-add-looking="">
-        <span className="h-10 w-10 shrink-0 animate-pulse bg-neutral-800" />
+        <SkeletonCard className="h-10 w-10 shrink-0" />
         <span className="text-sm text-neutral-400">Looking at {look.typed}</span>
       </div>
     )
