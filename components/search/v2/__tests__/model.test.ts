@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fieldFor, groupsFor, headed, layout } from '../KeywordsByPage'
-import { orderPages, stripOf } from '../IndexBlock'
+import { checkedSince, dayMonth, orderPages, stripOf } from '../IndexBlock'
 import { searchFiltersOf } from '../state'
 import type { SearchIndexPageV2, SearchPairV2 } from '@/lib/api/searchV2'
 
@@ -93,5 +93,23 @@ describe('fieldFor: every box of Keywords by page carries its name', () => {
   it('leaves a field whose boxes all carry their names as it is', () => {
     const pairs = [pair('/a', 'shoes', 30), pair('/b', 'boots', 20), pair('/c', 'socks', 10)]
     expect(fieldFor(pairs, 0.017, 1040, 470).groups.map((g) => g.page)).toEqual(['/a', '/b', '/c'])
+  })
+})
+
+describe('checkedSince', () => {
+  const day = (d: string) => ({ day: d, state: 'indexed' as const })
+  const at = (path: string, days: string[]) => ({ ...page(path, 0, 'indexed', days.map(day)) })
+  it('is the first checked day while the 30 days hold days before it', () => {
+    expect(checkedSince([at('/a', ['2026-12-05', '2026-12-04']), at('/b', ['2026-12-05'])], '2026-12-05')).toBe('2026-12-04')
+  })
+  it('is null once the strip is whole, with no answer, or with no check', () => {
+    // 30 days ending 3 January start on 5 December: a check since 4 December fills them all.
+    expect(checkedSince([at('/a', ['2026-12-04', '2027-01-03'])], '2027-01-03')).toBeNull()
+    expect(checkedSince([at('/a', [])], '2026-12-05')).toBeNull()
+    expect(checkedSince([at('/a', ['2026-12-05'])], null)).toBeNull()
+  })
+  it('says the day in words, long and short', () => {
+    expect(dayMonth('2026-12-04', 'long')).toBe('4 December')
+    expect(dayMonth('2026-12-04', 'short')).toBe('4 Dec')
   })
 })

@@ -54,6 +54,23 @@ export function orderPages(pages: readonly SearchIndexPageV2[]): SearchIndexPage
   return [...pages].sort((a, b) => rankOf(a.state) - rankOf(b.state) || a.rank - b.rank)
 }
 
+/**
+ * The first day the daily check answered for any page, while the 30 days ending on the last check still hold days
+ * before it (the strip then has empty days, which are not missing but not checked yet); null once the strip is whole
+ * or when there is no answer. Pure.
+ */
+export function checkedSince(pages: readonly SearchIndexPageV2[], checkedOn: string | null): string | null {
+  if (!checkedOn) return null
+  const first = pages.flatMap((p) => p.days.map((d) => d.day)).reduce<string | null>((a, d) => (a == null || d < a ? d : a), null)
+  const windowStart = new Date(Date.parse(`${checkedOn}T00:00:00Z`) - (DAYS - 1) * 86_400_000).toISOString().slice(0, 10)
+  return first != null && first > windowStart ? first : null
+}
+
+/** "4 December" (long) and "4 Dec" (short) for a calendar day, read at noon UTC so no offset moves it. Pure. */
+export function dayMonth(isoDay: string, month: 'long' | 'short'): string {
+  return new Date(`${isoDay}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month, timeZone: 'UTC' })
+}
+
 /** Each of the 30 days ending on the last check, with that page's state that day (null: not checked). */
 export function stripOf(p: SearchIndexPageV2, checkedOn: string): { day: string; state: IndexState | null }[] {
   const byDay = new Map(p.days.map((d) => [d.day, d.state]))
@@ -133,6 +150,8 @@ export function IndexBlock() {
   const [page, setPage] = useCardPage('search-index', pageCount)
   const shown = pages.slice((page - 1) * LIMIT, page * LIMIT)
   const checkedOn = data?.checked_on ?? null
+  // While the strip still holds days before the first check, the head says since when it runs (R201).
+  const since = checkedSince(pages, checkedOn)
 
   let body: ReactNode
   if (error && !data) {
@@ -163,8 +182,15 @@ export function IndexBlock() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <span className={FRAME_CARD_NAME}>Google&apos;s index</span>
         {checkedOn && pages.length > 0 && (
-          <span className="min-w-0 truncate text-xs text-neutral-400">
-            {twoLengths(`${inIndex} of your ${pages.length} top pages are in Google's index`, `${inIndex} of ${pages.length} in Google`)}
+          <span className="flex min-w-0 items-baseline gap-3 text-xs">
+            <span className="min-w-0 truncate text-neutral-400">
+              {twoLengths(`${inIndex} of your ${pages.length} top pages are in Google's index`, `${inIndex} of ${pages.length} in Google`)}
+            </span>
+            {since && (
+              <span className="shrink-0 text-neutral-500" data-search-index-since={since}>
+                {twoLengths(`Checked daily since ${dayMonth(since, 'long')}`, `Since ${dayMonth(since, 'short')}`)}
+              </span>
+            )}
           </span>
         )}
       </div>
