@@ -52,17 +52,21 @@ describe('riseToDashboard', () => {
   it('is a plain move without view transitions, with less motion, or with no peek on screen', async () => {
     const go = vi.fn()
     await riseToDashboard(go, PEEK)
-    fakeTransitions()
+    const transitions = fakeTransitions()
     lessMotion(true)
     await riseToDashboard(go, PEEK)
     lessMotion(false)
     await riseToDashboard(go, null)
+    // A peek with no width is not on screen (below `lg` it is not drawn at all): nothing to rise from.
     await riseToDashboard(go, { top: 0, left: 0, width: 0 })
     expect(go).toHaveBeenCalledTimes(4)
+    expect(transitions, 'a plain move starts no transition').toHaveLength(0)
     expect(document.documentElement.hasAttribute('data-dashboard-rise')).toBe(false)
   })
 
   it('🔴 moves inside the transition and waits for the dashboard to draw before the browser takes its picture', async () => {
+    // The clock stands still: the rise may end only because the dashboard said it has drawn, never by its time limit.
+    vi.useFakeTimers()
     fakeTransitions()
     const order: string[] = []
     const done = riseToDashboard(() => order.push('moved'), PEEK)
@@ -78,9 +82,12 @@ describe('riseToDashboard', () => {
     expect(order).toEqual(['moved'])
     let finished = false
     void done.then(() => (finished = true))
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(0)
     expect(finished).toBe(false)
     dashboardArrived()
+    // Only the promises in flight settle here: no time passes.
+    await vi.advanceTimersByTimeAsync(0)
+    expect(finished, 'the dashboard\'s word ends the wait').toBe(true)
     await done
     // Everything it set is taken away again.
     expect(root.hasAttribute('data-dashboard-rise')).toBe(false)
