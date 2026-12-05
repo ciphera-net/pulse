@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARRIVAL_LIMIT_MS, arrivingByRise, canRise, dashboardArrived, riseToDashboard } from '@/lib/dashboard-rise'
 import { pageWrapperClass } from '@/components/dashboard/DashboardShell'
@@ -122,5 +124,31 @@ describe('the dashboard frame\'s entrance', () => {
   it('is left out once for a page that arrives by the rise, and kept otherwise', () => {
     expect(pageWrapperClass(true)).toBe('pt-4')
     expect(pageWrapperClass(false)).toBe('animate-in fade-in slide-in-from-bottom-4 pt-4')
+  })
+})
+
+// The two places the dashboard takes part in the rise. Rendering the whole shell or the whole surface to see them is
+// a test of everything else on those pages, so their code is read instead, with its comments left out.
+describe('where the dashboard takes part', () => {
+  const code = (file: string) =>
+    readFileSync(join(__dirname, '..', '..', file), 'utf8')
+      .split('\n')
+      .map((line) => line.replace(/^\s*\/\/.*$/, ''))
+      .join('\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+
+  it('the shell takes the page it first draws as arrived by the rise, from the rise\'s own word, for that page only', () => {
+    const shell = code('components/dashboard/DashboardShell.tsx')
+    expect(shell).toMatch(/useState<string \| null>\(\(\) => \(arrivingByRise\(\) \? pageWrapperKey\(pathname\) : null\)\)/)
+    // A move to another page plays the entrance again.
+    expect(shell).toMatch(/if \(riseKey !== null && riseKey !== pageWrapperKey\(pathname\)\) setRiseKey\(null\)/)
+    expect(shell).toMatch(/className=\{pageWrapperClass\(riseKey === pageWrapperKey\(pathname\)\)\}/)
+  })
+
+  it('the dashboard says it has drawn before the browser paints, once', () => {
+    // A layout effect runs after the page is in the DOM and before the paint the browser's picture is taken from.
+    const surface = code('components/surfaces/DashboardSurface.tsx')
+    expect(surface).toMatch(/useLayoutEffect\(\(\) => \{\s*dashboardArrived\(\)\s*\}, \[\]\)/)
+    expect(surface.match(/dashboardArrived\(\)/g)).toHaveLength(1)
   })
 })
