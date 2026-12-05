@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NAMES_FILL, fieldFor, fitting, groupsFor, headed, layout, missingLine, nameArea, nameLines, tileFigures, wrappedFits } from '../KeywordsByPage'
+import { placeEmpty } from '../SearchLists'
 import { checkedSince, dayMonth, orderPages, stripOf } from '../IndexBlock'
 import { searchFiltersOf } from '../state'
 import type { SearchIndexPageV2, SearchPairV2 } from '@/lib/api/searchV2'
@@ -187,5 +188,18 @@ describe('tileFigures: what a tile says under its name', () => {
   it('says more than one in the plural, the longest first', () => {
     expect(tileFigures(2, 1234)).toEqual(['2 clicks · 1,234 impressions', '2 clicks'])
     expect(tileFigures(0, 173)).toEqual(['173 impressions', '173'])
+  })
+})
+
+describe('placeEmpty: what Countries and Devices say with no row', () => {
+  it('says Google gives Discover no device split, filters or not (R206)', () => {
+    expect(placeEmpty('devices', 'discover', false)).toBe('Google does not split Discover by device.')
+    expect(placeEmpty('devices', 'discover', true)).toBe('Google does not split Discover by device.')
+  })
+
+  it('keeps the plain lines everywhere else', () => {
+    expect(placeEmpty('countries', 'discover', false)).toBe('Nothing here in this period.')
+    expect(placeEmpty('devices', 'web', false)).toBe('Nothing here in this period.')
+    expect(placeEmpty('devices', 'image', true)).toBe('Nothing here under these filters.')
   })
 })

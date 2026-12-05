@@ -21,7 +21,7 @@ import { alpha3ToAlpha2 } from '@/lib/utils/countryCodes'
 import { cn } from '@/lib/utils'
 import { usePagesTable } from '@/lib/swr/dashboard'
 import { useSearchGroupV2, useSearchKeywordsV2 } from '@/lib/swr/searchV2'
-import type { KeywordTab, SearchRowV2 } from '@/lib/api/searchV2'
+import type { KeywordTab, SearchRowV2, SearchType } from '@/lib/api/searchV2'
 import { KEYWORD, useSearchState } from './state'
 
 /** The dashboard blocks' seven rows (components/dashboard/Sources.tsx and Locations.tsx: LIMIT). */
@@ -232,6 +232,15 @@ const deviceName = (d: string) => d.charAt(0).toUpperCase() + d.slice(1).toLower
 /** A row's value as the page's filter holds it: a country by its two letters, a device in lowercase. */
 const placeValue = (kind: 'country' | 'device', key: string) => (kind === 'country' ? alpha3ToAlpha2(key) ?? key.toUpperCase() : key.toLowerCase())
 
+/**
+ * What the Countries or the Devices block says when it has no row. Google gives Discover no device split, so under
+ * Discover the Devices block says that, filters or not (R206). Pure.
+ */
+export function placeEmpty(view: Place, type: SearchType, filtered: boolean): string {
+  if (view === 'devices' && type === 'discover') return 'Google does not split Discover by device.'
+  return filtered ? 'Nothing here under these filters.' : 'Nothing here in this period.'
+}
+
 /** The countries (their flags) or the devices (their icons) as one block. A press filters the page by the row. */
 export function PlaceCard({ view, name }: { view: Place; name: string }) {
   const s = useSearchState()
@@ -264,7 +273,7 @@ export function PlaceCard({ view, name }: { view: Place; name: string }) {
       rows={rows}
       onOpen={(key) => s.press(kind, placeValue(kind, key))}
       label={view}
-      state={stateOf(data, error, () => { void mutate() }, rows.length, s.filters.length ? 'Nothing here under these filters.' : 'Nothing here in this period.')}
+      state={stateOf(data, error, () => { void mutate() }, rows.length, placeEmpty(view, s.type, s.filters.length > 0))}
     />
   )
 }
