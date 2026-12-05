@@ -1,6 +1,6 @@
 'use client'
 
-// Adding a site, for the teams with the setup flow's beta (part 5; the drawing the owner picked: R56 option 2 "In the
+// Adding a site, for the teams with the setup flow's beta (part 5; the approved drawing: R56 option 2 "In the
 // app", R61 the timezone's country flag, R65 the facts on the left and the right block only the site, taller). The
 // address is looked at before anything is added (R9: look and confirm, never block), with the signed-in look-up
 // (lib/api/site-lookup.ts), and creating the site stays the judge. After "Add site" the new site's own page opens,
