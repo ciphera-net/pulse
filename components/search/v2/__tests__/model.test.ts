@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NAMES_FILL, fieldFor, fitting, groupsFor, headed, layout, missingLine, nameArea, nameLines, wrappedFits } from '../KeywordsByPage'
+import { NAMES_FILL, fieldFor, fitting, groupsFor, headed, layout, missingLine, nameArea, nameLines, tileFigures, wrappedFits } from '../KeywordsByPage'
 import { checkedSince, dayMonth, orderPages, stripOf } from '../IndexBlock'
 import { searchFiltersOf } from '../state'
 import type { SearchIndexPageV2, SearchPairV2 } from '@/lib/api/searchV2'
@@ -175,5 +175,17 @@ describe('missingLine: where the clicks no tile holds came from', () => {
 
   it('says one search for one click', () => {
     expect(missingLine(1, 1)).toBe('1 click came from a search Google keeps private, 1 from a search for your name.')
+  })
+})
+
+describe('tileFigures: what a tile says under its name', () => {
+  it('says one click and one impression in the singular', () => {
+    expect(tileFigures(1, 1)).toEqual(['1 click · 1 impression', '1 click'])
+    expect(tileFigures(0, 1)).toEqual(['1 impression', '1'])
+  })
+
+  it('says more than one in the plural, the longest first', () => {
+    expect(tileFigures(2, 1234)).toEqual(['2 clicks · 1,234 impressions', '2 clicks'])
+    expect(tileFigures(0, 173)).toEqual(['173 impressions', '173'])
   })
 })
