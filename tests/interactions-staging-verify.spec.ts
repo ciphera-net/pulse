@@ -52,8 +52,8 @@ test('the minified companion, served by staging, captures and redacts correctly'
   })
 
   // 🔴 THE CORE TRACKER REFUSES TO RUN UNDER AUTOMATION. script.js returns
-  // immediately when navigator.webdriver is true (alongside DNT and
-  // globalPrivacyControl), so without this override it never installs.
+  // immediately when navigator.webdriver is true (it also sends nothing for Do
+  // Not Track), so without this override it never installs.
   //
   // ⚠️ AND THE COMPANION DOES *NOT* CHECK webdriver — only the core does. So the
   // failure mode is the dangerous one: the companion attaches its listeners,

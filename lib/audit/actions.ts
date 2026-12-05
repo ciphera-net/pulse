@@ -15,11 +15,12 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * `site_exported` is one row per download from Settings → Export (PULSE-132,
  * pulse-backend's testdata/audit_actions.txt), and the four `report_*` actions
  * are a shared report made or deleted (PULSE-133) and a scheduled report email
- * started or stopped (PULSE-134). `site_privacy_signals_changed` is one row per
- * save of the Do Not Track / GPC toggles on Settings → General (PULSE-164),
- * flat (no nested object) so the tab's raw-payload rendering stays a key/value
- * list rather than a dumped mono JSON blob. `org_beta_features_changed` is one
- * row per switch of Settings → Beta (PUL-40), flat too: `from` and `to`.
+ * started or stopped (PULSE-134). `site_privacy_signals_changed` was one row per
+ * save of the Do Not Track / GPC toggles on Settings → General (PULSE-164), flat
+ * (no nested object) so the tab's raw-payload rendering stays a key/value list
+ * rather than a dumped mono JSON blob; the toggles were removed on 05-12-2026,
+ * so it is history only. `org_beta_features_changed` is one row per switch of
+ * Settings → Beta (PUL-40), flat too: `from` and `to`.
  * `site_analyst_memories_changed` is one row each time a site's Analyst memories are turned on or off (14-11-2026),
  * from Settings or from the first ask in a chat: `enabled`, `previous_enabled` (null while undecided) and `via`.
  * `site_script_features_changed` is one row per save of General's "What the script counts" switches (scroll,
@@ -90,7 +91,6 @@ export const AUDIT_ACTIONS = [
   'site_exported',
   'site_identity_window_changed',
   'site_permanently_deleted',
-  'site_privacy_signals_changed',
   'site_restored',
   'site_script_features_changed',
   'site_soft_deleted',
@@ -103,7 +103,9 @@ export const AUDIT_ACTIONS = [
   'subscription_resumed',
   // History only: no code writes these any more, but production still holds
   // rows carrying them (measured 26-09-2026) and the tab still renders and
-  // filters on them.
+  // filters on them. site_privacy_signals_changed joined them on 05-12-2026,
+  // when the Do Not Track / GPC toggles were removed.
+  'site_privacy_signals_changed',
   'site_deleted',
   'subscription_created',
   'billing_portal_accessed',

@@ -34,7 +34,7 @@ describe('ScriptSetupBlock without the visitor-recognition control', () => {
     expect(text).not.toContain('data-storage')
     // Non-vacuous for the panel half: a surviving sibling row IS rendered,
     // so the removed row's absence is about the row, not a collapsed panel.
-    expect(screen.getByText('Respect Do Not Track')).toBeTruthy()
+    expect(screen.getByText('Interaction capture')).toBeTruthy()
     expect(screen.queryByText('Visitor recognition')).toBeNull()
   })
 })
@@ -53,7 +53,7 @@ describe('ScriptSetupBlock without the version lock', () => {
     expect(text).not.toContain('integrity=')
     expect(text).not.toContain('/v1.')
     // A surviving sibling row proves the panel is expanded.
-    expect(screen.getByText('Respect Do Not Track')).toBeTruthy()
+    expect(screen.getByText('Interaction capture')).toBeTruthy()
     expect(screen.queryByText(/Subresource Integrity/i)).toBeNull()
     expect(screen.queryByText(/Lock the script/i)).toBeNull()
   })

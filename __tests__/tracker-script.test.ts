@@ -66,10 +66,12 @@ describe('tracker script endpoints', () => {
     expect(code).toMatch(/function trackCustomEvent\([\s\S]*?\n {6}send\(payload\);/)
   })
 
-  // * v1.9.0: a browser sending Do Not Track or GPC asks for the site's settings here,
-  // * keyed by the domain in the PATH (the edge caches it per site and ignores query strings).
-  it('asks for a site’s settings at /api/v1/script-settings/<domain>', () => {
-    expect(code).toContain("fetch(apiUrl + '/api/v1/script-settings/' + domain, { referrerPolicy: 'no-referrer' })")
+  // * v1.9.0 to v1.12.0: a browser sending Do Not Track or GPC asked for the site's settings at
+  // * /api/v1/script-settings/<domain> before anything else. In v1.13.0 neither depends on the site's settings (DNT is
+  // * never counted, GPC always is), so no browser asks: every browser learns the settings from its first pageview's
+  // * answer. The server keeps the route for older copies.
+  it('never asks for the settings before the first pageview (v1.13.0)', () => {
+    expect(code).not.toContain('/api/v1/script-settings/')
   })
 })
 
