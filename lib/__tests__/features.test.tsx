@@ -155,7 +155,10 @@ describe('useSettledFeature', () => {
   let clearAll: () => Promise<unknown> = async () => {}
   function SettledProbe() {
     const { mutate } = useSWRConfig()
-    clearAll = () => mutate(() => true, undefined, { revalidate: true })
+    // In an effect, not during render: a component must not reassign a variable outside it while rendering.
+    React.useEffect(() => {
+      clearAll = () => mutate(() => true, undefined, { revalidate: true })
+    }, [mutate])
     return <span data-testid="settled">{String(useSettledFeature('beta-x'))}</span>
   }
   const mountSettled = () =>
