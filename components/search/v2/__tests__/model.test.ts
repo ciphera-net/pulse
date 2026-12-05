@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NAMES_FILL, fieldFor, fitting, groupsFor, headed, layout, nameArea, nameLines, wrappedFits } from '../KeywordsByPage'
+import { NAMES_FILL, fieldFor, fitting, groupsFor, headed, layout, missingLine, nameArea, nameLines, wrappedFits } from '../KeywordsByPage'
 import { checkedSince, dayMonth, orderPages, stripOf } from '../IndexBlock'
 import { searchFiltersOf } from '../state'
 import type { SearchIndexPageV2, SearchPairV2 } from '@/lib/api/searchV2'
@@ -162,5 +162,18 @@ describe('checkedSince', () => {
   it('says the day in words, long and short', () => {
     expect(dayMonth('2026-12-04', 'long')).toBe('4 December')
     expect(dayMonth('2026-12-04', 'short')).toBe('4 Dec')
+  })
+})
+
+describe('missingLine: where the clicks no tile holds came from', () => {
+  it('names both causes, one, or none', () => {
+    expect(missingLine(7, 2)).toBe('7 clicks came from searches Google keeps private, 2 from searches for your name.')
+    expect(missingLine(2, 0)).toBe('2 clicks came from searches Google keeps private.')
+    expect(missingLine(0, 3)).toBe('3 clicks came from searches for your name.')
+    expect(missingLine(0, 0)).toBeNull()
+  })
+
+  it('says one search for one click', () => {
+    expect(missingLine(1, 1)).toBe('1 click came from a search Google keeps private, 1 from a search for your name.')
   })
 })

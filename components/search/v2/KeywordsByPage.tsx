@@ -3,8 +3,10 @@
 // site, each a tile in the box of the page it leads to, sized by its impressions; the ones that brought a click are
 // lit, the brighter the more clicks. Every tile carries its name (R202, R203): the biggest keywords go in first while
 // the room their names need takes at most a fifth of the field, so the field holds fewer, bigger tiles and the
-// biggest keywords stand out; every keyword stays in the Keywords list. The head says only the clicks and the
-// impressions (R200). The block keeps one size whatever it holds (R183).
+// biggest keywords stand out; every keyword stays in the Keywords list. The head says the clicks and the impressions
+// (R200), the same as the top of the page (R204), with one short line for the clicks no tile holds; a keyword
+// pointed at or pressed gives its own figures and its position (R205). The block keeps one size whatever it holds
+// (R183).
 //
 // A tile is a keyword ON a page (the server answers keyword-and-page pairs), so a keyword shown on two pages is a tile
 // in each box.
@@ -19,7 +21,7 @@ import { hierarchy, treemap, treemapSquarify } from 'd3'
 import { FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import { cn } from '@/lib/utils'
-import { useSearchKeywordsByPageV2 } from '@/lib/swr/searchV2'
+import { useSearchKeywordsByPageV2, useSearchOverviewV2 } from '@/lib/swr/searchV2'
 import type { SearchPairV2, SearchType } from '@/lib/api/searchV2'
 import { KEYWORD, useSearchState } from './state'
 
@@ -305,11 +307,31 @@ function Tile({ pair, x, y, w, h, ink, lit, on, onOver, onPick, dim, marked }: {
   )
 }
 
-/** A keyword's figures over its pairs: the clicks and the impressions summed. */
+/** A keyword's figures over its pairs: the clicks and the impressions summed, the position weighed by the
+ * impressions. */
 function keywordOf(pairs: readonly SearchPairV2[], query: string) {
   const own = pairs.filter((p) => p.query === query)
   if (!own.length) return null
-  return { clicks: own.reduce((a, p) => a + p.clicks, 0), shown: own.reduce((a, p) => a + p.impressions, 0) }
+  const placed = own.filter((p) => p.position != null && p.impressions > 0)
+  const placedShown = placed.reduce((a, p) => a + p.impressions, 0)
+  return {
+    clicks: own.reduce((a, p) => a + p.clicks, 0),
+    shown: own.reduce((a, p) => a + p.impressions, 0),
+    position: placedShown > 0 ? placed.reduce((a, p) => a + (p.position as number) * p.impressions, 0) / placedShown : null,
+  }
+}
+
+/**
+ * Where the clicks at the top of the page that no tile holds came from (R204): searches Google keeps private (it
+ * counts their clicks but never names what was searched), and, at rest, searches for the site's name, which the
+ * block leaves out. Null when every click is in the block's keywords. Pure.
+ */
+export function missingLine(hidden: number, name: number): string | null {
+  const from = (n: number, what: string) => `${n === 1 ? 'a search' : 'searches'} ${what}`
+  if (hidden > 0 && name > 0) return `${clicksWord(hidden)} came from ${from(hidden, 'Google keeps private')}, ${formatNumber(name)} from ${from(name, 'for your name')}.`
+  if (hidden > 0) return `${clicksWord(hidden)} came from ${from(hidden, 'Google keeps private')}.`
+  if (name > 0) return `${clicksWord(name)} came from ${from(name, 'for your name')}.`
+  return null
 }
 
 /** What the head says when a kind of result has no keyword at all. */
@@ -330,6 +352,8 @@ export function KeywordsByPage() {
   // At rest the field leaves out the keywords holding the site's name; once a keyword or a page is asked for, they
   // are drawn too (the question is then what leads there).
   const { data, error, mutate } = useSearchKeywordsByPageV2(s.siteId, s.fieldQuery, s.narrowed ? 'with' : 'without', 2000, 'impressions')
+  // The top of the page's own read (the same key, so one request): the block's figures are the same as the top's.
+  const total = useSearchOverviewV2(s.siteId, s.query).data?.now ?? null
   const pairs = useMemo(() => data?.pairs ?? [], [data])
   const { groups, nodes } = useMemo(() => fieldFor(pairs, small ? 0.034 : 0.017, width, height, 'shown', true), [pairs, small, width, height])
   const max = useMemo(() => Math.max(1, ...pairs.map((p) => p.clicks)), [pairs])
@@ -343,17 +367,23 @@ export function KeywordsByPage() {
   // A kind of result with no keyword at all (Discover never has one) says so instead of its figures.
   const none = !filtered && data != null && data.shown_pairs === 0 && s.type !== 'web'
 
-  // The head as figures (R200): the block's clicks and impressions at rest, and those of what is pointed at or
-  // filtered, which one short line names.
+  // The head as figures (R200): the top of the page's clicks and impressions (R204), and those of what is pointed at
+  // or pressed, with its position for a keyword (R205); one short line names it, or says where the clicks no tile
+  // holds came from.
   const sumOf = (ps: readonly SearchPairV2[]) => ({ clicks: ps.reduce((a, p) => a + p.clicks, 0), shown: ps.reduce((a, p) => a + p.impressions, 0) })
   const pagesOf = (g: Group) => new Set(g.one ? [g.page] : g.children.map((c) => c.pair.path))
   const keyword = one ? keywordOf(pairs, one) : null
-  const stat = !data || none ? null
-    : hotPair ? { clicks: hotPair.clicks, shown: hotPair.impressions, what: hotPair.query, where: hotPair.path }
-    : hotPage ? { ...sumOf(pairs.filter((p) => pagesOf(hotPage).has(p.path))), what: null, where: hotPage.page }
-    : one ? { clicks: keyword?.clicks ?? 0, shown: keyword?.shown ?? 0, what: one, where: null }
-    : ofPage ? { clicks: data.clicks, shown: data.shown, what: null, where: ofPage }
-    : { clicks: data.clicks, shown: data.shown, what: null, where: filtered ? `With ${these} on` : null }
+  // At rest the keywords holding the site's name are left out of the field; once a keyword or a page is asked for
+  // they are drawn, and counted in the read's clicks.
+  const nameClicks = !s.narrowed && data ? data.brand_clicks : 0
+  const hidden = total && data ? Math.max(0, total.clicks - data.clicks - nameClicks) : 0
+  type Stat = { clicks: number; shown: number; position: number | null; what: string | null; where: string | null; missing: string | null }
+  const stat: Stat | null = !data || none ? null
+    : hotPair ? { clicks: hotPair.clicks, shown: hotPair.impressions, position: hotPair.position, what: hotPair.query, where: hotPair.path, missing: null }
+    : hotPage ? { ...sumOf(pairs.filter((p) => pagesOf(hotPage).has(p.path))), position: null, what: null, where: hotPage.page, missing: null }
+    : one ? { clicks: keyword?.clicks ?? 0, shown: keyword?.shown ?? 0, position: keyword?.position ?? null, what: one, where: null, missing: null }
+    : !total ? null
+    : { clicks: total.clicks, shown: total.impressions, position: null, what: null, where: ofPage ?? (filtered ? `With ${these} on` : null), missing: missingLine(hidden, nameClicks) }
   // What a press on the pointed thing would do, said while it is pointed at.
   const canPage = (g: Group) => g.one && ofPage !== g.page
   const hint = hotPair && hotPair.query !== one ? 'Press to filter the page by this keyword.' : hotPage && canPage(hotPage) ? 'Press to filter the page by this page.' : null
@@ -369,8 +399,13 @@ export function KeywordsByPage() {
             <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1" data-search-kbp-stats="">
               <span className="flex items-baseline gap-1.5"><span className="text-sm text-neutral-400">Clicks:</span><span className="text-2xl font-semibold tabular-nums text-white">{formatNumber(stat.clicks)}</span></span>
               <span className="flex items-baseline gap-1.5"><span className="text-sm text-neutral-400">Impressions:</span><span className="text-2xl font-semibold tabular-nums text-white">{formatNumber(stat.shown)}</span></span>
+              {stat.position != null && (
+                <span className="flex items-baseline gap-1.5"><span className="text-sm text-neutral-400">Position:</span><span className="text-2xl font-semibold tabular-nums text-white">{stat.position.toFixed(1)}</span></span>
+              )}
             </div>
-            {(stat.what || stat.where) && (
+            {stat.missing ? (
+              <p className={HEADLINE_LINE} data-search-kbp-missing="">{stat.missing}</p>
+            ) : (stat.what || stat.where) && (
               <p className="truncate text-xs leading-[1.45] text-neutral-400" data-search-kbp-what="">
                 {stat.what && <span className="text-neutral-200">{stat.what}</span>}
                 {stat.what && stat.where ? ' · ' : ''}
