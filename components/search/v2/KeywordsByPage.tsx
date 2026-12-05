@@ -164,7 +164,9 @@ function Tile({ pair, v, x, y, w, h, ink, bright, on, onOver, onPick, dim, marke
     >
       <span
         aria-hidden="true"
-        className={cn('pointer-events-none absolute outline outline-1 transition-[inset,outline-color] duration-150 ease-apple motion-reduce:transition-none', on || marked ? 'outline-white/60' : 'outline-transparent')}
+        // A plain string, as WeekHeat's square: cn() (tailwind-merge 3, made for Tailwind 4, where a bare `outline` is a
+        // width) drops `outline` beside `outline-1`, which left the outline's style none, so it was never drawn.
+        className={`pointer-events-none absolute outline outline-1 transition-[inset,outline-color] duration-150 ease-apple motion-reduce:transition-none ${on || marked ? 'outline-white/60' : 'outline-transparent'}`}
         style={{ inset: -g, backgroundColor: on ? 'rgb(var(--card))' : undefined, backgroundImage: `linear-gradient(${tone}, ${tone})` }}
       />
       <span className={cn('relative flex h-full w-full min-h-0 min-w-0 flex-col justify-between overflow-hidden', named ? 'p-1.5' : 'p-0')}>
