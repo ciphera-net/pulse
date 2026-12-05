@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import type { SiteLookup } from '@/lib/api/site-lookup'
+import type { SiteLookup, SitePicture } from '@/lib/api/site-lookup'
 
 // Adding a site, part 5 of the setup flow (R56 option 2 "In the app", R61 the timezone's flag, R65 the facts on the
 // left and the right block only the site, R78 the site's icon and name where its picture will be). Every answer of
@@ -9,8 +9,12 @@ import type { SiteLookup } from '@/lib/api/site-lookup'
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }) }))
-const lookupSite = vi.fn<(site: string) => Promise<SiteLookup>>()
-vi.mock('@/lib/api/site-lookup', () => ({ lookupSite: (site: string) => lookupSite(site) }))
+const lookupSite = vi.fn<(site: string, opts?: { picture?: boolean }) => Promise<SiteLookup>>()
+const fetchSitePicture = vi.fn<(ticket: string) => Promise<SitePicture>>()
+vi.mock('@/lib/api/site-lookup', () => ({
+  lookupSite: (site: string, opts?: { picture?: boolean }) => lookupSite(site, opts),
+  fetchSitePicture: (ticket: string) => fetchSitePicture(ticket),
+}))
 const createSite = vi.fn()
 vi.mock('@/lib/api/sites', () => ({ createSite: (...a: unknown[]) => createSite(...a) }))
 const addSite = vi.fn()
@@ -101,7 +105,7 @@ describe('the look-up\'s answers', () => {
     fireEvent.submit(field().closest('form') as HTMLFormElement)
     expect(text('[data-add-looking]')).toBe('Looking at example.com')
     expect(text('[data-add-site-block]')).toBe('Looking at example.com')
-    expect(lookupSite).toHaveBeenCalledWith('example.com')
+    expect(lookupSite).toHaveBeenCalledWith('example.com', { picture: true })
     await act(async () => look.resolve(FOUND))
     const card = text('[data-add-card]')
     expect(card).toContain('Example')
@@ -111,8 +115,9 @@ describe('the look-up\'s answers', () => {
     expect(text('[data-add-fact="platform"]')).toContain('Next.js')
     expect(text('[data-add-site-shown]')).toContain('Example')
     expect(text('[data-add-site-shown]')).toContain('example.com')
-    // R78: no picture before the site exists.
+    // R78: the look carried no ticket, so no picture, and nothing is asked for one.
     expect(q('[data-add-site-block] img')).toBeNull()
+    expect(fetchSitePicture).not.toHaveBeenCalled()
     expect(addButton().disabled).toBe(false)
     expect(text('[data-add-foot] p')).toBe('The next screen shows how the script gets on it.')
   })
@@ -240,7 +245,7 @@ describe('the field', () => {
     await act(async () => {
       fireEvent.paste(field(), { clipboardData: { getData: () => ' example.com ' } })
     })
-    expect(lookupSite).toHaveBeenCalledWith('example.com')
+    expect(lookupSite).toHaveBeenCalledWith('example.com', { picture: true })
     expect(field().value).toBe('example.com')
     expect(text('[data-add-card]')).toContain('Found')
   })
@@ -302,5 +307,138 @@ describe('a sign-up whose site could not be added', () => {
     expect(text('[data-from-signup]')).toBe(
       'example.com was not added when you signed up. Another team already tracks this domain. Your account is ready. Add the site you want to count here.',
     )
+  })
+})
+
+describe("the site's picture (R80): its first screen over the icon and name", () => {
+  const TICKET = 'Tk3QeGv1V6pZbYwq8dRbOA'
+  const WITH_PICTURE: SiteLookup = {
+    add: 'ok',
+    host: 'example.com',
+    look: { status: 'found', name: 'Example', platform: { id: 'nextjs', name: 'Next.js' }, final_host: null, picture: TICKET },
+  }
+  const READY: SitePicture = { state: 'ready', blob: new Blob(['webp'], { type: 'image/webp' }) }
+  const created = vi.fn(() => 'blob:picture-1')
+  const revoked = vi.fn()
+  const keep = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
+
+  beforeEach(() => {
+    URL.createObjectURL = created as unknown as typeof URL.createObjectURL
+    URL.revokeObjectURL = revoked as unknown as typeof URL.revokeObjectURL
+  })
+  afterEach(() => {
+    URL.createObjectURL = keep.create
+    URL.revokeObjectURL = keep.revoke
+    vi.useRealTimers()
+  })
+
+  const picture = () => q('[data-add-site-picture]') as HTMLImageElement | null
+
+  it('fades in over the icon and name once its ticket answers, the address on a chip', async () => {
+    fetchSitePicture.mockResolvedValueOnce(READY)
+    render(<AddSitePage />)
+    await lookUp('example.com', WITH_PICTURE)
+    expect(fetchSitePicture).toHaveBeenCalledWith(TICKET)
+    expect(picture()?.getAttribute('src')).toBe('blob:picture-1')
+    expect(picture()?.getAttribute('alt')).toBe('The home page of example.com')
+    expect(picture()?.className).toContain('object-cover')
+    expect(picture()?.className).toContain('object-top')
+    expect(text('[data-add-site-chip]')).toBe('example.com')
+    // The icon and name stay under it: the picture covers them, it does not replace them.
+    expect(text('[data-add-site-shown]')).toContain('Example')
+  })
+
+  it('is asked for again each second while it is drawn', async () => {
+    vi.useFakeTimers()
+    fetchSitePicture.mockResolvedValueOnce({ state: 'drawing' }).mockResolvedValueOnce({ state: 'drawing' }).mockResolvedValueOnce(READY)
+    render(<AddSitePage />)
+    await lookUp('example.com', WITH_PICTURE)
+    expect(fetchSitePicture).toHaveBeenCalledTimes(1)
+    expect(picture()).toBeNull()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(fetchSitePicture).toHaveBeenCalledTimes(2)
+    expect(picture()).toBeNull()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(fetchSitePicture).toHaveBeenCalledTimes(3)
+    expect(picture()?.getAttribute('src')).toBe('blob:picture-1')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(fetchSitePicture).toHaveBeenCalledTimes(3)
+  })
+
+  it('none, or a failed ask: the icon and name stay, and nothing more is asked', async () => {
+    for (const answer of [{ state: 'none' } as SitePicture, new Error('offline')]) {
+      vi.useFakeTimers()
+      if (answer instanceof Error) fetchSitePicture.mockRejectedValueOnce(answer)
+      else fetchSitePicture.mockResolvedValueOnce(answer)
+      const { unmount } = render(<AddSitePage />)
+      await lookUp('example.com', WITH_PICTURE)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(fetchSitePicture).toHaveBeenCalledTimes(1)
+      expect(picture()).toBeNull()
+      expect(text('[data-add-site-shown]')).toContain('Example')
+      unmount()
+      fetchSitePicture.mockReset()
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives up after 45 seconds of drawing', async () => {
+    vi.useFakeTimers()
+    fetchSitePicture.mockResolvedValue({ state: 'drawing' })
+    render(<AddSitePage />)
+    await lookUp('example.com', WITH_PICTURE)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(46_000)
+    })
+    const asked = fetchSitePicture.mock.calls.length
+    expect(asked).toBeGreaterThanOrEqual(44)
+    expect(asked).toBeLessThanOrEqual(47)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000)
+    })
+    expect(fetchSitePicture.mock.calls.length).toBe(asked)
+    expect(picture()).toBeNull()
+  })
+
+  it('"Change" lets the picture go', async () => {
+    fetchSitePicture.mockResolvedValueOnce(READY)
+    render(<AddSitePage />)
+    await lookUp('example.com', WITH_PICTURE)
+    expect(picture()).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Change the address' }))
+    expect(picture()).toBeNull()
+    expect(revoked).toHaveBeenCalledWith('blob:picture-1')
+  })
+
+  it("a new look never shows the last look's picture", async () => {
+    fetchSitePicture.mockResolvedValueOnce(READY)
+    render(<AddSitePage />)
+    await lookUp('example.com', WITH_PICTURE)
+    expect(picture()).not.toBeNull()
+    // The next look's own picture is still being drawn: the block shows its icon and name, not the last picture.
+    fetchSitePicture.mockReturnValueOnce(new Promise<SitePicture>(() => {}))
+    await lookUp('other.org', { ...WITH_PICTURE, host: 'other.org', look: { ...WITH_PICTURE.look, picture: 'Zz9QeGv1V6pZbYwq8dRbOA' } } as SiteLookup)
+    expect(fetchSitePicture).toHaveBeenLastCalledWith('Zz9QeGv1V6pZbYwq8dRbOA')
+    expect(picture()).toBeNull()
+    expect(text('[data-add-site-shown]')).toContain('other.org')
+  })
+
+  it("an earlier look's picture that comes after the person typed over it is dropped", async () => {
+    const late = deferred<SitePicture>()
+    fetchSitePicture.mockReturnValueOnce(late.promise)
+    render(<AddSitePage />)
+    await lookUp('example.com', WITH_PICTURE)
+    fireEvent.change(field(), { target: { value: 'other.org' } })
+    await act(async () => late.resolve(READY))
+    expect(created).not.toHaveBeenCalled()
+    expect(picture()).toBeNull()
   })
 })

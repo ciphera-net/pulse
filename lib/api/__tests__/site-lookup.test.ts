@@ -4,14 +4,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const apiRequest = vi.hoisted(() => vi.fn())
+const apiRequestBlob = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
   default: apiRequest,
+  apiRequestBlob,
 }))
 
-import { lookupSite, parseSiteLookup } from '../site-lookup'
+import { ApiError } from '@/lib/api/client'
+import { fetchSitePicture, lookupSite, parseSiteLookup } from '../site-lookup'
 
-beforeEach(() => apiRequest.mockReset())
+beforeEach(() => {
+  apiRequest.mockReset()
+  apiRequestBlob.mockReset()
+})
 
 describe('parseSiteLookup', () => {
   it('reads an address that can be added and was found', () => {
@@ -127,5 +133,48 @@ describe('lookupSite', () => {
     await expect(lookupSite('example.com')).rejects.toBe(down)
     apiRequest.mockResolvedValueOnce({ add: 'ok' })
     await expect(lookupSite('example.com')).rejects.toThrow(/a shape this app does not know/)
+  })
+})
+
+// The picture of a found site's first screen (R80; pulse-backend internal/api/site_picture.go).
+describe('the picture of a found site', () => {
+  it('a found look keeps its ticket, and a look without one has no picture key at all', () => {
+    expect(
+      parseSiteLookup({ host: 'example.com', add: 'ok', look: { status: 'found', name: 'Example', picture: 'Tk3QeGv1V6pZbYwq8dRbOA' } }),
+    ).toEqual({
+      add: 'ok',
+      host: 'example.com',
+      look: { status: 'found', name: 'Example', platform: null, final_host: null, picture: 'Tk3QeGv1V6pZbYwq8dRbOA' },
+    })
+    const without = parseSiteLookup({ host: 'example.com', add: 'ok', look: { status: 'found', picture: '' } })
+    expect(without.add === 'ok' && 'picture' in without.look).toBe(false)
+  })
+
+  it('asks for a picture only when the screen will show it', async () => {
+    apiRequest.mockResolvedValue({ host: 'example.com', add: 'ok', look: { status: 'unreachable' } })
+    await lookupSite('example.com')
+    await lookupSite('example.com', { picture: true })
+    expect(apiRequest.mock.calls.map((c) => JSON.parse(c[1].body))).toEqual([
+      { site: 'example.com' },
+      { site: 'example.com', picture: true },
+    ])
+  })
+
+  it('reads the ticket: the picture, "being drawn", or none', async () => {
+    const pic = new Blob(['webp'], { type: 'image/webp' })
+    apiRequestBlob.mockResolvedValueOnce({ blob: pic, filename: null })
+    await expect(fetchSitePicture('Tk3QeGv1V6pZbYwq8dRbOA')).resolves.toEqual({ state: 'ready', blob: pic })
+    expect(apiRequestBlob).toHaveBeenCalledWith('/sites/lookup/picture', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket: 'Tk3QeGv1V6pZbYwq8dRbOA' }),
+    })
+    apiRequestBlob.mockResolvedValueOnce({ blob: new Blob(['{"status":"drawing"}'], { type: 'application/json; charset=utf-8' }), filename: null })
+    await expect(fetchSitePicture('Tk3QeGv1V6pZbYwq8dRbOA')).resolves.toEqual({ state: 'drawing' })
+    apiRequestBlob.mockRejectedValueOnce(new ApiError('none', 404))
+    await expect(fetchSitePicture('Tk3QeGv1V6pZbYwq8dRbOA')).resolves.toEqual({ state: 'none' })
+    const down = new ApiError('Request failed (502)', 502)
+    apiRequestBlob.mockRejectedValueOnce(down)
+    await expect(fetchSitePicture('Tk3QeGv1V6pZbYwq8dRbOA')).rejects.toBe(down)
   })
 })

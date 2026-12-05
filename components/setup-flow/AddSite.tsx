@@ -6,12 +6,14 @@
 // (lib/api/site-lookup.ts), and creating the site stays the judge. After "Add site" the new site's own page opens,
 // where the setup stands inside the dashboard until its first visit (R42).
 //
-// The right block shows the site's icon and name, never a picture yet (R78): nothing photographs an address that is not
-// a site. The picture joins once that piece is built (the flow plan, 7.3).
+// The right block shows the site's icon and name (R78), and the first screen of its home page over them once Pulse has
+// drawn it (R80; Pulse/docs/plans/05-12-2026-site-picture-before-creation-design.md): the look asks for a picture, its
+// answer carries a ticket, and the block asks with the ticket until the picture comes. When none comes, the icon and
+// name stay, which is never an error.
 //
 // The field, the wait, "could not open" and the found card are the sign-up page's own (id-frontend
 // components/pulse-signup/site.tsx), in the app's blocks instead of its glass.
-import { useCallback, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Browser, Check, CircleNotch, Globe, Stack } from '@phosphor-icons/react'
 import { Button, InputGroup, InputGroupAddon, InputGroupInput, Select } from '@ciphera-net/facet'
@@ -19,7 +21,7 @@ import { AppLink } from '@/components/AppLink'
 import { SkeletonCard } from '@/components/skeleton/primitives'
 import { AGREED_LIMIT_NOTICE } from '@/components/settings/pages/billing/offer'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
-import { lookupSite, type SiteLookup } from '@/lib/api/site-lookup'
+import { fetchSitePicture, lookupSite, type SiteLookup, type SitePicture } from '@/lib/api/site-lookup'
 import { createSite } from '@/lib/api/sites'
 import { siteCreateError } from '@/lib/api/siteErrors'
 import { useCan } from '@/lib/auth/permissions'
@@ -30,7 +32,7 @@ import { useSitesCache } from '@/lib/swr/sites'
 import { getFilterValueIcon } from '@/lib/utils/icons'
 import { browserTimeZone, timezoneGroupsFor } from '@/lib/utils/timezones'
 import { trackSiteCreatedFromDashboard } from '@/lib/welcomeAnalytics'
-import { FLOW_KEYFRAMES, rise } from './motion'
+import { FLOW_KEYFRAMES, fade, rise } from './motion'
 
 // A dashboard block's own frame (components/dashboard/__tests__/frame-blocks.test.tsx pins these classes).
 const BLOCK = 'glass-block flex min-w-0 flex-col rounded-none border border-white/[0.08] p-6'
@@ -94,7 +96,8 @@ function useAddSite(): AddSite {
     setError(null)
     setLook({ kind: 'looking', typed: text })
     try {
-      const answer = await lookupSite(text)
+      // The right block shows the site's first screen, so the look asks for one (R80).
+      const answer = await lookupSite(text, { picture: true })
       if (run.current === mine) setLook({ kind: 'answer', typed: text, answer })
     } catch {
       // The look-up did not answer: the person is told, and may still add the address (R9).
@@ -389,11 +392,59 @@ function Facts({ add }: { add: AddSite }) {
   )
 }
 
-/** The right block (R65): only the site. Its icon and name stand where its picture will (R78). */
+/** How often a picture being drawn is asked for again, and for how long at most (the server keeps one 30 minutes). */
+const PICTURE_ASK_MS = 1_000
+const PICTURE_WAIT_MS = 45_000
+
+/**
+ * The picture a look's ticket names (R80): asked for again each second while it is being drawn, for 45 seconds at
+ * most. null until it comes, and for good when none will or the asking fails: the icon and name then stay (R78). The
+ * picture is a blob: URL, let go of when the ticket changes or the page goes.
+ */
+function useSitePicture(ticket: string | null): string | null {
+  const [shown, setShown] = useState<{ ticket: string; url: string } | null>(null)
+  useEffect(() => {
+    if (!ticket) return
+    let alive = true
+    let url: string | null = null
+    const until = Date.now() + PICTURE_WAIT_MS
+    void (async () => {
+      while (alive && Date.now() < until) {
+        let got: SitePicture
+        try {
+          got = await fetchSitePicture(ticket)
+        } catch {
+          return
+        }
+        if (!alive || got.state === 'none') return
+        if (got.state === 'ready') {
+          url = URL.createObjectURL(got.blob)
+          setShown({ ticket, url })
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, PICTURE_ASK_MS))
+      }
+    })()
+    return () => {
+      alive = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [ticket])
+  return shown && shown.ticket === ticket ? shown.url : null
+}
+
+/**
+ * The right block (R65): only the site. Its icon and name stand there (R78), and the first screen of its home page
+ * fades in over them once its ticket answers (R80), as the approved drawing has it: the page from its top, and the
+ * site's address on a chip.
+ */
 function SiteBlock({ add }: { add: AddSite }) {
   const { look, target } = add
   const host =
     look.kind === 'answer' && look.answer.add !== 'invalid' ? look.answer.host : look.kind === 'failed' ? typedHost(look.typed) : null
+  const ticket =
+    look.kind === 'answer' && look.answer.add === 'ok' && look.answer.look.status === 'found' ? (look.answer.look.picture ?? null) : null
+  const picture = useSitePicture(ticket)
   return (
     <section className={BLOCK} data-add-site-block="">
       <div className="relative flex items-center justify-center overflow-hidden border border-white/[0.08] bg-white/[0.02]" style={{ aspectRatio: '1280 / 720' }}>
@@ -409,6 +460,25 @@ function SiteBlock({ add }: { add: AddSite }) {
           <p className="px-8 text-center text-sm text-neutral-500">
             {look.kind === 'looking' ? `Looking at ${look.typed}` : 'Your site shows here once Pulse has looked at it.'}
           </p>
+        )}
+        {host && picture && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL of a picture Pulse drew; next/image cannot take it */}
+            <img
+              src={picture}
+              alt={`The home page of ${host}`}
+              className="absolute inset-0 h-full w-full object-cover object-top"
+              style={fade(420)}
+              data-add-site-picture=""
+            />
+            <span
+              className="absolute left-3 top-3 flex items-center gap-2 border border-white/[0.1] bg-black/70 px-2.5 py-1.5 text-xs font-medium text-neutral-100 backdrop-blur"
+              data-add-site-chip=""
+            >
+              <SiteFavicon domain={host} name={target?.name} size={14} />
+              {host}
+            </span>
+          </>
         )}
       </div>
     </section>
