@@ -15,6 +15,7 @@ import SessionTakeover from '@/components/auth/SessionTakeover'
 import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute } from '@/lib/auth/appRoutes'
 import { ActiveSiteProvider } from '@/components/settings/active-site'
 import ThemeSync from '@/components/theme/ThemeSync'
+import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
 
 function LayoutInner({ children }: { children: React.ReactNode }) {
   const auth = useAuth()
@@ -112,8 +113,10 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
-  // Setup wizard, workspace switch, invite link, MCP consent: own layout — no app shell
+  // Setup wizard, workspace switch, invite link, MCP consent: own layout — no app shell.
+  // Except the new team's two screens for a team with the setup flow's beta (R83): the app's own frame.
   if (isAuthenticated && isStandaloneRoute(pathname)) {
+    if (inAppSetupRoute(pathname)) return <SetupInAppFrame>{children}</SetupInAppFrame>
     return <>{children}</>
   }
 

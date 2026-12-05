@@ -1,32 +1,33 @@
 'use client'
 
+/**
+ * `/setup/org`: creating a team. "Create team" in the team menu opens it with `?new=1`. A person whose team has the
+ * setup flow's beta gets the new screen in the app's own frame (components/setup-flow/CreateTeam.tsx: R83, R85); every
+ * other person gets today's form, unchanged.
+ */
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/auth/context'
-import { useSetup } from '@/lib/setup/context'
 import { preservePlanParams } from '@/lib/setup/utils'
-import { createOrganization } from '@/lib/api/organization'
-import { useClearOrgScopedCaches } from '@/lib/swr/org-switch'
-import { activateTeam } from '@/lib/auth/switchOrganization'
-import { getMe, teamRole } from '@/lib/api/me'
-import { trackWelcomeWorkspaceCreated } from '@/lib/welcomeAnalytics'
-import apiRequest from '@/lib/api/client'
-import { getAuthErrorMessage } from '@ciphera-net/facet'
 import { orgCreateError } from '@/lib/api/orgErrors'
-import { Button, Input, toast } from '@ciphera-net/facet'
+import { Button, Input } from '@ciphera-net/facet'
 import { PlusIcon } from '@ciphera-net/facet'
-import { logger } from '@/lib/utils/logger'
-
-function slugFromName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'my-organization'
-}
+import { CreateTeamPage } from '@/components/setup-flow/CreateTeam'
+import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { useFeature } from '@/lib/features'
+import { useCreateTeam } from '@/lib/setup/create-team'
 
 export default function SetupOrgPage() {
+  const searchParams = useSearchParams()
+  const flowOn = useFeature(SETUP_FLOW_FLAG) === true
+  return flowOn && searchParams.get('new') === '1' ? <CreateTeamPage /> : <ClassicSetupOrgPage />
+}
+
+function ClassicSetupOrgPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { user, login } = useAuth()
-  const { setOrg, completeStep } = useSetup()
-  const clearOrgScopedCaches = useClearOrgScopedCaches()
+  const { user } = useAuth()
+  const createTeam = useCreateTeam()
 
   const defaultName = user?.display_name ? `${user.display_name}'s team` : ''
   const [orgName, setOrgName] = useState(defaultName)
@@ -40,54 +41,7 @@ export default function SetupOrgPage() {
     setError('')
 
     try {
-      const org = await createOrganization(orgName.trim(), slugFromName(orgName.trim()))
-      // Sets the new team as Pulse's active team (X-Pulse-Team header + the
-      // pulse_team cookie) BEFORE the profile fetch below or the site step's
-      // listSites() run, or both go out scoped to the team the session WAS on
-      // (pulse#730). Throws only if the preference could not be persisted.
-      await activateTeam(org.id)
-
-      // * Fix 3 (PULSE-89 review): the role comes from PULSE's own
-      // * membership table, never from Ciphera ID's /auth/user/me — id-backend
-      // * cannot know the role in a team pulse-backend itself just created the
-      // * membership row for. Left undefined on any /me failure rather than
-      // * falling back to a guess; the rehydrate paths (refresh(),
-      // * rehydrateRoleSnapshot) fill it in from a later /me read.
-      let role: string | undefined
-      try {
-        role = teamRole(await getMe(), org.id) ?? undefined
-      } catch (e) {
-        logger.error("Could not resolve the new team's role from /me", e)
-      }
-
-      try {
-        const fullProfile = await apiRequest<{
-          id: string; email: string; display_name?: string;
-          totp_enabled: boolean; org_id?: string; role?: string
-        }>('/auth/user/me')
-        login({
-          ...fullProfile,
-          email: fullProfile.email || user?.email || '',
-          display_name: fullProfile.display_name || user?.display_name,
-          // * The team just created and switched into — known outright, never
-          // * guessed from the token (activateTeam no longer carries one).
-          org_id: org.id,
-          role,
-        })
-      } catch {
-        // * The account's own profile does not change when it switches teams;
-        // * only org_id/role do, and both are already known here.
-        login({ ...user, id: user?.id ?? '', email: user?.email ?? '', totp_enabled: user?.totp_enabled ?? false, org_id: org.id, role })
-      }
-
-      setOrg(org.id, orgName.trim())
-      completeStep('org')
-      trackWelcomeWorkspaceCreated(Boolean(searchParams.get('plan')))
-      // The session now points at the NEW org — every cached fact about the
-      // old one is a lie here. Without this, the site step rendered the
-      // previous org's site as "Pick up where you left off". The Bearer is
-      // already the new org's (above), so the refetch this starts is too.
-      await clearOrgScopedCaches()
+      await createTeam(orgName)
       router.push(`/setup/site${preservePlanParams(searchParams)}`)
     } catch (err) {
       // 🔴 The server's own words, not the HTTP status'. ciphera-id rejects a

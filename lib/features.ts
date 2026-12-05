@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import useSWR, { type useSWRConfig } from 'swr'
 import { getMe, type MeBeta, type MeResponse } from '@/lib/api/me'
 import { useAuth } from '@/lib/auth/context'
@@ -32,6 +33,19 @@ export function useFeature(flag: string): boolean | null {
   if (!data) return null
   const team = data.teams.find((t) => t.id === user.org_id)
   return Boolean(team?.features?.includes(flag))
+}
+
+/**
+ * `useFeature`, holding its last answer while /me is read again: `null` only before the first answer. A team switch
+ * empties every cached read (lib/swr/org-switch.ts), so `useFeature` goes back to `null` for a moment, and a frame
+ * chosen by a beta (the new team's screens in the app's own frame, R83) would unmount the page under it and flash.
+ * The answer for the team switched to replaces the held one as soon as /me brings it.
+ */
+export function useSettledFeature(flag: string): boolean | null {
+  const now = useFeature(flag)
+  const [held, setHeld] = useState<boolean | null>(now)
+  if (now !== null && now !== held) setHeld(now)
+  return now ?? held
 }
 
 /**

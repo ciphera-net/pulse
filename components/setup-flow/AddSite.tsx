@@ -33,13 +33,14 @@ import { getFilterValueIcon } from '@/lib/utils/icons'
 import { browserTimeZone, timezoneGroupsFor } from '@/lib/utils/timezones'
 import { trackSiteCreatedFromDashboard } from '@/lib/welcomeAnalytics'
 import { FLOW_KEYFRAMES, fade, rise } from './motion'
+import { TeamMark } from './TeamMark'
 
 // A dashboard block's own frame (components/dashboard/__tests__/frame-blocks.test.tsx pins these classes).
-const BLOCK = 'glass-block flex min-w-0 flex-col rounded-none border border-white/[0.08] p-6'
-const FIELD = 'bg-white/[0.02]'
+export const BLOCK = 'glass-block flex min-w-0 flex-col rounded-none border border-white/[0.08] p-6'
+export const FIELD = 'bg-white/[0.02]'
 const CARD = 'border border-white/[0.08] bg-white/[0.03]'
 /** The slot a fact's mark stands in: 16 px, whatever the mark is (the site's icon, the registry's logo, a flag). */
-const FACT_MARK = 'flex h-4 w-4 shrink-0 items-center justify-center [&_img]:h-4 [&_img]:w-4 [&_svg]:h-4 [&_svg]:w-4'
+export const FACT_MARK = 'flex h-4 w-4 shrink-0 items-center justify-center [&_img]:h-4 [&_img]:w-4 [&_svg]:h-4 [&_svg]:w-4'
 const FIELD_ID = 'add-address'
 /** The device's zone does not change while the page is open: nothing to listen to. */
 const noChanges = () => () => {}
@@ -487,14 +488,23 @@ function SiteBlock({ add }: { add: AddSite }) {
 
 /**
  * The page. `handoff` is the site a sign-up could not add, with the reason (lib/setup/chosen-site.ts): the page then
- * says so above the field and asks for the person's site.
+ * says so above the field and asks for the person's site. `teamReady` is the name of a team just made on "Create a
+ * team" (CreateTeam.tsx, R83): the page then says it is ready, above its title (R85).
  */
-export function AddSitePage({ handoff = null }: { handoff?: SiteHandoff | null }) {
+export function AddSitePage({ handoff = null, teamReady = null }: { handoff?: SiteHandoff | null; teamReady?: string | null }) {
   const add = useAddSite()
   const ready = !!add.target
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6" data-add-in-app="">
       <style>{FLOW_KEYFRAMES}</style>
+      {teamReady && (
+        <div className="mb-6 flex items-center gap-3" data-team-ready="">
+          <TeamMark name={teamReady} />
+          <p className="text-sm text-neutral-300">
+            <span className="font-medium text-white">{teamReady}</span> is ready. Now add its first site.
+          </p>
+        </div>
+      )}
       <h1 className="text-2xl font-semibold tracking-tight text-white">{handoff ? 'Add your site' : 'Add a site'}</h1>
       <p className="mt-1 text-sm text-neutral-400">Paste its address. Pulse takes a look at it before anything is added.</p>
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">

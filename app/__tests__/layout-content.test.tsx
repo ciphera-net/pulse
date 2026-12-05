@@ -10,7 +10,7 @@
 // other half of what this file pins: it is mounted once for the whole dashboard
 // branch, so a site chosen in one place survives the navigation to another.
 import React from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 
 // --- Mocks ---------------------------------------------------------------
@@ -63,6 +63,13 @@ vi.mock('@/components/dashboard/DashboardShell', () => {
   }
   return { default: ShellSpy }
 })
+
+// The setup flow's beta as the new team's two screens read it (R83); everything else of the module is the real one.
+let settled: boolean | null = false
+vi.mock('@/lib/features', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/features')>()),
+  useSettledFeature: () => settled,
+}))
 
 import LayoutContent from '../layout-content'
 import { useActiveSite } from '@/components/settings/active-site'
@@ -169,3 +176,33 @@ describe('the dashboard chrome siteId', () => {
     expect(await renderAt('/sites')).toBe(null)
   })
 })
+
+// The new team's two screens (R83 option 1, drawn in the app's own frame): /setup/org and /setup/site get the
+// dashboard shell for a team with the setup flow's beta; without it, and on every other setup step, they stay
+// standalone as before.
+describe("the new team's screens", () => {
+  afterEach(() => {
+    settled = false
+  })
+  it('draws /setup/org and /setup/site inside the dashboard shell with the beta', async () => {
+    for (const path of ['/setup/org', '/setup/site']) {
+      settled = true
+      pathname = path
+      const { unmount } = render(<LayoutContent><div data-testid="page" /></LayoutContent>)
+      await waitFor(() => expect(screen.getByTestId('shell')).toBeInTheDocument())
+      expect(screen.getByTestId('shell').contains(screen.getByTestId('page'))).toBe(true)
+      unmount()
+    }
+  })
+  it('keeps them standalone without the beta, and the other setup steps always', async () => {
+    for (const [path, beta] of [['/setup/org', false], ['/setup/site', false], ['/setup/install', true], ['/setup/done', true]] as const) {
+      settled = beta
+      pathname = path
+      const { unmount } = render(<LayoutContent><div data-testid="page" /></LayoutContent>)
+      expect(screen.getByTestId('page')).toBeInTheDocument()
+      expect(screen.queryByTestId('shell')).toBeNull()
+      unmount()
+    }
+  })
+})
+

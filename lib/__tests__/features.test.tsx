@@ -3,7 +3,8 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
-import { SWRConfig } from 'swr'
+import { SWRConfig, useSWRConfig } from 'swr'
+import { act } from '@testing-library/react'
 
 const getMe = vi.hoisted(() => vi.fn())
 const session = vi.hoisted(() => ({ user: { id: 'u1', org_id: 'org-1', role: 'owner' } as Record<string, unknown> | null }))
@@ -11,7 +12,7 @@ vi.mock('@/lib/api/me', () => ({ getMe }))
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: session.user }) }))
 
 import type { MeResponse } from '@/lib/api/me'
-import { betasOf, useBetas, useFeature } from '@/lib/features'
+import { betasOf, useBetas, useFeature, useSettledFeature } from '@/lib/features'
 import { SITE_PAGES, SiteScopeProvider, memberScope, type SiteScope } from '@/lib/scope/SiteScope'
 
 const demo: SiteScope = { siteId: 'halden', mode: 'public', basePath: '/demo', pages: SITE_PAGES, demo: true, fidelity: 'full' }
@@ -147,3 +148,47 @@ describe('betasOf', () => {
     for (const betas of bad) expect(betasOf(answer(betas)), JSON.stringify(betas)).toBeNull()
   })
 })
+
+// useSettledFeature: the frame of the new team's screens (R83) must not unmount while /me is read again after a team
+// switch empties every cached read (lib/swr/org-switch.ts).
+describe('useSettledFeature', () => {
+  let clearAll: () => Promise<unknown> = async () => {}
+  function SettledProbe() {
+    const { mutate } = useSWRConfig()
+    // In an effect, not during render: a component must not reassign a variable outside it while rendering.
+    React.useEffect(() => {
+      clearAll = () => mutate(() => true, undefined, { revalidate: true })
+    }, [mutate])
+    return <span data-testid="settled">{String(useSettledFeature('beta-x'))}</span>
+  }
+  const mountSettled = () =>
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <SiteScopeProvider scope={memberScope('site-1')}><SettledProbe /></SiteScopeProvider>
+      </SWRConfig>,
+    )
+
+  it('is null before the first answer, like useFeature', async () => {
+    getMe.mockReturnValue(new Promise(() => {}))
+    expect(mountSettled().getByTestId('settled').textContent).toBe('null')
+  })
+
+  it('holds its answer while /me is read again, then takes the new one', async () => {
+    getMe.mockResolvedValueOnce(me([team('org-1', ['beta-x'])]))
+    const view = mountSettled()
+    expect(await view.findByText('true')).toBeInTheDocument()
+    let answer: (v: unknown) => void = () => {}
+    getMe.mockReturnValueOnce(new Promise((r) => { answer = r }))
+    session.user = { id: 'u1', org_id: 'org-2', role: 'owner' }
+    await act(async () => { void clearAll() })
+    view.rerender(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <SiteScopeProvider scope={memberScope('site-1')}><SettledProbe /></SiteScopeProvider>
+      </SWRConfig>,
+    )
+    expect(view.getByTestId('settled').textContent).toBe('true')
+    await act(async () => answer(me([team('org-1', ['beta-x']), team('org-2', [])])))
+    expect(await view.findByText('false')).toBeInTheDocument()
+  })
+})
+
