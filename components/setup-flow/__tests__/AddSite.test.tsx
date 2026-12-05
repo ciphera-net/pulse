@@ -442,3 +442,20 @@ describe("the site's picture (R80): its first screen over the icon and name", ()
     expect(picture()).toBeNull()
   })
 })
+
+// The new team's "Add a site" (R83, R85): the line above the title when the team was just made.
+describe('AddSitePage after Create a team', () => {
+  it("says the team is ready, with the team's square, above the title", () => {
+    render(<AddSitePage teamReady="Acme" />)
+    const line = document.querySelector('[data-team-ready]') as HTMLElement
+    expect(line.textContent).toBe('AAcme is ready. Now add its first site.')
+    expect(line.querySelector('[data-team-mark]')?.textContent).toBe('A')
+    expect(line.compareDocumentPosition(screen.getByRole('heading', { level: 1 })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Add a site')
+  })
+  it('says nothing of a team otherwise', () => {
+    render(<AddSitePage />)
+    expect(document.querySelector('[data-team-ready]')).toBeNull()
+  })
+})
+

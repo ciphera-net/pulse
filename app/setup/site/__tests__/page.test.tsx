@@ -67,6 +67,8 @@ vi.mock('@ciphera-net/facet', () => ({
   GlobeIcon: () => <span />,
 }))
 
+// The setup flow's beta (part 5 on this route, R83): off here; the new screen is AddSite's own test.
+vi.mock('@/lib/features', () => ({ useFeature: () => false }))
 import SetupSitePage from '../page'
 
 const site = (domain: string, createdAt: string) => ({

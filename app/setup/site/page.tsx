@@ -15,6 +15,9 @@ import { browserTimeZone, timezoneGroupsFor } from '@/lib/utils/timezones'
 import { displayDomain } from '@/lib/utils/displayDomain'
 import { SETUP_COPY } from '@/lib/setup/copy'
 import { claimSiteHandoff } from '@/lib/setup/chosen-site'
+import { AddSitePage } from '@/components/setup-flow/AddSite'
+import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { useFeature } from '@/lib/features'
 
 function domainFromUrl(input: string): string {
   let d = input.trim().toLowerCase()
@@ -48,7 +51,20 @@ function installStateLabel(site: Site): string {
   }
 }
 
+/**
+ * `/setup/site`: a team's first site. A team with the setup flow's beta gets part 5's add-site screen in the app's own
+ * frame (components/setup-flow/AddSite.tsx, R56), with the "is ready" line when the team was just made on "Create a
+ * team" (R83, R85); every other team gets today's form, unchanged (ClassicSetupSitePage).
+ */
 export default function SetupSitePage() {
+  const flowOn = useFeature(SETUP_FLOW_FLAG) === true
+  const { orgId, orgName } = useSetup()
+  const { user } = useAuth()
+  if (!flowOn) return <ClassicSetupSitePage />
+  return <AddSitePage teamReady={orgId && orgId === user?.org_id ? orgName : null} />
+}
+
+function ClassicSetupSitePage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { setSite, completeStep } = useSetup()

@@ -8,6 +8,8 @@ import { listSites } from '@/lib/api/sites'
 import { SetupProvider } from '@/lib/setup/context'
 import SetupRail from '@/components/setup/SetupRail'
 import { useSetupFlowOn } from '@/components/setup-flow/SetupFlowPage'
+import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { useSettledFeature } from '@/lib/features'
 import { trackWelcomeStepView } from '@/lib/welcomeAnalytics'
 import { LoadingOverlay } from '@ciphera-net/facet'
 import { cdnUrl } from '@/lib/cdn'
@@ -45,6 +47,10 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
   // The new setup flow (beta `setup-flow`) brings its own scene: no rail, no narrow column.
   const flowOn = useSetupFlowOn()
   const flowPage = pathname === '/setup/install'
+  // The new team's two screens (R83: "Create a team", then its "Add a site") stand in the app's own frame for a team
+  // with the beta (app/layout-content.tsx draws it, components/setup-flow/SetupInAppFrame.tsx): no rail, no column.
+  const inAppPage = pathname === '/setup/site' || (pathname === '/setup/org' && isNewOrg)
+  const inAppOn = useSettledFeature(SETUP_FLOW_FLAG)
 
   useEffect(() => {
     if (authLoading || !user) return
@@ -100,11 +106,12 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     if (step) trackWelcomeStepView(step, pathname.replace('/setup/', ''))
   }, [resolved, pathname])
 
-  if (authLoading || !resolved || (flowPage && flowOn === 'loading')) {
+  if (authLoading || !resolved || (flowPage && flowOn === 'loading') || (inAppPage && inAppOn === null)) {
     return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
   }
 
   if (flowPage && flowOn === 'on') return <>{children}</>
+  if (inAppPage && inAppOn) return <>{children}</>
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-10">
