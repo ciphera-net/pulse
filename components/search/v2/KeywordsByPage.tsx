@@ -241,6 +241,12 @@ export const fitting = (w: number, words: string[]) => words.find((t) => t.lengt
 const grow = (w: number, h: number) => Math.max(2, Math.min(4, Math.round(Math.min(w, h) * 0.06)))
 
 const clicksWord = (n: number) => `${formatNumber(n)} ${n === 1 ? 'click' : 'clicks'}`
+const impressionsWord = (n: number) => `${formatNumber(n)} ${n === 1 ? 'impression' : 'impressions'}`
+
+/** A tile's figures, the longest first: `fitting` keeps the first that fits the tile's width. One click and one
+ * impression are said in the singular. Pure. */
+export const tileFigures = (clicks: number, impressions: number): string[] =>
+  clicks > 0 ? [`${clicksWord(clicks)} · ${impressionsWord(impressions)}`, clicksWord(clicks)] : [impressionsWord(impressions), formatNumber(impressions)]
 
 function useWidth() {
   const box = useRef<HTMLDivElement>(null)
@@ -276,7 +282,7 @@ function Tile({ pair, x, y, w, h, ink, lit, on, onOver, onPick, dim, marked }: {
   return (
     <button
       type="button"
-      aria-label={`${q}, ${formatNumber(pair.impressions)} impressions, ${clicksWord(pair.clicks)}, to ${pair.path}`}
+      aria-label={`${q}, ${impressionsWord(pair.impressions)}, ${clicksWord(pair.clicks)}, to ${pair.path}`}
       onPointerEnter={(e) => { if (e.pointerType !== 'touch') onOver() }}
       onClick={onPick}
       className={cn('absolute block text-left', onPick ? 'cursor-pointer' : 'cursor-default', on ? 'z-10' : marked ? 'z-[5]' : '')}
@@ -297,9 +303,7 @@ function Tile({ pair, x, y, w, h, ink, lit, on, onOver, onPick, dim, marked }: {
         {named ? <span className={cn('block w-full break-normal text-[12px] font-medium leading-tight', dim ? 'text-neutral-500' : bright ? 'text-white' : 'text-neutral-200')}>{q}</span> : <span />}
         {figures && (
           <span className={cn('block truncate text-[11px] tabular-nums leading-tight', dim ? 'text-neutral-600' : bright ? 'text-white/80' : 'text-neutral-400')}>
-            {fitting(w, pair.clicks > 0
-              ? [`${clicksWord(pair.clicks)} · ${formatNumber(pair.impressions)} impressions`, clicksWord(pair.clicks)]
-              : [`${formatNumber(pair.impressions)} impressions`, formatNumber(pair.impressions)])}
+            {fitting(w, tileFigures(pair.clicks, pair.impressions))}
           </span>
         )}
       </span>
