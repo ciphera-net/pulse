@@ -101,6 +101,19 @@ vi.mock('@/components/dashboard/FilterButton', () => ({ default: () => <button d
 vi.mock('@/components/dashboard/FilterPills', () => ({ default: () => <div data-testid="filter-pills" /> }))
 vi.mock('@/components/dashboard/filter/FilterBuilder', () => ({ default: () => <div data-testid="filter-builder" /> }))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => <div data-testid="install-banner" /> }))
+// The setup in the page's place (R42) is its own module's (components/setup-flow, whose tests draw it): here a
+// stand-in that says when it stands, so this file pins the page's wiring. The rule (useDashboardSetup) is the real one.
+vi.mock('@/components/setup-flow/DashboardSetup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/setup-flow/DashboardSetup')>()),
+  SetupInPlace: ({ setup, site, children }: { setup: { show: boolean; done: () => void }; site: unknown; children: React.ReactNode }) =>
+    setup.show && site ? (
+      <div data-testid="setup-in-place">
+        <button type="button" data-testid="setup-done" onClick={setup.done} />
+      </div>
+    ) : (
+      <>{children}</>
+    ),
+}))
 
 import DashboardSurface from '@/components/surfaces/DashboardSurface'
 
@@ -302,6 +315,8 @@ describe('the new frame', () => {
   })
 
   it('knows a site that never had a visit, from the banner\'s own live read', async () => {
+    // Without the setup flow's beta: with it, the setup stands in this page's place (see the setup's own describe).
+    h.feature.mockImplementation((name: string) => name !== 'setup-flow')
     h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
     await mount()
     expect(h.useInstallStatus).toHaveBeenCalledWith('site-1')
@@ -444,5 +459,52 @@ describe('Match any', () => {
     })
     expect(sent()).toEqual(everywhere('v2:country|is|NO,browser|is|Chrome'))
     expect(screen.getByTestId('filters-box-mode').textContent).toBe('all')
+  })
+})
+
+describe('the setup in the page\'s place, with the setup flow\'s beta (R42)', () => {
+  const never = () => h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
+
+  it('stands in the page\'s place for a site that never had a visit: no toolbar, no banner, no blocks', async () => {
+    never()
+    await mount()
+    expect(screen.getByTestId('setup-in-place')).toBeTruthy()
+    expect(screen.queryByTestId('install-banner')).toBeNull()
+    expect(screen.queryByTestId('search-filter-button')).toBeNull()
+    expect(blockOrder()).toEqual([])
+  })
+
+  it('is not there once the site has had a visit', async () => {
+    await mount()
+    expect(screen.queryByTestId('setup-in-place')).toBeNull()
+    expect(blockOrder().length).toBeGreaterThan(0)
+  })
+
+  it.each([
+    ['off', false],
+    ['still loading, or /me failed', null],
+  ])('is not there when the beta is %s: today\'s page, banner included', async (_name, value) => {
+    never()
+    h.feature.mockImplementation((name: string) => (name === 'setup-flow' ? value : true))
+    await mount()
+    expect(screen.queryByTestId('setup-in-place')).toBeNull()
+    expect(screen.getByTestId('install-banner')).toBeTruthy()
+    expect(blockOrder().length).toBeGreaterThan(0)
+  })
+
+  it('is not there for a site with imported history: it has a chart before its script reports', async () => {
+    never()
+    h.useDataWindow.mockImplementation(() => ({ from: '2025-01-01', through: '2026-10-20', from_reason: 'from_import' }))
+    await mount()
+    expect(screen.queryByTestId('setup-in-place')).toBeNull()
+  })
+
+  it('gives the page back once it is put away', async () => {
+    never()
+    await mount()
+    fireEvent.click(screen.getByTestId('setup-done'))
+    await act(async () => {})
+    expect(screen.queryByTestId('setup-in-place')).toBeNull()
+    expect(blockOrder().length).toBeGreaterThan(0)
   })
 })

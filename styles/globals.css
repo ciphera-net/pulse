@@ -584,3 +584,32 @@
   background: currentColor;
   opacity: 0.75;
 }
+
+/* The rise (R55, lib/dashboard-rise.ts): "Open the dashboard" on the setup screen raises the empty dashboard waiting at
+   the foot into the real dashboard. A view transition across the navigation: the setup screen's picture stays still
+   underneath, and the dashboard's picture grows from the peek's place (--rise-x, --rise-y, --rise-scale, set on the
+   root just before the transition) to the window, losing the peek's rounded top as it goes. It takes 1.1 s (RISE_MS)
+   with the setup flow's settling curve (SETTLE). Only while the root carries data-dashboard-rise, so no other move of
+   the app changes. */
+html[data-dashboard-rise]::view-transition-old(root) {
+  animation: none;
+}
+html[data-dashboard-rise]::view-transition-new(root) {
+  transform-origin: 0 0;
+  animation: dashboard-rise 1100ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@keyframes dashboard-rise {
+  from {
+    transform: translate(var(--rise-x), var(--rise-y)) scale(var(--rise-scale));
+    border-radius: 28px 28px 0 0;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    border-radius: 0;
+    opacity: 1;
+  }
+}

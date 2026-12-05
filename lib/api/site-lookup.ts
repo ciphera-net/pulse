@@ -8,7 +8,7 @@
 //
 // The answer is parsed, never cast. A shape this file does not know is an error the caller sees, not a screen
 // drawn from fields that are not there.
-import apiRequest from './client'
+import apiRequest, { ApiError, apiRequestBlob } from './client'
 
 export interface SiteLookupPlatform {
   /** An id of the integrations registry (`wordpress`, `nextjs`, ...). */
@@ -25,6 +25,11 @@ export type SiteLookupLook =
       platform: SiteLookupPlatform | null
       /** Where the visit ended, when that is another address. */
       final_host: string | null
+      /**
+       * A ticket to a picture of the site's first screen, only when the look asked for one (`lookupSite`'s `picture`)
+       * and one is being drawn or exists. `fetchSitePicture` reads it.
+       */
+      picture?: string
     }
   | { status: 'unreachable' }
   | {
@@ -48,13 +53,15 @@ function unknownShape(what: string): never {
   throw new Error(`The site look-up answered in a shape this app does not know (${what}).`)
 }
 
-function parseLook(raw: unknown): SiteLookupLook {
+/** Reads the look's half of an answer. Shared with the look-up for a change of address (site-address.ts). */
+export function parseLook(raw: unknown): SiteLookupLook {
   if (!isRecord(raw)) return unknownShape('no look for an address that can be added')
   switch (raw.status) {
     case 'found': {
       const p = raw.platform
       const platform = isRecord(p) && text(p.id) && text(p.name) ? { id: p.id as string, name: p.name as string } : null
-      return { status: 'found', name: text(raw.name), platform, final_host: text(raw.final_host) }
+      const picture = text(raw.picture)
+      return { status: 'found', name: text(raw.name), platform, final_host: text(raw.final_host), ...(picture ? { picture } : {}) }
     }
     case 'unreachable':
       return { status: 'unreachable' }
@@ -99,13 +106,39 @@ export function parseSiteLookup(raw: unknown): SiteLookup {
 
 /**
  * Asks what adding `site` (as the person typed or pasted it) would do for the signed-in team, and what Pulse found
- * there. Rejects as every API call does (a network fault, a 4xx or 5xx as `ApiError`), and when the answer is not
- * one of the shapes above.
+ * there. With `picture`, a found site's answer also carries a ticket to a picture of its first screen: a screen asks
+ * only when it shows the picture, so nothing is drawn for nobody. Rejects as every API call does (a network fault, a
+ * 4xx or 5xx as `ApiError`), and when the answer is not one of the shapes above.
  */
-export async function lookupSite(site: string): Promise<SiteLookup> {
+export async function lookupSite(site: string, { picture = false }: { picture?: boolean } = {}): Promise<SiteLookup> {
   const raw = await apiRequest<unknown>('/sites/lookup', {
     method: 'POST',
-    body: JSON.stringify({ site }),
+    body: JSON.stringify(picture ? { site, picture: true } : { site }),
   })
   return parseSiteLookup(raw)
+}
+
+/** What a picture's ticket answers: the picture, "being drawn, ask again", or "none will come". */
+export type SitePicture = { state: 'ready'; blob: Blob } | { state: 'drawing' } | { state: 'none' }
+
+/**
+ * Asks for the picture a look's ticket names (pulse-backend `POST /api/v1/sites/lookup/picture`, the ticket in the body
+ * so it is in no log): 200 is the WebP, 202 means it is being drawn, 404 means none will come. A ticket lives 30
+ * minutes and opens only for the person whose look made it. Rejects on a network fault or another error, which a
+ * screen treats as "none".
+ */
+export async function fetchSitePicture(ticket: string): Promise<SitePicture> {
+  try {
+    const { blob } = await apiRequestBlob('/sites/lookup/picture', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket }),
+    })
+    // 200 answers the image and 202 a small JSON body: the type tells them apart.
+    if (blob.type.startsWith('image/webp')) return { state: 'ready', blob }
+    return { state: 'drawing' }
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return { state: 'none' }
+    throw err
+  }
 }

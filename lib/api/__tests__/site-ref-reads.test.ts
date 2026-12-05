@@ -143,6 +143,9 @@ const READS: ReadCase[] = [
  */
 const MEMBER_ONLY_READS: Array<{ name: string; call: (id: string) => Promise<unknown>; rest: string }> = [
   { name: 'sites.getSiteTeam', call: (id) => sites.getSiteTeam(id), rest: '/team' },
+  // A member's site past the client's two-second answer cache, read after a write that changed it (the setup flow's
+  // change of address): the member route, like getSite's member read.
+  { name: 'sites.getSiteFresh', call: (id) => sites.getSiteFresh(id), rest: '' },
   { name: 'sites.getInstallStatus', call: (id) => sites.getInstallStatus(id), rest: '/install-status' },
   { name: 'sites.getIngestHealth', call: (id) => sites.getIngestHealth(id), rest: '/ingest-health' },
   { name: 'quarantine.getBotFilterSummary', call: (id) => quarantine.getBotFilterSummary(id), rest: '/bot-filter' },

@@ -7,6 +7,7 @@ import { getUserOrganizations } from '@/lib/api/organization'
 import { listSites } from '@/lib/api/sites'
 import { SetupProvider } from '@/lib/setup/context'
 import SetupRail from '@/components/setup/SetupRail'
+import { useSetupFlowOn } from '@/components/setup-flow/SetupFlowPage'
 import { trackWelcomeStepView } from '@/lib/welcomeAnalytics'
 import { LoadingOverlay } from '@ciphera-net/facet'
 import { cdnUrl } from '@/lib/cdn'
@@ -41,6 +42,9 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth()
   const [resolved, setResolved] = useState(false)
   const isNewOrg = searchParams.get('new') === '1'
+  // The new setup flow (beta `setup-flow`) brings its own scene: no rail, no narrow column.
+  const flowOn = useSetupFlowOn()
+  const flowPage = pathname === '/setup/install'
 
   useEffect(() => {
     if (authLoading || !user) return
@@ -96,9 +100,11 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     if (step) trackWelcomeStepView(step, pathname.replace('/setup/', ''))
   }, [resolved, pathname])
 
-  if (authLoading || !resolved) {
+  if (authLoading || !resolved || (flowPage && flowOn === 'loading')) {
     return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
   }
+
+  if (flowPage && flowOn === 'on') return <>{children}</>
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-10">
