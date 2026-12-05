@@ -36,30 +36,25 @@ describe('generatePrivacySnippet — the visitor sentence (one-day identity)', (
 })
 
 /**
- * PULSE-164: the DNT sentence is a factual claim about the site's OWN
- * respect_dnt setting, not boilerplate — it must say nothing false.
+ * Every site leaves out browsers that send Do Not Track since 05-12-2026, with no switch, so the DNT sentence is true
+ * of every site and every snippet carries it (until then it followed the site's own respect_dnt, PULSE-164). Global
+ * Privacy Control browsers are counted, so no sentence names that signal.
  */
 describe('generatePrivacySnippet — the Do Not Track sentence', () => {
-  it('includes it when the payload does not carry respect_dnt (undefined -> true)', () => {
+  it('carries it for every site, in the first paragraph', () => {
     const [p1] = generatePrivacySnippet(base).split('\n\n')
-    expect(p1).toContain('We respect Do Not Track (DNT) browser settings.')
+    expect(p1).toBe(
+      'We use Pulse to understand how visitors use our site. Pulse does not use cookies. We respect Do Not Track (DNT) browser settings.',
+    )
   })
 
-  it('includes it when respect_dnt is explicitly true', () => {
-    const [p1] = generatePrivacySnippet({ ...base, respect_dnt: true }).split('\n\n')
-    expect(p1).toContain('We respect Do Not Track (DNT) browser settings.')
+  it('carries it whatever an old payload still says about respect_dnt', () => {
+    const old = { ...base, respect_dnt: false } as Site
+    expect(generatePrivacySnippet(old)).toContain('We respect Do Not Track (DNT) browser settings.')
   })
 
-  it('omits it entirely when respect_dnt is false — no new copy in its place', () => {
-    const [p1] = generatePrivacySnippet({ ...base, respect_dnt: false }).split('\n\n')
-    expect(p1).not.toContain('Do Not Track')
-    expect(p1).not.toContain('DNT')
-    expect(p1).toBe('We use Pulse to understand how visitors use our site. Pulse does not use cookies.')
-  })
-
-  it('never mentions Global Privacy Control — GPC has no policy sentence here', () => {
-    const text = generatePrivacySnippet({ ...base, respect_gpc: false })
-    expect(text).not.toMatch(/Global Privacy Control|GPC/)
+  it('never mentions Global Privacy Control', () => {
+    expect(generatePrivacySnippet(base)).not.toMatch(/Global Privacy Control|GPC/)
   })
 })
 

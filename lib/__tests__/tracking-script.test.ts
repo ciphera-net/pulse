@@ -84,13 +84,12 @@ describe("the site's key in the tag", () => {
 })
 
 describe("the site's settings the pages edit", () => {
-  it('a site with nothing stored: every feature on, interactions off, both signals respected', () => {
+  // * The Do Not Track and Global Privacy Control choices left on 05-12-2026: every site counts those browsers.
+  it('a site with nothing stored: every feature on, interactions off', () => {
     expect(choicesFrom(undefined)).toEqual({
       features: { scroll: true, outbound: true, downloads: true },
       interactions: false,
       kinds: { clicks: true, copy: true, forms: true },
-      respectDnt: true,
-      respectGpc: true,
     })
   })
 

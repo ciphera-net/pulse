@@ -77,8 +77,6 @@ function mount(scriptFeatures: Record<string, unknown>, siteKey?: string) {
       site_key: siteKey,
       timezone: 'Europe/Brussels',
       script_features: scriptFeatures,
-      respect_dnt: true,
-      respect_gpc: true,
       show_referrer_domains: false,
     },
     error: undefined,
@@ -105,7 +103,7 @@ describe('Settings → General without the version lock', () => {
     mount({ sri: true })
     // Non-vacuous: the section's other switches are on screen.
     expect(screen.getByRole('switch', { name: 'Scroll depth' })).toBeTruthy()
-    expect(screen.getByRole('switch', { name: 'Respect Do Not Track' })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'File downloads' })).toBeTruthy()
     expect(screen.queryByText(/Lock the script/i)).toBeNull()
     expect(screen.queryByText(/Subresource Integrity/i)).toBeNull()
   })
@@ -131,6 +129,27 @@ describe('Settings → General without the version lock', () => {
     const sent = await saveAfterTurningOffScrollDepth()
     expect(Object.keys(sent.script_features)).not.toContain('sri')
     expect(sent.script_features.scroll).toBe(false)
+  })
+})
+
+// The Do Not Track and Global Privacy Control switches were removed on 05-12-2026 (tracker v1.13.0): every site counts
+// those browsers like any other, so the page offers neither switch and its save names neither field.
+describe('Settings → General without the privacy-signal switches', () => {
+  it('offers no Do Not Track or Global Privacy Control switch', () => {
+    mount({})
+    // Non-vacuous: the section's other switches are on screen.
+    expect(screen.getByRole('switch', { name: 'Outbound links' })).toBeTruthy()
+    expect(screen.queryByText(/Do Not Track/i)).toBeNull()
+    expect(screen.queryByText(/Global Privacy Control/i)).toBeNull()
+  })
+
+  it('saves neither respect_dnt nor respect_gpc', async () => {
+    mount({})
+    await saveAfterTurningOffScrollDepth()
+    const payload = updateSite.mock.calls[0][1] as Record<string, unknown>
+    expect(payload.script_features).toBeTruthy()
+    expect(Object.keys(payload)).not.toContain('respect_dnt')
+    expect(Object.keys(payload)).not.toContain('respect_gpc')
   })
 })
 

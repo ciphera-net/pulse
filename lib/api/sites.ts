@@ -116,11 +116,6 @@ export interface Site {
   // carry it. Do not read it for display, and do not send it in an update (the Privacy tab
   // no longer does; if sent, it must still be one of -1, 0, 1, 7, 30).
   identity_window_days?: number
-  // Privacy-signal toggles (PULSE-164): honour the browser's Do Not Track /
-  // Global Privacy Control headers. Both default true server-side; undefined
-  // here means the server hasn't sent them yet — treat as true, never false.
-  respect_dnt?: boolean
-  respect_gpc?: boolean
   // Referrer-domain display (PULSE-171): render a referrer row that IS a
   // hostname as that hostname instead of its brand name. DISPLAY ONLY —
   // nothing collected or stored changes. Default false server-side;
@@ -246,10 +241,6 @@ export interface UpdateSiteRequest {
   // carry it. Do not read it for display, and do not send it in an update (the Privacy tab
   // no longer does; if sent, it must still be one of -1, 0, 1, 7, 30).
   identity_window_days?: number
-  // Privacy-signal toggles — see the Site interface above. Omitted by any tab
-  // that does not own them so it never resets the stored value.
-  respect_dnt?: boolean
-  respect_gpc?: boolean
   // Referrer-domain display — see the Site interface above. A POINTER on the
   // backend: omitted by any tab that does not own it so it never resets the
   // stored value.

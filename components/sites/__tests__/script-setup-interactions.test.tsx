@@ -33,7 +33,7 @@ describe('interaction capture rows', () => {
     expect(screen.getByText('Interaction capture')).toBeTruthy()
     // A surviving sibling proves the panel is expanded, so the absences below
     // are about the rows rather than about a collapsed panel.
-    expect(screen.getByText('Respect Do Not Track')).toBeTruthy()
+    expect(screen.getByText('File downloads')).toBeTruthy()
     for (const k of ['Clicks', 'Copies', 'Form submits']) {
       expect(screen.queryByText(k), `${k} must be hidden while the parent is off`).toBeNull()
     }

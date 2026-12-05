@@ -9,8 +9,9 @@ import { JSDOM } from 'jsdom'
  * `data-site-key` on the tag, or `site-key` in window.pulseConfig, is sent as `site` in every event: the
  * pageview, a custom event, the script's own outbound-link event. A tag without a key sends
  * exactly what it sent before: the field is left out of the JSON, not sent empty. The engagement
- * report names an event id and never carries the key, and the settings request of a browser that
- * sends a privacy signal still asks by domain.
+ * report names an event id and never carries the key. Since v1.13.0 a browser that sends Global
+ * Privacy Control is counted like any other, its pageview with the key, and one that sends Do Not
+ * Track sends nothing at all.
  *
  * The key is the site's second name. The server reads it only when the domain alone names no site
  * that admits the page; it names a site, never a visitor, and it is no secret.
@@ -50,7 +51,7 @@ function newWindow() {
       return { json: async () => ({ status: 'queued', id: `evt-${nextId++}`, c: {} }) }
     }
     if (url.endsWith('/api/v1/engagement')) beacons.push(body)
-    return { json: async () => ({ respect_dnt: false, respect_gpc: false }) }
+    return { json: async () => ({}) }
   })
 }
 
@@ -183,16 +184,22 @@ describe('a tag without a key', () => {
   })
 })
 
-describe('the settings request of a browser that sends a privacy signal', () => {
-  it('still asks by domain, with or without a key on the tag', async () => {
+describe('a browser that sends a privacy signal (v1.13.0)', () => {
+  it('Global Privacy Control: its pageview carries the key at once, and it asks for no settings', async () => {
+    Object.defineProperty(win.navigator, 'globalPrivacyControl', { configurable: true, value: true })
+    installScript({ 'data-site-key': KEY })
+    await flush(0)
+
+    expect(asked.filter((u) => u.includes('/api/v1/script-settings/'))).toEqual([])
+    expect(events).toHaveLength(1)
+    expect(events[0].site).toBe(KEY)
+  })
+
+  it('Do Not Track: nothing is sent, key or no key', async () => {
     Object.defineProperty(win.navigator, 'doNotTrack', { configurable: true, value: '1' })
     installScript({ 'data-site-key': KEY })
     await flush(0)
 
-    const settings = asked.filter((u) => u.includes('/api/v1/script-settings/'))
-    expect(settings).toEqual(['http://api.invalid/api/v1/script-settings/smoke-test.invalid'])
-    // * The site counts these browsers (the answer above), so the pageview follows, with the key.
-    expect(events).toHaveLength(1)
-    expect(events[0].site).toBe(KEY)
+    expect(asked).toEqual([])
   })
 })

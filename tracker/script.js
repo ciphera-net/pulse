@@ -18,6 +18,13 @@
  * what it never records. If you are auditing what Pulse collects, read both files — this one
  * is not the whole story once interactions are on.
  *
+ * v1.13.0 (05-12-2026): the two privacy signals follow one rule on every site, and no setting
+ * changes it. A browser that sends Do Not Track is never counted and sends nothing at all; one that
+ * sends Global Privacy Control is counted like any other. So no browser asks for the site's
+ * settings before its first pageview any more: every browser learns them from that pageview's
+ * answer. The server applies the same rule to older copies of this script.
+ * Audit: Pulse/docs/audits/05-12-2026-dnt-gpc-switches.md
+ *
  * v1.12.0 (03-12-2026): an event carries the site's key when the tag has one (data-site-key, or
  * `site-key` in window.pulseConfig). It is the site's second name: Pulse reads it only when the
  * domain alone names no site that admits the page, so a tag keeps counting when its site's
@@ -152,10 +159,10 @@
 
   const apiUrl = attr('api') || 'https://pulse-api.ciphera.net';
 
-  // * The site's settings (v1.9.0): scroll, outbound, downloads, interactions and its three kinds,
-  // * and whether the site counts browsers that send a privacy signal. Held in this variable only,
-  // * never in storage. Every pageview's answer carries them (`c`, settings() below); until the
-  // * first answer arrives the defaults apply, and the server enforces the settings either way.
+  // * The site's settings (v1.9.0): scroll, outbound, downloads, interactions and its three kinds.
+  // * Held in this variable only, never in storage. Every pageview's answer carries them (`c`,
+  // * settings() below); until the first answer arrives the defaults apply, and the server
+  // * enforces the settings either way.
   var cfg = {};
 
   // * The owner's own-visits link, then their opt-out flag, then everything else (run).
@@ -184,31 +191,17 @@
     run();
   }
 
-  // * Privacy signals: HONOURED unless the SITE'S SETTINGS count them (v1.9.0; until then a
-  // * data-ignore-dnt / data-ignore-gpc flag on the tag). Two switches on purpose: DNT has no legal
-  // * force anywhere, while GPC is an opt-out signal under the CCPA, and counting one must never
-  // * count the other.
-  // *
-  // * A browser sending either cannot send a pageview to find out whether the site counts it. It
-  // * asks for the site's settings first, with the domain alone (no page, no title, no referrer;
-  // * the server stores nothing), and sends nothing more unless the site counts it. A failed request
-  // * (blocked, offline, an error) respects the signal. Not counted, storage stays untouched (as
-  // * before 1.8.0), and the owner who opened a link is told why. begin() runs outside the failure
-  // * handler, so a fault after a successful answer is never mistaken for a respected signal.
+  // * Privacy signals (v1.13.0): one rule on every site, which no setting changes. A browser that sends
+  // * Do Not Track is never counted: it sends nothing, storage stays untouched, and the owner who opened
+  // * a link is told why. A 2023 Berlin judgment held the signal to be a valid objection under Art. 21(5)
+  // * GDPR. A browser that sends Global Privacy Control is counted like any other, so it is not read: in
+  // * California and other US states it opts out of the sale or sharing of personal data, and Pulse does
+  // * neither. Until 1.13.0 both were the site's settings, which such a browser asked the server for
+  // * before anything else; the server still answers older copies of this script with the same rule.
   // * 1.9.0 dropped two dead spellings: navigator.msDoNotTrack (IE 9 and 10, which cannot parse this
   // * script) and doNotTrack 'yes' (Firefox 31 and older, which has no fetch and so sends nothing).
-  var dnt = navigator.doNotTrack === '1';
-  var gpc = navigator.globalPrivacyControl === true;
-  if (dnt || gpc) {
-    fetch(apiUrl + '/api/v1/script-settings/' + domain, { referrerPolicy: 'no-referrer' })
-      .then(r => r.json())
-      .then(s => {
-        if ((dnt && s.respect_dnt !== false) || (gpc && s.respect_gpc !== false)) throw 0;
-        cfg = s;
-      })
-      .then(begin, () => {
-        if (askedIgnore) load('script.note.js', 'signal');
-      });
+  if (navigator.doNotTrack === '1') {
+    if (askedIgnore) load('script.note.js', 'signal');
   } else {
     begin();
   }

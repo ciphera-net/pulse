@@ -38,29 +38,21 @@ export interface ScriptChoices {
   /** Interactions capture (clicks, copies and forms): off unless a site opted in. */
   interactions: boolean
   kinds: Record<InteractionKey, boolean>
-  /** Positive polarity: on means the browser's signal is respected, off counts those browsers. */
-  respectDnt: boolean
-  respectGpc: boolean
 }
 
 /**
  * A site's stored choices, with today's defaults for anything unset: the three features and the three kinds on, the
- * companion off, both privacy signals respected. `undefined` signals mean the server has not sent them yet, which is
- * respecting (true), never false. Keys this builder does not know (`sri`, `storage`, `ttl`) are ignored.
+ * companion off. Keys this builder does not know (`sri`, `storage`, `ttl`) are ignored. The two privacy-signal switches
+ * (Do Not Track, Global Privacy Control) were removed on 05-12-2026: every site leaves out browsers that send Do Not
+ * Track and counts those that send Global Privacy Control, and no setting changes that.
  */
-export function choicesFrom(
-  sf: Record<string, unknown> | null | undefined,
-  respectDnt?: boolean,
-  respectGpc?: boolean,
-): ScriptChoices {
+export function choicesFrom(sf: Record<string, unknown> | null | undefined): ScriptChoices {
   const s = sf ?? {}
   const on = (k: string, d: boolean) => (s[k] != null ? Boolean(s[k]) : d)
   return {
     features: { scroll: on('scroll', true), outbound: on('outbound', true), downloads: on('downloads', true) },
     interactions: on('interactions', false),
     kinds: { clicks: on('clicks', true), copy: on('copy', true), forms: on('forms', true) },
-    respectDnt: respectDnt ?? true,
-    respectGpc: respectGpc ?? true,
   }
 }
 
