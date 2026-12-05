@@ -17,9 +17,10 @@ import { JSDOM } from 'jsdom'
 
 const SCRIPT = readFileSync(join(__dirname, '..', 'tracker/script.js'), 'utf8')
 
+// * The answer still carries respect_dnt / respect_gpc for scripts older than 1.13.0, always false since 05-12-2026.
 const defaults = {
   scroll: true, outbound: true, downloads: true, interactions: false,
-  clicks: true, copy: true, forms: true, respect_dnt: true, respect_gpc: true,
+  clicks: true, copy: true, forms: true, respect_dnt: false, respect_gpc: false,
 }
 
 let dom: JSDOM

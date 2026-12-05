@@ -36,30 +36,19 @@ describe('generatePrivacySnippet — the visitor sentence (one-day identity)', (
 })
 
 /**
- * PULSE-164: the DNT sentence is a factual claim about the site's OWN
- * respect_dnt setting, not boilerplate — it must say nothing false.
+ * PULSE-164 gave a site that left out Do Not Track browsers the sentence "We respect Do Not Track (DNT) browser
+ * settings." Every site counts those browsers since 05-12-2026, so the snippet names neither signal: the sentence
+ * would be false for every site.
  */
-describe('generatePrivacySnippet — the Do Not Track sentence', () => {
-  it('includes it when the payload does not carry respect_dnt (undefined -> true)', () => {
+describe('generatePrivacySnippet — no privacy-signal sentence', () => {
+  it('says nothing about Do Not Track or Global Privacy Control', () => {
+    const text = generatePrivacySnippet(base)
+    expect(text).not.toMatch(/Do Not Track|DNT|Global Privacy Control|GPC/)
+  })
+
+  it('opens with the two sentences that hold for every site, and nothing in place of the old one', () => {
     const [p1] = generatePrivacySnippet(base).split('\n\n')
-    expect(p1).toContain('We respect Do Not Track (DNT) browser settings.')
-  })
-
-  it('includes it when respect_dnt is explicitly true', () => {
-    const [p1] = generatePrivacySnippet({ ...base, respect_dnt: true }).split('\n\n')
-    expect(p1).toContain('We respect Do Not Track (DNT) browser settings.')
-  })
-
-  it('omits it entirely when respect_dnt is false — no new copy in its place', () => {
-    const [p1] = generatePrivacySnippet({ ...base, respect_dnt: false }).split('\n\n')
-    expect(p1).not.toContain('Do Not Track')
-    expect(p1).not.toContain('DNT')
     expect(p1).toBe('We use Pulse to understand how visitors use our site. Pulse does not use cookies.')
-  })
-
-  it('never mentions Global Privacy Control — GPC has no policy sentence here', () => {
-    const text = generatePrivacySnippet({ ...base, respect_gpc: false })
-    expect(text).not.toMatch(/Global Privacy Control|GPC/)
   })
 })
 

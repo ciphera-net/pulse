@@ -83,32 +83,8 @@ const DEFAULT_FEATURES: Record<FeatureKey, boolean> = {
   downloads: true,
 }
 
-/**
- * The two privacy-signal toggles (PULSE-164) — Do Not Track and Global Privacy
- * Control. POSITIVE polarity, opposite FEATURES: ON means Pulse keeps
- * respecting the browser's signal (the default, so a DNT/GPC visitor is not
- * counted); OFF means "count them anyway". Saved as the site's respect_dnt /
- * respect_gpc, which the script reads from the server (tracker v1.9.0).
- *
- * Kept as its OWN small list and state, never folded into FEATURES: FEATURES'
- * rows mean "stop tracking this" when off, these mean "start counting despite
- * the browser's opt-out signal" when off — two different promises that must
- * not share one list's meaning.
- */
-const PRIVACY_SIGNALS = [
-  {
-    key: 'respect_dnt',
-    label: 'Respect Do Not Track',
-    description: 'Browsers that send Do Not Track are not counted. Turn off to count them.',
-  },
-  {
-    key: 'respect_gpc',
-    label: 'Respect Global Privacy Control',
-    description: 'Browsers that send Global Privacy Control are not counted. GPC is a legal opt-out signal in California and other US states. Turn off to count them.',
-  },
-] as const
-
-type PrivacySignalKey = (typeof PRIVACY_SIGNALS)[number]['key']
+// * The Do Not Track and Global Privacy Control switches (PULSE-164) were removed on 05-12-2026: every site counts
+// * those browsers like any other (tracker v1.13.0), so this block has no privacy-signal rows.
 
 export interface ScriptSetupBlockSite {
   domain: string
@@ -118,12 +94,6 @@ export interface ScriptSetupBlockSite {
   name?: string
   script_features?: Record<string, unknown>
   detected_framework?: string | null
-  /** Undefined means the server hasn't sent it yet — treat as true (the
-   *  default), never false. */
-  respect_dnt?: boolean
-  /** Undefined means the server hasn't sent it yet — treat as true (the
-   *  default), never false. */
-  respect_gpc?: boolean
 }
 
 interface ScriptSetupBlockProps {
@@ -136,10 +106,6 @@ interface ScriptSetupBlockProps {
   onScriptCopy?: () => void
   /** Called when features change so the parent can save to backend. */
   onFeaturesChange?: (features: Record<string, unknown>) => void
-  /** Called when the Do Not Track / Global Privacy Control toggles change, so
-   *  the parent can save the site's respect_dnt / respect_gpc columns — these
-   *  are their own top-level fields, never part of script_features. */
-  onPrivacySignalsChange?: (signals: { respect_dnt: boolean; respect_gpc: boolean }) => void
   /** Called after the platform has been persisted, so the parent can revalidate. */
   onFrameworkPersisted?: () => void
   /** Called with the integration's id on every platform pick, saved or not (the setup install step counts it). */
@@ -165,7 +131,6 @@ export default function ScriptSetupBlock({
   siteId,
   onScriptCopy,
   onFeaturesChange,
-  onPrivacySignalsChange,
   onFrameworkPersisted,
   onPlatformPick,
   showFrameworkPicker = true,
@@ -185,12 +150,6 @@ export default function ScriptSetupBlock({
     clicks: sf.clicks != null ? Boolean(sf.clicks) : DEFAULT_INTERACTIONS.clicks,
     copy: sf.copy != null ? Boolean(sf.copy) : DEFAULT_INTERACTIONS.copy,
     forms: sf.forms != null ? Boolean(sf.forms) : DEFAULT_INTERACTIONS.forms,
-  })
-  // Do Not Track / Global Privacy Control — their own state, own defaults
-  // (undefined ⇒ respecting, i.e. true), never merged with `features` above.
-  const [privacySignals, setPrivacySignals] = useState<Record<PrivacySignalKey, boolean>>({
-    respect_dnt: site.respect_dnt ?? true,
-    respect_gpc: site.respect_gpc ?? true,
   })
   const [framework, setFramework] = useState(site.detected_framework ?? '')
   const [cspCopied, setCspCopied] = useState(false)
@@ -267,14 +226,6 @@ export default function ScriptSetupBlock({
     setKinds((prev) => {
       const next = { ...prev, [key]: !prev[key] }
       onFeaturesChange?.({ ...features, interactions, ...next })
-      return next
-    })
-  }
-
-  const togglePrivacySignal = (key: PrivacySignalKey) => {
-    setPrivacySignals((prev) => {
-      const next = { ...prev, [key]: !prev[key] }
-      onPrivacySignalsChange?.(next)
       return next
     })
   }
@@ -490,18 +441,6 @@ export default function ScriptSetupBlock({
                   control={<Toggle checked={kinds[k.key]} onChange={() => toggleKind(k.key)} disabled={disabled} />}
                 />
               ))}
-
-            {/* Privacy signals (PULSE-164) — own small list, own polarity;
-                deliberately last, and deliberately not merged with FEATURES
-                above. */}
-            {PRIVACY_SIGNALS.map((p) => (
-              <PanelRow
-                key={p.key}
-                label={p.label}
-                caption={p.description}
-                control={<Toggle checked={privacySignals[p.key]} onChange={() => togglePrivacySignal(p.key)} disabled={disabled} />}
-              />
-            ))}
           </PanelRows>
         )}
       </div>

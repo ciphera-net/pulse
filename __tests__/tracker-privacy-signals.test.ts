@@ -4,36 +4,34 @@ import { join } from 'node:path'
 import { JSDOM } from 'jsdom'
 
 /**
- * Behavioural contract of the privacy signals (script v1.9.0; before it, v1.6.0's tag switches).
+ * Behavioural contract of the privacy signals since script v1.13.0 (05-12-2026).
  *
- * A browser sending Do Not Track or Global Privacy Control is HONOURED unless the SITE'S
- * SETTINGS count it. It cannot send a pageview to find out, so it asks for the site's settings
- * first (GET /api/v1/script-settings/<domain>, no body, no referrer) and sends nothing more
- * unless they count it. Any failure respects the signal. The two signals are independent: DNT
- * has no legal force, GPC is a CCPA opt-out signal. The tag's old data-ignore-dnt /
- * data-ignore-gpc switches (and ignoreDnt / ignoreGpc in window.pulseConfig) are ignored.
- * Design: Pulse/docs/plans/14-11-2026-one-tag-settings-from-server-design.md
+ * A browser sending Do Not Track or Global Privacy Control is counted like any other: the script reads neither
+ * signal, sends the pageview straight away and never asks for the site's settings first. Every site counts these
+ * browsers; the two switches that left them out (respect_dnt / respect_gpc, v1.9.0 to v1.12.0) are gone, and the
+ * server's settings answer says to count them for older copies of the script. Automation still sends nothing, and a
+ * site owner's own opt-out flag still stops their own browser.
+ * Audit: Pulse/docs/audits/05-12-2026-dnt-gpc-switches.md
  *
- * These run the REAL script in a fresh jsdom window per test and record every request it
- * actually makes, so a switch wired to the wrong signal fails here.
+ * These run the REAL script in a fresh jsdom window per test and record every request it actually makes.
  */
 
 const ROOT = join(__dirname, '..')
 const SCRIPT = readFileSync(join(ROOT, 'tracker/script.js'), 'utf8')
-const SETTINGS_URL = 'http://api.invalid/api/v1/script-settings/smoke-test.invalid'
+const BUILT = readFileSync(join(ROOT, 'public/script.js'), 'utf8')
 
 let dom: JSDOM
 let win: any
 let doc: Document
 let sent: any[] = []
-/** What GET /script-settings answers: a settings object, an error body, or a network failure. */
-let settingsAnswer: Record<string, unknown> | 'reject'
+/** The settings each pageview's answer carries (`c`). */
+let answerSettings: Record<string, unknown>
 
 type Signals = { dnt?: string; gpc?: boolean; webdriver?: boolean }
 
 const defaults = {
   scroll: true, outbound: true, downloads: true, interactions: false,
-  clicks: true, copy: true, forms: true, respect_dnt: true, respect_gpc: true,
+  clicks: true, copy: true, forms: true, respect_dnt: false, respect_gpc: false,
 }
 
 function newWindow(signals: Signals, url = 'http://smoke-test.invalid/') {
@@ -51,12 +49,8 @@ function newWindow(signals: Signals, url = 'http://smoke-test.invalid/') {
   win.Date = globalThis.Date
   win.fetch = vi.fn(async (u: string, init: any) => {
     sent.push({ url: u, init, body: init?.body ? JSON.parse(init.body) : null })
-    if (u.includes('/api/v1/script-settings/')) {
-      if (settingsAnswer === 'reject') throw new TypeError('Failed to fetch')
-      const answer = settingsAnswer
-      return { json: async () => answer }
-    }
-    return { json: async () => ({ status: 'queued', id: 'evt-1', c: defaults }) }
+    const c = answerSettings
+    return { json: async () => ({ status: 'queued', id: 'evt-1', c }) }
   })
   win.Blob = class CapturedBlob {
     parts: any[]
@@ -86,18 +80,12 @@ async function flush(ms = 0) {
 
 const pageviews = () => sent.filter((r) => r.url.endsWith('/api/v1/events') && r.body && !r.body.name)
 const settingsRequests = () => sent.filter((r) => r.url.includes('/api/v1/script-settings/'))
-/** Exactly one request was made, and it was the settings request, carrying nothing. */
-function onlyTheSettingsRequest() {
-  expect(sent.map((r) => r.url)).toEqual([SETTINGS_URL])
-  expect(sent[0].body).toBeNull()
-  expect(sent[0].init?.method ?? 'GET').toBe('GET')
-}
 
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.setSystemTime(new Date('2026-11-14T15:00:00Z'))
+  vi.setSystemTime(new Date('2026-12-05T15:00:00Z'))
   sent = []
-  settingsAnswer = defaults
+  answerSettings = defaults
 })
 
 afterEach(() => {
@@ -107,163 +95,87 @@ afterEach(() => {
   } catch {}
 })
 
-describe('a browser sending no signal', () => {
-  it('is tracked, and never asks for the settings', async () => {
+describe('a browser sending a privacy signal is counted like any other (v1.13.0)', () => {
+  const cases: [string, Signals][] = [
+    ['no signal', {}],
+    ['Do Not Track', { dnt: '1' }],
+    ['Global Privacy Control', { gpc: true }],
+    ['both', { dnt: '1', gpc: true }],
+  ]
+  for (const [name, signals] of cases) {
+    it(`${name}: one pageview at once, and no settings request`, async () => {
+      newWindow(signals)
+      installScript()
+      await flush()
+      expect(pageviews()).toHaveLength(1)
+      expect(pageviews()[0].url).toBe('http://api.invalid/api/v1/events')
+      expect(settingsRequests()).toHaveLength(0)
+    })
+  }
+
+  it('the pageview of a browser sending both carries the same fields as one sending neither', async () => {
     newWindow({})
     installScript()
     await flush()
+    const plain = Object.keys(pageviews()[0].body).sort()
+    dom.window.close()
+    sent = []
+    newWindow({ dnt: '1', gpc: true })
+    installScript()
+    await flush()
+    expect(Object.keys(pageviews()[0].body).sort()).toEqual(plain)
+  })
+
+  it('an answer from a server that still says to respect the signals changes nothing', async () => {
+    // * An older server answered respect_dnt / respect_gpc true for most sites. The script reads neither key, so a
+    // * later navigation in the same page is still sent.
+    answerSettings = { ...defaults, respect_dnt: true, respect_gpc: true }
+    newWindow({ dnt: '1', gpc: true })
+    installScript()
+    await flush()
+    win.history.pushState({}, '', '/pricing')
+    await flush(1_000)
+    expect(pageviews().map((r) => r.body.url)).toEqual(['http://smoke-test.invalid/', 'http://smoke-test.invalid/pricing'])
+    expect(settingsRequests()).toHaveLength(0)
+  })
+
+  it('the tag’s old data-ignore-dnt / data-ignore-gpc and pulseConfig switches change nothing', async () => {
+    newWindow({ dnt: '1', gpc: true })
+    installScript({ 'data-ignore-dnt': '', 'data-ignore-gpc': 'true' }, { ignoreGpc: false, ignoreDnt: false })
+    await flush()
     expect(pageviews()).toHaveLength(1)
     expect(settingsRequests()).toHaveLength(0)
   })
-})
 
-describe('privacy signals are honoured unless the site counts them', () => {
-  it('Do Not Track asks for the settings and, on a site that respects it, sends nothing else', async () => {
-    newWindow({ dnt: '1' })
-    installScript()
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-
-  it('Global Privacy Control asks for the settings and, on a site that respects it, sends nothing else', async () => {
-    newWindow({ gpc: true })
-    installScript()
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-
-  it('the settings request sends no referrer and asks for no credentials', async () => {
-    newWindow({ dnt: '1' })
-    installScript()
-    await flush()
-    expect(settingsRequests()[0].init?.referrerPolicy).toBe('no-referrer')
-    expect(settingsRequests()[0].init?.credentials).toBeUndefined()
-  })
-
-  it('a site that counts Do Not Track browsers counts one', async () => {
-    settingsAnswer = { ...defaults, respect_dnt: false }
-    newWindow({ dnt: '1' })
-    installScript()
-    await flush()
-    expect(settingsRequests()).toHaveLength(1)
-    expect(pageviews()).toHaveLength(1)
-  })
-
-  it('a site that counts GPC browsers counts one', async () => {
-    settingsAnswer = { ...defaults, respect_gpc: false }
-    newWindow({ gpc: true })
-    installScript()
-    await flush()
-    expect(pageviews()).toHaveLength(1)
-  })
-
-  it('counting Do Not Track does NOT count a browser that also sends GPC', async () => {
-    settingsAnswer = { ...defaults, respect_dnt: false }
-    newWindow({ dnt: '1', gpc: true })
-    installScript()
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-
-  it('counting GPC does NOT count a browser that also sends Do Not Track', async () => {
-    settingsAnswer = { ...defaults, respect_gpc: false }
-    newWindow({ dnt: '1', gpc: true })
-    installScript()
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-
-  it('a site that counts both counts a browser sending both', async () => {
-    settingsAnswer = { ...defaults, respect_dnt: false, respect_gpc: false }
-    newWindow({ dnt: '1', gpc: true })
-    installScript()
-    await flush()
-    expect(pageviews()).toHaveLength(1)
-  })
-
-  it('doNotTrack "0" or "unspecified" is not the signal', async () => {
-    newWindow({ dnt: 'unspecified' })
-    installScript()
-    await flush()
-    expect(settingsRequests()).toHaveLength(0)
-    expect(pageviews()).toHaveLength(1)
+  it('the served script reads neither signal and never asks for the settings', () => {
+    // * The source's comments may name what earlier versions did, so only its code lines are checked (every comment
+    // * in it sits on its own line, `// *` or ` *`); the built file has no comments at all.
+    const sourceCode = SCRIPT.split('\n')
+      .filter((l) => !/^\s*(\/\/|\/\*|\*)/.test(l))
+      .join('\n')
+    for (const s of [sourceCode, BUILT]) {
+      expect(s).not.toContain('navigator.doNotTrack')
+      expect(s).not.toContain('globalPrivacyControl')
+      expect(s).not.toContain('script-settings')
+      expect(s).not.toContain('respect_dnt')
+      expect(s).not.toContain('respect_gpc')
+    }
   })
 })
 
-describe('any failure respects the signal', () => {
-  it('a failed settings request sends nothing else', async () => {
-    settingsAnswer = 'reject'
-    newWindow({ gpc: true })
-    installScript()
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-
-  it('an error answer (the 503 body) sends nothing else', async () => {
-    settingsAnswer = { error: 'Settings unavailable' }
-    newWindow({ dnt: '1' })
-    installScript()
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-
-  it('only an explicit false counts: a missing or truthy-looking value respects the signal', async () => {
-    settingsAnswer = { ...defaults, respect_dnt: 'false' }
-    newWindow({ dnt: '1' })
-    installScript()
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-})
-
-describe('the tag no longer decides', () => {
-  it('data-ignore-dnt / data-ignore-gpc on the tag are ignored', async () => {
-    newWindow({ dnt: '1', gpc: true })
-    installScript({ 'data-ignore-dnt': '', 'data-ignore-gpc': 'true' })
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-
-  it('ignoreDnt / ignoreGpc in window.pulseConfig are ignored', async () => {
-    newWindow({ dnt: '1', gpc: true })
-    installScript({}, { ignoreGpc: true, ignoreDnt: true })
-    await flush(60_000)
-    onlyTheSettingsRequest()
-  })
-
-  it('the domain and API address still come from the tag or window.pulseConfig', async () => {
-    newWindow({ dnt: '1' })
-    win.pulseConfig = { domain: 'smoke-test.invalid', api: 'http://api.invalid' }
-    const tag = doc.createElement('script')
-    doc.head.appendChild(tag)
-    win.eval(SCRIPT)
-    await flush()
-    expect(settingsRequests().map((r) => r.url)).toEqual([SETTINGS_URL])
-  })
-})
-
-describe('the other exits', () => {
-  it('automation (navigator.webdriver) asks for nothing at all, even on a site that counts signals', async () => {
-    settingsAnswer = { ...defaults, respect_dnt: false, respect_gpc: false }
+describe('the exits that stay', () => {
+  it('automation (navigator.webdriver) sends nothing at all, whatever signal it sends', async () => {
     newWindow({ webdriver: true, gpc: true, dnt: '1' })
     installScript()
     await flush(60_000)
     expect(sent).toHaveLength(0)
   })
 
-  it('a respected signal leaves ?pulse-ignore storage untouched, as it always did', async () => {
-    newWindow({ gpc: true }, 'http://smoke-test.invalid/?pulse-ignore')
-    installScript()
-    await flush()
-    expect(win.localStorage.getItem('pulse_ignore')).toBeNull()
-  })
-
-  it('a counted signal goes on to honour the owner’s own opt-out flag', async () => {
-    settingsAnswer = { ...defaults, respect_gpc: false }
-    newWindow({ gpc: true })
+  it('a browser sending a signal still honours the owner’s own opt-out flag', async () => {
+    newWindow({ gpc: true, dnt: '1' })
     win.localStorage.setItem('pulse_ignore', 'true')
     installScript()
     await flush(60_000)
-    onlyTheSettingsRequest()
+    expect(sent).toHaveLength(0)
   })
 })

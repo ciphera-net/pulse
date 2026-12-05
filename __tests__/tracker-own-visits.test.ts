@@ -180,21 +180,22 @@ describe('nothing fails silently', () => {
     expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['off'])
   })
 
-  it('a browser sending Global Privacy Control is told why, and its storage stays untouched', async () => {
+  it('a browser sending Global Privacy Control is treated like any other: the flag is set and the note says so', async () => {
+    // * Since 1.13.0 the script reads no privacy signal. Until then such a browser asked for the site's settings
+    // * first, left the flag alone and got the `signal` note.
     newWindow('?pulse-ignore=on', { gpc: true })
     installScript()
     await flush(60_000)
-    expect(flag()).toBeNull()
-    // * Since 1.9.0 it asks for the site's settings (the domain alone), and nothing else.
-    expect(sent.map((r) => r.url)).toEqual(['http://api.invalid/api/v1/script-settings/owner-site.invalid'])
-    expect(sent[0].body).toBeNull()
-    expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['signal'])
+    expect(flag()).toBe('true')
+    expect(sent).toHaveLength(0)
+    expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['on'])
   })
 
-  it('a GPC browser opening the site plainly is asked for no note', async () => {
+  it('a GPC browser opening the site plainly is counted and asked for no note', async () => {
     newWindow('', { gpc: true })
     installScript()
     await flush(60_000)
+    expect(pageviews()).toHaveLength(1)
     expect(notes()).toHaveLength(0)
   })
 })
@@ -289,14 +290,15 @@ describe('a page whose CSP enforces Trusted Types (1.8.1)', () => {
     expect(notes().map((n) => [n.getAttribute('data-note'), n.src])).toEqual([['on', 'https://js.ciphera.net/script.note.js']])
   })
 
-  it('a browser sending a privacy signal is still told why', async () => {
+  it('a browser sending a privacy signal gets the same note as any other', async () => {
     newWindow('?pulse-ignore=on', { gpc: true })
     enforceTrustedTypes()
     installScript()
     await flush(60_000)
-    // * Since 1.9.0 it asks for the site's settings (the domain alone), and nothing else.
-    expect(sent.map((r) => r.url)).toEqual(['http://api.invalid/api/v1/script-settings/owner-site.invalid'])
-    expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['signal'])
+    // * Since 1.13.0 the script reads no privacy signal, so it asks for no settings and sets the flag.
+    expect(sent).toHaveLength(0)
+    expect(flag()).toBe('true')
+    expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['on'])
   })
 
   it('the policy can return nothing but the note it was made for', async () => {

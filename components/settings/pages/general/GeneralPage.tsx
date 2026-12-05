@@ -25,8 +25,9 @@ import { TrackingScriptSection } from './TrackingScriptSection'
  * today's Site General, the health half of Monitoring and Bot & Spam's numbers (R2, R3). Drawn with the kit (R5, R6,
  * R8), in the copy deck's words (§3); approved drawing: the mock branch's GeneralMock and DangerDialogsMock.
  *
- * One save for what the page edits (name, timezone, the script's choices, the two privacy signals, referrers); a
- * platform pick, a reset and a delete act at once, as before.
+ * One save for what the page edits (name, timezone, the script's choices, referrers); a platform pick, a reset and a
+ * delete act at once, as before. The Do Not Track and Global Privacy Control switches were removed on 05-12-2026: every
+ * site counts those browsers like any other.
  */
 
 const MAX_NAME = 100
@@ -68,7 +69,7 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
     const d: Draft = {
       name: site.name || '',
       timezone: site.timezone || 'UTC',
-      choices: choicesFrom(site.script_features, site.respect_dnt, site.respect_gpc),
+      choices: choicesFrom(site.script_features),
       showReferrerDomains: site.show_referrer_domains ?? false,
     }
     setBaseline(d)
@@ -108,8 +109,6 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
         name: draft.name.trim(),
         timezone: draft.timezone,
         script_features: { ...(site.script_features || {}), ...featuresPayload(draft.choices) },
-        respect_dnt: draft.choices.respectDnt,
-        respect_gpc: draft.choices.respectGpc,
         show_referrer_domains: draft.showReferrerDomains,
       })
     } catch (err) {
@@ -217,16 +216,6 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
               />
             </>
           )}
-          <KitRow
-            label="Respect Do Not Track"
-            caption="Visitors whose browser asks not to be tracked are left out of your stats."
-            control={toggle(c.respectDnt, () => setChoices((x) => ({ ...x, respectDnt: !x.respectDnt })), 'Respect Do Not Track')}
-          />
-          <KitRow
-            label="Respect Global Privacy Control"
-            caption="Visitors whose browser sends this opt-out are left out of your stats. It is a legal signal in California and other US states."
-            control={toggle(c.respectGpc, () => setChoices((x) => ({ ...x, respectGpc: !x.respectGpc })), 'Respect Global Privacy Control')}
-          />
         </KitRows>
       </KitSection>
 
