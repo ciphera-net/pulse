@@ -6,6 +6,7 @@ import { DURATION_BASE, EASE_APPLE } from '@/lib/motion'
 import { useSearchParams } from 'next/navigation'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import { useUrlDateRange, SEARCH_CONSOLE_MAX_DAYS } from '@/lib/hooks/useUrlDateRange'
+import type { Period } from '@/lib/hooks/periodUrl'
 import { fetchableRange } from '@/lib/dashboard/resolveRange'
 import { useQueryParamsWriter } from '@/lib/hooks/useQueryParamsWriter'
 import { MagnifyingGlass } from '@phosphor-icons/react'
@@ -24,6 +25,8 @@ import { SegmentedControl } from '@ciphera-net/facet'
 import { FAVICON_SERVICE_URL } from '@/lib/utils/favicon'
 import { METRIC_ORDER, METRIC_LABEL } from '@/components/search/searchMetrics'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
+import { useFeature } from '@/lib/features'
+import { SearchPageV2 } from '@/components/search/v2/SearchPageV2'
 
 // ---------------------------------------------------------------------------
 // Search: the instrument-panel layout. One range control (the picker), and the
@@ -67,6 +70,10 @@ function engineLabel(domain: string, text: string) {
   )
 }
 
+
+/** The views the rebuilt Search page cannot show: a search engine has no data for today or yesterday yet, nor by
+ * the hour (R190). */
+const SEARCH_UNAVAILABLE: readonly Period[] = ['today', 'yesterday', 'realtime', '30m', '1h', '6h', '24h']
 export default function SearchSurface() {
   const scope = useSiteScope()
   // Checked in this wrapper, before the page's hooks run, so an unserved scope reads nothing.
@@ -88,6 +95,8 @@ function SearchConsolePage() {
   const { data: gscStatus, error: gscStatusError, mutate: retryGscStatus } = useGSCStatus(siteId)
   const { data: bingStatus, error: bingStatusError, mutate: retryBingStatus } = useBingStatus(siteId)
   const connected = gscStatus?.connected
+  // The rebuilt page (beta new-search): null until /me answers, and nothing gated is drawn until then.
+  const newSearch = useFeature('new-search')
 
   // * Engine lives in the URL, so a Bing view survives a refresh and can be linked to. 'google' is the default and
   // * writes no param.
@@ -109,6 +118,10 @@ function SearchConsolePage() {
     window: dataWindow,
     maxDays: SEARCH_CONSOLE_MAX_DAYS,
     timezone: site?.timezone,
+    // The rebuilt page (beta new-search): a search engine reports days late, so a trailing row ends on the newest day
+    // it has (Last 7 days is seven days of data, as in Search Console), and the views it cannot show (today,
+    // yesterday, a live window: R190), carried in from the dashboard or remembered, are read as the last 7 days.
+    ...(newSearch ? { lateData: true, unavailable: SEARCH_UNAVAILABLE, fallback: '7' as const } : {}),
   })
   // Passed to the child panels too — their SWR keys null out on an empty date,
   // so they hold instead of fetching a range the user did not choose. All time travels
@@ -130,7 +143,7 @@ function SearchConsolePage() {
     isValidating: overviewValidating,
     error: overviewError,
     mutate: retryOverview,
-  } = useGSCOverview(siteId, fetchRange.start, fetchRange.end)
+  } = useGSCOverview(siteId, newSearch === false ? fetchRange.start : '', newSearch === false ? fetchRange.end : '')
 
   // Document title
   useEffect(() => {
@@ -207,6 +220,23 @@ function SearchConsolePage() {
   }
 
   // ─── Connected — main view ────────────────────────────────
+
+  if (newSearch === null) return <SearchSkeleton />
+  if (newSearch) {
+    return (
+      <SearchPageV2
+        siteId={siteId}
+        engine={engine}
+        setEngine={setEngine}
+        bingConnected={bingConnected && !!connected}
+        picker={picker}
+        range={fetchRange}
+        gscStatus={gscStatus}
+        mayWrite={mayWrite}
+        settingsHref={settingsHref}
+      />
+    )
+  }
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 pb-8">

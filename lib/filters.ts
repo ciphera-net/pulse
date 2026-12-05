@@ -41,6 +41,8 @@ export const DIMENSION_LABELS: Record<string, string> = {
   // The event filter's bare kind (below): keeps whole visitors, where event_name tests a row.
   event: 'Event',
   entry_path: 'Entry page',
+  // The Search page's own kind (beta new-search): a keyword people searched Google for. Scoped, like the entry page.
+  keyword: 'Keyword',
   // Not in the picker (DIMENSION_CATEGORIES) yet: a row of the Locations block sets these two, and without a label
   // its pill read "language is en-US" and "timezone is Europe/Brussels", the raw keys.
   language: 'Language',
@@ -61,7 +63,7 @@ export const OPERATORS = Object.keys(OPERATOR_LABELS) as DimensionFilter['operat
 // * — never offered by default. `entry_path` is the journeys API's own parameter
 // * (not a `filters=` dimension), so the dashboard and funnels pickers, which
 // * pass no allowlist, must not see it: their backend would 400 on it.
-export const SCOPED_DIMENSIONS: ReadonlySet<string> = new Set(['entry_path'])
+export const SCOPED_DIMENSIONS: ReadonlySet<string> = new Set(['entry_path', 'keyword'])
 
 // * Where a dimension takes fewer operators than the full set. The entry page
 // * is an exact path the API matches on — there is no "is not" or "contains".
@@ -84,6 +86,7 @@ export const DIMENSION_CATEGORIES = [
   { label: 'Device', dimensions: ['browser', 'os', 'device', 'screen_resolution'] },
   { label: 'Audience', dimensions: ['country', 'region', 'city'] },
   { label: 'Journey', dimensions: ['entry_path'] },
+  { label: 'Search', dimensions: ['keyword'] },
   { label: 'Events', dimensions: ['event_name'] },
 ] as const
 
