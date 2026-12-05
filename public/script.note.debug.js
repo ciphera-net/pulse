@@ -26,7 +26,6 @@
     on: ["Pulse won't count" + visits + ' in this browser.', false],
     off: ['Pulse counts' + visits + ' in this browser again.', true],
     refused: ["This browser didn't let Pulse save that, so" + visits + ' still count.', true],
-    // * Only a script older than 1.13.0 asks for this one, when its settings request failed.
     signal: ["This browser asks sites not to track it, so Pulse doesn't count it on " + host + '.', false]
   }[state];
   if (!said) return;

@@ -27,7 +27,7 @@ import { TrackingScriptSection } from './TrackingScriptSection'
  *
  * One save for what the page edits (name, timezone, the script's choices, referrers); a platform pick, a reset and a
  * delete act at once, as before. The Do Not Track and Global Privacy Control switches were removed on 05-12-2026: every
- * site counts those browsers like any other.
+ * site leaves out browsers that send Do Not Track and counts those that send Global Privacy Control.
  */
 
 const MAX_NAME = 100

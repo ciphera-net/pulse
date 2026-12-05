@@ -36,19 +36,25 @@ describe('generatePrivacySnippet — the visitor sentence (one-day identity)', (
 })
 
 /**
- * PULSE-164 gave a site that left out Do Not Track browsers the sentence "We respect Do Not Track (DNT) browser
- * settings." Every site counts those browsers since 05-12-2026, so the snippet names neither signal: the sentence
- * would be false for every site.
+ * Every site leaves out browsers that send Do Not Track since 05-12-2026, with no switch, so the DNT sentence is true
+ * of every site and every snippet carries it (until then it followed the site's own respect_dnt, PULSE-164). Global
+ * Privacy Control browsers are counted, so no sentence names that signal.
  */
-describe('generatePrivacySnippet — no privacy-signal sentence', () => {
-  it('says nothing about Do Not Track or Global Privacy Control', () => {
-    const text = generatePrivacySnippet(base)
-    expect(text).not.toMatch(/Do Not Track|DNT|Global Privacy Control|GPC/)
+describe('generatePrivacySnippet — the Do Not Track sentence', () => {
+  it('carries it for every site, in the first paragraph', () => {
+    const [p1] = generatePrivacySnippet(base).split('\n\n')
+    expect(p1).toBe(
+      'We use Pulse to understand how visitors use our site. Pulse does not use cookies. We respect Do Not Track (DNT) browser settings.',
+    )
   })
 
-  it('opens with the two sentences that hold for every site, and nothing in place of the old one', () => {
-    const [p1] = generatePrivacySnippet(base).split('\n\n')
-    expect(p1).toBe('We use Pulse to understand how visitors use our site. Pulse does not use cookies.')
+  it('carries it whatever an old payload still says about respect_dnt', () => {
+    const old = { ...base, respect_dnt: false } as Site
+    expect(generatePrivacySnippet(old)).toContain('We respect Do Not Track (DNT) browser settings.')
+  })
+
+  it('never mentions Global Privacy Control', () => {
+    expect(generatePrivacySnippet(base)).not.toMatch(/Global Privacy Control|GPC/)
   })
 })
 

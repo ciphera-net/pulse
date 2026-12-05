@@ -67,8 +67,9 @@ describe('tracker script endpoints', () => {
   })
 
   // * v1.9.0 to v1.12.0: a browser sending Do Not Track or GPC asked for the site's settings at
-  // * /api/v1/script-settings/<domain> before anything else. v1.13.0 reads neither signal, so no browser asks: every
-  // * browser learns the settings from its first pageview's answer. The server keeps the route for older copies.
+  // * /api/v1/script-settings/<domain> before anything else. In v1.13.0 neither depends on the site's settings (DNT is
+  // * never counted, GPC always is), so no browser asks: every browser learns the settings from its first pageview's
+  // * answer. The server keeps the route for older copies.
   it('never asks for the settings before the first pageview (v1.13.0)', () => {
     expect(code).not.toContain('/api/v1/script-settings/')
   })

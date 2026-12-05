@@ -39,9 +39,11 @@ export function generatePrivacySnippet(site: Site): string {
 
   // Customers paste this into their own privacy policy, so it states only what holds for every site: no claim of
   // anonymity, of no consent being needed, or of nothing being stored in the browser.
-  // Until 05-12-2026 a site that left out Do Not Track browsers got a sentence saying so (PULSE-164). Every site counts
-  // them since then, so the sentence went with the switch.
-  const p1 = 'We use Pulse to understand how visitors use our site. Pulse does not use cookies.'
+  // Every site leaves out browsers that send Do Not Track since 05-12-2026, with no switch, so the DNT sentence holds
+  // for every site (until then it followed the site's respect_dnt, PULSE-164). Global Privacy Control has no sentence:
+  // Pulse counts those browsers, and the signal opts out of selling or sharing data, which Pulse does not do.
+  const p1 =
+    'We use Pulse to understand how visitors use our site. Pulse does not use cookies. We respect Do Not Track (DNT) browser settings.'
 
   let p2 = parts.length > 0 ? `We collect: ${parts.join(', ')}. ` : 'We collect only that a page was viewed. '
   if (filterBots) {

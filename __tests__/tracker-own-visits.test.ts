@@ -23,9 +23,9 @@ let win: any
 let doc: Document
 let sent: any[] = []
 
-type Options = { gpc?: boolean; refuse?: boolean; flag?: boolean }
+type Options = { dnt?: boolean; gpc?: boolean; refuse?: boolean; flag?: boolean }
 
-function newWindow(query: string, { gpc = false, refuse = false, flag = false }: Options = {}) {
+function newWindow(query: string, { dnt = false, gpc = false, refuse = false, flag = false }: Options = {}) {
   dom = new JSDOM('<!doctype html><html><head></head><body><h1>Home</h1></body></html>', {
     url: 'https://owner-site.invalid/' + query,
     pretendToBeVisual: true,
@@ -43,6 +43,7 @@ function newWindow(query: string, { gpc = false, refuse = false, flag = false }:
     return { json: async () => ({ status: 'queued', id: 'evt-1' }) }
   })
   Object.defineProperty(win.navigator, 'sendBeacon', { configurable: true, value: vi.fn(() => true) })
+  Object.defineProperty(win.navigator, 'doNotTrack', { configurable: true, value: dnt ? '1' : null })
   Object.defineProperty(win.navigator, 'globalPrivacyControl', { configurable: true, value: gpc ? true : undefined })
   Object.defineProperty(win.navigator, 'webdriver', { configurable: true, value: false })
   // A browser that kept the owner's earlier choice (the flag as 1.7 and 1.8 both write it).
@@ -180,9 +181,19 @@ describe('nothing fails silently', () => {
     expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['off'])
   })
 
+  it('a browser sending Do Not Track is told why, and its storage stays untouched', async () => {
+    // * Never counted on any site since 1.13.0, so it asks for nothing (until then it asked for the site's settings).
+    newWindow('?pulse-ignore=on', { dnt: true })
+    installScript()
+    await flush(60_000)
+    expect(flag()).toBeNull()
+    expect(sent).toHaveLength(0)
+    expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['signal'])
+  })
+
   it('a browser sending Global Privacy Control is treated like any other: the flag is set and the note says so', async () => {
-    // * Since 1.13.0 the script reads no privacy signal. Until then such a browser asked for the site's settings
-    // * first, left the flag alone and got the `signal` note.
+    // * Since 1.13.0 the script does not read GPC. Until then such a browser asked for the site's settings first,
+    // * and on most sites left the flag alone and got the `signal` note.
     newWindow('?pulse-ignore=on', { gpc: true })
     installScript()
     await flush(60_000)
@@ -290,15 +301,14 @@ describe('a page whose CSP enforces Trusted Types (1.8.1)', () => {
     expect(notes().map((n) => [n.getAttribute('data-note'), n.src])).toEqual([['on', 'https://js.ciphera.net/script.note.js']])
   })
 
-  it('a browser sending a privacy signal gets the same note as any other', async () => {
-    newWindow('?pulse-ignore=on', { gpc: true })
+  it('a browser sending Do Not Track is still told why', async () => {
+    newWindow('?pulse-ignore=on', { dnt: true })
     enforceTrustedTypes()
     installScript()
     await flush(60_000)
-    // * Since 1.13.0 the script reads no privacy signal, so it asks for no settings and sets the flag.
+    // * Since 1.13.0 it asks for nothing first: never counted on any site.
     expect(sent).toHaveLength(0)
-    expect(flag()).toBe('true')
-    expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['on'])
+    expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['signal'])
   })
 
   it('the policy can return nothing but the note it was made for', async () => {

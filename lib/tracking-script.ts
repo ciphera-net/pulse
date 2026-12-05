@@ -43,7 +43,8 @@ export interface ScriptChoices {
 /**
  * A site's stored choices, with today's defaults for anything unset: the three features and the three kinds on, the
  * companion off. Keys this builder does not know (`sri`, `storage`, `ttl`) are ignored. The two privacy-signal switches
- * (Do Not Track, Global Privacy Control) were removed on 05-12-2026: every site counts those browsers like any other.
+ * (Do Not Track, Global Privacy Control) were removed on 05-12-2026: every site leaves out browsers that send Do Not
+ * Track and counts those that send Global Privacy Control, and no setting changes that.
  */
 export function choicesFrom(sf: Record<string, unknown> | null | undefined): ScriptChoices {
   const s = sf ?? {}

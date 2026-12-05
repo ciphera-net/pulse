@@ -83,8 +83,9 @@ const DEFAULT_FEATURES: Record<FeatureKey, boolean> = {
   downloads: true,
 }
 
-// * The Do Not Track and Global Privacy Control switches (PULSE-164) were removed on 05-12-2026: every site counts
-// * those browsers like any other (tracker v1.13.0), so this block has no privacy-signal rows.
+// * The Do Not Track and Global Privacy Control switches (PULSE-164) were removed on 05-12-2026: every site leaves out
+// * browsers that send Do Not Track and counts those that send Global Privacy Control (tracker v1.13.0), so this block
+// * has no privacy-signal rows.
 
 export interface ScriptSetupBlockSite {
   domain: string
