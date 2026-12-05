@@ -21,7 +21,8 @@ import {
   type ViewContext,
 } from '@/lib/view/view'
 import { PERIOD_PRESETS, findPreset } from '@/lib/constants/periods'
-import { periodToDateRange } from '@/lib/hooks/periodUrl'
+import { periodToDateRange, type Period } from '@/lib/hooks/periodUrl'
+import { readableView } from '@/lib/hooks/useUrlDateRange'
 
 // ─── Pure-function tests for the view switcher (PULSE-20) ────────────────────
 //
@@ -663,5 +664,52 @@ describe('toShareView — a share link\'s view is one of the four, or the defaul
     expect(toShareView({ period: 'all' })).toEqual({ period: '30' })
     expect(toShareView({ period: 'realtime' })).toEqual({ period: '30' })
     expect(toShareView({ period: 'custom', range: { start: '2026-09-01', end: '2026-09-05' } })).toEqual({ period: '30' })
+  })
+})
+
+// ─── resolveView — a page whose data is late (Search: ViewContext.lateData) ────
+describe('resolveView: late data', () => {
+  // Today 5 Dec; Google has reported through 2 Dec.
+  const today = new Date(2026, 11, 5, 9, 30)
+  const w: DataWindow = { from: '2025-08-09', through: '2026-12-02' }
+  const view = (period: Period, lateData?: boolean) => resolveView({ surface: 'search', now: today, window: w, requested: { period }, maxDays: 480, lateData })
+
+  it('ends a trailing row on the newest day with data, so a week is seven days of it', () => {
+    const week = view('7', true)
+    expect(week.range).toEqual({ start: '2026-11-26', end: '2026-12-02' })
+    expect(week.period).toBe('7')
+    expect(week.tick).toBe('7')
+    expect(week.label).toBe('Last 7 days')
+    expect(week.suffix).toBe('through 2 Dec')
+    expect(view('30', true).range).toEqual({ start: '2026-11-03', end: '2026-12-02' })
+  })
+
+  it('leaves a calendar row and a page without late data as they were', () => {
+    expect(view('7').range).toEqual({ start: '2026-11-29', end: '2026-12-05' })
+    expect(view('month', true).range).toEqual(view('month').range)
+  })
+
+  it('leaves a trailing row on today when the data reaches today', () => {
+    const fresh = resolveView({ surface: 'search', now: today, window: { from: '2025-08-09', through: '2026-12-05' }, requested: { period: '7' }, maxDays: 480, lateData: true })
+    expect(fresh.range).toEqual({ start: '2026-11-29', end: '2026-12-05' })
+  })
+
+  it('offers the anchored rows in the menu', () => {
+    const rows = viewRows({ surface: 'search', now: today, window: w, lateData: true })
+    expect(rows.find((r) => r.key === '7')?.available).toBe(true)
+  })
+})
+
+describe('readableView: the views a page cannot show', () => {
+  const unavailable: readonly Period[] = ['today', 'yesterday', 'realtime', '24h']
+  it('reads a carried-in Today (or any view the page cannot show) as its fallback', () => {
+    expect(readableView({ period: 'today' }, unavailable, '7')).toEqual({ period: '7' })
+    expect(readableView({ period: '24h' }, unavailable, '7')).toEqual({ period: '7' })
+  })
+  it('keeps every other view, a custom range included', () => {
+    expect(readableView({ period: '30' }, unavailable, '7')).toEqual({ period: '30' })
+    const custom = { period: 'custom' as Period, range: { start: '2026-11-01', end: '2026-11-10' } }
+    expect(readableView(custom, unavailable, '7')).toBe(custom)
+    expect(readableView({ period: 'today' }, undefined, '7')).toEqual({ period: 'today' })
   })
 })
