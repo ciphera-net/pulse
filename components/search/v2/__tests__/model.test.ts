@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fieldFor, groupsFor, headed, layout } from '../KeywordsByPage'
+import { NAMES_FILL, fieldFor, fitting, groupsFor, headed, layout, nameArea, nameLines, wrappedFits } from '../KeywordsByPage'
 import { checkedSince, dayMonth, orderPages, stripOf } from '../IndexBlock'
 import { searchFiltersOf } from '../state'
 import type { SearchIndexPageV2, SearchPairV2 } from '@/lib/api/searchV2'
@@ -93,6 +93,57 @@ describe('fieldFor: every box of Keywords by page carries its name', () => {
   it('leaves a field whose boxes all carry their names as it is', () => {
     const pairs = [pair('/a', 'shoes', 30), pair('/b', 'boots', 20), pair('/c', 'socks', 10)]
     expect(fieldFor(pairs, 0.017, 1040, 470).groups.map((g) => g.page)).toEqual(['/a', '/b', '/c'])
+  })
+})
+
+describe('Keywords by page: every tile named, sized to fit', () => {
+  // 6.8 px a letter, 3.4 a space, 15 a line, 12 of padding.
+  it('wraps a name between words, never inside one', () => {
+    expect(nameLines('how to check website traffic', 400)).toBe(1)
+    // 88 px of room: "how to check" (74.8), "website" (47.6), "traffic" (47.6).
+    expect(nameLines('how to check website traffic', 100)).toBe(3)
+    expect(nameLines('website', 50)).toBeNull()
+  })
+
+  it('fits a name when every line does, above 26 px high', () => {
+    expect(wrappedFits('website traffic', 120, 40)).toBe(true)
+    expect(wrappedFits('website traffic', 120, 26)).toBe(false)
+    // Two lines (42 px) in 40.
+    expect(wrappedFits('website traffic', 80, 40)).toBe(false)
+    expect(nameArea('how to check website traffic')).toBeGreaterThan(nameArea('seo'))
+  })
+
+  it('shortens a figure by wording, never cuts it', () => {
+    expect(fitting(200, ['311 impressions', '311'])).toBe('311 impressions')
+    expect(fitting(80, ['311 impressions', '311'])).toBe('311')
+  })
+
+  /** An invented site on Google: 300 keywords of one to five words, impressions falling off, every 37th clicked. */
+  function shownPairs(seed: number): SearchPairV2[] {
+    let x = (seed * 2654435761) % 4294967296
+    const rnd = () => { x = (x * 1664525 + 1013904223) % 4294967296; return x / 4294967296 }
+    const words = ['how', 'to', 'check', 'website', 'traffic', 'analytics', 'privacy', 'cookie', 'consent', 'tools', 'without', 'banner']
+    return Array.from({ length: 300 }, (_, i) => {
+      const query = `${Array.from({ length: 1 + Math.floor(rnd() * 5) }, () => words[Math.floor(rnd() * words.length)]).join(' ')} ${i}`
+      return { path: `/p${Math.floor(rnd() * 12)}`, query, clicks: i % 37 === 0 ? 1 + Math.floor(rnd() * 3) : 0, impressions: Math.max(1, Math.round(900 / (1 + i * 0.4))), position: 10 }
+    })
+  }
+  const tilesOf = (pairs: SearchPairV2[], fill = NAMES_FILL) => fieldFor(pairs, 0.017, 1100, 470, 'shown', true, fill).nodes.flatMap((g) => g.children ?? [])
+
+  it.each([1, 2, 3])('names every tile and draws every keyword that brought a click (seed %i)', (seed) => {
+    const pairs = shownPairs(seed)
+    const tiles = tilesOf(pairs)
+    expect(tiles.length).toBeGreaterThan(10)
+    for (const t of tiles) expect(wrappedFits(t.data.pair.query, t.x1 - t.x0, t.y1 - t.y0)).toBe(true)
+    const clicked = (ps: SearchPairV2[]) => ps.filter((p) => p.clicks > 0).map((p) => `${p.path} ${p.query}`).sort()
+    expect(clicked(tiles.map((t) => t.data.pair))).toEqual(clicked(pairs))
+  })
+
+  it('takes the biggest keyword first, and fewer, bigger tiles with a smaller share for the names', () => {
+    const pairs = shownPairs(1)
+    const top = [...pairs].sort((a, b) => b.impressions - a.impressions)[0]
+    expect(tilesOf(pairs).some((t) => t.data.pair.query === top.query)).toBe(true)
+    expect(tilesOf(pairs).length).toBeLessThan(tilesOf(pairs, 0.5).length)
   })
 })
 

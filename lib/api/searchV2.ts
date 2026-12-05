@@ -52,7 +52,7 @@ export const KEYWORD_TABS = ['top', 'rising', 'falling', 'new', 'lost', 'name'] 
 export type KeywordTab = (typeof KEYWORD_TABS)[number]
 export interface SearchKeywordsV2 extends SearchListV2 { tab: KeywordTab }
 
-/** One keyword on one page: the clicks the page took from it. */
+/** One keyword on one page: the clicks the page took from it and the times Google showed it there. */
 export interface SearchPairV2 {
   path: string
   query: string
@@ -74,7 +74,18 @@ export interface SearchKeywordsByPageV2 {
   brand_clicks: number
   /** Keywords Google showed without a click. */
   unclicked: number
+  /** Which pairs `pairs` holds: the ones that brought a click (clicks), or every pair Google showed (impressions). */
+  measure: PairsMeasure
+  /** The impressions of every pair Google showed, how many pairs that is, and the different keywords and pages among
+   * them, the ones past the limit included. */
+  shown: number
+  shown_pairs: number
+  shown_keywords: number
+  shown_pages: number
 }
+/** The pairs of Keywords by page: those that brought a click, the most clicks first, or every pair Google showed,
+ * the most impressions first. */
+export type PairsMeasure = 'clicks' | 'impressions'
 
 export type IndexState = 'indexed' | 'crawled' | 'discovered' | 'canonical' | 'noindex' | 'notfound' | 'unknown' | 'excluded' | 'error'
 export interface SearchIndexDayV2 { day: string; state: IndexState }
@@ -136,8 +147,8 @@ export function getSearchGroupV2(site: SiteRef, q: SearchQueryV2, group: SearchG
   return apiRequest<SearchListV2>(sitePath(site, `/gsc/v2/${group}?${query(q, { limit })}`))
 }
 
-export function getSearchKeywordsByPageV2(site: SiteRef, q: SearchQueryV2, brand: 'with' | 'without', limit: number): Promise<SearchKeywordsByPageV2> {
-  return apiRequest<SearchKeywordsByPageV2>(sitePath(site, `/gsc/v2/keywords-by-page?${query(q, { brand, limit })}`))
+export function getSearchKeywordsByPageV2(site: SiteRef, q: SearchQueryV2, brand: 'with' | 'without', limit: number, measure: PairsMeasure): Promise<SearchKeywordsByPageV2> {
+  return apiRequest<SearchKeywordsByPageV2>(sitePath(site, `/gsc/v2/keywords-by-page?${query(q, { brand, limit, measure })}`))
 }
 
 export function getSearchIndexV2(site: SiteRef): Promise<SearchIndexV2> {
