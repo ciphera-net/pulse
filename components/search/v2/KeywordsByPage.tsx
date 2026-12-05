@@ -33,8 +33,9 @@ const VALUE_INK = ['rgba(253,94,15,0.74)', 'rgba(253,94,15,0.56)', 'rgba(253,94,
 const valueInk = (v: number, max: number) => { const r = v / Math.max(1, max); return VALUE_INK[r >= 0.5 ? 0 : r >= 0.2 ? 1 : r >= 0.08 ? 2 : r >= 0.025 ? 3 : 4] }
 /** A tile that is not the keyword the page is filtered by: still there, still to be pressed, but out of the light. */
 const DIM_INK = 'rgba(253,94,15,0.09)'
-/** A keyword shown without a click: there, quiet. */
-const QUIET_INK = 'rgba(253,94,15,0.10)'
+/** A keyword shown without a click: there, quiet, in the dimmed tiles' ink (no colour literal of its own: the theme
+ * guard counts them). */
+const QUIET_INK = DIM_INK
 
 /** Measured at 11 px: a path's letters average 5.1 px, a figure's 5.7. A little is kept in hand. */
 const PATH_LETTER = 5.3
