@@ -34,6 +34,11 @@ vi.mock('swr', () => ({
 
 vi.mock('@/lib/api/billing', () => ({ getCatalog: vi.fn() }))
 
+const trackPlanPicked = vi.fn()
+vi.mock('@/lib/welcomeAnalytics', () => ({
+  trackPlanPicked: (...a: unknown[]) => trackPlanPicked(...a),
+}))
+
 // framer-motion: render children directly, drop animation props.
 vi.mock('framer-motion', () => ({
   motion: new Proxy({}, { get: () => ({ children }: any) => <div>{children}</div> }),
@@ -112,6 +117,7 @@ beforeEach(() => {
   mockPush.mockClear()
   mockCompleteStep.mockClear()
   mockRetryPrices.mockClear()
+  trackPlanPicked.mockClear()
 })
 
 describe('SetupPlanPage plan-tier keyboard nav', () => {
@@ -134,6 +140,42 @@ describe('SetupPlanPage plan-tier keyboard nav', () => {
       expect(screen.getByTestId('payment-form').textContent).toBe('payment:business')
     },
   )
+})
+
+describe('SetupPlanPage counts the plan pick', () => {
+  const planRadio = () => within(screen.getByRole('radiogroup', { name: 'Choose a paid plan' })).getAllByRole('radio')[0]
+  // A priced card is the only one that can be picked (an unpriced card is disabled).
+  beforeEach(() => {
+    const tier = { limit: 10000, month: { price: 900, business_price: 744 }, year: { price: 9000, business_price: 7438 } }
+    swrState = { data: { currency: 'EUR', vat_rate: 21, yearly_months: 10, plans: { business: [tier] } }, error: undefined, isValidating: false }
+  })
+
+  it('counts a pick of the paid plan once, with the screen', () => {
+    render(<SetupPlanPage />)
+    fireEvent.click(planRadio())
+    expect(trackPlanPicked).toHaveBeenCalledTimes(1)
+    expect(trackPlanPicked).toHaveBeenCalledWith('setup')
+  })
+
+  it('counts a pick made with the keyboard once', () => {
+    render(<SetupPlanPage />)
+    fireEvent.keyDown(planRadio(), { key: 'ArrowDown' })
+    expect(trackPlanPicked).toHaveBeenCalledTimes(1)
+    expect(trackPlanPicked).toHaveBeenCalledWith('setup')
+  })
+
+  it('counts nothing for the interval switch, a plan carried in from pricing, or the free plan', () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 10000 }
+    const { unmount } = render(<SetupPlanPage />)
+    expect(trackPlanPicked).not.toHaveBeenCalled()
+    unmount()
+    pendingPlan = null
+    render(<SetupPlanPage />)
+    fireEvent.click(screen.getByRole('radio', { name: 'Yearly' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }))
+    fireEvent.click(screen.getByRole('button', { name: /Personal/ }))
+    expect(trackPlanPicked).not.toHaveBeenCalled()
+  })
 })
 
 describe('SetupPlanPage prices-fetch retry state', () => {

@@ -7,6 +7,10 @@ vi.mock('@/lib/api/billing', () => ({
   createCheckoutSession: (...args: unknown[]) => createCheckoutSession(...args),
 }))
 vi.mock('@/lib/cdn', () => ({ cdnUrl: (p: string) => p }))
+const trackCheckoutStarted = vi.fn()
+vi.mock('@/lib/welcomeAnalytics', () => ({
+  trackCheckoutStarted: (...args: unknown[]) => trackCheckoutStarted(...args),
+}))
 
 import PaymentForm from '../PaymentForm'
 
@@ -31,6 +35,7 @@ function renderForm(overrides: Partial<ComponentProps<typeof PaymentForm>> = {})
 
 beforeEach(() => {
   createCheckoutSession.mockReset()
+  trackCheckoutStarted.mockClear()
   // window.location.href assignment must not throw in jsdom.
   Object.defineProperty(window, 'location', { value: { href: '' }, writable: true })
 })
@@ -106,5 +111,50 @@ describe('PaymentForm for an offer (PUL-105)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Proceed to payment/i }))
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1))
     expect(createCheckoutSession.mock.calls[0][0]).not.toHaveProperty('offer_id')
+  })
+})
+
+describe('PaymentForm counts the checkout start', () => {
+  const submit = async () => {
+    fireEvent.click(screen.getByRole('radio', { name: 'Cards' }))
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to payment/i }))
+  }
+
+  it.each([
+    [{}, 'setup'],
+    [{ returnTo: 'setup' as const }, 'setup'],
+    [{ returnTo: 'switch' as const }, 'switch'],
+    [{ returnTo: 'billing' as const, offerId: '6f1c2b3a-0000-4000-8000-000000000001' }, 'offer'],
+  ])('counts once, after the request succeeds, for %j as %s', async (props, from) => {
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.example/x' })
+    renderForm(props)
+    await submit()
+    await waitFor(() => expect(trackCheckoutStarted).toHaveBeenCalledTimes(1))
+    expect(trackCheckoutStarted).toHaveBeenCalledWith(from)
+    expect(window.location.href).toBe('https://checkout.example/x')
+  })
+
+  it('counts nothing while the request is still open', async () => {
+    createCheckoutSession.mockReturnValue(new Promise(() => {}))
+    renderForm()
+    await submit()
+    await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1))
+    expect(trackCheckoutStarted).not.toHaveBeenCalled()
+  })
+
+  it('counts nothing when the request fails', async () => {
+    createCheckoutSession.mockRejectedValue(new Error('no'))
+    renderForm()
+    await submit()
+    await screen.findByText('no')
+    expect(trackCheckoutStarted).not.toHaveBeenCalled()
+  })
+
+  it('counts nothing when the form is refused before any request', async () => {
+    renderForm({ businessName: '' })
+    await submit()
+    await screen.findByText(/Please fill in/)
+    expect(createCheckoutSession).not.toHaveBeenCalled()
+    expect(trackCheckoutStarted).not.toHaveBeenCalled()
   })
 })

@@ -13,6 +13,7 @@ import TierSlider from '@/components/billing/TierSlider'
 import PlanChoiceCard from '@/components/billing/PlanChoiceCard'
 import PlanSummary from '@/components/checkout/PlanSummary'
 import PaymentForm from '@/components/checkout/PaymentForm'
+import { trackPlanPicked } from '@/lib/welcomeAnalytics'
 import { Button, Switcher, toast } from '@ciphera-net/facet'
 import { TIMING } from '@/lib/motion'
 
@@ -99,6 +100,7 @@ export default function SetupPlanPage() {
     if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') target = (index - 1 + PLAN_CATALOG.length) % PLAN_CATALOG.length
     if (target === null) return
     e.preventDefault()
+    trackPlanPicked('setup')
     setSelectedPlan(PLAN_CATALOG[target].id)
     planRefs.current[target]?.focus()
   }
@@ -269,7 +271,7 @@ export default function SetupPlanPage() {
                       aria-checked={selected}
                       aria-label={plan.name}
                       tabIndex={selected || (!selectedPlan && i === 0) ? 0 : -1}
-                      onClick={() => setSelectedPlan(plan.id)}
+                      onClick={() => { trackPlanPicked('setup'); setSelectedPlan(plan.id) }}
                       onKeyDown={(e) => onPlanKeyDown(e, i)}
                     />
                   )
