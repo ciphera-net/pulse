@@ -2,18 +2,17 @@
 
 // The three routes of the setup flow (picks R40 to R43) and what the screen says about the check: the lab's parts
 // (Pulse/docs/data/02-12-2026-onboarding-flow-lab/lab/parts.tsx) with the site's own values. Words the lab did not
-// draw (a link switched off, a link that could not be made, a person who may not edit the site) are marked where they
+// draw (a person who may not edit the site) are marked where they
 // stand: they go to the copy round with the rest.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Button, MailIcon, toast } from '@ciphera-net/facet'
-import { ArrowSquareOut, ArrowUpRight, CheckCircle, Code, Copy, Globe, Laptop, PaperPlaneTilt, Sparkle } from '@phosphor-icons/react'
+import { ArrowUpRight, CheckCircle, Code, Copy, Laptop, PaperPlaneTilt, Sparkle } from '@phosphor-icons/react'
 import { CopyBlock } from '@/components/ui/CopyBlock'
 import { INSTALL_PANEL_WORDS, PlatformPicker, type PlatformPickerWords } from '@/components/sites/PlatformPicker'
 import type { Integration } from '@/lib/integrations'
 import { CheckLineRow } from '@/components/settings/pages/general/CheckLineRow'
 import { checkView, type CheckLine } from '@/components/settings/pages/general/install-check'
 import { developerEmailHref } from '@/lib/setup/developer-email'
-import { ensureInstallLink, type InstallLink } from '@/lib/api/install-link'
 import { changeSiteAddress, type SiteAddressAttachment, type SiteAddressChange } from '@/lib/api/site-address'
 import { ASSISTANTS, assistantPrompt, scriptFor, tagFor, type FlowSite } from './data'
 import type { Route, SetupFlow } from './state'
@@ -251,83 +250,21 @@ export function AssistantRoute({ site, flow }: { site: FlowSite; flow: SetupFlow
 }
 
 /**
- * "Someone else adds it" (R12): the site's private install page, made when this route is opened (one link a site; the
- * site's link as it stands is kept), and the email the app already writes. A link switched off stays off until the
- * person asks for a new one. A person who may not edit the site gets the email only.
+ * "Someone else adds it": the email the app already writes (`developerEmailHref`), opened in the person's own mail
+ * app. There is no page behind a link any more. Every member sees the same route, as the email needs no edit right.
  */
-export function SomeoneRoute({ site, flow, canEdit }: { site: FlowSite; flow: SetupFlow; canEdit: boolean }) {
-  const [link, setLink] = useState<InstallLink | 'loading' | 'failed'>(canEdit ? 'loading' : 'failed')
-  const [copied, setCopied] = useState(false)
-  const make = async (replace: boolean) => {
-    setLink('loading')
-    try {
-      setLink(await ensureInstallLink(site.id, { replace }))
-    } catch {
-      setLink('failed')
-    }
-  }
-  useEffect(() => {
-    if (canEdit) void make(false)
-    // The site's link is made once, when this route opens for the site.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [site.id, canEdit])
-  const url = typeof link === 'object' && link.status === 'live' ? link.url : null
-  const copy = async () => {
-    if (!url) return
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      toast.success('Link copied to clipboard')
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      toast.error("Couldn't copy. Select the link and copy it yourself.")
-    }
-  }
+export function SomeoneRoute({ site }: { site: FlowSite }) {
   return (
     <div className="space-y-5">
       <p className="text-[15px] leading-6 text-neutral-200">
-        This private page holds the script, the steps for {flow.platform?.name ?? 'any website'} and a check of the site. The
-        person you send it to needs no Pulse account.
+        {`The email holds the script for ${site.domain}, where it goes and a link to every platform's guide. Once it's on the site, the first visit shows here.`}
       </p>
-      {canEdit && (
-        <div className={`flex items-center gap-3 px-4 py-3 ${PANE}`} data-install-link={typeof link === 'object' ? link.status : link}>
-          <Globe className="h-5 w-5 shrink-0 text-neutral-500" />
-          {url ? (
-            <>
-              <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-neutral-200">{url}</span>
-              <a href={url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-neutral-400 hover:text-brand-ink" aria-label="Open the install page">
-                <ArrowSquareOut className="h-4 w-4" />
-              </a>
-            </>
-          ) : link === 'loading' ? (
-            <span className="min-w-0 flex-1 text-sm text-neutral-500">Making the link</span>
-          ) : (
-            <>
-              {/* Mine, for states the lab did not draw: the copy round. */}
-              <span className="min-w-0 flex-1 text-sm text-neutral-400">
-                {typeof link === 'object' && link.status === 'off' ? 'The link is switched off.' : "The link couldn't be made just now."}
-              </span>
-              <button type="button" onClick={() => void make(typeof link === 'object' && link.status === 'off')} className="shrink-0 text-sm text-neutral-300 hover:text-white">
-                {typeof link === 'object' && link.status === 'off' ? 'Make a new link' : 'Try again'}
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      <div className={`grid gap-3 ${canEdit ? 'grid-cols-2' : 'grid-cols-1'}`}>
-        {canEdit && (
-          <Button onClick={copy} disabled={!url} className="h-11 rounded-none">
-            {copied ? <CheckCircle weight="fill" /> : <Copy />}
-            {copied ? 'Copied' : 'Copy the link'}
-          </Button>
-        )}
-        <Button asChild variant="outline" className="h-11 rounded-none">
-          <a href={developerEmailHref(site.domain, site.siteKey)}>
-            <MailIcon />
-            Email it
-          </a>
-        </Button>
-      </div>
+      <Button asChild variant="outline" className="h-11 w-full rounded-none">
+        <a href={developerEmailHref(site.domain, site.siteKey)}>
+          <MailIcon />
+          Email it
+        </a>
+      </Button>
       <p className="text-sm leading-relaxed text-neutral-400">
         {'"Email it" opens your own mail app with the message written. Pulse sends nothing and never sees the address.'}
       </p>
@@ -339,18 +276,16 @@ export function RouteBody({
   route,
   site,
   flow,
-  canEdit,
   onCopy,
 }: {
   route: Route
   site: FlowSite
   flow: SetupFlow
-  canEdit: boolean
   /** The script was copied from the steps (the sign-up funnel's event). */
   onCopy?: () => void
 }) {
   if (route === 'assistant') return <AssistantRoute site={site} flow={flow} />
-  if (route === 'someone') return <SomeoneRoute site={site} flow={flow} canEdit={canEdit} />
+  if (route === 'someone') return <SomeoneRoute site={site} />
   return <SelfRoute site={site} flow={flow} onCopy={onCopy} />
 }
 
@@ -359,11 +294,8 @@ export function RouteBody({
  * ("Add the script") lose their link here, as the script is on the same screen. A check that finds no script while
  * nobody has said it is in yet reads as a step still open, not as a fault (the lab's `calm`): the looks by themselves
  * say "not on the page yet"; a look the person asked for ("Look now") gets the app's own sentence.
- *
- * `selfLooks` false is a screen that takes no looks by itself (the install page behind a private link, R96 to R99):
- * there the calm line says what to do instead of promising a look that will not come.
  */
-export function useCheckView(site: FlowSite, flow: SetupFlow, asked: boolean, selfLooks = true): { head: string; lines: CheckLine[] } | null {
+export function useCheckView(site: FlowSite, flow: SetupFlow, asked: boolean): { head: string; lines: CheckLine[] } | null {
   return useMemo(() => {
     // The time of the check is read inside checkView, as the dashboard's install banner reads it.
     const view = checkView(flow.check, site.domain, undefined, 'banner')
@@ -373,14 +305,11 @@ export function useCheckView(site: FlowSite, flow: SetupFlow, asked: boolean, se
     return {
       head: view.head,
       lines: lines.map((l) =>
-        l.key === 'tag' && l.tone === 'fail' ? { ...l, tone: 'waiting', caption: selfLooks ? NOT_YET_BY_ITSELF : NOT_YET_PRESS_LOOK, fix: null } : l,
+        l.key === 'tag' && l.tone === 'fail' ? { ...l, tone: 'waiting', caption: 'The script is not on the page yet. Pulse looks again by itself.', fix: null } : l,
       ),
     }
-  }, [flow.check, site.domain, asked, selfLooks])
+  }, [flow.check, site.domain, asked])
 }
-
-const NOT_YET_BY_ITSELF = 'The script is not on the page yet. Pulse looks again by itself.'
-const NOT_YET_PRESS_LOOK = 'The script is not on the page yet. Press Look now after you add it.'
 
 export function CheckRows({ view }: { view: { head: string; lines: CheckLine[] } | null }) {
   if (!view) return null

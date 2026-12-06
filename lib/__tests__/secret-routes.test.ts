@@ -39,6 +39,12 @@ const NOT_SECRET: Record<string, Record<string, string>> = {
   },
 }
 
+/**
+ * Secret roots with no page in app/ any more, kept on purpose: a link that was already sent may still be opened (it
+ * answers the not-found page), and Pulse's own tag must stay off such an address.
+ */
+const RETIRED_ROOTS = ['install']
+
 /** Segment names that are a secret by what they are called. They can never be waved through as "not a secret". */
 const ALWAYS_SECRET = ['token', 'code', 'secret', 'signature', 'invite']
 
@@ -105,7 +111,8 @@ describe('every page with a variable segment has a decision', () => {
     const stale = Object.entries(NOT_SECRET).flatMap(([root, names]) => Object.keys(names).map((n) => `${root}/${n}`)).filter((k) => !live.has(k))
     expect(stale).toEqual([])
     const roots = new Set(ALL.map((s) => s[0]))
-    expect(SECRET_ROUTE_ROOTS.filter((r) => !roots.has(r))).toEqual([])
+    expect(SECRET_ROUTE_ROOTS.filter((r) => !roots.has(r) && !RETIRED_ROOTS.includes(r))).toEqual([])
+    expect(RETIRED_ROOTS.filter((r) => !(SECRET_ROUTE_ROOTS as readonly string[]).includes(r) || roots.has(r))).toEqual([])
   })
 
   it('keeps a root on one list only', () => {

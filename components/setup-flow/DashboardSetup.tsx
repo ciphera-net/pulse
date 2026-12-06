@@ -167,7 +167,7 @@ function WatchBlock({ w }: { w: FlowWiring }) {
 
 /** The steps for the answer picked in the block's switcher (the setup screen's routes, R43). */
 function RouteBlock({ w }: { w: FlowWiring }) {
-  const { flow, site, canEdit } = w
+  const { flow, site } = w
   const route: Route = flow.route ?? 'self'
   return (
     <section className={BLOCK} data-setup-route={route}>
@@ -184,7 +184,7 @@ function RouteBlock({ w }: { w: FlowWiring }) {
           />
         </div>
       </div>
-      <RouteBody route={route} site={site} flow={flow} canEdit={canEdit} />
+      <RouteBody route={route} site={site} flow={flow} />
     </section>
   )
 }

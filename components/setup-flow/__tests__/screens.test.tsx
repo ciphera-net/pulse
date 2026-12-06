@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within, cleanup } from '@testing-library/react'
 import { getIntegration } from '@/lib/integrations'
+import { developerEmailHref } from '@/lib/setup/developer-email'
 import type { InstallCheckState } from '@/lib/api/install-check'
 
 // The setup flow's two screens (the flow plan, section 7.1), drawn from a SetupFlow made by hand: what each shows for
 // a route, a platform, the check, the first visit, and what the other-address panel does with the address client.
 vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => <span data-testid="favicon" /> }))
-const ensureInstallLink = vi.fn()
-vi.mock('@/lib/api/install-link', () => ({ ensureInstallLink: (...a: unknown[]) => ensureInstallLink(...a) }))
 const changeSiteAddress = vi.fn()
 vi.mock('@/lib/api/site-address', () => ({ changeSiteAddress: (...a: unknown[]) => changeSiteAddress(...a) }))
 const toastSuccess = vi.fn()
@@ -62,7 +61,6 @@ function setup(flow: SetupFlow, over: Partial<Parameters<typeof SetupScreen>[0]>
 }
 
 beforeEach(() => {
-  ensureInstallLink.mockReset().mockResolvedValue({ status: 'live', url: 'https://pulse.ciphera.net/install/abc', expires_at: '2027-01-03T00:00:00Z' })
   changeSiteAddress.mockReset()
   toastSuccess.mockReset()
   toastError.mockReset()
@@ -89,6 +87,9 @@ describe('the question (R40)', () => {
     expect(foot.getAttribute('src')).toMatch(/\/overhaul\/setup-flow-v1\/dashboard-skeleton\.webp$/)
     fireEvent.click(screen.getByRole('button', { name: 'Go to the dashboard' }))
     expect(leave).toHaveBeenCalledTimes(1)
+  })
+  it('words the third answer as an email', () => {
+    expect(choices(null)[2]).toMatchObject({ route: 'someone', title: 'Someone else adds it', line: 'You get an email to send, with the script and a link to the guides.' })
   })
   it('names the platform in the first answer, and none when Pulse found none', () => {
     expect(choices(nextjs)[0].line).toContain('Next.js or another platform')
@@ -303,10 +304,18 @@ describe('the routes on the setup screen', () => {
     expect([...links].map((l) => new URL((l as HTMLAnchorElement).href).hostname)).toEqual(['claude.ai', 'chatgpt.com', 'cursor.com'])
     for (const l of links) expect(decodeURIComponent((l as HTMLAnchorElement).href)).toContain('Site: example.com')
   })
-  it('makes the site\'s install link when "someone else" opens', async () => {
-    setup(at('someone'))
-    await act(async () => {})
-    expect(ensureInstallLink).toHaveBeenCalledWith(SITE.id, { replace: false })
-    expect(document.querySelector('[data-install-link]')?.getAttribute('data-install-link')).toBe('live')
+  it.each([true, false])('hands "someone else" off by email only, whether the person can edit the site (%s) or not', (canEdit) => {
+    setup(at('someone'), { canEdit })
+    const text = document.body.textContent ?? ''
+    expect(text).toContain(
+      "The email holds the script for example.com, where it goes and a link to every platform's guide. Once it's on the site, the first visit shows here.",
+    )
+    expect(text).toContain('"Email it" opens your own mail app with the message written. Pulse sends nothing and never sees the address.')
+    const mail = screen.getByRole('link', { name: 'Email it' }) as HTMLAnchorElement
+    expect(mail.getAttribute('href')).toBe(developerEmailHref(SITE.domain, SITE.siteKey))
+    expect(mail.getAttribute('href')).toMatch(/^mailto:/)
+    expect(document.querySelector('[data-install-link]')).toBeNull()
+    expect(screen.queryByText('Copy the link')).toBeNull()
+    expect(screen.queryByText('Try again')).toBeNull()
   })
 })
