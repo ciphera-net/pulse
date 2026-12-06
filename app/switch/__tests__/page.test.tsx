@@ -86,6 +86,11 @@ vi.mock('@ciphera-net/facet', () => ({
 
 vi.mock('@/lib/cdn', () => ({ cdnUrl: (p: string) => p }))
 
+const trackPlanPurchased = vi.fn()
+vi.mock('@/lib/welcomeAnalytics', () => ({
+  trackPlanPurchased: (...a: unknown[]) => trackPlanPurchased(...a),
+}))
+
 // The heavy checkout composition is not under test here — the wizard's own
 // tests cover it. Stubs keep the checkout-mode render observable.
 vi.mock('@/components/checkout/PlanSummary', () => ({
@@ -124,6 +129,7 @@ beforeEach(() => {
   changePlan.mockReset()
   getSubscription.mockReset()
   getBillingOffer.mockReset()
+  trackPlanPurchased.mockClear()
   setSearch('')
 })
 
@@ -288,6 +294,9 @@ describe('/switch return from Mollie (?from=checkout)', () => {
     expect(await screen.findByText('Plan updated')).toBeTruthy()
     expect(screen.getByText(/Payment confirmed/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Back to billing' })).toBeTruthy()
+    // The confirmation is the purchase, counted once for this screen.
+    expect(trackPlanPurchased).toHaveBeenCalledTimes(1)
+    expect(trackPlanPurchased).toHaveBeenCalledWith('switch')
   })
 
   it('a terminal status resolves immediately to the failed state', async () => {
@@ -295,6 +304,8 @@ describe('/switch return from Mollie (?from=checkout)', () => {
     getSubscription.mockResolvedValue({ subscription_status: 'canceled' })
     render(<SwitchPage />)
     expect(await screen.findByText(/Your payment didn't go through/)).toBeTruthy()
+    // A failed payment is no purchase.
+    expect(trackPlanPurchased).not.toHaveBeenCalled()
   })
 })
 
