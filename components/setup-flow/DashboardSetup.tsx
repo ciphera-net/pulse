@@ -65,15 +65,17 @@ function statusLine(w: FlowWiring): string {
 }
 
 /**
- * The head: what this page is until the first visit, with the sign-up page's light high on the right. At the first
- * visit it says so and "Show the dashboard" puts it away.
+ * The head: what this page is until the first visit, with a soft tint of the brand's orange across its top. At the
+ * first visit it says so and "Show the dashboard" puts it away.
  */
 function Head({ w, onShow }: { w: FlowWiring; onShow: () => void }) {
   const { flow, site } = w
   return (
     <section className="glass-block relative overflow-clip rounded-none border border-white/[0.08] px-8 pb-9 pt-8" data-setup-head={flow.live ? 'live' : 'waiting'}>
-      {/* The light: the brand's orange, blurred, so the theme's own card shows through it in either theme. */}
-      <div aria-hidden className="pointer-events-none absolute -right-24 -top-40 h-80 w-[44rem] max-w-full bg-brand-orange/15 blur-3xl" />
+      {/* The light (R100, 06-12-2026: the soft tint, picked over the orange blur that sat high on the right): a faint
+          wash of the brand's orange from the head's top edge, gone by 70% of its height. It has no shape of its own,
+          and the theme's own card shows through it in either theme. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-brand-orange/[0.07] to-brand-orange/0 to-70%" data-setup-tint="" />
       <div className="relative">
         <p className="flex items-center gap-2.5 text-sm text-neutral-300" data-setup-status="">
           <LiveDot />
