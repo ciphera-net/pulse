@@ -11,12 +11,18 @@ import type { ReactNode } from 'react'
 const useSiteMock = vi.fn()
 vi.mock('@/lib/swr/dashboard', () => ({
   useSite: () => useSiteMock(),
+  useInstallStatus: () => ({ data: undefined, mutate: vi.fn() }),
 }))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => true }))
 vi.mock('@/lib/hold/pending', () => ({ usePendingKeys: () => new Set<string>() }))
+// This file is about the page without the setup flow's beta: no Address row (its own file covers the row).
+vi.mock('@/lib/features', () => ({ useSettledFeature: () => false }))
+vi.mock('@/lib/swr/sites', () => ({ useSitesCache: () => ({ addSite: vi.fn() }) }))
 
 const updateSite = vi.fn()
-vi.mock('@/lib/api/sites', () => ({ updateSite: (...a: unknown[]) => updateSite(...a) }))
+const changeSiteAddress = vi.fn()
+vi.mock('@/lib/api/sites', () => ({ updateSite: (...a: unknown[]) => updateSite(...a), getSiteFresh: vi.fn() }))
+vi.mock('@/lib/api/site-address', () => ({ lookupSiteAddress: vi.fn(), changeSiteAddress: (...a: unknown[]) => changeSiteAddress(...a) }))
 
 // The save bar portals into a slot the settings shell owns and renders nothing without one.
 vi.mock('@/components/settings/shell-slots', () => ({ useSaveSlot: () => document.body, useHeaderSlot: () => null }))
@@ -96,6 +102,7 @@ async function saveAfterTurningOffScrollDepth() {
 beforeEach(() => {
   updateSite.mockReset()
   updateSite.mockResolvedValue(undefined)
+  changeSiteAddress.mockReset()
 })
 
 describe('Settings → General without the version lock', () => {
@@ -166,5 +173,23 @@ describe("Settings → General and the site's key", () => {
   it('hands it no key for a site whose record carries none', () => {
     mount({})
     expect(screen.getByTestId('tracking-script-section').getAttribute('data-site-key')).toBe('')
+  })
+})
+
+// Without the setup flow's beta the page is today's: no Address row, and a save is the one request it always was.
+describe('Settings → General without the setup flow beta', () => {
+  it('draws no Address row', () => {
+    mount({})
+    // Non-vacuous: the rows around it are drawn.
+    expect(screen.getByLabelText('Name')).toBeTruthy()
+    expect(screen.getByText('Timezone')).toBeTruthy()
+    expect(screen.queryByLabelText('Address')).toBeNull()
+    expect(screen.queryByText('You can change it until the first visit is counted.')).toBeNull()
+  })
+
+  it('saves the page with one request and never changes the address', async () => {
+    mount({})
+    await saveAfterTurningOffScrollDepth()
+    expect(changeSiteAddress).not.toHaveBeenCalled()
   })
 })
