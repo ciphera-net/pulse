@@ -13,7 +13,8 @@ import type { Integration } from '@/lib/integrations'
 import { CheckLineRow } from '@/components/settings/pages/general/CheckLineRow'
 import { checkView, type CheckLine } from '@/components/settings/pages/general/install-check'
 import { developerEmailHref } from '@/lib/setup/developer-email'
-import { changeSiteAddress, type SiteAddressAttachment, type SiteAddressChange } from '@/lib/api/site-address'
+import { changeSiteAddress, type SiteAddressChange } from '@/lib/api/site-address'
+import { refusalLine } from '@/lib/setup/address-refusal'
 import { ASSISTANTS, assistantPrompt, scriptFor, tagFor, type FlowSite } from './data'
 import type { Route, SetupFlow } from './state'
 import { LiveDot, PANE } from './scene'
@@ -322,40 +323,8 @@ export function CheckRows({ view }: { view: { head: string; lines: CheckLine[] }
   )
 }
 
-const ATTACHMENT_NAMES: Record<SiteAddressAttachment, string> = {
-  search_console: 'Search Console',
-  bing: 'Bing Webmaster Tools',
-  cdn: 'Bunny CDN',
-  import: 'A data import',
-}
-
-/**
- * Why a change of address was not made, in one sentence. The three the Settings row draws (lab/address.tsx: yours,
- * taken, the day's limit, and Search Console for a connection) are its words; the others are mine, for the copy round.
- */
-export function refusalLine(answer: Exclude<SiteAddressChange, { change: 'ok' }>, domain: string, typed: string): string {
-  switch (answer.change) {
-    case 'yours':
-      return `${answer.host} is already one of your sites.`
-    case 'taken':
-      return `${answer.host} is already on Pulse in another team.`
-    case 'limited':
-      return "This site's address was changed 10 times today. You can change it again tomorrow."
-    case 'attached': {
-      const names = answer.attached.map((a) => ATTACHMENT_NAMES[a])
-      const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
-      return `${list} ${names.length > 1 ? 'are' : 'is'} connected to ${domain}. Disconnect ${names.length > 1 ? 'them' : 'it'} in Integrations, then change the address.`
-    }
-    case 'locked':
-      return 'The first visit is in, so the address is locked now.'
-    case 'same':
-      return `${answer.host} is already this site's address.`
-    case 'pending_deletion':
-      return `${answer.host} belongs to a deleted site that is still in the bin.`
-    case 'invalid':
-      return `${typed} can't be a site's address.`
-  }
-}
+// Why a change of address was not made: one set of words with the Address row in Settings (lib/setup/address-refusal.ts).
+export { refusalLine }
 
 /** The other address as the button names it and as the change sends it: without `www.`, as new sites are stored (R49). */
 export const bareHost = (host: string): string => host.replace(/^www\./i, '')
