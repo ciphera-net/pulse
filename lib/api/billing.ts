@@ -51,6 +51,10 @@ export interface SubscriptionDetails {
   /** How many sites the team may have: its plan's, or an accepted offer's own while it pays at it (0: no cap). The
    *  number the server enforces when a site is added (pulse-backend teamSiteLimit); absent from an older server. */
   site_limit?: number
+  /** When the payment of the team's open checkout failed, expired or was cancelled at Mollie (pulse-backend migration
+   *  299); null when there is none, and absent from an older server. The next checkout clears it, so a value is the
+   *  latest checkout's: the page a person returns to after paying says the payment didn't go through from it, at once. */
+  checkout_failed_at?: string | null
   /** Pageviews in the current metering window. Sent for EVERY org, including
    *  free-tier ones and orgs with no billing row — it used to be hardcoded to 0
    *  for those, which made the over-cap banner unreachable for exactly the
