@@ -1,6 +1,7 @@
 /**
  * Routes of this app whose ADDRESS is a secret: whoever holds the address holds the right it names. A report
- * link's token is the whole right to read the report, and an invite's code is the right to join a team.
+ * link's token is the whole right to read the report, an invite's code is the right to join a team, and an install
+ * link's token is the right to see a site's install page and start its check (R96).
  *
  * Pulse counts its own dashboard with its own tracking tag, and the tag sends the page's address. On these routes
  * the tag must not load (components/PulseOwnTracker.tsx), or the secret is stored as a page of Pulse's own site,
@@ -12,10 +13,10 @@
  *
  * This is the first of two fences. A move inside the app, without a fresh load, reaches such a page with the tag
  * already running, and a script cannot be taken back out of a page. The page rules of the site pulse.ciphera.net
- * (`exclude /r/*`, `exclude /r/**`, and the same for `/join/`) keep that page view from being stored. A root added
- * here needs its two rules there as well, before its page can be reached.
+ * (`exclude /r/*`, `exclude /r/**`, and the same for `/join/` and `/install/`) keep that page view from being stored.
+ * A root added here needs its two rules there as well, before its page can be reached.
  */
-export const SECRET_ROUTE_ROOTS = ['r', 'join'] as const
+export const SECRET_ROUTE_ROOTS = ['r', 'join', 'install'] as const
 
 /** The first segment of a path, decoded and in lower case, so `/R/…` and `/%72/…` are read as `/r/…` is. */
 function firstSegment(pathname: string): string {

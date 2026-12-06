@@ -193,6 +193,18 @@ export async function readInstallPage(token: string): Promise<InstallPageResult>
   }
 }
 
+/**
+ * The site's latest picture for the page's device: its home page as Pulse's runner drew it, a webp data URI, or null
+ * while there is none. A link that cannot open the page is an error here: the page's own read says what it is.
+ */
+export async function readInstallPagePicture(token: string): Promise<string | null> {
+  const raw = await apiRequest<unknown>(`${pagePath(token)}/picture`, { skipAuthRetry: true, cache: 'no-store' })
+  if (!isRecord(raw) || !('screenshot' in raw)) return unknownShape('a picture without its field')
+  if (raw.screenshot === null) return null
+  const shot = text(raw.screenshot)
+  return shot && shot.startsWith('data:image/') ? shot : unknownShape('a picture that is not an image')
+}
+
 export type InstallPageCheckResult =
   /** The check runs: this request started it, or one was running already. Its result shows on the page's read. */
   | { status: 'running'; check: InstallCheckState }

@@ -359,8 +359,11 @@ export function RouteBody({
  * ("Add the script") lose their link here, as the script is on the same screen. A check that finds no script while
  * nobody has said it is in yet reads as a step still open, not as a fault (the lab's `calm`): the looks by themselves
  * say "not on the page yet"; a look the person asked for ("Look now") gets the app's own sentence.
+ *
+ * `selfLooks` false is a screen that takes no looks by itself (the install page behind a private link, R96 to R99):
+ * there the calm line says what to do instead of promising a look that will not come.
  */
-export function useCheckView(site: FlowSite, flow: SetupFlow, asked: boolean): { head: string; lines: CheckLine[] } | null {
+export function useCheckView(site: FlowSite, flow: SetupFlow, asked: boolean, selfLooks = true): { head: string; lines: CheckLine[] } | null {
   return useMemo(() => {
     // The time of the check is read inside checkView, as the dashboard's install banner reads it.
     const view = checkView(flow.check, site.domain, undefined, 'banner')
@@ -370,11 +373,14 @@ export function useCheckView(site: FlowSite, flow: SetupFlow, asked: boolean): {
     return {
       head: view.head,
       lines: lines.map((l) =>
-        l.key === 'tag' && l.tone === 'fail' ? { ...l, tone: 'waiting', caption: 'The script is not on the page yet. Pulse looks again by itself.', fix: null } : l,
+        l.key === 'tag' && l.tone === 'fail' ? { ...l, tone: 'waiting', caption: selfLooks ? NOT_YET_BY_ITSELF : NOT_YET_PRESS_LOOK, fix: null } : l,
       ),
     }
-  }, [flow.check, site.domain, asked])
+  }, [flow.check, site.domain, asked, selfLooks])
 }
+
+const NOT_YET_BY_ITSELF = 'The script is not on the page yet. Pulse looks again by itself.'
+const NOT_YET_PRESS_LOOK = 'The script is not on the page yet. Press Look now after you add it.'
 
 export function CheckRows({ view }: { view: { head: string; lines: CheckLine[] } | null }) {
   if (!view) return null

@@ -52,6 +52,14 @@ export function isReportRoute(pathname: string): boolean {
 }
 
 /**
+ * The install page behind a private link, /install/<token> (R12, R96): whoever adds a site's script opens it, usually
+ * with no Pulse account. Like a shared report it owns its whole viewport for EVERY visitor, signed in or not.
+ */
+export function isInstallPageRoute(pathname: string | null | undefined): boolean {
+  return !!pathname && pathname.startsWith('/install/')
+}
+
+/**
  * The PDF runner's page, /r/<token>/print. It sets its own theme class on
  * <html> (the PDF theme chosen per report, R3/R5), so ThemeSync must leave it
  * alone.
@@ -85,6 +93,7 @@ export function isPublicSiteRoute(pathname: string | null | undefined): boolean 
  *     population the wall exists to catch — and the wizard has no way back to
  *     the pending request the assistant is waiting on (m3-frontend survey §6).
  *   - /r: someone reading a report a colleague shared (PULSE-133).
+ *   - /install: someone adding a site's script from the link its team sent (R96).
  *   - /demo and /share: a public view of a site (PUL-34). The marketing hero
  *     frames /demo, and a frame the wall sends into the setup wizard shows a
  *     blank page (the wizard answers X-Frame-Options: DENY).
@@ -97,6 +106,7 @@ export function isExemptFromOnboardingWall(pathname: string | null | undefined):
     pathname.startsWith('/join') ||
     pathname.startsWith('/connect') ||
     isReportRoute(pathname) ||
+    isInstallPageRoute(pathname) ||
     isPublicSiteRoute(pathname)
   )
 }
@@ -116,6 +126,7 @@ export function isExemptFromOnboardingWall(pathname: string | null | undefined):
  *     review, 24-09-2026).
  *   - /r: reading a shared report is not a reason to be handed a workspace
  *     (PULSE-133).
+ *   - /install: adding a site's script from its link is not one either (R96).
  *   - /demo and /share: viewing a public site is not a reason to be handed a
  *     workspace (PUL-34).
  */
@@ -126,6 +137,7 @@ export function isExemptFromWorkspaceProvisioning(pathname: string | null | unde
     pathname.startsWith('/join') ||
     pathname.startsWith('/connect') ||
     isReportRoute(pathname) ||
+    isInstallPageRoute(pathname) ||
     isPublicSiteRoute(pathname)
   )
 }
