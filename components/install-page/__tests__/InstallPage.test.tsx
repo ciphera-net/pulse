@@ -174,7 +174,7 @@ describe('the looks', () => {
     await draw()
     expect(api.start).not.toHaveBeenCalled()
   })
-  it('"Look now" starts one; over the hour\'s looks it says so; one that cannot start says that', async () => {
+  it('"Look now" starts one; a look the limits refuse says so; one that cannot start says that', async () => {
     api.read.mockResolvedValue({ status: 'ok', page: page() })
     await draw()
     api.start.mockResolvedValueOnce({ status: 'limited' })
@@ -191,6 +191,12 @@ describe('the looks', () => {
     })
     expect(text()).toContain("The last look couldn't start. Look now to try again.")
     expect(text()).not.toContain(WORDS.limited)
+  })
+  it('keeps the ruled words as ruled (R98, R102)', () => {
+    expect(WORDS.line('example.com')).toBe(
+      'This page has the script for example.com and the steps to add it. It shows when Pulse sees the script on the site.',
+    )
+    expect(WORDS.limited).toBe('Pulse has looked as often as it can for now. Look now works again later.')
   })
 })
 

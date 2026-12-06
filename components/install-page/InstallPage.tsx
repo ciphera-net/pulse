@@ -47,8 +47,9 @@ export const WORDS = {
   gone: { title: 'This link has stopped working', line: "An install link works for 30 days, and the site's team can switch it off sooner. Ask the person who sent it for a new one." },
   notFound: { title: "Pulse can't find this link", line: 'Check that you copied the whole link, or ask the person who sent it for a new one.' },
   unavailable: { title: "This page isn't available right now", line: 'Try the link again in a few minutes.' },
-  // The page's six looks an hour are used: not drawn in the round, so it goes to the copy round before it ships.
-  limited: 'This page has used its looks for this hour. Look now works again next hour.',
+  // A look refused by any of the check's three limits (six an hour for the site, 30 a day for the site, 60 an hour
+  // across all install pages). The server gives one answer for all three, so the line is true for each (R102).
+  limited: 'Pulse has looked as often as it can for now. Look now works again later.',
 } as const
 
 /**
