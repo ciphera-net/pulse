@@ -376,13 +376,40 @@ describe('/switch return from Mollie (?from=checkout)', () => {
     expect(trackPlanPurchased).toHaveBeenCalledWith('switch')
   })
 
-  it('a terminal status resolves immediately to the failed state', async () => {
+  it("the server's recorded failure resolves immediately to the failed state", async () => {
     setSearch('?from=checkout')
-    getSubscription.mockResolvedValue({ subscription_status: 'canceled' })
+    getSubscription.mockResolvedValue({ subscription_status: '', checkout_failed_at: '2026-12-06T17:00:00Z' })
     render(<SwitchPage />)
     expect(await screen.findByText(/Your payment didn't go through/)).toBeTruthy()
+    expect(
+      screen.getByText(
+        /The payment was declined or cancelled, so your plan wasn.t activated\. Nothing has been charged\. You can try again with the same or another payment method\./,
+      ),
+    ).toBeTruthy()
     // A failed payment is no purchase.
     expect(trackPlanPurchased).not.toHaveBeenCalled()
+  })
+
+  it('a cancelled team that pays again is not shown a failure before the webhook lands', async () => {
+    // Billing audit 06-12-2026, fault 8: `canceled` is the team's state until the first-payment webhook, no answer.
+    vi.useFakeTimers()
+    try {
+      setSearch('?from=checkout')
+      getSubscription.mockResolvedValueOnce({ subscription_status: 'canceled' }).mockResolvedValue({ subscription_status: 'active' })
+      render(<SwitchPage />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(screen.queryByText(/didn.t go through/)).toBeNull()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_500)
+      })
+      expect(screen.getByText(/Plan updated/)).toBeTruthy()
+      expect(screen.queryByText(/didn.t go through/)).toBeNull()
+      expect(trackPlanPurchased).toHaveBeenCalledWith('switch')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

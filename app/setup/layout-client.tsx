@@ -11,6 +11,7 @@ import { useSetupFlowOn } from '@/components/setup-flow/SetupFlowPage'
 import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
 import { useSettledFeature } from '@/lib/features'
 import { trackWelcomeStepView } from '@/lib/welcomeAnalytics'
+import { preservePlanParams } from '@/lib/setup/utils'
 import { LoadingOverlay } from '@ciphera-net/facet'
 import { cdnUrl } from '@/lib/cdn'
 
@@ -44,6 +45,11 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth()
   const [resolved, setResolved] = useState(false)
   const isNewOrg = searchParams.get('new') === '1'
+  // * A plan picked on the pricing page (plan, interval, limit) rides along on every move the guard makes, or it is
+  // * lost: after sign-up the callback creates the team, then sends the person to /setup/org?plan=…, and the guard
+  // * moved them on without it, so they ended on the free plan and never reached the checkout (billing audit
+  // * 06-12-2026, fault 1). Every later step reads the plan from its own address.
+  const plan = preservePlanParams(searchParams)
   // The new setup flow (beta `setup-flow`) brings its own scene: no rail, no narrow column.
   const flowOn = useSetupFlowOn()
   const flowPage = pathname === '/setup/install'
@@ -67,7 +73,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
 
           // Already has org — skip past org creation (unless creating a new one)
           if (pathname === '/setup/org' && !isNewOrg) {
-            router.replace(hasSites ? '/setup/install' : '/setup/site')
+            router.replace((hasSites ? '/setup/install' : '/setup/site') + plan)
             return
           }
 
@@ -79,12 +85,12 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
           // catches the completion. This replaces the old redirect that routed
           // a site-less user AROUND install to /setup/plan (further from a site).
           if (!hasSites && (pathname === '/setup/install' || pathname === '/setup/done')) {
-            router.replace('/setup/site')
+            router.replace('/setup/site' + plan)
             return
           }
         } else {
           if (pathname !== '/setup/org') {
-            router.replace('/setup/org')
+            router.replace('/setup/org' + plan)
             return
           }
         }
@@ -96,7 +102,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     }
 
     guard()
-  }, [authLoading, user, pathname, router])
+  }, [authLoading, user, pathname, router, plan])
 
   // Step views only AFTER the guard resolves: an arrival it redirects away
   // (e.g. /setup/org with an existing org) was never shown and must not count.
