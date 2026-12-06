@@ -82,7 +82,7 @@ export function CreateTeamPage() {
     setCreating(true)
     setError(null)
     createTeam(name)
-      .then(() => router.push('/setup/site'))
+      .then(() => router.push('/setup/site?ready=1'))
       .catch((err: unknown) => {
         setError(orgCreateError(err).message)
         setCreating(false)

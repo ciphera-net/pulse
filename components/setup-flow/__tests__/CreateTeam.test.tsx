@@ -114,7 +114,7 @@ describe('Create a team (R83, R85)', () => {
     expect(button().textContent).toContain('Creating')
     expect(button().disabled).toBe(true)
     await act(async () => finish({ id: 'o-new', name: 'Acme' }))
-    expect(push).toHaveBeenCalledWith('/setup/site')
+    expect(push).toHaveBeenCalledWith('/setup/site?ready=1')
   })
 
   it("shows the server's own words when the create is refused, and lets the person try again", async () => {
