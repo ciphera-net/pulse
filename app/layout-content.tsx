@@ -12,7 +12,7 @@ import DashboardChrome from '@/components/dashboard/DashboardChrome'
 import { ErrorBoundary } from '@/components/error-boundary'
 import VersionToast from '@/components/VersionToast'
 import SessionTakeover from '@/components/auth/SessionTakeover'
-import { isAuthedAppRoute, isInstallPageRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute } from '@/lib/auth/appRoutes'
+import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute } from '@/lib/auth/appRoutes'
 import { ActiveSiteProvider } from '@/components/settings/active-site'
 import ThemeSync from '@/components/theme/ThemeSync'
 import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
@@ -60,12 +60,6 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
   // * decided by the path alone, never by the session: the edge caches /demo* for 300 s
   // * under a key that ignores cookies, so the HTML must not depend on who is looking.
   if (isPublicSiteRoute(pathname)) {
-    return <>{children}</>
-  }
-
-  // * The install page behind a private link (R96): its own ground for every visitor, signed in or not, decided by
-  // * the path alone. Its reader usually has no account, and a member who opens a link must see the page, not the app.
-  if (isInstallPageRoute(pathname)) {
     return <>{children}</>
   }
 

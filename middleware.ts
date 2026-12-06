@@ -69,9 +69,6 @@ const PUBLIC_PREFIXES = [
   // * ignores cookies, so a redirect or a variation by session would be served to everyone.
   '/demo/',
   '/docs',
-  // * The install page behind a private link (R12, R96): whoever adds the script has no Pulse account by design,
-  // * and the page's reads are the anonymous /public/install routes.
-  '/install/',
   '/join/',
   // * A shared report (PULSE-133): its reader has no Pulse account by design,
   // * and the page's own read is the anonymous /public/reports route. Covers
@@ -97,7 +94,6 @@ export const APP_SECTIONS: ReadonlySet<string> = new Set([
   'auth',
   'connect',
   'demo',
-  'install',
   'join',
   'login',
   'nonprofits',

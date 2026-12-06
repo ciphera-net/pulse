@@ -25,7 +25,7 @@ export const SETUP_REACH: HorizonReach = { left: 4200, right: 3200, up: 6000, do
 
 const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-neutral-300 [&_svg]:h-5 [&_svg]:w-5'
 const TITLE = 'text-balance font-display text-[2rem] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[2.25rem]'
-export const SHEET_TITLE = 'text-balance font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white'
+const SHEET_TITLE = 'text-balance font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white'
 
 /** The three answers to the question, each with its icon (R43). */
 export function choices(platform: Integration | null): { route: Route; title: string; line: string }[] {
@@ -39,14 +39,14 @@ export function choices(platform: Integration | null): { route: Route; title: st
         : 'You get the steps for your platform. It takes about two minutes.',
     },
     { route: 'assistant', title: 'My AI assistant adds it', line: 'Claude, ChatGPT or Cursor opens with the prompt ready.' },
-    { route: 'someone', title: 'Someone else adds it', line: 'You get a private page to send, with the script and the steps.' },
+    { route: 'someone', title: 'Someone else adds it', line: 'You get an email to send, with the script and a link to the guides.' },
   ]
 }
 
 /** The line under the setup screen's title, for the route. The one without a platform is mine: the copy round. */
 export function routeLine(route: Route, site: FlowSite, flow: SetupFlow): string {
   if (route === 'assistant') return `Your assistant opens with what it needs for ${site.domain}.`
-  if (route === 'someone') return `Whoever looks after ${site.domain} finds the script and the steps on one page.`
+  if (route === 'someone') return `You email the script to whoever looks after ${site.domain}.`
   const platform = flow.platform
   if (!platform) return 'These steps work on any website.'
   return platform.id === flow.detected?.id
@@ -133,32 +133,13 @@ export function QuestionScreen({ site, flow, leave, leaveLabel }: { site: FlowSi
 /**
  * The install check over the person's site: what the latest look found, when the next one goes out, and "Look now".
  * A person who may not start a check sees no countdown and no button: the first visit still shows by itself.
- *
- * Also the install page's (behind a private link): `selfLooks` false, as that page takes no looks by itself, and
- * `refusal`, a line that stands in the head's place while a look is refused (the page's hourly limit).
  */
-export function Watch({
-  site,
-  flow,
-  canEdit,
-  lookFailed,
-  selfLooks = true,
-  refusal = null,
-}: {
-  site: FlowSite
-  flow: SetupFlow
-  canEdit: boolean
-  lookFailed: boolean
-  selfLooks?: boolean
-  refusal?: string | null
-}) {
-  const view = useCheckView(site, flow, flow.asked, selfLooks)
+function Watch({ site, flow, canEdit, lookFailed }: { site: FlowSite; flow: SetupFlow; canEdit: boolean; lookFailed: boolean }) {
+  const view = useCheckView(site, flow, flow.asked)
   // The lines for a look that could not start and for a person who may not start one are mine: the copy round.
-  const head =
-    refusal ??
-    (lookFailed
-      ? "The last look couldn't start. Look now to try again."
-      : (view?.head ?? (canEdit ? 'The first look is on its way.' : 'Pulse shows the first visit here as soon as it arrives.')))
+  const head = lookFailed
+    ? "The last look couldn't start. Look now to try again."
+    : (view?.head ?? (canEdit ? 'The first look is on its way.' : 'Pulse shows the first visit here as soon as it arrives.'))
   return (
     <div className={`px-5 pb-3 pt-4 ${GLASS_PANEL} ${SHEET_SHADOW}`} aria-live="polite" data-watch="">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -271,7 +252,7 @@ export function SetupScreen({
                 />
                 <div key={route} className="mt-6 space-y-5" style={fade(320)}>
                   <Seen site={site} flow={flow} canEdit={canEdit} onAddressChanged={onAddressChanged} />
-                  <RouteBody route={route} site={site} flow={flow} canEdit={canEdit} onCopy={onCopy} />
+                  <RouteBody route={route} site={site} flow={flow} onCopy={onCopy} />
                 </div>
               </>
             )}
