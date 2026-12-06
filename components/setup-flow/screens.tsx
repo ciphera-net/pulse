@@ -46,7 +46,7 @@ export function choices(platform: Integration | null): { route: Route; title: st
 /** The line under the setup screen's title, for the route. The one without a platform is mine: the copy round. */
 export function routeLine(route: Route, site: FlowSite, flow: SetupFlow): string {
   if (route === 'assistant') return `Your assistant opens with what it needs for ${site.domain}.`
-  if (route === 'someone') return `Whoever looks after ${site.domain} finds the script and the steps on one page.`
+  if (route === 'someone') return `You email the script to whoever looks after ${site.domain}.`
   const platform = flow.platform
   if (!platform) return 'These steps work on any website.'
   return platform.id === flow.detected?.id

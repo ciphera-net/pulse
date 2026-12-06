@@ -103,6 +103,7 @@ describe('the setup screen (R41)', () => {
     expect(routeLine('self', SITE, flowOf({ platform: wordpress }))).toBe('These are the steps for WordPress.')
     expect(routeLine('self', SITE, flowOf({ platform: null, detected: null }))).toBe('These steps work on any website.')
     expect(routeLine('assistant', SITE, flowOf())).toContain('example.com')
+    expect(routeLine('someone', SITE, flowOf())).toBe('You email the script to whoever looks after example.com.')
   })
   it('switches the route with the switcher, and shows the site key in the script of the steps', () => {
     const flow = flowOf()
