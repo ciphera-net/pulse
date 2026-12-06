@@ -136,12 +136,17 @@ describe('SetupDonePage payment confirmation', () => {
     expect(trackPlanPurchased).not.toHaveBeenCalled()
   })
 
-  it('resolves a TERMINAL status immediately — no 75s burn on a definitively failed payment', async () => {
+  it("resolves the server's recorded failure immediately: no 75 s wait on a payment that didn't go through", async () => {
     setSearch('?from=checkout')
-    getSubscription.mockResolvedValue({ subscription_status: 'past_due' })
+    getSubscription.mockResolvedValue({ subscription_status: '', checkout_failed_at: '2026-12-06T17:00:00Z' })
     render(<SetupDonePage />)
-    // First poll answers past_due — the failed state appears without any timer advance.
+    // The first poll reads the checkout's failure: the failed state appears without any timer advance.
     expect(await screen.findByText(/Your payment didn't go through/)).toBeTruthy()
+    expect(
+      screen.getByText(
+        /The payment was declined or cancelled, so your plan wasn.t activated\. Nothing has been charged\. You can try again with the same or another payment method\./,
+      ),
+    ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
     expect(screen.queryByText(SETUP_COPY.done.heading)).toBeNull()
     // A failed payment is no purchase.
@@ -354,10 +359,33 @@ describe('SetupDonePage confetti (the visual twin of welcome_completed — F-B14
   it('fires NOTHING for a failed payment — a celebration over an abandoned checkout is F-B14 in pixels', async () => {
     setSearch('?from=checkout')
     mockSite = A_SITE
-    getSubscription.mockResolvedValue({ subscription_status: 'canceled' })
+    getSubscription.mockResolvedValue({ subscription_status: 'canceled', checkout_failed_at: '2026-12-06T17:00:00Z' })
     render(<SetupDonePage />)
     expect(await screen.findByText(/didn.t go through/)).toBeTruthy()
     expect(confettiMounts).not.toHaveBeenCalled()
+  })
+
+  it('a team that cancelled before and pays again is NOT told its payment failed while the webhook is on its way', async () => {
+    // Billing audit 06-12-2026, fault 8: such a team reads `canceled` until the first-payment webhook lands, and the old
+    // poll took that status for a failed payment.
+    vi.useFakeTimers()
+    setSearch('?from=checkout')
+    getSubscription
+      .mockResolvedValueOnce({ subscription_status: 'canceled' })
+      .mockResolvedValueOnce({ subscription_status: 'canceled' })
+      .mockResolvedValue({ subscription_status: 'active' })
+    render(<SetupDonePage />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500)
+    })
+    expect(screen.queryByText(/didn.t go through/)).toBeNull()
+    expect(screen.getByText(/Confirming your payment/)).toBeTruthy()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000)
+    })
+    expect(screen.queryByText(/didn.t go through/)).toBeNull()
+    expect(screen.getByText(SETUP_COPY.done.heading)).toBeTruthy()
+    expect(trackPlanPurchased).toHaveBeenCalledTimes(1)
   })
 
   it('fires once the payment is CONFIRMED', async () => {

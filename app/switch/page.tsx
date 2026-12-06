@@ -203,7 +203,11 @@ function SwitchPlanContent() {
             mutateSubscription()
             return
           }
-          if (sub.subscription_status === 'past_due' || sub.subscription_status === 'canceled') {
+          if (sub.checkout_failed_at) {
+            // The server's record of this checkout's payment failing, expiring or being cancelled at Mollie (the next
+            // checkout clears it, so a value here is this checkout's). The team's own status is no answer: a team
+            // that cancelled before stays `canceled` until the first-payment webhook lands, so reading that as a
+            // failure showed a payment that went through as failed (billing audit 06-12-2026, faults 8 and 9).
             setPayment('failed')
             return
           }
@@ -449,7 +453,8 @@ function SwitchPlanContent() {
               <h1 className="text-2xl font-bold tracking-tight text-white">Your payment didn&apos;t go through</h1>
               <p className="mt-3 text-sm text-neutral-400 max-w-md mx-auto">
                 The payment was declined or cancelled, so your plan wasn&apos;t
-                changed. You can try again — nothing has been charged.
+                activated. Nothing has been charged. You can try again with the
+                same or another payment method.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
                 <Button variant="default" className="text-sm" onClick={() => { setPayment('none'); setStep(0) }}>
