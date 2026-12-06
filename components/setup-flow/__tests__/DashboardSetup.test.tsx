@@ -150,6 +150,15 @@ describe('DashboardSetup, before the first visit', () => {
     expect(screen.queryByTestId('the-dashboard')).toBeNull()
     expect(document.querySelector('[data-show-dashboard]')).toBeNull()
   })
+  it('lights the head with the soft tint across its top, and no blur (R100)', () => {
+    draw()
+    const head = document.querySelector('[data-setup-head]') as HTMLElement
+    const tint = head.querySelector(':scope > [data-setup-tint]') as HTMLElement
+    expect(tint).toBeTruthy()
+    expect(tint.getAttribute('aria-hidden')).not.toBeNull()
+    for (const c of ['absolute', 'inset-0', 'bg-gradient-to-b', 'from-brand-orange/[0.07]', 'to-brand-orange/0', 'to-70%']) expect(tint.classList.contains(c), c).toBe(true)
+    expect(head.querySelector('[class*="blur-"]')).toBeNull()
+  })
   it('starts on "I add it myself" with no question, and keeps another answer in the address', () => {
     draw()
     expect(routeProps.route).toBe('self')
