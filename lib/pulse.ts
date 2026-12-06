@@ -22,6 +22,15 @@ type PulseEventMap = {
   // (lib/welcomeAnalytics.ts): the end of sign-up ('setup') or a plan change
   // from a free or granted plan ('switch').
   plan_purchased: { from: 'setup' | 'switch' }
+  // The billing steps around it (lib/welcomeAnalytics.ts): a paid plan picked, the checkout request accepted (an offer's
+  // included), an in-place plan change confirmed by the server, a plan cancelled or resumed, a payment method changed.
+  // Only these enums travel, never an amount, a plan, an interval or an id.
+  plan_picked: { from: 'setup' | 'switch' }
+  checkout_started: { from: 'setup' | 'switch' | 'offer' }
+  plan_changed: { direction: 'upgrade' | 'downgrade' }
+  plan_cancelled: Record<string, never>
+  plan_resumed: Record<string, never>
+  payment_method_changed: Record<string, never>
   onboarding_chip_opened: { completed_count: string }
   onboarding_item_clicked: { item: string }
   onboarding_dismissed: { completed_count: string }

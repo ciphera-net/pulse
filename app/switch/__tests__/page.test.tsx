@@ -87,8 +87,12 @@ vi.mock('@ciphera-net/facet', () => ({
 vi.mock('@/lib/cdn', () => ({ cdnUrl: (p: string) => p }))
 
 const trackPlanPurchased = vi.fn()
+const trackPlanPicked = vi.fn()
+const trackPlanChanged = vi.fn()
 vi.mock('@/lib/welcomeAnalytics', () => ({
   trackPlanPurchased: (...a: unknown[]) => trackPlanPurchased(...a),
+  trackPlanPicked: (...a: unknown[]) => trackPlanPicked(...a),
+  trackPlanChanged: (...a: unknown[]) => trackPlanChanged(...a),
 }))
 
 // The heavy checkout composition is not under test here — the wizard's own
@@ -130,6 +134,8 @@ beforeEach(() => {
   getSubscription.mockReset()
   getBillingOffer.mockReset()
   trackPlanPurchased.mockClear()
+  trackPlanPicked.mockClear()
+  trackPlanChanged.mockClear()
   setSearch('')
 })
 
@@ -282,6 +288,77 @@ describe('/switch done step honesty (F-B17)', () => {
     await act(async () => { fireEvent.click(pay) })
 
     expect(await screen.findByText(/You're now on Business/)).toBeTruthy()
+  })
+})
+
+describe('/switch counts the billing steps', () => {
+  const pickBusiness = async () => {
+    const businessCard = await screen.findByText('Business')
+    fireEvent.click(businessCard.closest('button')!)
+  }
+  const UPGRADE = { direction: 'upgrade', currency: 'EUR', charge_amount: 1600 }
+  const UPGRADE_BUTTON = /Pay .* & switch/
+
+  it('counts the pick of a plan once, and nothing before it', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    render(<SwitchPage />)
+    await screen.findByText('Business')
+    expect(trackPlanPicked).not.toHaveBeenCalled()
+    await pickBusiness()
+    await screen.findByRole('button', { name: UPGRADE_BUTTON })
+    expect(trackPlanPicked).toHaveBeenCalledTimes(1)
+    expect(trackPlanPicked).toHaveBeenCalledWith('switch')
+  })
+
+  it('counts a confirmed upgrade once, with its direction', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    changePlan.mockResolvedValue({ ok: true })
+    render(<SwitchPage />)
+    await pickBusiness()
+    const pay = await screen.findByRole('button', { name: UPGRADE_BUTTON })
+    expect(trackPlanChanged).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(pay) })
+    await waitFor(() => expect(trackPlanChanged).toHaveBeenCalledTimes(1))
+    expect(trackPlanChanged).toHaveBeenCalledWith('upgrade')
+  })
+
+  it('counts a confirmed downgrade once, with its direction', async () => {
+    estimatePlanChange.mockResolvedValue({
+      direction: 'downgrade',
+      currency: 'EUR',
+      current_plan_end: '2026-09-15',
+      new_plan_start: '2026-09-16',
+      new_plan_cost: 700,
+    })
+    changePlan.mockResolvedValue({ ok: true })
+    render(<SwitchPage />)
+    await pickBusiness()
+    await screen.findByText('Change summary')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm switch' })) })
+    await waitFor(() => expect(trackPlanChanged).toHaveBeenCalledTimes(1))
+    expect(trackPlanChanged).toHaveBeenCalledWith('downgrade')
+  })
+
+  it('counts a change the server holds pending', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    changePlan.mockResolvedValue({ ok: true, pending: true })
+    render(<SwitchPage />)
+    await pickBusiness()
+    const pay = await screen.findByRole('button', { name: UPGRADE_BUTTON })
+    await act(async () => { fireEvent.click(pay) })
+    await waitFor(() => expect(trackPlanChanged).toHaveBeenCalledWith('upgrade'))
+    expect(trackPlanChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts nothing when the server refuses the change', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    changePlan.mockRejectedValue({ data: { error: 'a plan change is already pending' } })
+    render(<SwitchPage />)
+    await pickBusiness()
+    const pay = await screen.findByRole('button', { name: UPGRADE_BUTTON })
+    await act(async () => { fireEvent.click(pay) })
+    expect(changePlan).toHaveBeenCalledTimes(1)
+    expect(trackPlanChanged).not.toHaveBeenCalled()
   })
 })
 

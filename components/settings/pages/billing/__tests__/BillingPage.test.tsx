@@ -53,6 +53,15 @@ vi.mock('@ciphera-net/facet-hold', async () =>
 
 vi.mock('@/lib/cdn', () => ({ cdnUrl: (p: string) => p }))
 
+const trackPlanCancelled = vi.fn()
+const trackPlanResumed = vi.fn()
+const trackPaymentMethodChanged = vi.fn()
+vi.mock('@/lib/welcomeAnalytics', () => ({
+  trackPlanCancelled: (...a: unknown[]) => trackPlanCancelled(...a),
+  trackPlanResumed: (...a: unknown[]) => trackPlanResumed(...a),
+  trackPaymentMethodChanged: (...a: unknown[]) => trackPaymentMethodChanged(...a),
+}))
+
 vi.mock('@ciphera-net/facet', () => ({
   Button: ({ children, ...props }: { children: ReactNode } & Record<string, unknown>) => <button {...props}>{children}</button>,
   Input: (props: Record<string, unknown>) => <input {...props} />,
@@ -166,6 +175,9 @@ beforeEach(() => {
   vi.mocked(billingApi.getInvoices).mockReset().mockResolvedValue([invoice])
   vi.mocked(billingApi.getCatalog).mockReset().mockResolvedValue(CATALOG)
   vi.mocked(billingApi.cancelSubscription).mockReset()
+  trackPlanCancelled.mockClear()
+  trackPlanResumed.mockClear()
+  trackPaymentMethodChanged.mockClear()
   vi.mocked(billingApi.resumeSubscription).mockReset()
   vi.mocked(billingApi.updatePaymentMethod).mockReset()
   vi.mocked(billingApi.getPaymentMethodUpdate).mockReset()
@@ -445,6 +457,7 @@ describe('Update payment method', () => {
     expect(mockMutate).toHaveBeenCalled()
     expect(window.location.search).toBe('')
     expect(toast.error).not.toHaveBeenCalled()
+    expect(trackPaymentMethodChanged).toHaveBeenCalledTimes(1)
   })
 
   it('back from Mollie after a payment that did not go through: not changed, and what to do', async () => {
@@ -455,6 +468,7 @@ describe('Update payment method', () => {
     )
     expect(toast.success).not.toHaveBeenCalled()
     expect(window.location.search).toBe('')
+    expect(trackPaymentMethodChanged).not.toHaveBeenCalled()
   })
 
   it('back from Mollie while it is pending: never "updated" early; says it is not confirmed yet, then updated once it is', async () => {
@@ -494,6 +508,7 @@ describe('Update payment method', () => {
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast.info).not.toHaveBeenCalled()
+    expect(trackPaymentMethodChanged).not.toHaveBeenCalled()
   })
 
   it('back from Mollie after cancelling there: not changed, without asking', async () => {
@@ -556,6 +571,7 @@ describe('Cancel plan, in the Danger zone (R36)', () => {
     const [updater, opts] = mockMutate.mock.calls.at(-1)!
     expect(opts).toEqual({ revalidate: true })
     expect((updater as (s: SubscriptionDetails) => SubscriptionDetails)(business).cancel_at_period_end).toBe(true)
+    expect(trackPlanCancelled).toHaveBeenCalledTimes(1)
   })
 
   it('Undo sends nothing and turns Cancel plan back on', async () => {
@@ -565,6 +581,7 @@ describe('Cancel plan, in the Danger zone (R36)', () => {
     act(() => undoLast())
     expect(billingApi.cancelSubscription).not.toHaveBeenCalled()
     expect(mockMutate).not.toHaveBeenCalled()
+    expect(trackPlanCancelled).not.toHaveBeenCalled()
     await waitFor(() => expect((within(row('cancel')!).getByRole('button', { name: 'Cancel plan' }) as HTMLButtonElement).disabled).toBe(false))
   })
 
@@ -575,6 +592,7 @@ describe('Cancel plan, in the Danger zone (R36)', () => {
     await act(async () => { await commitLast() })
     expect(toast.error).toHaveBeenCalledWith("Couldn't cancel the plan. Try again.")
     expect(mockMutate).not.toHaveBeenCalled()
+    expect(trackPlanCancelled).not.toHaveBeenCalled()
   })
 
   it('an ok:false answer is a failure too', async () => {
@@ -584,6 +602,7 @@ describe('Cancel plan, in the Danger zone (R36)', () => {
     await act(async () => { await commitLast() })
     expect(toast.error).toHaveBeenCalledWith("Couldn't cancel the plan. Try again.")
     expect(mockMutate).not.toHaveBeenCalled()
+    expect(trackPlanCancelled).not.toHaveBeenCalled()
   })
 
   it('no date: the period words', async () => {
@@ -622,6 +641,7 @@ describe('while the plan is cancelling (R36)', () => {
     const [updater, opts] = mockMutate.mock.calls.at(-1)!
     expect(opts).toEqual({ revalidate: true })
     expect((updater as (s: SubscriptionDetails) => SubscriptionDetails)({ ...business, cancel_at_period_end: true }).cancel_at_period_end).toBe(false)
+    expect(trackPlanResumed).toHaveBeenCalledTimes(1)
   })
 
   it('a plan that already ended goes to the plans', async () => {
@@ -631,6 +651,16 @@ describe('while the plan is cancelling (R36)', () => {
     fireEvent.click(within(row('resume')!).getByRole('button', { name: 'Resume plan' }))
     await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('This plan has already ended. Pick a plan to subscribe again.'))
     expect(mockPush).toHaveBeenCalledWith('/switch')
+    expect(trackPlanResumed).not.toHaveBeenCalled()
+  })
+
+  it('an ok:false answer to Resume plan is no resume', async () => {
+    vi.mocked(billingApi.resumeSubscription).mockResolvedValue({ ok: false })
+    renderPage()
+    await planSection()
+    fireEvent.click(within(row('resume')!).getByRole('button', { name: 'Resume plan' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't resume the plan. Try again."))
+    expect(trackPlanResumed).not.toHaveBeenCalled()
   })
 
   it('a plan no longer sold says so', async () => {
@@ -648,6 +678,7 @@ describe('while the plan is cancelling (R36)', () => {
     fireEvent.click(within(row('resume')!).getByRole('button', { name: 'Resume plan' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't resume the plan. Try again."))
     expect((within(row('resume')!).getByRole('button', { name: 'Resume plan' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(trackPlanResumed).not.toHaveBeenCalled()
   })
 })
 

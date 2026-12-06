@@ -28,6 +28,12 @@ type WelcomeEventName =
   | 'site_created_script_copied'
   | 'site_first_data'
   | 'plan_purchased'
+  | 'plan_picked'
+  | 'checkout_started'
+  | 'plan_changed'
+  | 'plan_cancelled'
+  | 'plan_resumed'
+  | 'payment_method_changed'
   | 'onboarding_chip_opened'
   | 'onboarding_item_clicked'
   | 'onboarding_dismissed'
@@ -50,7 +56,9 @@ interface WelcomeEventPayload {
   /** For welcome_install_continued: whether the install step had seen the site's first event. */
   installed?: boolean
   /** For plan_purchased: the screen that confirmed the payment, the end of sign-up or a plan change. */
-  from?: 'setup' | 'switch'
+  from?: 'setup' | 'switch' | 'offer'
+  /** For plan_changed: which way an in-place plan change went. */
+  direction?: 'upgrade' | 'downgrade'
 }
 
 const STORAGE_KEY = 'pulse_welcome_events'
@@ -69,6 +77,7 @@ function emit(event: WelcomeEventName, payload: Omit<WelcomeEventPayload, 'event
     if (payload.platform !== undefined) props.platform = payload.platform
     if (payload.installed !== undefined) props.installed = String(payload.installed)
     if (payload.from !== undefined) props.from = payload.from
+    if (payload.direction !== undefined) props.direction = payload.direction
     track(event, Object.keys(props).length > 0 ? props : undefined)
 
     window.dispatchEvent(
@@ -203,6 +212,37 @@ export function trackPlanPurchased(from: 'setup' | 'switch') {
   if (planPurchases.has(from)) return
   planPurchases.add(from)
   emit('plan_purchased', { from })
+}
+
+// The billing steps before and after the payment, counted so a redesign has a "before" number. Each is fired once per
+// action by the screen that does it. Only the enums below travel: never an amount, a price, a plan, an interval, a
+// tier, an id or anything about a person.
+
+/** A paid plan was picked and the person moved on to the review step. */
+export function trackPlanPicked(from: 'setup' | 'switch') {
+  emit('plan_picked', { from })
+}
+
+/** The checkout request succeeded and the browser is about to leave for the payment page. */
+export function trackCheckoutStarted(from: 'setup' | 'switch' | 'offer') {
+  emit('checkout_started', { from })
+}
+
+/** The server confirmed an in-place plan change (applied or pending). */
+export function trackPlanChanged(direction: 'upgrade' | 'downgrade') {
+  emit('plan_changed', { direction })
+}
+
+export function trackPlanCancelled() {
+  emit('plan_cancelled')
+}
+
+export function trackPlanResumed() {
+  emit('plan_resumed')
+}
+
+export function trackPaymentMethodChanged() {
+  emit('payment_method_changed')
 }
 
 export function trackOnboardingChipOpened(completedCount: number) {

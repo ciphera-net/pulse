@@ -20,6 +20,12 @@ import {
   trackOnboardingDismissed,
   trackSiteFirstData,
   trackPlanPurchased,
+  trackPlanPicked,
+  trackCheckoutStarted,
+  trackPlanChanged,
+  trackPlanCancelled,
+  trackPlanResumed,
+  trackPaymentMethodChanged,
   noteInstallStatus,
 } from '@/lib/welcomeAnalytics'
 
@@ -96,6 +102,32 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenCalledTimes(2)
     expect(track).toHaveBeenNthCalledWith(1, 'plan_purchased', { from: 'setup' }, undefined)
     expect(track).toHaveBeenNthCalledWith(2, 'plan_purchased', { from: 'switch' }, undefined)
+  })
+
+  // The billing steps: pinned names, and only the enums below travel.
+  it('the billing steps use the pinned names and send only their enum', () => {
+    trackPlanPicked('setup')
+    trackPlanPicked('switch')
+    trackCheckoutStarted('setup')
+    trackCheckoutStarted('switch')
+    trackCheckoutStarted('offer')
+    trackPlanChanged('upgrade')
+    trackPlanChanged('downgrade')
+    trackPlanCancelled()
+    trackPlanResumed()
+    trackPaymentMethodChanged()
+    expect(track.mock.calls).toEqual([
+      ['plan_picked', { from: 'setup' }, undefined],
+      ['plan_picked', { from: 'switch' }, undefined],
+      ['checkout_started', { from: 'setup' }, undefined],
+      ['checkout_started', { from: 'switch' }, undefined],
+      ['checkout_started', { from: 'offer' }, undefined],
+      ['plan_changed', { direction: 'upgrade' }, undefined],
+      ['plan_changed', { direction: 'downgrade' }, undefined],
+      ['plan_cancelled', undefined, undefined],
+      ['plan_resumed', undefined, undefined],
+      ['payment_method_changed', undefined, undefined],
+    ])
   })
 
   it('dispatches the pulse_welcome CustomEvent and appends the debug queue', () => {
