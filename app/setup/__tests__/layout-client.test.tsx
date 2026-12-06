@@ -13,8 +13,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search),
 }))
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1' }, loading: false }) }))
-vi.mock('@/lib/api/organization', () => ({ getUserOrganizations: () => Promise.resolve([{ organization_id: 'o1' }]) }))
-vi.mock('@/lib/api/sites', () => ({ listSites: () => Promise.resolve([{ id: 's1', domain: 'example.com' }]) }))
+let orgs: { organization_id: string }[] = [{ organization_id: 'o1' }]
+let sites: { id: string; domain: string }[] = [{ id: 's1', domain: 'example.com' }]
+vi.mock('@/lib/api/organization', () => ({ getUserOrganizations: () => Promise.resolve(orgs) }))
+vi.mock('@/lib/api/sites', () => ({ listSites: () => Promise.resolve(sites) }))
 vi.mock('@/lib/setup/context', () => ({ SetupProvider: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('@/components/setup/SetupRail', () => ({ default: () => <div data-testid="rail" /> }))
 vi.mock('@/lib/welcomeAnalytics', () => ({ trackWelcomeStepView: vi.fn() }))
@@ -38,6 +40,8 @@ beforeEach(() => {
   search = ''
   flowOn = 'off'
   inApp = false
+  orgs = [{ organization_id: 'o1' }]
+  sites = [{ id: 's1', domain: 'example.com' }]
   replace.mockReset()
 })
 
@@ -105,5 +109,56 @@ describe('the setup layout and the new team', () => {
     inApp = true
     draw()
     await waitFor(() => expect(replace).toHaveBeenCalled())
+  })
+})
+
+// A plan picked on the pricing page before sign-up (plan, interval, limit) rides along on every move the guard makes:
+// the sign-up callback creates the team and sends the person to /setup/org?plan=…, and a guard that dropped the query
+// left them on the free plan, never reaching the checkout (billing audit 06-12-2026, fault 1).
+describe('the setup guard keeps a plan picked before sign-up', () => {
+  const PICKED = 'plan=business&interval=year&limit=250000'
+  it('/setup/org with a team and no site goes to /setup/site with the plan', async () => {
+    pathname = '/setup/org'
+    search = PICKED
+    sites = []
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith('/setup/site?' + PICKED)
+  })
+  it('/setup/org with a team and a site goes to /setup/install with the plan', async () => {
+    pathname = '/setup/org'
+    search = PICKED
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith('/setup/install?' + PICKED)
+  })
+  it('/setup/install with no site goes back to /setup/site with the plan', async () => {
+    pathname = '/setup/install'
+    search = PICKED
+    sites = []
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith('/setup/site?' + PICKED)
+  })
+  it('a step reached with no team goes to /setup/org with the plan', async () => {
+    pathname = '/setup/site'
+    search = PICKED
+    orgs = []
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith('/setup/org?' + PICKED)
+  })
+  it('keeps only the plan: other parameters stay behind, and no plan adds no query', async () => {
+    pathname = '/setup/org'
+    search = 'utm_source=x&' + PICKED
+    sites = []
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith('/setup/site?' + PICKED)
+    replace.mockReset()
+    search = ''
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith('/setup/site')
   })
 })
