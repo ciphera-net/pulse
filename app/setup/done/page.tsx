@@ -11,7 +11,7 @@ import { useSites } from '@/lib/swr/sites'
 import { completeOnboarding } from '@/lib/api/organization'
 import { ApiError } from '@/lib/api/client'
 import { getSubscription } from '@/lib/api/billing'
-import { trackWelcomeCompleted } from '@/lib/welcomeAnalytics'
+import { trackPlanPurchased, trackWelcomeCompleted } from '@/lib/welcomeAnalytics'
 import { SETUP_COPY } from '@/lib/setup/copy'
 import { Button } from '@ciphera-net/facet'
 import InstallStateBlock from '@/components/setup/InstallStateBlock'
@@ -67,6 +67,8 @@ export default function SetupDonePage() {
           consecutiveErrors = 0
           if (sub.subscription_status === 'active' || sub.subscription_status === 'trialing') {
             setPayment('confirmed')
+            // A new paying customer, counted once (lib/welcomeAnalytics.ts).
+            trackPlanPurchased('setup')
             // Only now is the param safe to drop — a refresh mid-confirmation
             // must re-enter this check, not fall through to the success page.
             window.history.replaceState({}, '', window.location.pathname)

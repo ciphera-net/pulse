@@ -33,8 +33,10 @@ vi.mock('@/lib/api/organization', () => ({
 }))
 
 const trackWelcomeCompleted = vi.fn()
+const trackPlanPurchased = vi.fn()
 vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeCompleted: (...args: unknown[]) => trackWelcomeCompleted(...args),
+  trackPlanPurchased: (...args: unknown[]) => trackPlanPurchased(...args),
 }))
 
 // The page no longer polls /realtime — it reads the server's install status
@@ -85,6 +87,7 @@ beforeEach(() => {
   completeOnboarding.mockReset()
   completeOnboarding.mockResolvedValue({})
   trackWelcomeCompleted.mockClear()
+  trackPlanPurchased.mockClear()
   confettiMounts.mockClear()
 })
 
@@ -99,6 +102,8 @@ describe('SetupDonePage payment confirmation', () => {
     render(<SetupDonePage />)
     expect(screen.getByText(SETUP_COPY.done.heading)).toBeTruthy()
     expect(getSubscription).not.toHaveBeenCalled()
+    // No checkout, no purchase.
+    expect(trackPlanPurchased).not.toHaveBeenCalled()
   })
 
   it('confirms an active subscription before showing success', async () => {
@@ -109,6 +114,9 @@ describe('SetupDonePage payment confirmation', () => {
     expect(screen.getByText(/Confirming your payment/)).toBeTruthy()
     // …then flips once the subscription reads active.
     expect(await screen.findByText(SETUP_COPY.done.heading)).toBeTruthy()
+    // The confirmation is the purchase, counted once for this screen.
+    expect(trackPlanPurchased).toHaveBeenCalledTimes(1)
+    expect(trackPlanPurchased).toHaveBeenCalledWith('setup')
   })
 
   it('shows the unconfirmed state when the subscription never activates', async () => {
@@ -124,6 +132,8 @@ describe('SetupDonePage payment confirmation', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'View billing' })).toBeTruthy()
     expect(screen.queryByText(SETUP_COPY.done.heading)).toBeNull()
+    // A payment that never confirmed is no purchase.
+    expect(trackPlanPurchased).not.toHaveBeenCalled()
   })
 
   it('resolves a TERMINAL status immediately — no 75s burn on a definitively failed payment', async () => {
@@ -134,6 +144,8 @@ describe('SetupDonePage payment confirmation', () => {
     expect(await screen.findByText(/Your payment didn't go through/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
     expect(screen.queryByText(SETUP_COPY.done.heading)).toBeNull()
+    // A failed payment is no purchase.
+    expect(trackPlanPurchased).not.toHaveBeenCalled()
   })
 
   it('gives persistent POLL failures their own state — never "couldn\'t confirm your payment"', async () => {
