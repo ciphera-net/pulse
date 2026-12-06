@@ -27,6 +27,7 @@ type WelcomeEventName =
   | 'site_created_from_dashboard'
   | 'site_created_script_copied'
   | 'site_first_data'
+  | 'plan_purchased'
   | 'onboarding_chip_opened'
   | 'onboarding_item_clicked'
   | 'onboarding_dismissed'
@@ -48,6 +49,8 @@ interface WelcomeEventPayload {
   platform?: string
   /** For welcome_install_continued: whether the install step had seen the site's first event. */
   installed?: boolean
+  /** For plan_purchased: the screen that confirmed the payment, the end of sign-up or a plan change. */
+  from?: 'setup' | 'switch'
 }
 
 const STORAGE_KEY = 'pulse_welcome_events'
@@ -65,6 +68,7 @@ function emit(event: WelcomeEventName, payload: Omit<WelcomeEventPayload, 'event
     if (payload.completed_count !== undefined) props.completed_count = String(payload.completed_count)
     if (payload.platform !== undefined) props.platform = payload.platform
     if (payload.installed !== undefined) props.installed = String(payload.installed)
+    if (payload.from !== undefined) props.from = payload.from
     track(event, Object.keys(props).length > 0 ? props : undefined)
 
     window.dispatchEvent(
@@ -179,6 +183,26 @@ export function noteInstallStatus(
   }
   if (!sitesWaitingForFirstData.delete(siteId)) return
   trackSiteFirstData(siteId)
+}
+
+// A checkout came back from Mollie and the screen saw the subscription active:
+// a new paying customer. Sent by the two screens that confirm a Mollie return,
+// at the moment their payment state turns 'confirmed', which only an observed
+// active subscription earns (ruled B1): app/setup/done at the end of sign-up
+// ('setup') and app/switch on a plan change from a free or granted plan
+// ('switch'). A plan change charged in place to a mandate on file never comes
+// back from Mollie, so it is not counted as a purchase. Sent inside the visit,
+// it joins the visit's source (a campaign, a page) as the sign-up events do,
+// so Pulse's own site can count paying customers per source. Nothing about the
+// payment is sent: no amount, no plan, no id. Once per screen per page
+// lifetime: the return URL drops ?from=checkout once confirmed, so a reload
+// never confirms again, and this keeps a second render from counting twice.
+const planPurchases = new Set<'setup' | 'switch'>()
+
+export function trackPlanPurchased(from: 'setup' | 'switch') {
+  if (planPurchases.has(from)) return
+  planPurchases.add(from)
+  emit('plan_purchased', { from })
 }
 
 export function trackOnboardingChipOpened(completedCount: number) {

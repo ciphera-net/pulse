@@ -19,6 +19,7 @@ import {
   trackOnboardingItemClicked,
   trackOnboardingDismissed,
   trackSiteFirstData,
+  trackPlanPurchased,
   noteInstallStatus,
 } from '@/lib/welcomeAnalytics'
 
@@ -83,6 +84,18 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenCalledTimes(2)
     expect(track).toHaveBeenNthCalledWith(1, 'site_first_data', undefined, undefined)
     expect(track).toHaveBeenNthCalledWith(2, 'site_first_data', undefined, undefined)
+  })
+
+  // The conversion Pulse's own site counts per source: the name and its one prop are pinned like the rest, and
+  // nothing about the payment travels with it.
+  it('a confirmed purchase uses the pinned name, says only which screen confirmed it, and counts once per screen', () => {
+    trackPlanPurchased('setup')
+    trackPlanPurchased('setup')
+    trackPlanPurchased('switch')
+    trackPlanPurchased('switch')
+    expect(track).toHaveBeenCalledTimes(2)
+    expect(track).toHaveBeenNthCalledWith(1, 'plan_purchased', { from: 'setup' }, undefined)
+    expect(track).toHaveBeenNthCalledWith(2, 'plan_purchased', { from: 'switch' }, undefined)
   })
 
   it('dispatches the pulse_welcome CustomEvent and appends the debug queue', () => {

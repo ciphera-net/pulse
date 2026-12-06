@@ -18,6 +18,10 @@ type PulseEventMap = {
   site_created_script_copied: Record<string, never>
   // A screen saw a new site's first event arrive (lib/welcomeAnalytics.ts).
   site_first_data: Record<string, never>
+  // A checkout came back from Mollie and the screen saw the subscription active
+  // (lib/welcomeAnalytics.ts): the end of sign-up ('setup') or a plan change
+  // from a free or granted plan ('switch').
+  plan_purchased: { from: 'setup' | 'switch' }
   onboarding_chip_opened: { completed_count: string }
   onboarding_item_clicked: { item: string }
   onboarding_dismissed: { completed_count: string }

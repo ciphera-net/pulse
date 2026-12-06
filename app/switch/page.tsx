@@ -21,6 +21,7 @@ import { formatCalendarDateFull } from '@/lib/utils/formatDate'
 import { formatEuro, formatEuroCents } from '@/lib/utils/money'
 import { cdnUrl } from '@/lib/cdn'
 import { TIMING } from '@/lib/motion'
+import { trackPlanPurchased } from '@/lib/welcomeAnalytics'
 
 const STEPS = [
   { key: 'select', label: 'Select plan' },
@@ -196,6 +197,8 @@ function SwitchPlanContent() {
           consecutiveErrors = 0
           if (sub.subscription_status === 'active' || sub.subscription_status === 'trialing') {
             setPayment('confirmed')
+            // A new paying customer, counted once (lib/welcomeAnalytics.ts).
+            trackPlanPurchased('switch')
             window.history.replaceState({}, '', window.location.pathname)
             mutateSubscription()
             return
