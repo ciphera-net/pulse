@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Lock, ShieldCheck } from '@phosphor-icons/react'
 import { createCheckoutSession } from '@/lib/api/billing'
+import { trackCheckoutStarted } from '@/lib/welcomeAnalytics'
 import { cdnUrl } from '@/lib/cdn'
 
 // NOTE: SEPA (directdebit) is deliberately absent — Mollie rejects direct debit
@@ -133,6 +134,7 @@ export default function PaymentForm({ plan, interval, limit, country, vatId, ver
         ...(offerId ? { offer_id: offerId } : {}),
       })
 
+      trackCheckoutStarted(offerId ? 'offer' : returnTo === 'switch' ? 'switch' : 'setup')
       window.location.href = url
     } catch (err) {
       inFlight.current = false

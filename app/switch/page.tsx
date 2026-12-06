@@ -21,7 +21,7 @@ import { formatCalendarDateFull } from '@/lib/utils/formatDate'
 import { formatEuro, formatEuroCents } from '@/lib/utils/money'
 import { cdnUrl } from '@/lib/cdn'
 import { TIMING } from '@/lib/motion'
-import { trackPlanPurchased } from '@/lib/welcomeAnalytics'
+import { trackPlanChanged, trackPlanPicked, trackPlanPurchased } from '@/lib/welcomeAnalytics'
 
 const STEPS = [
   { key: 'select', label: 'Select plan' },
@@ -358,6 +358,7 @@ function SwitchPlanContent() {
   const isSubscribed = status === 'active' || status === 'trialing'
 
   const handleSelectPlan = (planId: string) => {
+    trackPlanPicked('switch')
     setSelectedPlan(planId)
     setStep(1)
     if (canChargeInPlace) {
@@ -369,6 +370,7 @@ function SwitchPlanContent() {
     setSwitching(true)
     try {
       const result = await changePlan({ plan_id: selectedPlan, interval: newInterval, limit: selectedLimit })
+      if (estimate) trackPlanChanged(estimate.direction)
       setChangePending(result.pending === true)
       setStep(2)
       toast.success(result.pending ? 'Plan change pending payment confirmation' : 'Plan updated successfully')

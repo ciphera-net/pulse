@@ -24,6 +24,7 @@ import {
 import { useCan } from '@/lib/auth/permissions'
 import { useTeamState } from '@/lib/hooks/useTeamState'
 import { usePendingKeys, whilePending } from '@/lib/hold/pending'
+import { trackPaymentMethodChanged, trackPlanCancelled, trackPlanResumed } from '@/lib/welcomeAnalytics'
 import { eventMeter, formatPlanName, getPlanPricing } from '@/lib/plans'
 import { formatEuro } from '@/lib/utils/money'
 import { cn } from '@/lib/utils'
@@ -124,6 +125,7 @@ export default function BillingPage() {
       switch (result) {
         case 'updated':
           toast.success(RETURN_WORDS.updated)
+          trackPaymentMethodChanged()
           void mutate()
           clearFlag()
           return
@@ -229,6 +231,7 @@ export default function BillingPage() {
           toast.error(COULDNT_CANCEL)
           return
         }
+        trackPlanCancelled()
         // Painted at once, then read back: the server's answer is what the page shows.
         await mutate(
           (current: SubscriptionDetails | undefined) => (current ? { ...current, cancel_at_period_end: true } : current),
@@ -254,6 +257,7 @@ export default function BillingPage() {
         toast.error(COULDNT_RESUME)
         return
       }
+      trackPlanResumed()
       await mutate(
         (current: SubscriptionDetails | undefined) => (current ? { ...current, cancel_at_period_end: false } : current),
         { revalidate: true },
