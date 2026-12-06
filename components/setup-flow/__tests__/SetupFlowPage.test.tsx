@@ -33,9 +33,10 @@ vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'sites.
 
 let status: { install_status: string } = { install_status: 'never_installed' }
 const statusMutate = vi.fn()
+const previewMutate = vi.fn()
 vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: status, mutate: statusMutate }),
-  usePagePreview: () => ({ data: null }),
+  usePagePreview: () => ({ data: null, mutate: previewMutate }),
 }))
 vi.mock('@/lib/swr/install-check', () => ({ useInstallCheck: () => ({ check: undefined }) }))
 
@@ -95,7 +96,7 @@ beforeEach(() => {
   status = { install_status: 'never_installed' }
   question = null
   setupScreen = null
-  for (const f of [push, prefetch, setSite, completeStep, addSite, statusMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, tracked.copied, tracked.picked, tracked.continued, tracked.completed]) f.mockReset()
+  for (const f of [push, prefetch, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, tracked.copied, tracked.picked, tracked.continued, tracked.completed]) f.mockReset()
   completeOnboarding.mockResolvedValue(undefined)
   detectFramework.mockResolvedValue({ framework: 'wordpress' })
   setSiteFramework.mockImplementation((_id: string, f: string) => Promise.resolve({ detected_framework: f }))
@@ -265,5 +266,6 @@ describe('SetupFlowPage', () => {
     expect(addSite).toHaveBeenCalledWith(changed)
     expect(setSite).toHaveBeenCalledWith(changed)
     expect(statusMutate).toHaveBeenCalled()
+    expect(previewMutate).toHaveBeenCalled()
   })
 })

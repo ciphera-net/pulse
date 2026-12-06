@@ -19,6 +19,51 @@ import { useSetupFlow, type Route, type SetupFlow } from './state'
 
 export const flowSite = (site: Site): FlowSite => ({ id: site.id, domain: site.domain, name: site.name, siteKey: site.site_key ?? null })
 
+// * How the setup screens ask for a site's picture while it has none (06-12-2026). A screen opens seconds after its
+// * site is added, before the site's first picture is drawn: a few seconds later for a team with the setup flow's beta
+// * (the server asks for it at once), else at the capture sweep's next round, 0 to 15 minutes later. A change of
+// * address deletes the picture, and the same wait starts again. usePagePreview asks once and keeps that answer for five
+// * minutes, so a screen that opened first showed the site's name and icon for as long as it stayed open. So, while
+// * there is no picture: every 3 seconds for the first minute, then every 30 seconds, and nothing after 20 minutes (a
+// * picture that could not be drawn waits for the sweep's backoff, and the next visit to the screen asks again).
+export const PICTURE_ASK = { fastMs: 3_000, fastForMs: 60_000, slowMs: 30_000, stopAfterMs: 20 * 60_000 } as const
+
+interface PictureRead {
+  data?: { screenshot?: string | null } | null
+  error?: unknown
+  mutate: () => Promise<unknown>
+}
+
+/**
+ * Asks for the site's picture again while it has none, as PICTURE_ASK says. The asking starts once the first answer is
+ * in (an absent picture, or an error) and ends when a picture arrives. A hidden tab does not ask, as SWR's own refresh
+ * does not; it asks at the next turn once it is shown. `mutate` is SWR's bound one, which asks the server again whatever
+ * the read's five-minute dedupe holds.
+ */
+export function useAskForPictureUntilTaken(preview: PictureRead): void {
+  const taken = Boolean(preview.data?.screenshot)
+  const answered = preview.data !== undefined || preview.error !== undefined
+  const ask = preview.mutate
+  useEffect(() => {
+    if (taken || !answered) return
+    const opened = Date.now()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const next = (): void => {
+      const waited = Date.now() - opened
+      if (waited >= PICTURE_ASK.stopAfterMs) return
+      timer = setTimeout(
+        () => {
+          if (document.visibilityState !== 'hidden') void ask()
+          next()
+        },
+        waited < PICTURE_ASK.fastForMs ? PICTURE_ASK.fastMs : PICTURE_ASK.slowMs,
+      )
+    }
+    next()
+    return () => clearTimeout(timer)
+  }, [taken, answered, ask])
+}
+
 export interface FlowWiring {
   flow: SetupFlow
   site: FlowSite
@@ -52,6 +97,7 @@ export function useFlowSite(
   const status = useInstallStatus(site.id, { poll: true })
   const install = useInstallCheck(site.id, canEdit)
   const preview = usePagePreview(site.id)
+  useAskForPictureUntilTaken(preview)
 
   // The platform Pulse found: stored on the site once detection found one, else asked once here (detection started
   // at sign-up may have outlived its wait there; a found platform is stored by the server).
@@ -120,19 +166,22 @@ export function useFlowSite(
   }, [flow.live, canEdit, site.id])
 
   // After a change of address: the site as the server has it now (renamed with its address when it was named after
-  // it, its platform cleared), and the reads that depend on the address asked again.
+  // it, its platform cleared), and the reads that depend on the address asked again. The server deleted the old
+  // address's picture, so the picture is asked again too: none until the new one is drawn, then the new one.
   const changed = useRef(onSiteChanged)
   useEffect(() => {
     changed.current = onSiteChanged
   })
   const refreshStatus = status.mutate
+  const refreshPicture = preview.mutate
   const onAddressChanged = useCallback(async () => {
     const fresh = await getSiteFresh(site.id)
     void addSite(fresh)
     changed.current(fresh)
     void refreshStatus()
+    void refreshPicture()
     void mutate(['install-check', site.id])
-  }, [site.id, addSite, refreshStatus, mutate])
+  }, [site.id, addSite, refreshStatus, refreshPicture, mutate])
 
   const firstVisitSeen = useCallback(() => firstEventSeen.current, [])
   const fs = useMemo(() => flowSite(site), [site])

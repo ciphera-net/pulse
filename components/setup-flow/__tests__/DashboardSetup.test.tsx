@@ -24,9 +24,10 @@ vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'sites.
 let status: { install_status: string } = { install_status: 'never_installed' }
 let preview: { screenshot: string } | null = null
 const siteMutate = vi.fn()
+const previewMutate = vi.fn()
 vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: status, mutate: vi.fn() }),
-  usePagePreview: () => ({ data: preview }),
+  usePagePreview: () => ({ data: preview, mutate: previewMutate }),
   useSite: () => ({ data: undefined, mutate: siteMutate }),
 }))
 vi.mock('@/lib/swr/install-check', () => ({ useInstallCheck: () => ({ check: undefined }) }))
@@ -81,7 +82,7 @@ beforeEach(() => {
   preview = null
   routeProps = null
   seenProps = null
-  for (const f of [replace, siteMutate, getSiteFresh, startInstallCheck]) f.mockClear()
+  for (const f of [replace, siteMutate, previewMutate, getSiteFresh, startInstallCheck]) f.mockClear()
   startInstallCheck.mockResolvedValue({ status: 'running' })
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
 })
@@ -190,6 +191,8 @@ describe('DashboardSetup, before the first visit', () => {
     })
     expect(getSiteFresh).toHaveBeenCalledWith('s1')
     expect(siteMutate).toHaveBeenCalledWith(changed, { revalidate: false })
+    // The server deleted the old address's picture: the panel asks for the new one.
+    expect(previewMutate).toHaveBeenCalled()
   })
 })
 
