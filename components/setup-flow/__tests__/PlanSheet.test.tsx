@@ -135,9 +135,11 @@ describe('arriving', () => {
     // No billing details and no payment while Personal is chosen.
     expect(screen.queryByText('Billing details')).toBeNull()
     expect(screen.queryByRole('radiogroup', { name: 'Payment method' })).toBeNull()
-    // The pricing page's defaults: monthly, the smallest size, its price from the list.
-    expect(screen.getByTestId('tier').getAttribute('data-value')).toBe('10000')
-    await rowPriced(container, '€9.00 a month')
+    // Business as the approved sheet shows it: yearly at 100,000 events, its price from the list, "2 months free".
+    expect(screen.getByTestId('tier').getAttribute('data-value')).toBe('100000')
+    expect(screen.getByRole('radio', { name: 'Yearly' }).getAttribute('aria-checked')).toBe('true')
+    expect(container.querySelector('[data-plan-yearly]')?.textContent).toBe('2 months free')
+    await rowPriced(container, '€190.00 a year')
     expect(tracked.picked).not.toHaveBeenCalled()
   })
 
@@ -243,10 +245,12 @@ describe('choosing', () => {
 
   it('"2 months free" stands only while yearly is chosen', async () => {
     const { container } = draw()
+    expect(container.querySelector('[data-plan-yearly]')?.textContent).toBe('2 months free')
+    fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }))
     expect(container.querySelector('[data-plan-yearly]')).toBeNull()
+    await rowPriced(container, '€19.00 a month')
     fireEvent.click(screen.getByRole('radio', { name: 'Yearly' }))
     expect(container.querySelector('[data-plan-yearly]')?.textContent).toBe('2 months free')
-    await rowPriced(container, '€90.00 a year')
   })
 })
 

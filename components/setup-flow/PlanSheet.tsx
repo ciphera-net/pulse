@@ -24,7 +24,6 @@ import {
   FREE_EVENT_LIMIT,
   FREE_SITE_LIMIT,
   PLAN_ID_BUSINESS,
-  TRAFFIC_TIERS,
   formatRetentionMonths,
   getMaxRetentionMonthsForPlan,
 } from '@/lib/plans'
@@ -85,6 +84,8 @@ const METHODS = [
 ]
 
 const PRIMARY = 'h-12 w-full rounded-none text-[15px] font-semibold'
+/** Business as a team that brought no plan first sees it: the approved sheet's own example. */
+const ARRIVAL: { interval: Interval; limit: number } = { interval: 'year', limit: 100000 }
 
 /**
  * `/setup/plan` with the setup flow's beta. A team that already pays never meets the sheet: it goes to /switch with the
@@ -113,10 +114,10 @@ function PlanSheet({ team, subscription }: { team: string | null; subscription: 
   const { pendingPlan, site, completeStep } = useSetup()
 
   // R130: a team comes with Personal chosen, or with the plan it brought from the pricing page (its size and interval).
-  // The defaults a team without one starts Business at are the pricing page's (monthly, the smallest size).
+  // A team without one sees Business as the approved sheet shows it (board version 5): yearly, at 100,000 events.
   const [plan, setPlan] = useState<PlanPick>(pendingPlan ? 'business' : 'free')
-  const [interval, pickInterval] = useState<Interval>(pendingPlan?.interval === 'year' ? 'year' : 'month')
-  const [limit, setLimit] = useState<number>(pendingPlan?.limit ?? TRAFFIC_TIERS[0].value)
+  const [interval, pickInterval] = useState<Interval>(pendingPlan ? (pendingPlan.interval === 'year' ? 'year' : 'month') : ARRIVAL.interval)
+  const [limit, setLimit] = useState<number>(pendingPlan?.limit ?? ARRIVAL.limit)
   // The billing details the server already holds (the checkout saves them before it leaves for Mollie), so a person back
   // from Mollie, or from a payment that failed, finds them filled in (finding #18). Read once: the sheet is drawn only
   // after the subscription is read.
