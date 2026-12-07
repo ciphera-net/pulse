@@ -75,8 +75,10 @@ describe('planStepDue', () => {
     expect(planStepDue({ beta: true, owner: true, pays: true, setup: open })).toBe(false)
     expect(planStepDue({ beta: true, owner: true, pays: true, setup: { supported: false, done: null } })).toBe(false)
   })
-  it('is never due for a person who is not the team\'s owner (R146)', () => {
+  it('is never due for a person who is not the team\'s owner (R146), and says so without waiting for the beta', () => {
     expect(planStepDue({ beta: true, owner: false, pays: false, setup: open })).toBe(false)
+    expect(planStepDue({ beta: null, owner: false, pays: false, setup: open })).toBe(false)
+    expect(planStepDue({ beta: null, owner: true, pays: true, setup: open })).toBe(false)
   })
   it('is due until the server says the step was passed, and while the server cannot say', () => {
     expect(planStepDue({ beta: true, owner: true, pays: false, setup: open })).toBe(true)
