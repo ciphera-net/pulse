@@ -35,7 +35,8 @@ const ICON_INK = '[&_svg]:shrink-0 [&_svg]:!fill-current'
 
 export function RouteLabel({ route, platform }: { route: Route; platform: Integration | null }) {
   return (
-    <span className={`inline-flex items-center gap-2 [&_svg]:!h-3.5 [&_svg]:!w-3.5 ${ICON_INK}`}>
+    // On a phone the icon stands above the word, so three tabs fit the sheet's width (R120).
+    <span className={`inline-flex items-center gap-2 max-sm:flex-col max-sm:gap-1.5 max-sm:text-center max-sm:text-[13px] max-sm:leading-tight [&_svg]:!h-3.5 [&_svg]:!w-3.5 ${ICON_INK}`}>
       {routeIcon(route, platform)}
       {routeName(route, platform)}
     </span>
@@ -72,7 +73,7 @@ function PlatformRow({ site, flow, onChange }: { site: FlowSite; flow: SetupFlow
   const platform = flow.platform
   const found = !!platform && platform.id === flow.detected?.id
   return (
-    <div className={`flex items-center justify-between gap-4 px-4 py-3 ${PANE}`} data-platform-row="">
+    <div className={`flex items-center justify-between gap-4 px-4 py-3 max-sm:flex-wrap max-sm:gap-y-1.5 ${PANE}`} data-platform-row="">
       <span className="flex min-w-0 items-center gap-3.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] [&_svg]:h-[18px] [&_svg]:w-[18px]">
           {platform?.icon ?? <Code weight="bold" className="text-neutral-300" />}
@@ -85,7 +86,8 @@ function PlatformRow({ site, flow, onChange }: { site: FlowSite; flow: SetupFlow
           </span>
         </span>
       </span>
-      <button type="button" onClick={onChange} className="shrink-0 text-sm text-neutral-400 underline-offset-4 hover:text-white hover:underline">
+      {/* On a phone it has its own line, under the platform's name (R120): 50 px is the icon's 36 and the 14 between. */}
+      <button type="button" onClick={onChange} className="shrink-0 text-sm text-neutral-400 underline-offset-4 hover:text-white hover:underline max-sm:basis-full max-sm:pl-[50px] max-sm:text-left">
         Another platform
       </button>
     </div>
