@@ -35,8 +35,14 @@ describe('the Bots widget\'s beta', () => {
     expect(renderHook(() => useBotsWidgetBeta()).result.current).toBe(true)
   })
 
-  it('leaves it to the read on a share link and the demo, whatever /me would say', () => {
-    for (const on of [true, false, null]) {
+  it('is on for a share link and the demo once the flag is released (lib/features RELEASED_FLAGS answers true)', () => {
+    feature.mockReturnValue(true)
+    scope.mockReturnValue({ mode: 'public' })
+    expect(renderHook(() => useBotsWidgetBeta()).result.current).toBe(true)
+  })
+
+  it('otherwise leaves it to the read on a share link and the demo', () => {
+    for (const on of [false, null]) {
       feature.mockReturnValue(on)
       scope.mockReturnValue({ mode: 'public' })
       expect(renderHook(() => useBotsWidgetBeta()).result.current).toBeUndefined()

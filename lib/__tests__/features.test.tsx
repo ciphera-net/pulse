@@ -12,7 +12,7 @@ vi.mock('@/lib/api/me', () => ({ getMe }))
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: session.user }) }))
 
 import type { MeResponse } from '@/lib/api/me'
-import { betasOf, useBetas, useFeature, useSettledFeature } from '@/lib/features'
+import { betasOf, RELEASED_FLAGS, useBetas, useFeature, useSettledFeature } from '@/lib/features'
 import { SITE_PAGES, SiteScopeProvider, memberScope, type SiteScope } from '@/lib/scope/SiteScope'
 
 const demo: SiteScope = { siteId: 'halden', mode: 'public', basePath: '/demo', pages: SITE_PAGES, demo: true, fidelity: 'full' }
@@ -84,6 +84,25 @@ describe('useFeature', () => {
     await new Promise((r) => setTimeout(r, 30))
     expect(getMe).not.toHaveBeenCalled()
     expect(getByTestId('flag').textContent).toBe('false')
+  })
+
+  it('is true for a released flag on every page, a public one included, and asks nothing', async () => {
+    function Released() {
+      return <span data-testid="released">{String(useFeature('new-search'))}</span>
+    }
+    expect(RELEASED_FLAGS.has('new-search')).toBe(true)
+    for (const scope of [demo, memberScope('site-1')]) {
+      getMe.mockReset()
+      const view = render(
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <SiteScopeProvider scope={scope}><Released /></SiteScopeProvider>
+        </SWRConfig>,
+      )
+      expect(view.getByTestId('released').textContent).toBe('true')
+      await new Promise((r) => setTimeout(r, 30))
+      expect(getMe).not.toHaveBeenCalled()
+      cleanup()
+    }
   })
 })
 
