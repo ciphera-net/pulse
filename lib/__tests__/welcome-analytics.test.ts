@@ -15,6 +15,7 @@ import {
   trackWelcomeScriptCopied,
   trackWelcomePlatformPicked,
   trackWelcomeInstallContinued,
+  trackWelcomeSetupLinkEmailed,
   trackOnboardingChipOpened,
   trackOnboardingItemClicked,
   trackOnboardingDismissed,
@@ -72,6 +73,13 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenNthCalledWith(2, 'welcome_platform_picked', { platform: 'wordpress' }, undefined)
     expect(track).toHaveBeenNthCalledWith(3, 'welcome_install_continued', { installed: 'false' }, undefined)
     expect(track).toHaveBeenNthCalledWith(4, 'welcome_install_continued', { installed: 'true' }, undefined)
+  })
+
+  // The setup flow's first screen on a phone: a link to it emailed to the person, counted with nothing about them.
+  it('a setup link emailed from a phone uses its pinned name and sends nothing else', () => {
+    trackWelcomeSetupLinkEmailed()
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith('welcome_setup_link_emailed', undefined, undefined)
   })
 
   it('chip events carry item key and completed count', () => {

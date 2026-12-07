@@ -23,6 +23,7 @@ type WelcomeEventName =
   | 'welcome_script_copied'
   | 'welcome_platform_picked'
   | 'welcome_install_continued'
+  | 'welcome_setup_link_emailed'
   | 'welcome_completed'
   | 'site_created_from_dashboard'
   | 'site_created_script_copied'
@@ -137,6 +138,13 @@ export function trackWelcomePlatformPicked(platform: string) {
 /** `installed` says whether the step had seen the site's first event when Continue was pressed. */
 export function trackWelcomeInstallContinued(installed: boolean) {
   emit('welcome_install_continued', { installed })
+}
+
+// The setup flow's first screen on a phone offers to email the person a link back to it, to finish on a computer.
+// Counted once for every link the server took, the second one included, so the funnel can tell the phones that went
+// on elsewhere from the ones that left. Fired from that screen only.
+export function trackWelcomeSetupLinkEmailed() {
+  emit('welcome_setup_link_emailed')
 }
 
 export function trackWelcomeCompleted(addedSite: boolean) {
