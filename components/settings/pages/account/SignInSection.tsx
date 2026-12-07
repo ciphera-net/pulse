@@ -5,9 +5,8 @@ import { Button, Input, Modal, PasswordInput, toast } from '@ciphera-net/facet'
 import { HoldDialog, useUndo } from '@ciphera-net/facet-hold'
 import { Prohibit, ShieldCheck } from '@phosphor-icons/react'
 import { useAuth } from '@/lib/auth/context'
-import { authFetch } from '@/lib/api/client'
 import { listPasskeys, deletePasskey, renamePasskey, type PasskeyCredential } from '@/lib/api/webauthn'
-import { performOpaqueChangePassword } from '@/lib/auth/tessera/opaque-change-password'
+import { changePassword } from '@/lib/auth/change-password'
 import { performSessionOpaqueReauth } from '@/lib/auth/tessera/opaque-reauth'
 import { usePendingKeys, whilePending } from '@/lib/hold/pending'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
@@ -66,9 +65,10 @@ export default function SignInSection({ twoFactor, onAddPasskey }: {
 }
 
 /**
- * The OPAQUE change ceremony, unchanged: performOpaqueChangePassword proves the old password and re-registers under
- * the new one, the payload is PUT with no auth retry (a retry would re-post single-use registration state), and every
- * session is revoked on success, so the person signs in again.
+ * The password change is one call per edition (lib/auth/change-password.ts): Cloud's OPAQUE ceremony, which proves the
+ * old password, re-registers under the new one and PUTs the payload with no auth retry (a retry would re-post
+ * single-use registration state), or the Community Edition's plain change. Every session is revoked on success, so the
+ * person signs in again.
  */
 function PasswordRow() {
   const { logout } = useAuth()
@@ -101,8 +101,7 @@ function PasswordRow() {
     }
     setBusy(true)
     try {
-      const { payload } = await performOpaqueChangePassword({ oldPassword: current, newPassword: next })
-      await authFetch('/auth/user/password/opaque', { method: 'PUT', body: JSON.stringify(payload), skipAuthRetry: true })
+      await changePassword(current, next)
       toast.success('Password changed. Sign in again with the new one.')
       // Sessions are revoked on success; logout() navigates to sign-in.
       logout()
