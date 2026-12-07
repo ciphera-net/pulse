@@ -29,6 +29,11 @@ export interface AccountWords {
   passkeyBegin: string
   passkeyReady: (name: string | null) => string
   passkeyMissing: string
+  signInEmailsLine: string | undefined
+  passwordAlertsLabel: string
+  passwordAlertsCaption: string
+  twoFactorAlertsCaption: string
+  accountLockedEmail: boolean
 }
 
 export const ACCOUNT_WORDS: AccountWords = {
@@ -55,4 +60,12 @@ export const ACCOUNT_WORDS: AccountWords = {
   passkeyBegin: 'Your device or password manager makes the passkey first. Nothing is saved yet.',
   passkeyReady: (name) => `${name ?? 'That passkey'} is ready. Enter your password to link it to your account.`,
   passkeyMissing: 'Enter your password.',
+
+  // This server sends these itself; a sign-in with a recovery code is told under the password switch, two-step turned
+  // on or off is not emailed, and a locked sign-in is a short wait, never an email.
+  signInEmailsLine: undefined,
+  passwordAlertsLabel: 'Password and recovery codes',
+  passwordAlertsCaption: 'Your password changed or was reset, or a recovery code was used to sign in.',
+  twoFactorAlertsCaption: 'A passkey added or removed, or your recovery codes replaced.',
+  accountLockedEmail: false,
 }

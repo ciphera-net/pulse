@@ -45,6 +45,16 @@ export interface AccountWords {
   passkeyReady: (name: string | null) => string
   /** Adding a passkey, when the step's fields are empty. */
   passkeyMissing: string
+
+  /** Notifications, Sign-in emails: the section's line; who sends these. */
+  signInEmailsLine: string | undefined
+  /** Notifications, Sign-in emails: the password switch's label and line. */
+  passwordAlertsLabel: string
+  passwordAlertsCaption: string
+  /** Notifications, Sign-in emails: the two-factor and passkeys switch's line. */
+  twoFactorAlertsCaption: string
+  /** Whether the server emails a locked account (Cloud's Ciphera ID does, always): its row in Sign-in emails. */
+  accountLockedEmail: boolean
 }
 
 export const ACCOUNT_WORDS: AccountWords = {
@@ -74,4 +84,10 @@ export const ACCOUNT_WORDS: AccountWords = {
   passkeyReady: (name) =>
     `${name ?? 'That passkey'} can unlock your profile. Enter the email and password you sign in with to link it. They're used once.`,
   passkeyMissing: 'Enter the email and password you sign in with.',
+
+  signInEmailsLine: 'Sent by Ciphera ID, the sign-in behind Pulse.',
+  passwordAlertsLabel: 'Password and recovery phrase',
+  passwordAlertsCaption: 'Your password changed or was reset, or your recovery phrase was used or replaced.',
+  twoFactorAlertsCaption: 'Two-factor turned on or off, a passkey added or removed, recovery codes replaced.',
+  accountLockedEmail: true,
 }
