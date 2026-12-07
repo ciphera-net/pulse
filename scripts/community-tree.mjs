@@ -1,6 +1,7 @@
 /**
  * The Community Edition's source tree as it will stand in `pulse-ce` (Community Edition plan §19, Phase 6): every file
- * of this repository, with each file under community/ moved over the file it replaces and community/ itself gone.
+ * of this repository, with each file under community/ moved over the file it replaces, community/ itself gone, and
+ * every path the Community Edition leaves out (LEFT_OUT: the paid features, the Cloud-only parts) absent.
  *
  * Moving a file changes how it names its neighbours: a community file imports another community file by its own path
  * (`@/community/lib/...`), because tsc knows nothing of editions, and in the CE's tree that file IS `@/lib/...`. So
@@ -12,7 +13,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { communityReplacements } from './community-edition.mjs'
+import { communityReplacements, isLeftOut } from './community-edition.mjs'
 
 /** `@/community/x` → `@/x` in an import or export specifier, in single or double quotes. */
 export function rewriteCommunitySpecifiers(source) {
@@ -48,6 +49,7 @@ export function writeCommunityTree(root, out) {
   }
   for (const rel of sourceFiles(root)) {
     if (rel === 'community' || rel.startsWith('community/')) continue
+    if (isLeftOut(rel)) continue
     const target = join(out, rel)
     mkdirSync(dirname(target), { recursive: true })
     const replacement = replaced.get(rel)

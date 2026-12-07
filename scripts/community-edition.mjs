@@ -23,6 +23,95 @@ export const EDITIONS = ['cloud', 'community']
 export const PACKAGE_STAND_INS = { '@ciphera-net/pulse-oauth': 'lib/ce/shims/pulse-oauth.ts' }
 export const REFUSED_PACKAGES = ['@ciphera-net/auth', '@ciphera-net/tessera']
 
+/**
+ * What the Community Edition leaves out (plan D12 and §9): the paid features' code, which the paid self-hosted image is
+ * built from (our private code; `pulse-ce` never holds it), and the parts only Cloud has. Three things read this list:
+ * the CE's tree (scripts/community-tree.mjs) is written without these paths, so the community type-check checks the
+ * tree as it ships; the community build refuses to load any of them, naming the file that imports it
+ * (CommunityReplacementPlugin); and the routes among them are not found in this repository's community build
+ * (ROUTE_STAND_INS). A path ending in `/` is a folder. A free file that needs a piece of one moves that piece to a
+ * neutral module first (as the scroll-depth card's page picture did), so nothing free imports paid code.
+ */
+export const LEFT_OUT = {
+  paid: [
+    // The AI analyst.
+    'app/sites/[id]/analyst/',
+    'components/analyst/',
+    'components/settings/pages/analyst/',
+    'lib/api/analyst.ts',
+    // Uptime monitoring, and monitoring switched on by default.
+    'app/sites/[id]/uptime/',
+    'components/uptime/',
+    'components/surfaces/UptimeSurface.tsx',
+    'components/monitoring/',
+    'lib/api/uptime.ts',
+    'lib/swr/monitoring-default.ts',
+    // Page speed.
+    'app/sites/[id]/performance/',
+    'components/performance/',
+    'components/surfaces/PerformanceSurface.tsx',
+    'lib/api/performance.ts',
+    'lib/performance/',
+    'lib/learn-links.ts',
+    // CDN monitoring.
+    'app/sites/[id]/cdn/',
+    'components/cdn/',
+    'components/surfaces/CdnSurface.tsx',
+    'lib/api/bunny.ts',
+    'lib/utils/bunnyDatacenter.ts',
+    // Growth reports and scheduled email reports.
+    'app/r/',
+    'components/reports/',
+    'components/settings/pages/sharing/GrowthReportsSection.tsx',
+    'components/settings/pages/sharing/GrowthReportForm.tsx',
+    'components/settings/pages/sharing/ScheduledEmailsSection.tsx',
+    'components/settings/pages/sharing/ScheduleForm.tsx',
+    'lib/api/reports.ts',
+    'lib/reports/',
+    // The team's audit log.
+    'components/settings/pages/team/ActivityLogSection.tsx',
+    'lib/api/audit.ts',
+  ],
+  cloud: [
+    // Billing and plans.
+    'app/switch/',
+    'app/setup/plan/',
+    'app/start/',
+    'components/billing/',
+    'components/checkout/',
+    'components/settings/pages/billing/',
+    'lib/api/billing.ts',
+    // The public demo, the programme pages and support.
+    'app/demo/',
+    'app/open-source/',
+    'app/startups/',
+    'app/nonprofits/',
+    'components/marketing/ProgrammeClaim.tsx',
+    'components/support/',
+  ],
+}
+
+const LEFT_OUT_PATHS = [...LEFT_OUT.paid, ...LEFT_OUT.cloud]
+
+/** True when `rel` (a path relative to the repository root, with forward slashes) is left out of the CE. */
+export function isLeftOut(rel) {
+  return LEFT_OUT_PATHS.some((path) => (path.endsWith('/') ? rel.startsWith(path) : rel === path))
+}
+
+/**
+ * In this repository's community build, a left-out route is not found: its page loads a page that calls notFound(),
+ * its layout one that renders its children, its error boundary the app's own. (The CE's tree has no such route at all,
+ * so there it is Next's ordinary 404.) Any other kind of route file in a left-out folder stops the build until it has a
+ * stand-in here, so a new kind can never slip through.
+ */
+export const ROUTE_STAND_INS = {
+  page: 'lib/ce/routes/not-found-page.tsx',
+  layout: 'lib/ce/routes/passthrough-layout.tsx',
+  error: 'lib/ce/routes/error-boundary.tsx',
+}
+
+const ROUTE_FILE = /^(page|layout|template|default|error|global-error|loading|not-found|forbidden|unauthorized|route)\.(ts|tsx|js|jsx)$/
+
 /** The edition this build is for: `community` only when PULSE_EDITION says so exactly; Cloud otherwise. */
 export function buildEdition(value = process.env.PULSE_EDITION) {
   if (value === undefined || value === '' || value === 'cloud') return 'cloud'
@@ -52,8 +141,12 @@ export function communityReplacements(root) {
       if (!SOURCE.test(name) || NOT_SOURCE.test(path)) continue
       const rel = relative(base, path)
       const original = join(root, rel)
+      const slashed = rel.split(sep).join('/')
       if (!existsSync(original)) {
-        throw new Error(`community/${rel.split(sep).join('/')} replaces nothing: ${rel.split(sep).join('/')} does not exist`)
+        throw new Error(`community/${slashed} replaces nothing: ${slashed} does not exist`)
+      }
+      if (isLeftOut(slashed)) {
+        throw new Error(`community/${slashed} replaces a file the Community Edition leaves out (LEFT_OUT): remove one`)
       }
       out.set(original, path)
     }
@@ -63,9 +156,44 @@ export function communityReplacements(root) {
 }
 
 /**
+ * The route files of the left-out folders under app/, each mapped to its stand-in (ROUTE_STAND_INS), as absolute
+ * paths. A route file of a kind with no stand-in is an error. Files that are not route files (a co-located helper) are
+ * not listed: only a route file is loaded by Next itself, and anything else that loads one is refused.
+ */
+export function leftOutRouteStandIns(root) {
+  const out = new Map()
+  const walk = (dir) => {
+    if (!existsSync(dir)) return
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) {
+        if (name !== '__tests__') walk(path)
+        continue
+      }
+      const rel = relative(root, path).split(sep).join('/')
+      const kind = name.match(ROUTE_FILE)?.[1]
+      if (!kind || !isLeftOut(rel)) continue
+      const standIn = ROUTE_STAND_INS[kind]
+      if (!standIn) throw new Error(`${rel} is a left-out route's ${kind} file and has no stand-in in ROUTE_STAND_INS`)
+      out.set(path, join(root, standIn))
+    }
+  }
+  walk(join(root, 'app'))
+  return out
+}
+
+/**
+ * The community build's whole resolution table: every community/ replacement and every left-out route's stand-in.
+ * The two can never name the same file (a community/ file never replaces a left-out one).
+ */
+export function communityResolution(root) {
+  return new Map([...communityReplacements(root), ...leftOutRouteStandIns(root)])
+}
+
+/**
  * A short fingerprint of what the community build resolves differently: every replacement (by path, relative to
- * `root`), the package stand-ins and the refused packages. next.config.ts adds it to the community webpack cache's
- * version.
+ * `root`), the package stand-ins, the refused packages and the left-out paths. next.config.ts adds it to the community
+ * webpack cache's version.
  *
  * 🔴 Webpack's persistent cache remembers how each import resolved and is invalidated by changes to the build's
  * config FILES, never by a new file under community/: the alias table is computed by listing a folder. Measured
@@ -76,7 +204,7 @@ export function communityCacheVersion(root, replacements, refused) {
   const rel = (path) => relative(root, path).split(sep).join('/')
   const table = [...replacements].map(([original, replacement]) => `${rel(original)}=${rel(replacement)}`).sort()
   const stand = Object.entries(PACKAGE_STAND_INS).map(([name, file]) => `${name}=${file}`).sort()
-  const body = JSON.stringify({ table, stand, refused: [...refused].sort() })
+  const body = JSON.stringify({ table, stand, refused: [...refused].sort(), leftOut: [...LEFT_OUT_PATHS].sort() })
   return createHash('sha256').update(body).digest('hex').slice(0, 12)
 }
 
@@ -87,14 +215,27 @@ export function communityCacheVersion(root, replacements, refused) {
  */
 export class CommunityReplacementPlugin {
   /**
-   * @param replacements the map from communityReplacements()
+   * @param replacements the map from communityResolution()
    * @param refuse package names the community build must not load; an import of one becomes a build error naming the
    *   importing file (webpack's own `alias: false` would quietly load an empty module instead)
+   * @param root the repository root: with it, a module that still resolves to a left-out path (LEFT_OUT) after the
+   *   swap is refused the same way, naming its importer ('' turns that check off)
    */
-  constructor(replacements, refuse = []) {
+  constructor(replacements, refuse = [], root = '') {
     this.replacements = replacements
     this.refuse = refuse
+    this.root = root
     this.used = new Set()
+  }
+
+  /** The error for a module that resolves to a left-out path, or null. `file` is absolute, without a query. */
+  leftOutError(file, issuer) {
+    if (!this.root) return null
+    const rel = relative(this.root, file).split(sep).join('/')
+    if (rel.startsWith('..') || !isLeftOut(rel)) return null
+    return new Error(
+      `The community build must not load ${rel}, which the Community Edition leaves out: ${issuer || '(unknown importer)'} imports it`,
+    )
   }
 
   apply(compiler) {
@@ -114,7 +255,11 @@ export class CommunityReplacementPlugin {
         const at = data.resource.indexOf('?')
         const file = at === -1 ? data.resource : data.resource.slice(0, at)
         const to = this.replacements.get(file)
-        if (!to) return
+        if (!to) {
+          const error = this.leftOutError(file, resolveData.contextInfo?.issuer)
+          if (error) throw error
+          return
+        }
         this.used.add(file)
         data.resource = at === -1 ? to : to + data.resource.slice(at)
         // Next keys a client component by resourceResolveData.path (its React Client Manifest, so the server and the

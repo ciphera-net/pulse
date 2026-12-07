@@ -4,7 +4,7 @@ import withPWAInit from "@ducanh2912/next-pwa"
 import {
   buildEdition,
   communityCacheVersion,
-  communityReplacements,
+  communityResolution,
   CommunityReplacementPlugin,
   PACKAGE_STAND_INS,
   REFUSED_PACKAGES,
@@ -17,7 +17,8 @@ const EDITION = buildEdition()
 if (EDITION === 'community' && process.env.TURBOPACK) {
   throw new Error('The community build runs on webpack: use `npm run dev:community` or `npm run build:community`.')
 }
-const COMMUNITY_REPLACEMENTS = EDITION === 'community' ? communityReplacements(process.cwd()) : new Map<string, string>()
+// * Its resolution table: every community/ replacement, and every left-out route's stand-in (LEFT_OUT, ROUTE_STAND_INS).
+const COMMUNITY_REPLACEMENTS = EDITION === 'community' ? communityResolution(process.cwd()) : new Map<string, string>()
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -291,7 +292,7 @@ const nextConfig: NextConfig = {
           version: `${cache.version ?? ''}|ce-${communityCacheVersion(process.cwd(), COMMUNITY_REPLACEMENTS, refuse)}`,
         }
       }
-      config.plugins = [...(config.plugins || []), new CommunityReplacementPlugin(COMMUNITY_REPLACEMENTS, refuse)]
+      config.plugins = [...(config.plugins || []), new CommunityReplacementPlugin(COMMUNITY_REPLACEMENTS, refuse, process.cwd())]
       config.resolve = config.resolve || {}
       config.resolve.alias = {
         ...config.resolve.alias,
