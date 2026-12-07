@@ -301,12 +301,6 @@ export const TERMS: Record<string, GlossaryTerm> = {
       'Bing shares clicks and impressions for the whole site, day by day. It shares no position, and its figures for each search come without dates, so Pulse does not show them.',
     docs: 'search-console#bing-metrics',
   },
-  bing_timezone_days: {
-    title: "Bing's days",
-    definition:
-      "Bing counts each day in its own time zone (Pacific time), so one of its days can differ from one of Google's by up to a day.",
-    docs: 'search-console#bing-day-timezone',
-  },
   search_avg_ctr: {
     title: 'Click rate (Search)',
     definition:
@@ -324,12 +318,6 @@ export const TERMS: Record<string, GlossaryTerm> = {
     definition:
       "Clicks from Google's results to the site. The figures at the top come from Google's daily totals. The lists come from a report that leaves out rare searches, so they add up to less.",
     docs: 'search-console#search-clicks',
-  },
-  search_data_source_gate: {
-    title: 'Why the lists add up to less',
-    definition:
-      "Google leaves rare searches out of any report broken down by search, to protect privacy. The figures, the chart and the Days list use Google's daily totals, which count them. The other lists cannot, so they add up to less.",
-    docs: 'search-console#search-data-source-gate',
   },
   search_days_view: {
     title: 'Days',
