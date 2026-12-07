@@ -106,6 +106,11 @@ export function layout(groups: Group[], width: number, height: number): GroupNod
  * biggest keywords keep their size). */
 export const NAMES_FILL = 0.2
 
+/** The most of the field the names' room may take once the clicked keywords past the first fifth are in: a site with
+ * hundreds of clicked keywords (the demo) otherwise gets tiles too small for any name. A keyword left out stays in the
+ * Keywords list. */
+export const CLICKED_FILL = 0.5
+
 /**
  * The field as drawn. `named` (the block): every tile carries its name, sized to fit (`sizedToFit`). Without it, the
  * plain field with every box named (`boxesNamed`). Pure.
@@ -140,10 +145,11 @@ function boxesNamed(pairs: readonly SearchPairV2[], pageFloor: number, width: nu
 
 /**
  * Every tile named, sized to fit (R202, R203): the keywords go in biggest first while the room their names need takes
- * at most `fill` of the field (a keyword that brought a click always goes in); each tile is drawn with its share of
+ * at most `fill` of the field (a keyword that brought a click goes in too, while the names take at most CLICKED_FILL);
+ * each tile is drawn with its share of
  * the value or its name's room, the larger. After each layout a tile whose name does not fit grows; when growing does
- * not settle it, the smallest keyword without a click is left out, and at the end so is any keyword without a click
- * whose name still has no room. Pure.
+ * not settle it, the smallest keyword without a click is left out, and at the end so is any keyword whose name still
+ * has no room, those without a click first. Pure.
  */
 function sizedToFit(pairs: readonly SearchPairV2[], pageFloor: number, width: number, height: number, m: Measure, fill: number): { groups: Group[]; nodes: GroupNode[] } {
   const order = pairs.filter((p) => valueOf(p, m) > 0)
@@ -156,7 +162,7 @@ function sizedToFit(pairs: readonly SearchPairV2[], pageFloor: number, width: nu
     const need = nameArea(p.query)
     if (open && room + need <= field * fill) { live.push(p); room += need; continue }
     open = false
-    if (p.clicks > 0) { live.push(p); room += need }
+    if (p.clicks > 0 && room + need <= field * CLICKED_FILL) { live.push(p); room += need }
   }
   const total = live.reduce((a, p) => a + valueOf(p, m), 0) || 1
   const sizes = new Map<string, number>(live.map((p) => [keyOf(p), Math.max((valueOf(p, m) / total) * field, nameArea(p.query))]))
@@ -166,7 +172,8 @@ function sizedToFit(pairs: readonly SearchPairV2[], pageFloor: number, width: nu
     const short = shortOf(out)
     if (!short.length) break
     if (i % 3 === 2) {
-      const drop = [...live].reverse().find((p) => p.clicks === 0)
+      // The smallest keyword without a click leaves first; when every keyword has one (a busy site), the smallest.
+      const drop = [...live].reverse().find((p) => p.clicks === 0) ?? (live.length > 1 ? live[live.length - 1] : undefined)
       if (drop) live = live.filter((p) => p !== drop)
     }
     for (const t of short) {
@@ -182,10 +189,13 @@ function sizedToFit(pairs: readonly SearchPairV2[], pageFloor: number, width: nu
     }
     out = boxesNamed(live, pageFloor, width, height, m, sizes)
   }
-  for (let i = 0; i < 20; i++) {
-    const short = shortOf(out).filter((t) => t.data.pair.clicks === 0)
+  // Every tile named: a keyword whose name still has no room leaves the field, without a click first, then with one,
+  // the smallest first; it stays in the Keywords list.
+  for (let i = 0; i < 60; i++) {
+    const short = shortOf(out)
     if (!short.length) break
-    const gone = new Set(short.map((t) => t.data.key))
+    const quiet = short.filter((t) => t.data.pair.clicks === 0)
+    const gone = new Set((quiet.length ? quiet : [short.reduce((a, b) => (valueOf(a.data.pair, m) <= valueOf(b.data.pair, m) ? a : b))]).map((t) => t.data.key))
     live = live.filter((p) => !gone.has(keyOf(p)))
     out = boxesNamed(live, pageFloor, width, height, m, sizes)
   }
