@@ -244,7 +244,7 @@ describe('the gate: who gets the new sheet (R137)', () => {
     h.getMe.mockReturnValue(new Promise(() => {}))
     preview()
     draw()
-    expect(screen.getByText('Validating invite link\u2026')).toBeTruthy()
+    expect(screen.getByText('Pulse is checking this invite link')).toBeTruthy()
     await new Promise((r) => setTimeout(r, 20))
     expect(screen.queryByTestId('join-sheet')).toBeNull()
     expect(screen.queryByText("You've been invited")).toBeNull()
@@ -264,7 +264,7 @@ describe('the gate: who gets the new sheet (R137)', () => {
     h.beta = true
     preview()
     draw()
-    expect(screen.getByText('Validating invite link\u2026')).toBeTruthy()
+    expect(screen.getByText('Pulse is checking this invite link')).toBeTruthy()
     expect(screen.queryByTestId('join-sheet')).toBeNull()
   })
 })

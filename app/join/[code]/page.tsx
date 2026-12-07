@@ -45,7 +45,7 @@ function JoinLoading() {
     <div className="flex min-h-screen items-center justify-center bg-neutral-950">
       <div className="flex flex-col items-center gap-3">
         <Spinner className="w-6 h-6 text-neutral-500" />
-        <p className="text-sm text-neutral-500">Validating invite link&hellip;</p>
+        <p className="text-sm text-neutral-500">Pulse is checking this invite link</p>
       </div>
     </div>
   )
