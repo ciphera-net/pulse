@@ -39,10 +39,13 @@ let status: { install_status: string } = { install_status: 'never_installed' }
 let preview: { screenshot: string } | null = null
 const siteMutate = vi.fn()
 const previewMutate = vi.fn()
+// The team's plan: unknown (still on its way) until a test says otherwise.
+let subscription: { subscription_status: string } | undefined
 vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: status, mutate: vi.fn() }),
   usePagePreview: () => ({ data: preview, mutate: previewMutate }),
   useSite: () => ({ data: undefined, mutate: siteMutate }),
+  useSubscription: () => ({ data: subscription }),
 }))
 vi.mock('@/lib/swr/install-check', () => ({ useInstallCheck: () => ({ check: undefined }) }))
 vi.mock('@/lib/swr/sites', () => ({ useSitesCache: () => ({ addSite: vi.fn() }) }))
@@ -98,6 +101,7 @@ beforeEach(() => {
   seenProps = null
   canBilling = false
   user = null
+  subscription = undefined
   meTeam = { id: 'o1', features: ['setup-flow'] }
   for (const f of [replace, push, siteMutate, previewMutate, getSiteFresh, startInstallCheck]) f.mockClear()
   startInstallCheck.mockResolvedValue({ status: 'running' })
@@ -276,6 +280,14 @@ describe('the plan step from the dashboard', () => {
     fireEvent.click(open)
     expect(push).toHaveBeenCalledWith('/setup/plan?site=s1')
   })
+  it('the owner of a team that pays has chosen already: the setup is put away, as today', () => {
+    status = { install_status: 'active' }
+    user = { id: 'u1', org_id: 'o1', role: 'owner' }
+    subscription = { subscription_status: 'active' }
+    draw()
+    expect(document.querySelector('[data-open-plan]')).toBeNull()
+    expect(document.querySelector('[data-show-dashboard]')?.textContent).toBe('Show the dashboard')
+  })
   it.each([
     ['an admin, even with billing.manage', 'admin', true],
     ['a member', 'member', false],
@@ -331,6 +343,16 @@ describe('the plan step from the dashboard', () => {
     const unknown = hook(nextVisit)
     await act(async () => new Promise((r) => setTimeout(r, 30)))
     expect(unknown.result.current.leaving).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+  it('never for a team that pays, even when the server has not recorded the step', async () => {
+    vi.useRealTimers()
+    user = { id: 'u1', org_id: 'o1', role: 'owner' }
+    subscription = { subscription_status: 'active' }
+    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: null }
+    const { result } = hook(nextVisit)
+    await act(async () => new Promise((r) => setTimeout(r, 30)))
+    expect(result.current.leaving).toBe(false)
     expect(replace).not.toHaveBeenCalled()
   })
   it.each([

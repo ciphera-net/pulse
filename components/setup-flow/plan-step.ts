@@ -26,7 +26,9 @@ import { useAuth } from '@/lib/auth/context'
 import { useIsOwner } from '@/lib/auth/permissions'
 import { useFeature } from '@/lib/features'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
+import { useSubscription } from '@/lib/swr/dashboard'
 import { SETUP_FLOW_FLAG } from './flag'
+import { paysNow } from './plan'
 
 /** The key /me is cached under, lib/features.ts's ME_KEY (a test pins the two together): read here, never re-fetched. */
 export const ME_CACHE_KEY = '/api/v1/me'
@@ -47,13 +49,14 @@ export function teamSetupOf(me: MeResponse | undefined, orgId: string | null | u
 
 /**
  * Pure: whether the plan step is due for the person looking. `null` while the beta is still on its way. Never for a
- * person who is not the team's owner (admins and members go straight to the dashboard), and never once the server says
- * the step was passed. A team that pays already has chosen: the sheet itself sends it on (PlanSheetPage), and the
- * server records the step at its first payment.
+ * person who is not the team's owner (admins and members go straight to the dashboard), never for a team that pays
+ * (a confirmed payment is one of the step's choices: the server records the step at the first payment, and the sheet
+ * records it for a team the server missed), and never once the server says the step was passed. A team whose plan is
+ * still on its way counts as not paying: the sheet decides then, and sends a paying team on.
  */
-export function planStepDue({ beta, owner, setup }: { beta: boolean | null; owner: boolean; setup: TeamSetup }): boolean | null {
+export function planStepDue({ beta, owner, pays, setup }: { beta: boolean | null; owner: boolean; pays: boolean; setup: TeamSetup }): boolean | null {
   if (beta === null) return null
-  if (!beta || !owner) return false
+  if (!beta || !owner || pays) return false
   return setup.done !== true
 }
 
@@ -110,7 +113,9 @@ export function usePlanStep(): PlanStep {
   const isPublic = useOptionalSiteScope()?.mode === 'public'
   const beta = useFeature(SETUP_FLOW_FLAG)
   const owner = useIsOwner()
+  // The team's plan as the dashboard's sidebar reads it (the same key): no request of its own.
+  const { data: subscription } = useSubscription()
   const team = useTeamSetup()
-  const due = isPublic ? false : planStepDue({ beta, owner, setup: team.setup })
+  const due = isPublic ? false : planStepDue({ beta, owner, pays: paysNow(subscription), setup: team.setup })
   return { ...team, due }
 }
