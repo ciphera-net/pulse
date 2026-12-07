@@ -10,7 +10,7 @@
 // sees, not a screen drawn from fields that are not there.
 import apiRequest, { ApiError } from './client'
 
-/** The send's answer: the link is on its way, or the site's sends are past their limit for this many seconds. */
+/** The send's answer: the link is on its way, or the person's sends are past the hour's limit for this many seconds. */
 export type SetupLinkAnswer = { sent: true } | { sent: false; retryAfterSeconds: number }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
