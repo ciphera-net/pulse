@@ -15,7 +15,7 @@ import { SETUP_COPY } from '@/lib/setup/copy'
 import type { Site } from '@/lib/api/sites'
 import { useFeature } from '@/lib/features'
 import { useSites } from '@/lib/swr/sites'
-import { trackWelcomeCompleted, trackWelcomeInstallContinued, trackWelcomeScriptCopied } from '@/lib/welcomeAnalytics'
+import { trackWelcomeCompleted, trackWelcomeInstallContinued, trackWelcomeScriptCopied, trackWelcomeSetupLinkEmailed } from '@/lib/welcomeAnalytics'
 import { SETUP_FLOW_FLAG } from './flag'
 import { planSheetAt } from './plan'
 import { usePlanStep } from './plan-step'
@@ -96,7 +96,9 @@ function Flow({ site }: { site: Site }) {
   }, [completeStep, firstVisitSeen, orgId, router, searchParams, site.id, toPlan])
 
   const leaveLabel = pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Go to the dashboard'
-  if (!flow.route) return <QuestionScreen site={wiring.site} flow={flow} leave={leave} leaveLabel={leaveLabel} />
+  if (!flow.route) {
+    return <QuestionScreen site={wiring.site} flow={flow} leave={leave} leaveLabel={leaveLabel} onLinkEmailed={trackWelcomeSetupLinkEmailed} />
+  }
   return (
     <SetupScreen
       site={wiring.site}
