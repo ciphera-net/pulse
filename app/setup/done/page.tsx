@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
@@ -52,13 +52,16 @@ type PaymentState = 'init' | 'none' | 'confirming' | 'confirmed' | 'failed' | 'e
  * The page's logic, shared by its two looks (today's page, and the sheet the setup flow's beta draws): the payment's
  * confirmation and the setup's completion, unchanged by the look.
  */
+const noSubscription = () => () => {}
+const readPaidAddress = () => new URLSearchParams(window.location.search).get('from') === 'paid'
+
 function useSetupDone(beta: boolean | null) {
   const { user } = useAuth()
   const { site, completeStep } = useSetup()
   // The sites fetch's own loading flag: completion must not be decided while it
   // is still in flight (see the one-way-door effect below).
   const { isLoading: sitesLoading } = useSites()
-  const [payment, setPayment] = useState<PaymentState>('init')
+  const [paymentState, setPayment] = useState<PaymentState>('init')
   // Bumped by "Check again" on the error state — restarts the poll.
   const [pollNonce, setPollNonce] = useState(0)
   // The subscription as the poll saw it confirmed: the sheet names its plan, size and next payment from it.
@@ -76,10 +79,8 @@ function useSetupDone(beta: boolean | null) {
     if (new URLSearchParams(window.location.search).get('from') !== 'paid' || restoreAsked.current) return
     if (beta === null) return // decided once the beta is known
     restoreAsked.current = true
-    if (!beta) {
-      setPayment('none')
-      return
-    }
+    // Without the beta the address is today's page: `payment` below reads it as one with no checkout.
+    if (!beta) return
     // The payment and the setup's completion were counted when the payment was confirmed, in the page before the reload.
     restoredRef.current = true
     let cancelled = false
@@ -101,6 +102,11 @@ function useSetupDone(beta: boolean | null) {
       restoreAsked.current = false
     }
   }, [beta])
+
+  // The address of a confirmed payment, read as the page draws (never on the server, which has no address): a page
+  // without the beta draws it as today's page at once, with no state set from an effect.
+  const paidAddress = useSyncExternalStore(noSubscription, readPaidAddress, () => false)
+  const payment: PaymentState = paymentState === 'init' && beta === false && paidAddress ? 'none' : paymentState
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
