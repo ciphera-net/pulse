@@ -12,7 +12,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useSearchParams: () => new URLSearchParams(search),
 }))
-vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1' }, loading: false }) }))
+let role: string | undefined
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role }, loading: false }) }))
 let orgs: { organization_id: string }[] = [{ organization_id: 'o1' }]
 let sites: { id: string; domain: string }[] = [{ id: 's1', domain: 'example.com' }]
 vi.mock('@/lib/api/organization', () => ({ getUserOrganizations: () => Promise.resolve(orgs) }))
@@ -40,6 +41,7 @@ beforeEach(() => {
   search = ''
   flowOn = 'off'
   inApp = false
+  role = 'owner'
   orgs = [{ organization_id: 'o1' }]
   sites = [{ id: 's1', domain: 'example.com' }]
   replace.mockReset()
@@ -70,7 +72,91 @@ describe('the setup layout and the setup flow', () => {
   it('keeps the rail on every other step, the flow on or not', async () => {
     flowOn = 'on'
     inApp = true
+    // An owner's last page without a checkout stays today's (the setup's own leaving before the first visit, R130).
+    pathname = '/setup/done'
+    draw()
+    await waitFor(() => expect(screen.getByTestId('rail')).toBeTruthy())
+  })
+})
+
+// The plan step and the payment's return (R129 to R132): with the beta they stand on their own sheet, so this layout
+// adds neither its rail nor its narrow column; without it, today's layout. Both wait for the beta.
+describe('the setup layout and the plan sheets', () => {
+  const bare = async () => {
+    await waitFor(() => expect(screen.getByTestId('page')).toBeTruthy())
+    expect(screen.queryByTestId('rail')).toBeNull()
+    expect(screen.getByTestId('page').parentElement?.className ?? '').not.toContain('max-w-lg')
+  }
+  it('leaves the rail and the column out on /setup/plan with the beta', async () => {
     pathname = '/setup/plan'
+    inApp = true
+    draw()
+    await bare()
+  })
+  it("keeps today's layout on /setup/plan without the beta", async () => {
+    pathname = '/setup/plan'
+    draw()
+    await waitFor(() => expect(screen.getByTestId('rail')).toBeTruthy())
+  })
+  it('shows its loading screen on /setup/plan and /setup/done while the beta is not known', async () => {
+    for (const path of ['/setup/plan', '/setup/done']) {
+      pathname = path
+      search = path === '/setup/done' ? 'from=checkout' : ''
+      inApp = null
+      const { unmount } = draw()
+      await act(async () => new Promise((r) => setTimeout(r, 30)))
+      expect(screen.getByTestId('loading')).toBeTruthy()
+      expect(screen.queryByTestId('page')).toBeNull()
+      unmount()
+    }
+    // The guard decides nothing about a return from the checkout until the beta is known.
+    expect(replace).not.toHaveBeenCalled()
+  })
+  it('draws the return from the checkout on its sheet with the beta', async () => {
+    pathname = '/setup/done'
+    search = 'from=checkout'
+    inApp = true
+    draw()
+    await bare()
+  })
+  it('keeps the return from the checkout on /setup/done when the team has no site yet (finding 3)', async () => {
+    pathname = '/setup/done'
+    search = 'from=checkout'
+    sites = []
+    inApp = true
+    draw()
+    await bare()
+    expect(replace).not.toHaveBeenCalled()
+  })
+  it("sends a return from the checkout with no site to /setup/site without the beta, as today", async () => {
+    pathname = '/setup/done'
+    search = 'from=checkout'
+    sites = []
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/setup/site'))
+  })
+  it('keeps the sheet when the done page drops ?from=checkout after the payment is confirmed', async () => {
+    pathname = '/setup/done'
+    search = 'from=checkout'
+    inApp = true
+    const { rerender } = draw()
+    await bare()
+    search = ''
+    rerender(
+      <SetupLayoutClient>
+        <div data-testid="page" />
+      </SetupLayoutClient>,
+    )
+    await bare()
+  })
+  it("draws a member's last page on the sheet with the beta (finding 9), and an owner's in today's layout", async () => {
+    pathname = '/setup/done'
+    inApp = true
+    role = 'member'
+    const { unmount } = draw()
+    await bare()
+    unmount()
+    role = 'owner'
     draw()
     await waitFor(() => expect(screen.getByTestId('rail')).toBeTruthy())
   })

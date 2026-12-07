@@ -164,42 +164,33 @@ describe('SetupFlowPage', () => {
     act(() => setupScreen.leave())
     expect(tracked.continued).toHaveBeenCalledWith(true)
   })
-  it('opens the dashboard at the first visit (R55): the setup is finished as /setup/done finishes it, and the site\'s dashboard is next', async () => {
+  it('opens the plan step at the first visit (R130), which leads on to the dashboard: the setup is finished there', async () => {
     status = { install_status: 'active' }
     search = new URLSearchParams('route=self')
     draw()
     await waitFor(() => expect(setupScreen.flow.live).toBe(true))
-    // The dashboard's code is fetched as soon as the first visit is in.
-    expect(prefetch).toHaveBeenCalledWith('/sites/s1')
-    expect(setupScreen.peekRef).toBeTruthy()
+    // The plan sheet's code is fetched as soon as the first visit is in.
+    expect(prefetch).toHaveBeenCalledWith('/setup/plan')
+    expect(setupScreen.openLabel).toBe('Open the dashboard')
     await act(async () => setupScreen.open())
     expect(tracked.continued).toHaveBeenCalledWith(true)
     expect(completeStep).toHaveBeenCalledWith('install')
-    expect(completeStep).toHaveBeenCalledWith('done')
-    expect(tracked.completed).toHaveBeenCalledWith(true)
-    expect(completeOnboarding).toHaveBeenCalledWith('o1')
-    // jsdom has no view transitions: the rise is a plain move, straight to the dashboard, never to /setup/done.
-    expect(push).toHaveBeenCalledWith('/sites/s1')
-    expect(push).not.toHaveBeenCalledWith('/setup/done')
+    // The address keeps no answer of the setup's own (`route`), and no plan was brought.
+    expect(push).toHaveBeenCalledWith('/setup/plan')
+    // The sheet finishes the setup (Personal) or the payment's return does (Business): nothing is counted here yet.
+    expect(completeStep).not.toHaveBeenCalledWith('done')
+    expect(tracked.completed).not.toHaveBeenCalled()
+    expect(completeOnboarding).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalledWith('/sites/s1')
   })
-  it('a failed onboarding write does not stop the move: the site\'s creation wrote it already', async () => {
-    completeOnboarding.mockRejectedValue(new Error('403'))
-    status = { install_status: 'active' }
-    search = new URLSearchParams('route=self')
-    draw()
-    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
-    await act(async () => setupScreen.open())
-    expect(push).toHaveBeenCalledWith('/sites/s1')
-  })
-  it('with a plan picked before sign-up, the open button leaves for the checkout and nothing rises', async () => {
+  it('with a plan picked before sign-up, the open button opens the same sheet with that plan', async () => {
     pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
     status = { install_status: 'active' }
     search = new URLSearchParams('plan=business&interval=year&limit=100000&route=self')
     draw()
     await waitFor(() => expect(setupScreen.flow.live).toBe(true))
-    expect(prefetch).not.toHaveBeenCalled()
     await act(async () => setupScreen.open())
-    expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/setup\/plan\?.*plan=business/))
+    expect(push).toHaveBeenCalledWith('/setup/plan?plan=business&interval=year&limit=100000')
     expect(completeStep).not.toHaveBeenCalledWith('done')
     expect(tracked.completed).not.toHaveBeenCalled()
   })

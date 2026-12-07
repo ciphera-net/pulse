@@ -238,7 +238,9 @@ export interface CreateCheckoutParams {
   country: string
   vat_id?: string
   method?: string
-  billing_email: string
+  /** Being removed (R138: invoices go to the team owner's own email). The setup's plan sheet sends none; /switch still
+   *  sends its field until that field leaves too (Pulse/docs/plans/07-12-2026-billing-email-removal-plan.md, step 3). */
+  billing_email?: string
   business_name: string
   address: string
   city: string

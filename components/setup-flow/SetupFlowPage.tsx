@@ -4,18 +4,15 @@
 // screen when the team has the beta `setup-flow` (R3). Everything a screen shows comes from the app's own reads
 // (site-wiring.ts): the site from the setup context, its install status (polled while the first visit is awaited), its
 // install check, its page preview and its platform. With the flag off the page is today's.
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useAuth } from '@/lib/auth/context'
-import { completeOnboarding } from '@/lib/api/organization'
-import { riseToDashboard } from '@/lib/dashboard-rise'
 import { useSetup } from '@/lib/setup/context'
 import { preservePlanParams } from '@/lib/setup/utils'
 import { SETUP_COPY } from '@/lib/setup/copy'
 import type { Site } from '@/lib/api/sites'
 import { useFeature } from '@/lib/features'
 import { useSites } from '@/lib/swr/sites'
-import { trackWelcomeCompleted, trackWelcomeInstallContinued, trackWelcomeScriptCopied } from '@/lib/welcomeAnalytics'
+import { trackWelcomeInstallContinued, trackWelcomeScriptCopied } from '@/lib/welcomeAnalytics'
 import { SETUP_FLOW_FLAG } from './flag'
 import { QuestionScreen, SetupScreen } from './screens'
 import { useFlowSite } from './site-wiring'
@@ -58,35 +55,19 @@ function Flow({ site }: { site: Site }) {
     router.push(pendingPlan ? `/setup/plan${preservePlanParams(searchParams)}` : '/setup/done')
   }, [completeStep, firstVisitSeen, pendingPlan, router, searchParams])
 
-  // "Open the dashboard" once the first visit is in (R55): the dashboard waiting at the foot rises into the real one
-  // (lib/dashboard-rise.ts), and the rise ends the setup itself, doing what /setup/done does for a person who picked no
-  // plan: the step, the welcome counted as completed, and the workspace's onboarding written. /setup/done stays for
-  // the checkout's return. The dashboard's code is fetched as soon as the first visit is in, so the rise does not wait.
-  const { user } = useAuth()
-  const peekRef = useRef<HTMLDivElement | null>(null)
+  // "Open the dashboard" once the first visit is in leads to the plan step, and only then to the dashboard (R129, R130):
+  // the plan sheet (components/setup-flow/PlanSheet.tsx) ends the setup, with Personal chosen or with the plan a person
+  // brought from the pricing page, as leaving did for them already. The sheet's code is fetched as soon as the first
+  // visit is in. The dashboard's rise from this screen (R55) gave way to the plan step.
   const live = flow.live
   useEffect(() => {
-    if (live && !pendingPlan) router.prefetch(`/sites/${site.id}`)
-  }, [live, pendingPlan, router, site.id])
+    if (live) router.prefetch('/setup/plan')
+  }, [live, router])
   const open = useCallback(() => {
-    if (pendingPlan) {
-      leave()
-      return
-    }
     trackWelcomeInstallContinued(firstVisitSeen())
     completeStep('install')
-    completeStep('done')
-    trackWelcomeCompleted(true)
-    // Idempotent, and no longer the write that matters: the flag is written when the site is created (11-09-2026).
-    // /setup/done keeps it for flows that started before that; a refusal here (a member who is not the owner) or a
-    // failure changes nothing for the person, whose workspace was opened by the site's creation.
-    if (user?.org_id) completeOnboarding(user.org_id).catch(() => undefined)
-    const frame = peekRef.current?.getBoundingClientRect()
-    void riseToDashboard(
-      () => router.push(`/sites/${site.id}`),
-      frame ? { top: frame.top, left: frame.left, width: frame.width } : null,
-    )
-  }, [completeStep, firstVisitSeen, leave, pendingPlan, router, site.id, user?.org_id])
+    router.push(`/setup/plan${preservePlanParams(searchParams)}`)
+  }, [completeStep, firstVisitSeen, router, searchParams])
 
   const leaveLabel = pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Go to the dashboard'
   if (!flow.route) return <QuestionScreen site={wiring.site} flow={flow} leave={leave} leaveLabel={leaveLabel} />
@@ -101,7 +82,6 @@ function Flow({ site }: { site: Site }) {
       leaveLabel={leaveLabel}
       openLabel={pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Open the dashboard'}
       open={open}
-      peekRef={peekRef}
       onCopy={trackWelcomeScriptCopied}
       onAddressChanged={wiring.onAddressChanged}
     />

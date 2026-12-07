@@ -4,13 +4,17 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
+import useSWR from 'swr'
 import { WarningCircle, Prohibit } from '@phosphor-icons/react'
 import { useAuth } from '@/lib/auth/context'
+import { useSettledFeature } from '@/lib/features'
 import { useSetup } from '@/lib/setup/context'
 import { useSites } from '@/lib/swr/sites'
+import { useOrganization } from '@/lib/swr/organizations'
 import { completeOnboarding } from '@/lib/api/organization'
 import { ApiError } from '@/lib/api/client'
-import { getSubscription } from '@/lib/api/billing'
+import { getCatalog, getSubscription, type SubscriptionDetails } from '@/lib/api/billing'
+import { eventMeter, formatPlanName, getPeriodPriceCents } from '@/lib/plans'
 import { trackPlanPurchased, trackWelcomeCompleted } from '@/lib/welcomeAnalytics'
 import { SETUP_COPY } from '@/lib/setup/copy'
 import { Button } from '@ciphera-net/facet'
@@ -18,6 +22,9 @@ import InstallStateBlock from '@/components/setup/InstallStateBlock'
 import SiteChip from '@/components/setup/SiteChip'
 import Confetti from '@/components/setup/Confetti'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
+import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { PaymentReturnSheet, type PaidPlan, type PaymentReturnView } from '@/components/setup-flow/PaymentReturn'
+import { doneOnSheet, longDay, nextAfterPayment, nextStepPath, planSheetPath } from '@/components/setup-flow/plan'
 
 /**
  * Payment-confirmation state machine for arrivals from the Mollie checkout
@@ -38,8 +45,11 @@ import { SiteFavicon } from '@/components/sites/SiteFavicon'
  */
 type PaymentState = 'init' | 'none' | 'confirming' | 'confirmed' | 'failed' | 'error' | 'unconfirmed'
 
-export default function SetupDonePage() {
-  const router = useRouter()
+/**
+ * The page's logic, shared by its two looks (today's page, and the sheet the setup flow's beta draws): the payment's
+ * confirmation and the setup's completion, unchanged by the look.
+ */
+function useSetupDone() {
   const { user } = useAuth()
   const { site, completeStep } = useSetup()
   // The sites fetch's own loading flag: completion must not be decided while it
@@ -48,6 +58,8 @@ export default function SetupDonePage() {
   const [payment, setPayment] = useState<PaymentState>('init')
   // Bumped by "Check again" on the error state — restarts the poll.
   const [pollNonce, setPollNonce] = useState(0)
+  // The subscription as the poll saw it confirmed: the sheet names its plan, size and next payment from it.
+  const [confirmed, setConfirmed] = useState<SubscriptionDetails | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -66,6 +78,7 @@ export default function SetupDonePage() {
           if (cancelled) return
           consecutiveErrors = 0
           if (sub.subscription_status === 'active' || sub.subscription_status === 'trialing') {
+            setConfirmed(sub)
             setPayment('confirmed')
             // A new paying customer, counted once (lib/welcomeAnalytics.ts).
             trackPlanPurchased('setup')
@@ -210,7 +223,96 @@ export default function SetupDonePage() {
       })
   }, [payment, site, sitesLoading, user?.org_id, completionForbidden])
 
-  if (payment === 'init') return null
+  return {
+    payment,
+    checkAgain: () => setPollNonce((n) => n + 1),
+    confirmed,
+    celebrate,
+    completionForbidden,
+  }
+}
+
+type SetupDone = ReturnType<typeof useSetupDone>
+
+export default function SetupDonePage() {
+  const done = useSetupDone()
+  const { user } = useAuth()
+  // The setup flow's beta draws the payment's return as the plan step's sheet (R132, D1), and a member's arrival too
+  // (finding 9). Nothing is drawn until the beta is known, so the page never starts in one look and moves to the other.
+  const beta = useSettledFeature(SETUP_FLOW_FLAG)
+  if (done.payment === 'init' || beta === null) return null
+  if (doneOnSheet(beta, done.payment !== 'none', user?.role)) return <DoneSheet done={done} />
+  return <TodayDone done={done} />
+}
+
+/**
+ * The payment's return as the sheet (D1). Before the payment is confirmed the plan comes from the return address
+ * (`plan`, `interval`, `limit`, read by the setup context), so "Try again" keeps it (finding 2); after, from the
+ * subscription. The confirmed page waits for the team's name and the team's sites, so its title and its one next step
+ * are right the first time they show.
+ */
+function DoneSheet({ done }: { done: SetupDone }) {
+  const router = useRouter()
+  const { user } = useAuth()
+  const { site, pendingPlan } = useSetup()
+  const { sites, isLoading: sitesLoading } = useSites()
+  const { organization, isLoading: teamLoading } = useOrganization()
+  const { data: catalog } = useSWR('plan-catalog', getCatalog)
+  const member = !!user?.role && user.role !== 'owner'
+  const team = organization?.name ?? null
+  // The site this setup is about: the setup's own, else the team's newest (the setup context adopts it a render later).
+  const newest = site ?? [...(sites ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+  const next = nextAfterPayment(newest)
+
+  let view: PaymentReturnView
+  if (member) {
+    if (teamLoading) return null
+    view = { kind: 'member' }
+  } else if (done.payment === 'confirmed' && done.confirmed && !teamLoading && !sitesLoading) {
+    const sub = done.confirmed
+    const limit = eventMeter(sub).limit
+    view = {
+      kind: 'confirmed',
+      next,
+      plan: {
+        name: formatPlanName(sub.plan_id),
+        limit,
+        interval: sub.billing_interval,
+        priceCents: getPeriodPriceCents(catalog, sub.plan_id, limit, sub.billing_interval),
+        nextPayment: longDay(sub.next_charge_on),
+      },
+    }
+  } else {
+    const asked: PaidPlan | null = pendingPlan
+      ? {
+          name: formatPlanName(pendingPlan.planId),
+          limit: pendingPlan.limit,
+          interval: pendingPlan.interval,
+          priceCents: getPeriodPriceCents(catalog, pendingPlan.planId, pendingPlan.limit, pendingPlan.interval),
+          nextPayment: null,
+        }
+      : null
+    const kind = done.payment === 'failed' || done.payment === 'unconfirmed' || done.payment === 'error' ? done.payment : 'confirming'
+    view = { kind, plan: asked }
+  }
+
+  return (
+    <PaymentReturnSheet
+      view={view}
+      team={team}
+      onTryAgain={() => router.push(planSheetPath(pendingPlan ?? null))}
+      onCheckAgain={done.checkAgain}
+      // A member opens the team's dashboard; after a payment the next step is the one the sheet names.
+      onNext={() => router.push(member ? '/' : nextStepPath(next))}
+    />
+  )
+}
+
+/** Today's page, unchanged: every team without the beta, and an owner's last page without a checkout. */
+function TodayDone({ done }: { done: SetupDone }) {
+  const router = useRouter()
+  const { site } = useSetup()
+  const { payment, celebrate, completionForbidden } = done
 
   if (payment === 'confirming') {
     return (
@@ -278,7 +380,7 @@ export default function SetupDonePage() {
           charged twice.
         </p>
         <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-          <Button variant="default" className="text-sm" onClick={() => setPollNonce((n) => n + 1)}>
+          <Button variant="default" className="text-sm" onClick={done.checkAgain}>
             Check again
           </Button>
           <Button variant="secondary" className="text-sm" onClick={() => router.push('/settings/organization/billing')}>

@@ -1,0 +1,477 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { SWRConfig } from 'swr'
+import type { ReactNode } from 'react'
+
+// The plan step with the setup flow's beta (R129 to R131, R134, R135, R138; option P1 as changed, board version 5):
+// every state of the sheet, its routes and its one call to pay. Nothing here reaches a server: every read and write is
+// stood in for, and SWR gets a fresh cache per render.
+
+const push = vi.fn()
+const replace = vi.fn()
+let search = new URLSearchParams()
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push, replace, prefetch: vi.fn() }),
+  useSearchParams: () => search,
+}))
+
+type Pending = { planId: string; interval: string; limit: number } | null
+let pendingPlan: Pending = null
+let site: { id: string; domain: string } | null = { id: 's1', domain: 'example.com' }
+const completeStep = vi.fn()
+vi.mock('@/lib/setup/context', () => ({ useSetup: () => ({ pendingPlan, site, completeStep }) }))
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role: 'owner' } }) }))
+
+let subscription: Record<string, unknown> | undefined
+let subscriptionLoading = false
+vi.mock('@/lib/swr/dashboard', () => ({ useSubscription: () => ({ data: subscription, isLoading: subscriptionLoading }) }))
+let team: { name: string } | null = { name: 'Northwind Studio' }
+let teamLoading = false
+vi.mock('@/lib/swr/organizations', () => ({ useOrganization: () => ({ organization: team, isLoading: teamLoading }) }))
+
+const CATALOG = {
+  currency: 'EUR',
+  vat_rate: 21,
+  yearly_months: 10,
+  plans: {
+    business: [
+      { limit: 10000, month: { price: 900, business_price: 744 }, year: { price: 9000, business_price: 7438 } },
+      { limit: 100000, month: { price: 1900, business_price: 1570 }, year: { price: 19000, business_price: 15702 } },
+      { limit: 250000, month: { price: 2900, business_price: 2397 }, year: { price: 29000, business_price: 23967 } },
+    ],
+  },
+}
+const getCatalog = vi.fn()
+const calculateVAT = vi.fn()
+const createCheckoutSession = vi.fn()
+vi.mock('@/lib/api/billing', () => ({
+  getCatalog: () => getCatalog(),
+  calculateVAT: (...a: unknown[]) => calculateVAT(...a),
+  createCheckoutSession: (...a: unknown[]) => createCheckoutSession(...a),
+}))
+const completeOnboarding = vi.fn()
+vi.mock('@/lib/api/organization', () => ({ completeOnboarding: (...a: unknown[]) => completeOnboarding(...a) }))
+const tracked = { picked: vi.fn(), started: vi.fn(), completed: vi.fn() }
+vi.mock('@/lib/welcomeAnalytics', () => ({
+  trackPlanPicked: (f: string) => tracked.picked(f),
+  trackCheckoutStarted: (f: string) => tracked.started(f),
+  trackWelcomeCompleted: (a: boolean) => tracked.completed(a),
+}))
+
+// The size: the dashboard's own TierSlider is drawn by its own tests; here it stands in with one size to choose.
+vi.mock('@/components/billing/TierSlider', () => ({
+  default: ({ value, onChange }: { value: number; onChange: (v: number) => void }) => (
+    <div data-testid="tier" data-value={value}>
+      <button type="button" onClick={() => onChange(250000)}>
+        250k
+      </button>
+    </div>
+  ),
+}))
+// Facet's own parts, but a native menu for the country (Radix's needs pointer events jsdom lacks).
+vi.mock('@ciphera-net/facet', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@ciphera-net/facet')>()
+  return {
+    ...real,
+    LoadingOverlay: () => <div data-testid="loading" />,
+    Select: ({ id, value, onChange, options, placeholder, error, 'aria-label': label }: { id?: string; value?: string; onChange?: (v: string) => void; options?: { value: string; label: string }[]; placeholder?: string; error?: string; 'aria-label'?: string }) => (
+      <div>
+        <select id={id} aria-label={label} value={value} onChange={(e) => onChange?.(e.target.value)}>
+          <option value="">{placeholder}</option>
+          {options?.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {error && <p>{error}</p>}
+      </div>
+    ),
+  }
+})
+
+import { ApiError } from '@/lib/api/client'
+import { IN_FLIGHT, NOT_STARTED, PlanSheetPage, VERIFY_FIRST } from '../PlanSheet'
+
+const fresh = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{children}</SWRConfig>
+const draw = () => render(<PlanSheetPage />, { wrapper: fresh })
+const textOf = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
+const foot = (container: HTMLElement) => container.querySelector('[data-sheet-foot]') as HTMLElement
+const plans = () => within(screen.getByRole('radiogroup', { name: 'Plan' }))
+/** Waits for Business's row to show its price from the list (the foot may show the same figure). */
+const rowPriced = (container: HTMLElement, price: string) =>
+  waitFor(() => expect(textOf(container.querySelector('[data-plan-price="business"]'))).toBe(price))
+const FILLED = { business_name: 'Northwind Studio', billing_address: 'Kerkstraat 1', billing_city: 'Ghent', billing_postal_code: '9000', billing_country: 'BE' }
+
+const realLocation = window.location
+beforeEach(() => {
+  search = new URLSearchParams()
+  pendingPlan = null
+  site = { id: 's1', domain: 'example.com' }
+  subscription = { subscription_status: '', plan_id: 'free' }
+  subscriptionLoading = false
+  team = { name: 'Northwind Studio' }
+  teamLoading = false
+  for (const f of [push, replace, completeStep, getCatalog, calculateVAT, createCheckoutSession, completeOnboarding, tracked.picked, tracked.started, tracked.completed]) f.mockReset()
+  getCatalog.mockResolvedValue(CATALOG)
+  calculateVAT.mockResolvedValue({ base_amount: '157.02', vat_rate: 21, vat_amount: '32.98', total_amount: '190.00', vat_exempt: false, vat_reason: '' })
+  completeOnboarding.mockResolvedValue(undefined)
+})
+afterEach(() => {
+  Object.defineProperty(window, 'location', { value: realLocation, writable: true })
+})
+
+describe('arriving', () => {
+  it('a new team arrives with Personal chosen, and the free plan cannot be missed (R131)', async () => {
+    const { container } = draw()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Choose a plan for Northwind Studio')
+    expect(screen.getByText('Personal is free. Business adds more sites, more events and two years of data.')).toBeTruthy()
+    expect(plans().getByRole('radio', { name: /Personal/ }).getAttribute('aria-checked')).toBe('true')
+    expect(plans().getByRole('radio', { name: /Business/ }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText('5 sites and 10,000 events a month, and Pulse keeps your data for 6 months. It costs nothing and needs no card.')).toBeTruthy()
+    expect(screen.getByText('Up to 25 sites. Pulse keeps your data for 2 years, and your emails get a reply within one working day.')).toBeTruthy()
+    expect(textOf(container.querySelector('[data-foot-price]'))).toBe('Free You can move to Business any time in Billing.')
+    expect(within(foot(container)).getByRole('button').textContent).toBe('Continue for free')
+    // No billing details and no payment while Personal is chosen.
+    expect(screen.queryByText('Billing details')).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Payment method' })).toBeNull()
+    // The pricing page's defaults: monthly, the smallest size, its price from the list.
+    expect(screen.getByTestId('tier').getAttribute('data-value')).toBe('10000')
+    await rowPriced(container, '€9.00 a month')
+    expect(tracked.picked).not.toHaveBeenCalled()
+  })
+
+  it('a plan brought from the pricing page arrives chosen, with its size and interval, and counts no pick', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    const { container } = draw()
+    expect(plans().getByRole('radio', { name: /Business/ }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByTestId('tier').getAttribute('data-value')).toBe('100000')
+    // R134: "2 months free" right of the name Business while yearly is chosen.
+    expect(container.querySelector('[data-plan-yearly]')?.textContent).toBe('2 months free')
+    await rowPriced(container, '€190.00 a year')
+    expect(screen.getByText('Billing details')).toBeTruthy()
+    expect(screen.getByText('They go on your invoices.')).toBeTruthy()
+    // The lab's own markup: the second sentence stands apart by its own padding, not a space.
+    expect(textOf(container.querySelector('[data-foot-price]'))).toBe('€190.00 a year, with €32.98 VAT (21%).€157.02 without VAT.')
+    expect(screen.getByText('Mollie handles the payment. You can cancel any time.')).toBeTruthy()
+    expect(tracked.picked).not.toHaveBeenCalled()
+  })
+
+  it('has no billing email anywhere (R138)', () => {
+    pendingPlan = { planId: 'business', interval: 'month', limit: 10000 }
+    subscription = { subscription_status: '', ...FILLED, billing_email: 'billing@example.com' }
+    const { container } = draw()
+    expect(screen.queryByText(/billing email/i)).toBeNull()
+    expect(container.querySelector('input[type="email"]')).toBeNull()
+    expect(container.querySelector('input[autocomplete="email"]')).toBeNull()
+    expect(container.innerHTML).not.toContain('billing@example.com')
+  })
+
+  it('names no team it could not read', () => {
+    team = null
+    draw()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Choose a plan')
+  })
+
+  it('waits for the team and its plan before it draws a choice', () => {
+    subscriptionLoading = true
+    const { container } = draw()
+    expect(screen.getByTestId('loading')).toBeTruthy()
+    expect(container.querySelector('[data-sheet]')).toBeNull()
+  })
+
+  it('sends a team that already pays to /switch with the plan it brought, and draws no sheet (finding 1)', async () => {
+    for (const status of ['active', 'trialing', 'past_due']) {
+      replace.mockReset()
+      subscription = { subscription_status: status, plan_id: 'business' }
+      pendingPlan = { planId: 'business', interval: 'year', limit: 250000 }
+      const { container, unmount } = draw()
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/switch?plan=business&interval=year&limit=250000'))
+      expect(container.querySelector('[data-sheet]')).toBeNull()
+      unmount()
+    }
+  })
+
+  it('back from Mollie: says nothing was charged, keeps the choice and the details, and drops only the word', () => {
+    search = new URLSearchParams('canceled=true&plan=business&interval=year&limit=100000')
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    subscription = { subscription_status: '', ...FILLED }
+    const replaceState = vi.spyOn(window.history, 'replaceState')
+    const { container } = draw()
+    const line = container.querySelector('[data-status-of="canceled"]')
+    expect(textOf(line)).toBe('You left the payment page, so nothing was charged. Your choices are still here.')
+    expect(line?.querySelector('[data-dot="quiet"]')).toBeTruthy()
+    expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe('Northwind Studio')
+    expect((screen.getByLabelText('City') as HTMLInputElement).value).toBe('Ghent')
+    expect((screen.getByLabelText('Country') as HTMLSelectElement).value).toBe('BE')
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/setup/plan?plan=business&interval=year&limit=100000')
+    replaceState.mockRestore()
+  })
+})
+
+describe('choosing', () => {
+  it('a press on Business chooses it, counted once; Personal takes it back', () => {
+    draw()
+    fireEvent.click(plans().getByRole('radio', { name: /Business/ }))
+    expect(plans().getByRole('radio', { name: /Business/ }).getAttribute('aria-checked')).toBe('true')
+    expect(tracked.picked).toHaveBeenCalledTimes(1)
+    expect(tracked.picked).toHaveBeenCalledWith('setup')
+    expect(screen.getByText('Billing details')).toBeTruthy()
+    fireEvent.click(plans().getByRole('radio', { name: /Personal/ }))
+    expect(screen.queryByText('Billing details')).toBeNull()
+  })
+
+  it('choosing a size chooses Business, in place (finding 10)', () => {
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: '250k' }))
+    expect(plans().getByRole('radio', { name: /Business/ }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByTestId('tier').getAttribute('data-value')).toBe('250000')
+    expect(tracked.picked).toHaveBeenCalledTimes(1)
+  })
+
+  it('the arrow keys move between the two plans', () => {
+    draw()
+    const personal = plans().getByRole('radio', { name: /Personal/ })
+    expect(personal.getAttribute('tabindex')).toBe('0')
+    fireEvent.keyDown(personal, { key: 'ArrowDown' })
+    const business = plans().getByRole('radio', { name: /Business/ })
+    expect(business.getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(business)
+    fireEvent.keyDown(business, { key: 'ArrowUp' })
+    expect(personal.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('"2 months free" stands only while yearly is chosen', async () => {
+    const { container } = draw()
+    expect(container.querySelector('[data-plan-yearly]')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Yearly' }))
+    expect(container.querySelector('[data-plan-yearly]')?.textContent).toBe('2 months free')
+    await rowPriced(container, '€90.00 a year')
+  })
+})
+
+describe('leaving with Personal', () => {
+  it('"Continue for free" finishes the setup and opens the site\'s dashboard', () => {
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
+    expect(completeStep).toHaveBeenCalledWith('plan')
+    expect(completeStep).toHaveBeenCalledWith('done')
+    expect(tracked.completed).toHaveBeenCalledWith(true)
+    expect(completeOnboarding).toHaveBeenCalledWith('o1')
+    expect(push).toHaveBeenCalledWith('/sites/s1')
+  })
+  it('"Go to the dashboard" leaves the same way; with no site yet it opens the dashboard and writes nothing', () => {
+    site = null
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the dashboard' }))
+    expect(tracked.completed).toHaveBeenCalledWith(false)
+    expect(completeOnboarding).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith('/')
+  })
+})
+
+describe('paying', () => {
+  const ready = () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    subscription = { subscription_status: '', ...FILLED }
+  }
+
+  it('waits for a payment method', async () => {
+    ready()
+    const { container } = draw()
+    const pay = screen.getByRole('button', { name: 'Proceed to payment' }) as HTMLButtonElement
+    await rowPriced(container, '€190.00 a year')
+    expect(pay.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: /Bancontact/ }))
+    expect(pay.disabled).toBe(false)
+  })
+
+  it('marks the empty fields, says how many, and calls nothing', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    subscription = { subscription_status: '', business_name: 'Northwind Studio', billing_country: 'BE' }
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    expect(screen.getByRole('alert').textContent).toBe('Fill in the 3 marked fields to go on.')
+    expect(screen.getByText('Enter the street and number.')).toBeTruthy()
+    expect(screen.getByText('Enter the city.')).toBeTruthy()
+    expect(screen.getByText('Enter the postal code.')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByLabelText('Address'))
+    expect(createCheckoutSession).not.toHaveBeenCalled()
+    // Filling two leaves one, in the singular.
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'Kerkstraat 1' } })
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Ghent' } })
+    expect(screen.queryByText('Enter the city.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    expect(screen.getByRole('alert').textContent).toBe('Fill in the marked field to go on.')
+  })
+
+  it('starts the checkout with no billing email, back to the setup, and leaves for Mollie', async () => {
+    ready()
+    Object.defineProperty(window, 'location', { value: { href: '' }, writable: true })
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.example/pay' })
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    fireEvent.change(screen.getByLabelText('Business name'), { target: { value: '  Northwind Studio  ' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    })
+    expect(createCheckoutSession).toHaveBeenCalledTimes(1)
+    const body = createCheckoutSession.mock.calls[0][0]
+    expect(body).toEqual({
+      plan_id: 'business',
+      interval: 'year',
+      limit: 100000,
+      country: 'BE',
+      vat_id: undefined,
+      method: 'creditcard',
+      business_name: 'Northwind Studio',
+      address: 'Kerkstraat 1',
+      city: 'Ghent',
+      postal_code: '9000',
+      return_to: 'setup',
+    })
+    expect(body).not.toHaveProperty('billing_email')
+    expect(tracked.started).toHaveBeenCalledWith('setup')
+    expect(window.location.href).toBe('https://checkout.example/pay')
+  })
+
+  it('says a payment still being confirmed in plain words', async () => {
+    ready()
+    createCheckoutSession.mockRejectedValue(new ApiError('A payment is already being confirmed.', 409, { code: 'checkout_in_flight' }))
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    })
+    expect(screen.getByRole('alert').textContent).toBe(IN_FLIGHT)
+    expect((screen.getByRole('button', { name: 'Proceed to payment' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('sends a team that started paying elsewhere to /switch', async () => {
+    ready()
+    createCheckoutSession.mockRejectedValue(new ApiError('There is already an active subscription.', 409, {}))
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    })
+    expect(replace).toHaveBeenCalledWith('/switch?plan=business&interval=year&limit=100000')
+  })
+
+  it('says a checkout that could not start in its own words, never the server\'s', async () => {
+    ready()
+    createCheckoutSession.mockRejectedValue(new ApiError('Invalid request body', 400, {}))
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    })
+    expect(screen.getByRole('alert').textContent).toBe(NOT_STARTED)
+    expect(screen.queryByText('Invalid request body')).toBeNull()
+  })
+})
+
+describe('the VAT', () => {
+  it('asks the server for the chosen country, and shows the price without VAT to a buyer who pays none', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    calculateVAT.mockResolvedValue({ base_amount: '157.02', vat_rate: 0, vat_amount: '0.00', total_amount: '157.02', vat_exempt: true, vat_reason: 'Export outside EU' })
+    const { container } = draw()
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'CH' } })
+    await waitFor(() => expect(textOf(container.querySelector('[data-foot-price]'))).toBe('€157.02 a year, without VAT.'))
+    expect(calculateVAT).toHaveBeenLastCalledWith({ plan_id: 'business', interval: 'year', limit: 100000, country: 'CH', vat_id: undefined }, expect.any(AbortSignal))
+  })
+
+  it('says when the VAT could not be worked out, and asks again', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    calculateVAT.mockRejectedValue(new Error('down'))
+    const { container } = draw()
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'DE' } })
+    await waitFor(() => expect(container.querySelector('[data-foot-vat="failed"]')).toBeTruthy())
+    const line = container.querySelector('[data-foot-vat="failed"]') as HTMLElement
+    expect(textOf(line)).toBe("Pulse couldn't work out the VAT for your country. Try again")
+    const asked = calculateVAT.mock.calls.length
+    calculateVAT.mockResolvedValue({ base_amount: '157.02', vat_rate: 21, vat_amount: '32.98', total_amount: '190.00', vat_exempt: false, vat_reason: '' })
+    fireEvent.click(within(line).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(container.querySelector('[data-foot-vat="failed"]')).toBeNull())
+    expect(calculateVAT.mock.calls.length).toBe(asked + 1)
+  })
+
+  it('verifies a VAT ID and names its company; an ID edited after its check must be checked again', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    subscription = { subscription_status: '', ...FILLED, billing_country: 'NL' }
+    calculateVAT.mockImplementation((p: { vat_id?: string }) =>
+      Promise.resolve(
+        p.vat_id
+          ? { base_amount: '157.02', vat_rate: 0, vat_amount: '0.00', total_amount: '157.02', vat_exempt: true, vat_reason: 'VAT reverse charge', company_name: 'NORTHWIND STUDIO BV' }
+          : { base_amount: '157.02', vat_rate: 21, vat_amount: '32.98', total_amount: '190.00', vat_exempt: false, vat_reason: '' },
+      ),
+    )
+    const { container } = draw()
+    fireEvent.change(screen.getByLabelText('VAT ID'), { target: { value: 'NL123456789B01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+    await waitFor(() => expect(textOf(container.querySelector('[data-status-of="vat"]'))).toBe('Northwind Studio Bv'))
+    expect(screen.getByRole('button', { name: 'Verified' })).toBeTruthy()
+    expect(textOf(container.querySelector('[data-foot-price]'))).toBe('€157.02 a year, without VAT.')
+    fireEvent.change(screen.getByLabelText('VAT ID'), { target: { value: 'NL123456789B02' } })
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    expect(screen.getByRole('alert').textContent).toBe(VERIFY_FIRST)
+    expect(createCheckoutSession).not.toHaveBeenCalled()
+  })
+
+  it('says an invalid VAT ID in a dot and words, never a tinted panel', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    subscription = { subscription_status: '', ...FILLED, billing_country: 'DE' }
+    calculateVAT.mockResolvedValue({ base_amount: '157.02', vat_rate: 21, vat_amount: '32.98', total_amount: '190.00', vat_exempt: false, vat_reason: '', vat_error: 'invalid' })
+    const { container } = draw()
+    fireEvent.change(screen.getByLabelText('VAT ID'), { target: { value: 'DE000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+    await waitFor(() => expect(textOf(container.querySelector('[data-status-of="vat"]'))).toBe('VAT ID is invalid. 21% VAT will apply.'))
+    expect(container.querySelector('[data-status-of="vat"] [data-dot="warn"]')).toBeTruthy()
+  })
+})
+
+describe('the prices', () => {
+  it('say when they could not be loaded, keep the button off, and load again', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    // No country yet, so no estimate of the server's stands in for the list.
+    subscription = { subscription_status: '', business_name: 'Northwind Studio' }
+    getCatalog.mockRejectedValue(new Error('down'))
+    const { container } = draw()
+    await waitFor(() => expect(container.querySelector('[data-foot-price="unpriced"]')).toBeTruthy())
+    expect(textOf(container.querySelector('[data-foot-price]'))).toBe("Pulse couldn't load the prices. Try again")
+    expect(textOf(container.querySelector('[data-plan-price="business"]'))).toBe('')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    expect((screen.getByRole('button', { name: 'Proceed to payment' }) as HTMLButtonElement).disabled).toBe(true)
+    getCatalog.mockResolvedValue(CATALOG)
+    fireEvent.click(within(container.querySelector('[data-foot-price]') as HTMLElement).getByRole('button', { name: 'Try again' }))
+    await rowPriced(container, '€190.00 a year')
+    expect(textOf(container.querySelector('[data-foot-price]'))).toBe('€190.00 a year, with €32.98 VAT (21%).€157.02 without VAT.')
+    expect((screen.getByRole('button', { name: 'Proceed to payment' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+  it("are the server's estimate once a country is chosen, even while the list is out", async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    subscription = { subscription_status: '', ...FILLED }
+    getCatalog.mockRejectedValue(new Error('down'))
+    const { container } = draw()
+    await waitFor(() => expect(textOf(container.querySelector('[data-foot-price]'))).toBe('€190.00 a year, with €32.98 VAT (21%).€157.02 without VAT.'))
+  })
+})
+
+describe('the words', () => {
+  it('carry no dash and no curly quote in any state', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    search = new URLSearchParams('canceled=true')
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    expect(container.textContent).not.toMatch(/[–—‘’“”]/)
+  })
+})

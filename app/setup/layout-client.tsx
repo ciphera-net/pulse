@@ -9,6 +9,7 @@ import { SetupProvider } from '@/lib/setup/context'
 import SetupRail from '@/components/setup/SetupRail'
 import { useSetupFlowOn } from '@/components/setup-flow/SetupFlowPage'
 import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { doneOnSheet } from '@/components/setup-flow/plan'
 import { useSettledFeature } from '@/lib/features'
 import { trackWelcomeStepView } from '@/lib/welcomeAnalytics'
 import { preservePlanParams } from '@/lib/setup/utils'
@@ -57,9 +58,26 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
   // with the beta (app/layout-content.tsx draws it, components/setup-flow/SetupInAppFrame.tsx): no rail, no column.
   const inAppPage = pathname === '/setup/site' || (pathname === '/setup/org' && isNewOrg)
   const inAppOn = useSettledFeature(SETUP_FLOW_FLAG)
+  // With the beta, the plan step (R131, P1) and the payment's return (R132, D1) stand on their own sheet, so they get
+  // neither the rail nor the narrow column either; both wait for the beta, so a page never moves from one look to the
+  // other. The done page draws the sheet for a return from the checkout, and for a person who is not the team's owner
+  // (finding 9); an owner's last page without a checkout stays today's. The page drops `?from=checkout` once the
+  // payment is confirmed (a reload must not confirm twice), so the return is remembered for as long as the page is open.
+  const sheetPage = pathname === '/setup/plan' || pathname === '/setup/done'
+  const fromCheckoutNow = pathname === '/setup/done' && searchParams.get('from') === 'checkout'
+  const [checkoutSeen, setCheckoutSeen] = useState(false)
+  if (fromCheckoutNow && !checkoutSeen) setCheckoutSeen(true)
+  if (pathname !== '/setup/done' && checkoutSeen) setCheckoutSeen(false)
+  const checkoutReturn = fromCheckoutNow || (pathname === '/setup/done' && checkoutSeen)
+  const doneSheet = pathname === '/setup/done' && doneOnSheet(inAppOn, checkoutReturn, user?.role)
+  // A return from the checkout is shown wherever the person lands, with a site or without one (finding 3): with the
+  // beta the guard waits for it, then keeps such a return on /setup/done instead of sending it to add a site.
+  const waitForBeta = pathname === '/setup/done' && inAppOn === null
+  const keepDoneWithoutSite = checkoutReturn && inAppOn === true
 
   useEffect(() => {
     if (authLoading || !user) return
+    if (waitForBeta) return
 
     const guard = async () => {
       try {
@@ -84,7 +102,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
           // a purchase before a site exists is legitimate, and /setup/done then
           // catches the completion. This replaces the old redirect that routed
           // a site-less user AROUND install to /setup/plan (further from a site).
-          if (!hasSites && (pathname === '/setup/install' || pathname === '/setup/done')) {
+          if (!hasSites && (pathname === '/setup/install' || (pathname === '/setup/done' && !keepDoneWithoutSite))) {
             router.replace('/setup/site' + plan)
             return
           }
@@ -102,7 +120,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     }
 
     guard()
-  }, [authLoading, user, pathname, router, plan])
+  }, [authLoading, user, pathname, router, plan, waitForBeta, keepDoneWithoutSite])
 
   // Step views only AFTER the guard resolves: an arrival it redirects away
   // (e.g. /setup/org with an existing org) was never shown and must not count.
@@ -112,12 +130,14 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     if (step) trackWelcomeStepView(step, pathname.replace('/setup/', ''))
   }, [resolved, pathname])
 
-  if (authLoading || !resolved || (flowPage && flowOn === 'loading') || (inAppPage && inAppOn === null)) {
+  if (authLoading || !resolved || (flowPage && flowOn === 'loading') || ((inAppPage || sheetPage) && inAppOn === null)) {
     return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
   }
 
   if (flowPage && flowOn === 'on') return <>{children}</>
   if (inAppPage && inAppOn) return <>{children}</>
+  if (pathname === '/setup/plan' && inAppOn) return <>{children}</>
+  if (doneSheet) return <>{children}</>
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 sm:px-6 lg:px-10">

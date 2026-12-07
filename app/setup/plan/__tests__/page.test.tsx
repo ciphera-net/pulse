@@ -101,6 +101,12 @@ vi.mock('@/components/ui/slider', () => ({
   Slider: () => <div data-testid="slider" />,
 }))
 
+// The setup flow's beta (R129 to R131): with it the page is the plan sheet (its own tests:
+// components/setup-flow/__tests__/PlanSheet.test.tsx), without it today's page, which every other test here draws.
+let beta: boolean | null = false
+vi.mock('@/lib/features', () => ({ useSettledFeature: () => beta }))
+vi.mock('@/components/setup-flow/PlanSheet', () => ({ PlanSheetPage: () => <div data-testid="plan-sheet" /> }))
+
 import SetupPlanPage from '../page'
 
 // One purchasable plan since 11-09-2026 — the backend's GET /api/billing/prices
@@ -110,6 +116,7 @@ const PRICES = {
 }
 
 beforeEach(() => {
+  beta = false
   subscriptionData = undefined
   pendingPlan = null
   swrState = { data: PRICES, error: undefined, isValidating: false }
@@ -246,3 +253,21 @@ describe('coming back from a cancelled payment', () => {
   })
 })
 
+describe('SetupPlanPage and the setup flow beta', () => {
+  it('draws the plan sheet with the beta, and nothing of today\'s page', () => {
+    beta = true
+    render(<SetupPlanPage />)
+    expect(screen.getByTestId('plan-sheet')).toBeTruthy()
+    expect(screen.queryByText('Choose your plan')).toBeNull()
+  })
+  it('draws today\'s page without the beta', () => {
+    render(<SetupPlanPage />)
+    expect(screen.queryByTestId('plan-sheet')).toBeNull()
+    expect(screen.getByText('Choose your plan')).toBeTruthy()
+  })
+  it('draws nothing while the beta is not known', () => {
+    beta = null
+    const { container } = render(<SetupPlanPage />)
+    expect(container.innerHTML).toBe('')
+  })
+})
