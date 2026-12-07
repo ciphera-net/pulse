@@ -333,6 +333,30 @@ describe('the last step of the onboarding', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/switch'))
   })
 
+  it('a team that pays has chosen: its step is recorded, so its dashboard never sends the owner back here', async () => {
+    subscription = { subscription_status: 'active', plan_id: 'business' }
+    meTeam = { id: 'o1', setup_completed_at: null }
+    search = new URLSearchParams(`site=${SITE_ID}`)
+    draw()
+    await waitFor(() => expect(completeSetup).toHaveBeenCalledWith('o1'))
+    expect(completeSetup).toHaveBeenCalledTimes(1)
+    expect(replace).toHaveBeenCalledWith(`/sites/${SITE_ID}`)
+  })
+
+  it('records nothing for a paying team the server has recorded already, or on a server without the fact', async () => {
+    subscription = { subscription_status: 'active', plan_id: 'business' }
+    meTeam = { id: 'o1', setup_completed_at: '2026-12-07T09:00:00Z' }
+    search = new URLSearchParams(`site=${SITE_ID}`)
+    const first = draw()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(`/sites/${SITE_ID}`))
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    first.unmount()
+    meTeam = { id: 'o1' }
+    draw()
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    expect(completeSetup).not.toHaveBeenCalled()
+  })
+
   it('the dashboard waits under the sheet, comes up at its foot, and is fetched ahead', async () => {
     const { container } = draw()
     const peek = container.querySelector('.ob-peek') as HTMLElement
@@ -363,18 +387,27 @@ describe('the last step of the onboarding', () => {
     expect(completeOnboarding).not.toHaveBeenCalled()
   })
 
-  it('records the plan step on the server once the server publishes the fact, and never before', async () => {
-    const before = draw()
-    fireEvent.click(screen.getByRole('button', { name: 'Go to the dashboard' }))
-    expect(completeSetup).not.toHaveBeenCalled()
-    before.unmount()
-    meTeam = { id: 'o1', setup_completed_at: null }
-    const { container } = draw()
-    // The answer from /me arrives first (the sheet asks nothing more for it).
-    await act(async () => new Promise((r) => setTimeout(r, 20)))
-    fireEvent.click(within(container).getByRole('button', { name: 'Go to the dashboard' }))
-    expect(completeSetup).toHaveBeenCalledWith('o1')
-  })
+  // The header's "Go to the dashboard" counts as continuing on Personal (R146): both finish the onboarding the same way.
+  it.each(['Go to the dashboard', 'Continue for free'])(
+    '"%s" records the plan step on the server once the server publishes the fact, and never before',
+    async (button) => {
+      const before = draw()
+      fireEvent.click(screen.getByRole('button', { name: button }))
+      expect(completeSetup).not.toHaveBeenCalled()
+      before.unmount()
+      for (const f of [completeStep, completeOnboarding, push]) f.mockClear()
+      meTeam = { id: 'o1', setup_completed_at: null }
+      const { container } = draw()
+      // The answer from /me arrives first (the sheet asks nothing more for it).
+      await act(async () => new Promise((r) => setTimeout(r, 20)))
+      fireEvent.click(within(container).getByRole('button', { name: button }))
+      expect(completeSetup).toHaveBeenCalledWith('o1')
+      expect(completeOnboarding).toHaveBeenCalledWith('o1')
+      expect(completeStep).toHaveBeenCalledWith('plan')
+      expect(completeStep).toHaveBeenCalledWith('done')
+      expect(push).toHaveBeenCalledWith('/sites/s1')
+    },
+  )
 })
 
 describe('paying', () => {
