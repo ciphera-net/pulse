@@ -27,6 +27,7 @@ type WelcomeEventName =
   | 'welcome_completed'
   | 'site_created_from_dashboard'
   | 'site_created_script_copied'
+  | 'signed_up'
   | 'site_first_data'
   | 'plan_purchased'
   | 'plan_picked'
@@ -157,6 +158,26 @@ export function trackSiteCreatedFromDashboard() {
 
 export function trackSiteCreatedScriptCopied() {
   emit('site_created_script_copied')
+}
+
+// A brand-new account got its first workspace: a sign-up, whichever button led
+// to it (signup_flow_started, the sign-up button's own event, misses everyone
+// who came in through "Log in"). Sent by the three places that provision a
+// workspace (the sign-in callback, the org wall's catch-all and /connect), and
+// only when the server answered created: ensure-default is idempotent and
+// serialised, so one call per account gets that answer, and a returning
+// person, an invited one (/join never provisions) and a repeated call are
+// never counted. The callback sends it before it adds the site named on the
+// sign-up page (welcome_site_added), so the funnels on Pulse's own site can
+// show signing up and adding a site as two steps. An account that deleted its
+// only workspace and is given a new one counts again, which is rare. Nothing
+// is sent with it. Once per page lifetime.
+let signedUpSent = false
+
+export function trackSignedUp() {
+  if (signedUpSent) return
+  signedUpSent = true
+  emit('signed_up')
 }
 
 // A screen saw a new site's first event arrive. Following the welcome events

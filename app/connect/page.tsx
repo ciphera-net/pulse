@@ -22,6 +22,7 @@ import { PanelRow, PanelRows, EmptyRow } from '@/components/settings/panels'
 import { AppMark } from '@/components/connect/AppMark'
 import { cdnUrl } from '@/lib/cdn'
 import { logger } from '@/lib/utils/logger'
+import { trackSignedUp } from '@/lib/welcomeAnalytics'
 
 /**
  * /connect?request=<id> — the Pulse Analytics MCP consent page (PULSE-41).
@@ -205,6 +206,8 @@ function ConnectContent() {
       // * Only an EXPIRED request skips this — Promise.all has already thrown.
       if (memberships.length === 0) {
         const ensured = await ensureDefaultOrganization()
+        // * A sign-up that started from an app's connect request (lib/welcomeAnalytics.ts).
+        if (ensured.created) trackSignedUp()
         await switchOrganizationSession(ensured.organization.id, auth.refresh)
         sessionOrg = ensured.organization.id
         const again = await getUserOrganizations()
