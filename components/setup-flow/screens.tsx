@@ -113,12 +113,12 @@ function useLinkAddress(): string | null | undefined {
   return undefined
 }
 
-/** Under the send button: where the link goes. The line for a vault that stays locked is mine: the copy round. */
+/** Under the send button: where the link goes (R128 for a vault that stays locked). */
 function goesTo(address: string | null): string {
   return address ? `It goes to ${address}.` : 'It goes to the address you signed up with.'
 }
 
-/** Under "Check your inbox". The line for a vault that stays locked is mine: the copy round. */
+/** Under "Check your inbox" (R128 for a vault that stays locked). */
 function onItsWay(address: string | null): string {
   return address
     ? `The link is on its way to ${address}. Open it on your computer and go on from there.`
@@ -129,13 +129,13 @@ function onItsWay(address: string | null): string {
 type SendFault = { limited: true; minutes: number } | { limited: false }
 
 /**
- * Said under the button that was pressed, on the first sheet in place of where the link goes. Both lines are mine: the
- * copy round.
+ * Said under the button that was pressed, on the first sheet in place of where the link goes. Both lines ruled R128
+ * (07-12-2026, the active voice). The limit counts every ask, sent or not, so it says what the person did.
  */
 function faultLine(fault: SendFault): string {
-  if (!fault.limited) return 'The link could not be sent just now. Try again in a moment.'
+  if (!fault.limited) return 'Pulse could not send the link just now. Try again in a moment.'
   const wait = fault.minutes === 1 ? '1 minute' : `${fault.minutes} minutes`
-  return `The link has already been sent five times this hour. You can ask again in ${wait}.`
+  return `You asked for the link five times this hour. You can ask again in ${wait}.`
 }
 
 /**
