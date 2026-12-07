@@ -76,7 +76,6 @@ export interface SubscriptionDetails {
   tax_id?: TaxID | null
   /** Account credit balance in cents (from proration credits, etc.). */
   credit_balance?: number
-  billing_email?: string | null
   billing_address?: string
   billing_city?: string
   billing_postal_code?: string
@@ -238,9 +237,6 @@ export interface CreateCheckoutParams {
   country: string
   vat_id?: string
   method?: string
-  /** Being removed (R138: invoices go to the team owner's own email). The setup's plan sheet sends none; /switch still
-   *  sends its field until that field leaves too (Pulse/docs/plans/07-12-2026-billing-email-removal-plan.md, step 3). */
-  billing_email?: string
   business_name: string
   address: string
   city: string
@@ -371,7 +367,6 @@ export async function getCatalog(): Promise<PriceCatalog> {
 }
 
 export async function updateBillingSettings(params: {
-  billing_email?: string
   business_name?: string
   country?: string
   vat_id?: string

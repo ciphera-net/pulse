@@ -152,7 +152,6 @@ function SwitchPlanContent() {
   const [vatId, setVatId] = useState('')
   const [verifiedVatId, setVerifiedVatId] = useState('')
   const [businessName, setBusinessName] = useState('')
-  const [billingEmail, setBillingEmail] = useState('')
   const [address, setAddress] = useState('')
   const [city, setCity] = useState('')
   const [postalCode, setPostalCode] = useState('')
@@ -260,7 +259,6 @@ function SwitchPlanContent() {
     // prefilled UNVERIFIED on purpose: stored ids are not necessarily
     // VIES-validated, and the form requires a fresh verification to submit one.
     setBusinessName(subscription.business_name ?? '')
-    setBillingEmail(subscription.billing_email ?? '')
     setAddress(subscription.billing_address ?? '')
     setCity(subscription.billing_city ?? '')
     setPostalCode(subscription.billing_postal_code ?? '')
@@ -804,8 +802,6 @@ function SwitchPlanContent() {
                   onVerifiedVatIdChange={setVerifiedVatId}
                   businessName={businessName}
                   onBusinessNameChange={(v) => { setBusinessName(v); setMissingFields((f) => f.filter((k) => k !== 'business_name')) }}
-                  billingEmail={billingEmail}
-                  onBillingEmailChange={(v) => { setBillingEmail(v); setMissingFields((f) => f.filter((k) => k !== 'billing_email')) }}
                   address={address}
                   onAddressChange={(v) => { setAddress(v); setMissingFields((f) => f.filter((k) => k !== 'address')) }}
                   city={city}
@@ -830,7 +826,6 @@ function SwitchPlanContent() {
                   vatId={vatId}
                   verifiedVatId={verifiedVatId}
                   businessName={businessName}
-                  billingEmail={billingEmail}
                   address={address}
                   city={city}
                   postalCode={postalCode}
