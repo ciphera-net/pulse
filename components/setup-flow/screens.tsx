@@ -25,7 +25,12 @@ export const SETUP_REACH: HorizonReach = { left: 4200, right: 3200, up: 6000, do
 
 const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-neutral-300 [&_svg]:h-5 [&_svg]:w-5'
 const TITLE = 'text-balance font-display text-[2rem] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[2.25rem]'
-const SHEET_TITLE = 'text-balance font-display text-[1.875rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white'
+// On a phone the three route tabs share the sheet's width, each with its icon above its word (R120): Facet's Switcher
+// has no full-width mode, so its segments are reached through the class it passes to its track.
+const PHONE_TABS =
+  'max-sm:flex max-sm:w-full max-sm:[&>button]:h-auto max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-1 max-sm:[&>button]:py-2.5'
+// One size down on a phone (R120).
+const SHEET_TITLE = 'text-balance font-display text-[1.5rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[1.875rem]'
 
 /** The three answers to the question, each with its icon (R43). */
 export function choices(platform: Integration | null): { route: Route; title: string; line: string }[] {
@@ -71,12 +76,12 @@ export interface Leave {
 }
 
 /**
- * The head of a setup screen: the brand, and the way into the app. Shown at every width: the phone's own layout
- * (part 7) is not drawn yet, and a phone must not be left without a way out.
+ * The head of a setup screen: the brand, and the way into the app. Shown at every width, so a phone is never left
+ * without a way out; 16 px from a phone's edges, as the sheet below it (R120).
  */
 export function SceneHeader({ leave, leaveLabel }: Pick<Leave, 'leave' | 'leaveLabel'>) {
   return (
-    <header className="relative z-20 flex items-center justify-between gap-6 px-6 py-6 sm:px-10">
+    <header className="relative z-20 flex items-center justify-between gap-6 px-4 py-4 sm:px-10 sm:py-6">
       <PulseBrand />
       <button type="button" onClick={leave} className="shrink-0 text-sm text-neutral-400 hover:text-white" data-leave="">
         {leaveLabel}
@@ -220,10 +225,10 @@ export function SetupScreen({
   return (
     <Ground>
       <SceneHeader leave={leave} leaveLabel={leaveLabel} />
-      <main className="relative z-10 flex flex-1 flex-col justify-center px-6 pb-24 sm:px-10">
-        <div className="mx-auto grid w-full max-w-[1240px] gap-x-14 gap-y-16 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)] lg:items-center">
+      <main className="relative z-10 flex flex-1 flex-col justify-center px-4 pb-24 sm:px-10">
+        <div className="mx-auto grid w-full max-w-[1240px] gap-x-14 gap-y-4 sm:gap-y-16 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)] lg:items-center">
           {/* The route, and once a visit is in, what is true now. */}
-          <div className={`relative z-10 px-7 pb-7 pt-8 ${GLASS_SURFACE} ${SHEET_SHADOW}`} style={lift(420)} data-setup-sheet={route}>
+          <div className={`relative z-10 min-w-0 px-5 pb-5 pt-6 sm:px-7 sm:pb-7 sm:pt-8 ${GLASS_SURFACE} ${SHEET_SHADOW}`} style={lift(420)} data-setup-sheet={route}>
             {flow.live ? (
               <div key="live" style={fade(320)} data-live="">
                 <p className="flex items-center gap-2.5 text-sm text-neutral-300">
@@ -245,7 +250,7 @@ export function SetupScreen({
                 <Switcher
                   tone="solid"
                   aria-label="Who adds the script"
-                  className="mt-5"
+                  className={`mt-5 ${PHONE_TABS}`}
                   options={ROUTES.map((r) => ({ value: r, label: <RouteLabel route={r} platform={flow.platform} /> }))}
                   value={route}
                   onChange={(v) => flow.setRoute(v as Route)}
@@ -257,9 +262,10 @@ export function SetupScreen({
               </>
             )}
           </div>
-          {/* The person's own site on the device, the horizon behind it, and the check hanging from its foot. */}
-          <div className="relative">
-            <div className="relative">
+          {/* The person's own site on the device, the horizon behind it, and the check hanging from its foot. On a phone
+              (R120) the device and the horizon are left out and the check is its own card right under the steps. */}
+          <div className="relative min-w-0">
+            <div className="relative hidden sm:block" data-setup-device="">
               <HorizonScene reach={SETUP_REACH} />
               <div className="relative">
                 <Device src={preview} alt={`The home page of ${site.domain}`} ratio="1280 / 800">
@@ -269,7 +275,7 @@ export function SetupScreen({
               </div>
             </div>
             {!flow.live && (
-              <div className="relative z-20 mx-auto -mt-14 w-[calc(100%-3rem)]">
+              <div className="relative z-20 mx-auto w-full sm:-mt-14 sm:w-[calc(100%-3rem)]">
                 <Watch site={site} flow={flow} canEdit={canEdit} lookFailed={lookFailed} />
               </div>
             )}
