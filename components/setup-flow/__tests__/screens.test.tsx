@@ -15,6 +15,12 @@ vi.mock('@ciphera-net/facet', async () => ({
   ...(await vi.importActual<typeof import('@ciphera-net/facet')>('@ciphera-net/facet')),
   toast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m) },
 }))
+// The phone's question sends the link through the setup link client and names the person from the auth context.
+const sendSetupLink = vi.fn()
+vi.mock('@/lib/api/setup-link', () => ({ sendSetupLink: (...a: unknown[]) => sendSetupLink(...a) }))
+type Auth = { user: { id: string; email: string } | null; vaultState: 'unknown' | 'open' | 'locked' }
+let auth: Auth = { user: null, vaultState: 'unknown' }
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => auth }))
 
 import { QuestionScreen, SetupScreen, choices, routeLine } from '../screens'
 import { Seen, refusalLine } from '../routes'
@@ -62,6 +68,8 @@ function setup(flow: SetupFlow, over: Partial<Parameters<typeof SetupScreen>[0]>
 
 beforeEach(() => {
   changeSiteAddress.mockReset()
+  sendSetupLink.mockReset()
+  auth = { user: { id: 'u1', email: 'sam@example.com' }, vaultState: 'open' }
   toastSuccess.mockReset()
   toastError.mockReset()
   try {
@@ -77,7 +85,8 @@ describe('the question (R40)', () => {
     const flow = flowOf({ route: null })
     const leave = vi.fn()
     render(<QuestionScreen site={SITE} flow={flow} leave={leave} leaveLabel="Go to the dashboard" />)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Who adds Pulse to example.com?')
+    const wide = document.querySelector('[data-question]') as HTMLElement
+    expect(within(wide).getByRole('heading', { level: 1 }).textContent).toBe('Who adds Pulse to example.com?')
     const answers = document.querySelectorAll('[data-route-choice]')
     expect([...answers].map((a) => a.getAttribute('data-route-choice'))).toEqual(['self', 'assistant', 'someone'])
     for (const a of answers) expect(a.querySelector('svg')).toBeTruthy()
@@ -94,6 +103,218 @@ describe('the question (R40)', () => {
   it('names the platform in the first answer, and none when Pulse found none', () => {
     expect(choices(nextjs)[0].line).toContain('Next.js or another platform')
     expect(choices(null)[0].line).toBe('You get the steps for your platform. It takes about two minutes.')
+  })
+})
+
+describe('the question on a phone (R58)', () => {
+  const NBSP = '\u00a0'
+  function phone(over: { flow?: SetupFlow; onLinkEmailed?: () => void } = {}) {
+    const flow = over.flow ?? flowOf({ route: null })
+    const onLinkEmailed = over.onLinkEmailed ?? vi.fn()
+    const view = render(<QuestionScreen site={SITE} flow={flow} leave={vi.fn()} leaveLabel="Go to the dashboard" onLinkEmailed={onLinkEmailed} />)
+    const sheet = () => document.querySelector('[data-question-phone]') as HTMLElement
+    const rerender = () => view.rerender(<QuestionScreen site={SITE} flow={flow} leave={vi.fn()} leaveLabel="Go to the dashboard" onLinkEmailed={onLinkEmailed} />)
+    return { flow, onLinkEmailed, sheet, rerender }
+  }
+  const title = (sheet: HTMLElement) => within(sheet).getByRole('heading', { level: 1 })
+  const to = (sheet: HTMLElement) => sheet.querySelector('[data-phone-to]')?.textContent
+  const fault = (sheet: HTMLElement) => sheet.querySelector('[data-phone-fault]')?.textContent
+  const sendButton = (sheet: HTMLElement) => sheet.querySelector('[data-phone-send]') as HTMLButtonElement
+  const againButton = (sheet: HTMLElement) => sheet.querySelector('[data-phone-again]') as HTMLButtonElement
+  const press = async (el: Element) => {
+    fireEvent.click(el)
+    await act(async () => {})
+  }
+
+  it('stands in the wide sheet\'s place below sm, and the wide sheet in its place from sm up', () => {
+    const { sheet } = phone()
+    expect(sheet().className.split(' ')).toContain('sm:hidden')
+    expect((document.querySelector('[data-question]') as HTMLElement).className.split(' ')).toContain('max-sm:hidden')
+  })
+
+  it('makes the header\'s way out a finger high on a phone, its padding taken back so its words stay where they were', () => {
+    phone()
+    const classes = (document.querySelector('[data-leave]') as HTMLElement).className.split(' ')
+    expect(classes).toEqual(expect.arrayContaining(['max-sm:py-3', 'max-sm:-my-3']))
+  })
+
+  it('leads with the email, with one orange button, and keeps the three answers under it by their titles (R123)', () => {
+    const { sheet } = phone()
+    expect(title(sheet()).textContent).toBe('Finish on your computer')
+    expect(sheet().textContent).toContain('Your account is ready. The last step is a script on your site, and that goes quicker on a computer.')
+    expect(sendButton(sheet()).textContent).toBe('Email me the link')
+    const orange = [...sheet().querySelectorAll('button')].filter((b) => b.className.split(' ').includes('bg-primary'))
+    expect(orange).toEqual([sendButton(sheet())])
+    expect(to(sheet())).toBe('It goes to sam@example.com.')
+    const group = within(sheet()).getByRole('group', { name: 'Or go on here' })
+    const rows = [...group.querySelectorAll('[data-phone-choice]')]
+    expect(rows.map((r) => r.getAttribute('data-phone-choice'))).toEqual(['self', 'assistant', 'someone'])
+    expect(rows.map((r) => r.textContent)).toEqual(['I add it myself', 'My AI assistant adds it', 'Someone else adds it'])
+    for (const r of rows) expect(r.querySelector('svg')).toBeTruthy()
+  })
+
+  it.each(['self', 'assistant', 'someone'] as Route[])('an answer row (%s) sets the route, as the wide answers do', (route) => {
+    const { flow, sheet } = phone()
+    fireEvent.click(sheet().querySelector(`[data-phone-choice="${route}"]`) as HTMLElement)
+    expect(flow.setRoute).toHaveBeenCalledTimes(1)
+    expect(flow.setRoute).toHaveBeenCalledWith(route)
+  })
+
+  it('sends the link once, says where it went, counts it, and takes the focus to the new title', async () => {
+    sendSetupLink.mockResolvedValue({ sent: true })
+    const { sheet, onLinkEmailed } = phone()
+    await press(sendButton(sheet()))
+    expect(sendSetupLink).toHaveBeenCalledTimes(1)
+    expect(sendSetupLink).toHaveBeenCalledWith(SITE.id)
+    expect(onLinkEmailed).toHaveBeenCalledTimes(1)
+    expect(sheet().getAttribute('data-question-phone')).toBe('sent')
+    expect(title(sheet()).textContent).toBe('Check your inbox')
+    expect(document.activeElement).toBe(title(sheet()))
+    expect(to(sheet())).toBe('The link is on its way to sam@example.com. Open it on your computer and go on from there.')
+    expect(againButton(sheet()).textContent).toBe('Send it again')
+    expect(againButton(sheet()).disabled).toBe(false)
+    expect(within(sheet()).getByRole('button', { name: 'Go on here' })).toBeTruthy()
+    expect(sheet().querySelector('[data-phone-choice]')).toBeNull()
+  })
+
+  it('waits while the link is on its way: the button is busy and sends nothing twice', async () => {
+    let answer: (v: unknown) => void = () => {}
+    sendSetupLink.mockImplementation(() => new Promise((r) => (answer = r)))
+    const { sheet } = phone()
+    await press(sendButton(sheet()))
+    expect(sendButton(sheet()).disabled).toBe(true)
+    fireEvent.click(sendButton(sheet()))
+    expect(sendSetupLink).toHaveBeenCalledTimes(1)
+    await act(async () => answer({ sent: true }))
+    expect(title(sheet()).textContent).toBe('Check your inbox')
+  })
+
+  it('"Send it again" sends once more, then says "Sent again" and sends no third', async () => {
+    sendSetupLink.mockResolvedValue({ sent: true })
+    const { sheet, onLinkEmailed } = phone()
+    await press(sendButton(sheet()))
+    let answer: (v: unknown) => void = () => {}
+    sendSetupLink.mockImplementation(() => new Promise((r) => (answer = r)))
+    await press(againButton(sheet()))
+    // While it is on its way, the way back waits for it too.
+    expect(againButton(sheet()).disabled).toBe(true)
+    expect((within(sheet()).getByRole('button', { name: 'Go on here' }) as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => answer({ sent: true }))
+    expect(sendSetupLink).toHaveBeenCalledTimes(2)
+    expect(onLinkEmailed).toHaveBeenCalledTimes(2)
+    expect(againButton(sheet()).textContent).toBe('Sent again')
+    expect(againButton(sheet()).disabled).toBe(true)
+    fireEvent.click(againButton(sheet()))
+    expect(sendSetupLink).toHaveBeenCalledTimes(2)
+    expect(title(sheet()).textContent).toBe('Check your inbox')
+  })
+
+  it.each([
+    [1441, '25 minutes'],
+    [61, '2 minutes'],
+    [60, '1 minute'],
+    [1, '1 minute'],
+  ])('says the server\'s limit under the button, %i s to wait as "%s", and counts nothing', async (seconds, wait) => {
+    sendSetupLink.mockResolvedValue({ sent: false, retryAfterSeconds: seconds })
+    const { sheet, onLinkEmailed } = phone()
+    await press(sendButton(sheet()))
+    expect(fault(sheet())).toBe(`You asked for the link five times this hour. You can ask again in ${wait}.`)
+    expect(within(sheet()).getByRole('alert').textContent).toBe(fault(sheet()))
+    // In place of where the link goes, on the same sheet.
+    expect(to(sheet())).toBeUndefined()
+    expect(title(sheet()).textContent).toBe('Finish on your computer')
+    expect(onLinkEmailed).not.toHaveBeenCalled()
+    expect(sendButton(sheet()).disabled).toBe(false)
+  })
+
+  it('says any other failure under the button, counts nothing, and the button tries again', async () => {
+    sendSetupLink.mockRejectedValueOnce(new Error('offline'))
+    const { sheet, onLinkEmailed } = phone()
+    await press(sendButton(sheet()))
+    expect(fault(sheet())).toBe('Pulse could not send the link just now. Try again in a moment.')
+    expect(to(sheet())).toBeUndefined()
+    expect(onLinkEmailed).not.toHaveBeenCalled()
+    sendSetupLink.mockResolvedValueOnce({ sent: true })
+    await press(sendButton(sheet()))
+    expect(sendSetupLink).toHaveBeenCalledTimes(2)
+    expect(title(sheet()).textContent).toBe('Check your inbox')
+    expect(fault(sheet())).toBeUndefined()
+    expect(onLinkEmailed).toHaveBeenCalledTimes(1)
+  })
+
+  it('says a failed second send under "Send it again", which stays to be pressed', async () => {
+    sendSetupLink.mockResolvedValueOnce({ sent: true })
+    const { sheet, onLinkEmailed } = phone()
+    await press(sendButton(sheet()))
+    sendSetupLink.mockResolvedValueOnce({ sent: false, retryAfterSeconds: 600 })
+    await press(againButton(sheet()))
+    expect(fault(sheet())).toBe('You asked for the link five times this hour. You can ask again in 10 minutes.')
+    expect(againButton(sheet()).textContent).toBe('Send it again')
+    expect(againButton(sheet()).disabled).toBe(false)
+    sendSetupLink.mockRejectedValueOnce(new Error('offline'))
+    await press(againButton(sheet()))
+    expect(fault(sheet())).toBe('Pulse could not send the link just now. Try again in a moment.')
+    expect(onLinkEmailed).toHaveBeenCalledTimes(1)
+  })
+
+  it('"Go on here" brings the first sheet back, with the focus on its title', async () => {
+    sendSetupLink.mockResolvedValue({ sent: true })
+    const { sheet, flow } = phone()
+    await press(sendButton(sheet()))
+    await press(againButton(sheet()))
+    await press(within(sheet()).getByRole('button', { name: 'Go on here' }))
+    expect(sheet().getAttribute('data-question-phone')).toBe('ask')
+    expect(title(sheet()).textContent).toBe('Finish on your computer')
+    expect(document.activeElement).toBe(title(sheet()))
+    expect(sendButton(sheet()).textContent).toBe('Email me the link')
+    expect(to(sheet())).toBe('It goes to sam@example.com.')
+    expect(sheet().querySelectorAll('[data-phone-choice]')).toHaveLength(3)
+    expect(flow.setRoute).not.toHaveBeenCalled()
+    // A send from it is a first send again, never a "Sent again".
+    await press(sendButton(sheet()))
+    expect(againButton(sheet()).textContent).toBe('Send it again')
+  })
+
+  it('names "the address you signed up with" once the vault is known to stay locked', async () => {
+    auth = { user: { id: 'u1', email: '' }, vaultState: 'locked' }
+    sendSetupLink.mockResolvedValue({ sent: true })
+    const { sheet } = phone()
+    expect(to(sheet())).toBe('It goes to the address you signed up with.')
+    await press(sendButton(sheet()))
+    expect(to(sheet())).toBe('The link is on its way to the address you signed up with. Open it on your computer and go on from there.')
+  })
+
+  it('names the address only from an open vault, even with one in hand', () => {
+    auth = { user: { id: 'u1', email: 'sam@example.com' }, vaultState: 'locked' }
+    const { sheet } = phone()
+    expect(to(sheet())).toBe('It goes to the address you signed up with.')
+    cleanup()
+    auth = { user: { id: 'u1', email: 'sam@example.com' }, vaultState: 'unknown' }
+    const next = phone()
+    expect(to(next.sheet())).toBe(NBSP)
+  })
+
+  it('says nothing of where the link goes while the vault has not answered, holding the line\'s place, then names the address', () => {
+    auth = { user: { id: 'u1', email: '' }, vaultState: 'unknown' }
+    const { sheet, rerender } = phone()
+    expect(to(sheet())).toBe(NBSP)
+    expect(sheet().textContent).not.toContain('signed up with')
+    auth = { user: { id: 'u1', email: 'sam@example.com' }, vaultState: 'open' }
+    rerender()
+    expect(to(sheet())).toBe('It goes to sam@example.com.')
+  })
+
+  it('says nothing either for an open vault with no address in hand, and after a send while the vault has not answered', async () => {
+    auth = { user: { id: 'u1', email: '' }, vaultState: 'open' }
+    const { sheet } = phone()
+    expect(to(sheet())).toBe(NBSP)
+    cleanup()
+    auth = { user: { id: 'u1', email: '' }, vaultState: 'unknown' }
+    sendSetupLink.mockResolvedValue({ sent: true })
+    const next = phone()
+    await press(sendButton(next.sheet()))
+    expect(title(next.sheet()).textContent).toBe('Check your inbox')
+    expect(to(next.sheet())).toBe(NBSP)
   })
 })
 

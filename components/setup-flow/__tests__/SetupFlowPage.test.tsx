@@ -52,12 +52,13 @@ vi.mock('@/lib/api/sites', () => ({
 }))
 const startInstallCheck = vi.fn()
 vi.mock('@/lib/api/install-check', () => ({ startInstallCheck: (...a: unknown[]) => startInstallCheck(...a) }))
-const tracked = { copied: vi.fn(), picked: vi.fn(), continued: vi.fn(), completed: vi.fn() }
+const tracked = { copied: vi.fn(), picked: vi.fn(), continued: vi.fn(), completed: vi.fn(), emailed: vi.fn() }
 vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeScriptCopied: () => tracked.copied(),
   trackWelcomePlatformPicked: (p: string) => tracked.picked(p),
   trackWelcomeInstallContinued: (i: boolean) => tracked.continued(i),
   trackWelcomeCompleted: (a: boolean) => tracked.completed(a),
+  trackWelcomeSetupLinkEmailed: () => tracked.emailed(),
 }))
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1' } }) }))
 const completeOnboarding = vi.fn()
@@ -96,7 +97,7 @@ beforeEach(() => {
   status = { install_status: 'never_installed' }
   question = null
   setupScreen = null
-  for (const f of [push, prefetch, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, tracked.copied, tracked.picked, tracked.continued, tracked.completed]) f.mockReset()
+  for (const f of [push, prefetch, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, tracked.copied, tracked.picked, tracked.continued, tracked.completed, tracked.emailed]) f.mockReset()
   completeOnboarding.mockResolvedValue(undefined)
   detectFramework.mockResolvedValue({ framework: 'wordpress' })
   setSiteFramework.mockImplementation((_id: string, f: string) => Promise.resolve({ detected_framework: f }))
@@ -135,6 +136,12 @@ describe('SetupFlowPage', () => {
     rerender(<SetupFlowPage />)
     expect(getByTestId('setup')).toBeTruthy()
     expect(setupScreen.flow.route).toBe('assistant')
+  })
+  it('counts a link the phone\'s question emailed, and nothing before', () => {
+    draw()
+    expect(tracked.emailed).not.toHaveBeenCalled()
+    act(() => question.onLinkEmailed())
+    expect(tracked.emailed).toHaveBeenCalledTimes(1)
   })
   it('leaves for the dashboard as today\'s Continue does, and counts it as not installed', () => {
     draw()
