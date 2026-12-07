@@ -15,9 +15,9 @@ import TierSlider from '@/components/billing/TierSlider'
 import { SkeletonLine } from '@/components/skeleton/primitives'
 import { calculateVAT, createCheckoutSession, getCatalog, type SubscriptionDetails } from '@/lib/api/billing'
 import { ApiError } from '@/lib/api/client'
-import { completeOnboarding } from '@/lib/api/organization'
-import { useAuth } from '@/lib/auth/context'
+import { useCan } from '@/lib/auth/permissions'
 import { cdnUrl } from '@/lib/cdn'
+import { riseToDashboard } from '@/lib/dashboard-rise'
 import { COUNTRY_OPTIONS } from '@/lib/countries'
 import {
   BUSINESS_SITE_LIMIT,
@@ -33,7 +33,9 @@ import { useSubscription } from '@/lib/swr/dashboard'
 import { useOrganization } from '@/lib/swr/organizations'
 import { formatEuroCents } from '@/lib/utils/money'
 import { trackCheckoutStarted, trackPlanPicked, trackWelcomeCompleted } from '@/lib/welcomeAnalytics'
-import { footPrice, listPrice, paysNow, periodWords, switchPath, titleCase, type Estimate, type FootPrice, type Interval } from './plan'
+import { DashboardPeek } from './peek'
+import { footPrice, listPrice, paysNow, periodWords, sheetSiteId, switchPath, titleCase, type Estimate, type FootPrice, type Interval } from './plan'
+import { useTeamSetup } from './plan-step'
 import { Part, QUIET, SHEET_PANE, SheetHead, SheetPage, StatusWords } from './sheet'
 
 type PlanPick = 'free' | 'business'
@@ -88,30 +90,49 @@ const PRIMARY = 'h-12 w-full rounded-none text-[15px] font-semibold'
 const ARRIVAL: { interval: Interval; limit: number } = { interval: 'year', limit: 100000 }
 
 /**
- * `/setup/plan` with the setup flow's beta. A team that already pays never meets the sheet: it goes to /switch with the
- * plan it brought (finding 1). The sheet waits for the team's plan and its name, so it never draws a choice it then
- * takes back.
+ * `/setup/plan` with the setup flow's beta. A person who may not change billing never meets the sheet: their dashboard
+ * opens instead (R146). A team that already pays never meets it either: it has chosen. At the end of its onboarding
+ * (the address names the site whose dashboard comes next) its dashboard opens; from the pricing page or Settings it
+ * goes to /switch with the plan it brought (finding 1). The sheet waits for the team's plan and its name, so it never
+ * draws a choice it then takes back.
  */
 export function PlanSheetPage() {
   const router = useRouter()
-  const { pendingPlan } = useSetup()
+  const searchParams = useSearchParams()
+  const { pendingPlan, site } = useSetup()
+  const canBilling = useCan('billing.manage')
   const { data: subscription, isLoading: subscriptionLoading } = useSubscription()
   const { organization, isLoading: teamLoading } = useOrganization()
   const pays = paysNow(subscription)
+  const lastStepOf = sheetSiteId(searchParams.get('site'), null)
+  const siteId = sheetSiteId(searchParams.get('site'), site)
 
   useEffect(() => {
-    if (pays) router.replace(switchPath(pendingPlan))
-  }, [pays, pendingPlan, router])
+    if (!canBilling) router.replace(siteId ? `/sites/${siteId}` : '/')
+    else if (pays) router.replace(lastStepOf ? `/sites/${lastStepOf}` : switchPath(pendingPlan))
+  }, [canBilling, lastStepOf, pays, pendingPlan, router, siteId])
 
-  if (subscriptionLoading || teamLoading || pays) return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
-  return <PlanSheet team={organization?.name ?? null} subscription={subscription ?? null} />
+  if (!canBilling || subscriptionLoading || teamLoading || pays) return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
+  return <PlanSheet team={organization?.name ?? null} subscription={subscription ?? null} siteId={siteId} />
 }
 
-function PlanSheet({ team, subscription }: { team: string | null; subscription: SubscriptionDetails | null }) {
+function PlanSheet({ team, subscription, siteId }: { team: string | null; subscription: SubscriptionDetails | null; siteId: string | null }) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { user } = useAuth()
-  const { pendingPlan, site, completeStep } = useSetup()
+  const { pendingPlan, completeStep } = useSetup()
+  const teamSetup = useTeamSetup()
+  // The dashboard the sheet leads to: the site's (R145: it waits under the sheet and rises), or the team's home when
+  // the team has no site yet (nothing waits then, and it opens with a plain move).
+  const dashboard = siteId ? `/sites/${siteId}` : '/'
+  const peekRef = useRef<HTMLDivElement | null>(null)
+  const [peekUp, setPeekUp] = useState(false)
+  useEffect(() => {
+    if (!siteId) return
+    router.prefetch(dashboard)
+    // Comes up at the foot once the sheet is drawn, as the setup screen's does at the first visit.
+    const frame = requestAnimationFrame(() => setPeekUp(true))
+    return () => cancelAnimationFrame(frame)
+  }, [dashboard, router, siteId])
 
   // R130: a team comes with Personal chosen, or with the plan it brought from the pricing page (its size and interval).
   // A team without one sees Business as the approved sheet shows it (board version 5): yearly, at 100,000 events.
@@ -210,15 +231,16 @@ function PlanSheet({ team, subscription }: { team: string | null; subscription: 
     setPayError(null)
   }
 
-  // Leaving with Personal: the setup is finished as /setup/done finishes it (the step, the welcome counted as completed,
-  // the workspace's onboarding written), and the dashboard opens.
+  // Leaving with Personal ("Continue for free", or the header's way out, which counts as the same choice): the
+  // onboarding is finished as /setup/done finishes it (the step, the welcome counted as completed, the team's
+  // onboarding written on the server), and the dashboard rises from under the sheet (R145, R146).
   const finish = () => {
     completeStep('plan')
     completeStep('done')
-    trackWelcomeCompleted(Boolean(site))
-    // Idempotent, and written when the site was created already: a refusal (not the owner) or a failure changes nothing.
-    if (user?.org_id && site) completeOnboarding(user.org_id).catch(() => undefined)
-    router.push(site ? `/sites/${site.id}` : '/')
+    trackWelcomeCompleted(Boolean(siteId))
+    teamSetup.finishOnServer({ hasSite: Boolean(siteId) })
+    const frame = peekRef.current?.getBoundingClientRect()
+    void riseToDashboard(() => router.push(dashboard), frame ? { top: frame.top, left: frame.left, width: frame.width } : null)
   }
 
   // The first empty field takes the focus once its mark is drawn: Facet's Input draws a field with an error in a box of
@@ -287,6 +309,7 @@ function PlanSheet({ team, subscription }: { team: string | null; subscription: 
     <SheetPage
       width={560}
       data="plan"
+      dashboard={siteId ? <DashboardPeek up={peekUp} frameRef={peekRef} /> : undefined}
       right={
         <button type="button" onClick={finish} className={QUIET} data-sheet-leave="">
           Go to the dashboard

@@ -35,6 +35,32 @@ export function switchPath(plan: PlanChoice | null): string {
   return `/switch${query(plan)}`
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * The site whose dashboard the plan sheet opens: the one the address names (the dashboard that sent the person there,
+ * R146), checked to be a site id and never a path, else the setup's own site, else none (the team's home).
+ */
+export function sheetSiteId(param: string | null, site: { id: string } | null): string | null {
+  if (param && UUID.test(param)) return param
+  return site?.id ?? null
+}
+
+/**
+ * The plan sheet as the onboarding's last step (R146), leading back to a site's dashboard, with the plan brought from
+ * the pricing page (`?plan=…&interval=…&limit=…`, as preservePlanParams writes it) when there is one.
+ */
+export function planSheetAt(siteId: string, planQuery = ''): string {
+  const q = new URLSearchParams(planQuery.replace(/^\?/, ''))
+  q.set('site', siteId)
+  return `/setup/plan?${q.toString()}`
+}
+
+/** The plan sheet opened from a site's dashboard, which it leads back to (R146). */
+export function planSheetFor(siteId: string): string {
+  return planSheetAt(siteId)
+}
+
 /** The plan sheet with a plan chosen ("Try again" after a payment), or the sheet alone when the plan is not known. */
 export function planSheetPath(plan: PlanChoice | null): string {
   return `/setup/plan${query(plan)}`

@@ -24,7 +24,10 @@ import Confetti from '@/components/setup/Confetti'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
 import { PaymentReturnSheet, type PaidPlan, type PaymentReturnView } from '@/components/setup-flow/PaymentReturn'
+import { DashboardPeek } from '@/components/setup-flow/peek'
 import { doneOnSheet, longDay, nextAfterPayment, nextStepPath, planSheetPath } from '@/components/setup-flow/plan'
+import { useTeamSetup } from '@/components/setup-flow/plan-step'
+import { riseToDashboard } from '@/lib/dashboard-rise'
 
 /**
  * Payment-confirmation state machine for arrivals from the Mollie checkout
@@ -49,7 +52,7 @@ type PaymentState = 'init' | 'none' | 'confirming' | 'confirmed' | 'failed' | 'e
  * The page's logic, shared by its two looks (today's page, and the sheet the setup flow's beta draws): the payment's
  * confirmation and the setup's completion, unchanged by the look.
  */
-function useSetupDone() {
+function useSetupDone(beta: boolean | null) {
   const { user } = useAuth()
   const { site, completeStep } = useSetup()
   // The sites fetch's own loading flag: completion must not be decided while it
@@ -60,10 +63,50 @@ function useSetupDone() {
   const [pollNonce, setPollNonce] = useState(0)
   // The subscription as the poll saw it confirmed: the sheet names its plan, size and next payment from it.
   const [confirmed, setConfirmed] = useState<SubscriptionDetails | null>(null)
+  // With the setup flow's beta a confirmed payment keeps `?from=paid` in the address (below), so a reload shows the
+  // confirmed sheet again: read once, never polled, never counted twice. The beta as the poll last saw it decides
+  // which address a confirmation leaves.
+  const betaRef = useRef(beta)
+  useEffect(() => {
+    betaRef.current = beta
+  }, [beta])
+  const restoredRef = useRef(false)
+  const restoreAsked = useRef(false)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('from') !== 'paid' || restoreAsked.current) return
+    if (beta === null) return // decided once the beta is known
+    restoreAsked.current = true
+    if (!beta) {
+      setPayment('none')
+      return
+    }
+    // The payment and the setup's completion were counted when the payment was confirmed, in the page before the reload.
+    restoredRef.current = true
+    let cancelled = false
+    getSubscription()
+      .then((sub) => {
+        if (cancelled) return
+        if (sub.subscription_status === 'active' || sub.subscription_status === 'trialing') {
+          setConfirmed(sub)
+          setPayment('confirmed')
+        } else {
+          setPayment('none')
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPayment('error')
+      })
+    return () => {
+      cancelled = true
+      restoreAsked.current = false
+    }
+  }, [beta])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get('from') !== 'checkout') {
+    // A reload of a confirmed payment is the restore's above.
+    if (params.get('from') === 'paid' && pollNonce === 0) return
+    if (params.get('from') !== 'checkout' && params.get('from') !== 'paid') {
       setPayment('none')
       return
     }
@@ -81,10 +124,12 @@ function useSetupDone() {
             setConfirmed(sub)
             setPayment('confirmed')
             // A new paying customer, counted once (lib/welcomeAnalytics.ts).
-            trackPlanPurchased('setup')
+            if (!restoredRef.current) trackPlanPurchased('setup')
             // Only now is the param safe to drop — a refresh mid-confirmation
             // must re-enter this check, not fall through to the success page.
-            window.history.replaceState({}, '', window.location.pathname)
+            // With the beta it becomes `from=paid`: a reload shows the confirmed
+            // sheet again, read once and never counted (the restore above).
+            window.history.replaceState({}, '', betaRef.current ? `${window.location.pathname}?from=paid` : window.location.pathname)
             return
           }
           if (sub.checkout_failed_at) {
@@ -140,6 +185,8 @@ function useSetupDone() {
     if (payment !== 'none' && payment !== 'confirmed') return
     if (completionFiredRef.current) return
     completionFiredRef.current = true
+    // A reload of the confirmed sheet: the completion was counted when the payment was confirmed.
+    if (restoredRef.current) return
     completeStep('done')
     trackWelcomeCompleted(Boolean(site))
     setCelebrate(true)
@@ -235,11 +282,11 @@ function useSetupDone() {
 type SetupDone = ReturnType<typeof useSetupDone>
 
 export default function SetupDonePage() {
-  const done = useSetupDone()
-  const { user } = useAuth()
   // The setup flow's beta draws the payment's return as the plan step's sheet (R132, D1), and a member's arrival too
   // (finding 9). Nothing is drawn until the beta is known, so the page never starts in one look and moves to the other.
   const beta = useSettledFeature(SETUP_FLOW_FLAG)
+  const done = useSetupDone(beta)
+  const { user } = useAuth()
   if (done.payment === 'init' || beta === null) return null
   if (doneOnSheet(beta, done.payment !== 'none', user?.role)) return <DoneSheet done={done} />
   return <TodayDone done={done} />
@@ -263,12 +310,42 @@ function DoneSheet({ done }: { done: SetupDone }) {
   // The site this setup is about: the setup's own, else the team's newest (the setup context adopts it a render later).
   const newest = site ?? [...(sites ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
   const next = nextAfterPayment(newest)
+  const nextPath = nextStepPath(next)
+  const shownConfirmed = !member && done.payment === 'confirmed' && !!done.confirmed && !teamLoading && !sitesLoading
+
+  // A confirmed payment is the plan step's choice (R146): its own fact on the server, once the server has it.
+  const { setup, recordSetup } = useTeamSetup()
+  const recorded = useRef(false)
+  useEffect(() => {
+    if (done.payment !== 'confirmed' || !setup.supported || recorded.current) return
+    recorded.current = true
+    recordSetup()
+  }, [done.payment, setup.supported, recordSetup])
+
+  // R145: when the next step is the dashboard, it waits under the sheet and rises from there on "Open the dashboard",
+  // whether the person arrived from the plan sheet or by a full page load.
+  const toDashboard = shownConfirmed && next.kind === 'dashboard'
+  const peekRef = useRef<HTMLDivElement | null>(null)
+  const [peekUp, setPeekUp] = useState(false)
+  useEffect(() => {
+    if (!toDashboard) return
+    router.prefetch(nextPath)
+    const frame = requestAnimationFrame(() => setPeekUp(true))
+    return () => cancelAnimationFrame(frame)
+  }, [toDashboard, nextPath, router])
+  const openNext = () => {
+    // A member opens the team's dashboard; after a payment the next step is the one the sheet names.
+    if (member) return router.push('/')
+    if (!toDashboard) return router.push(nextPath)
+    const frame = peekRef.current?.getBoundingClientRect()
+    void riseToDashboard(() => router.push(nextPath), frame ? { top: frame.top, left: frame.left, width: frame.width } : null)
+  }
 
   let view: PaymentReturnView
   if (member) {
     if (teamLoading) return null
     view = { kind: 'member' }
-  } else if (done.payment === 'confirmed' && done.confirmed && !teamLoading && !sitesLoading) {
+  } else if (shownConfirmed && done.confirmed) {
     const sub = done.confirmed
     const limit = eventMeter(sub).limit
     view = {
@@ -302,8 +379,8 @@ function DoneSheet({ done }: { done: SetupDone }) {
       team={team}
       onTryAgain={() => router.push(planSheetPath(pendingPlan ?? null))}
       onCheckAgain={done.checkAgain}
-      // A member opens the team's dashboard; after a payment the next step is the one the sheet names.
-      onNext={() => router.push(member ? '/' : nextStepPath(next))}
+      onNext={openNext}
+      dashboard={toDashboard ? <DashboardPeek up={peekUp} frameRef={peekRef} /> : undefined}
     />
   )
 }

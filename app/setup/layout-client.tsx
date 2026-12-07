@@ -61,10 +61,11 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
   // With the beta, the plan step (R131, P1) and the payment's return (R132, D1) stand on their own sheet, so they get
   // neither the rail nor the narrow column either; both wait for the beta, so a page never moves from one look to the
   // other. The done page draws the sheet for a return from the checkout, and for a person who is not the team's owner
-  // (finding 9); an owner's last page without a checkout stays today's. The page drops `?from=checkout` once the
-  // payment is confirmed (a reload must not confirm twice), so the return is remembered for as long as the page is open.
+  // (finding 9); an owner's last page without a checkout stays today's. Once the payment is confirmed the page's
+  // address says `?from=paid` (a reload shows the confirmed sheet and confirms nothing twice), or nothing without the
+  // beta, so the return is also remembered for as long as the page is open.
   const sheetPage = pathname === '/setup/plan' || pathname === '/setup/done'
-  const fromCheckoutNow = pathname === '/setup/done' && searchParams.get('from') === 'checkout'
+  const fromCheckoutNow = pathname === '/setup/done' && (searchParams.get('from') === 'checkout' || searchParams.get('from') === 'paid')
   const [checkoutSeen, setCheckoutSeen] = useState(false)
   if (fromCheckoutNow && !checkoutSeen) setCheckoutSeen(true)
   if (pathname !== '/setup/done' && checkoutSeen) setCheckoutSeen(false)

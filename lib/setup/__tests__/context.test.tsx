@@ -36,6 +36,14 @@ describe('SetupContext pendingPlan validation (F-B12)', () => {
     expect(result.current.pendingPlan).toEqual({ planId: 'business', interval: 'year', limit: 100000 })
   })
 
+  it('reads the plan the checkout\'s return address carries, in the server\'s own order (pulse-backend checkoutReturnURLs)', () => {
+    // /setup/done?from=checkout&… since the return address names the plan (07-12-2026): the payment's return names the
+    // plan while it confirms, and its "Try again" reopens the sheet with the same choice.
+    mockSearch = 'from=checkout&interval=year&limit=100000&plan=business'
+    const { result } = renderHook(() => useSetup(), { wrapper })
+    expect(result.current.pendingPlan).toEqual({ planId: 'business', interval: 'year', limit: 100000 })
+  })
+
   it('rejects an off-catalog plan id — ?plan=bogus used to open a €0.00 checkout for "Bogus"', () => {
     mockSearch = 'plan=bogus&interval=month&limit=10000'
     const { result } = renderHook(() => useSetup(), { wrapper })

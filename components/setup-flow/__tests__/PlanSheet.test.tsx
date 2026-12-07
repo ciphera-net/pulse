@@ -9,11 +9,27 @@ import type { ReactNode } from 'react'
 
 const push = vi.fn()
 const replace = vi.fn()
+const prefetch = vi.fn()
 let search = new URLSearchParams()
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push, replace, prefetch: vi.fn() }),
+  useRouter: () => ({ push, replace, prefetch }),
   useSearchParams: () => search,
 }))
+// The rise (R145): jsdom has no view transitions, so the real one is a plain move; this spy keeps what it was given.
+const rise = vi.fn((navigate: () => void, _from: unknown) => {
+  navigate()
+  return Promise.resolve()
+})
+vi.mock('@/lib/dashboard-rise', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/dashboard-rise')>()),
+  riseToDashboard: (navigate: () => void, from: unknown) => rise(navigate, from),
+}))
+// Who may change billing: the plan step is theirs alone (R146).
+let canBilling = true
+vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'billing.manage' ? canBilling : false) }))
+// /me as the server answers it today: no `setup_completed_at` on the team, until a test publishes it.
+let meTeam: Record<string, unknown> = { id: 'o1' }
+vi.mock('@/lib/api/me', () => ({ getMe: () => Promise.resolve({ user_id: 'u1', teams: [meTeam], default_team_id: 'o1' }) }))
 
 type Pending = { planId: string; interval: string; limit: number } | null
 let pendingPlan: Pending = null
@@ -50,7 +66,11 @@ vi.mock('@/lib/api/billing', () => ({
   createCheckoutSession: (...a: unknown[]) => createCheckoutSession(...a),
 }))
 const completeOnboarding = vi.fn()
-vi.mock('@/lib/api/organization', () => ({ completeOnboarding: (...a: unknown[]) => completeOnboarding(...a) }))
+const completeSetup = vi.fn()
+vi.mock('@/lib/api/organization', () => ({
+  completeOnboarding: (...a: unknown[]) => completeOnboarding(...a),
+  completeSetup: (...a: unknown[]) => completeSetup(...a),
+}))
 const tracked = { picked: vi.fn(), started: vi.fn(), completed: vi.fn() }
 vi.mock('@/lib/welcomeAnalytics', () => ({
   trackPlanPicked: (f: string) => tracked.picked(f),
@@ -112,7 +132,11 @@ beforeEach(() => {
   subscriptionLoading = false
   team = { name: 'Northwind Studio' }
   teamLoading = false
-  for (const f of [push, replace, completeStep, getCatalog, calculateVAT, createCheckoutSession, completeOnboarding, tracked.picked, tracked.started, tracked.completed]) f.mockReset()
+  canBilling = true
+  meTeam = { id: 'o1' }
+  for (const f of [push, replace, prefetch, completeStep, getCatalog, calculateVAT, createCheckoutSession, completeOnboarding, completeSetup, tracked.picked, tracked.started, tracked.completed]) f.mockReset()
+  rise.mockClear()
+  completeSetup.mockResolvedValue(undefined)
   getCatalog.mockResolvedValue(CATALOG)
   calculateVAT.mockResolvedValue({ base_amount: '157.02', vat_rate: 21, vat_amount: '32.98', total_amount: '190.00', vat_exempt: false, vat_reason: '' })
   completeOnboarding.mockResolvedValue(undefined)
@@ -271,6 +295,75 @@ describe('leaving with Personal', () => {
     expect(tracked.completed).toHaveBeenCalledWith(false)
     expect(completeOnboarding).not.toHaveBeenCalled()
     expect(push).toHaveBeenCalledWith('/')
+  })
+})
+
+// R145, R146: the sheet is the onboarding's last step. Its choices finish the onboarding on the server, and the
+// dashboard waiting under the sheet rises into the real one.
+describe('the last step of the onboarding', () => {
+  const SITE_ID = '0b7c2f4e-9a1d-4c3b-8e5f-2a6d9c1b7e30'
+
+  it('a person who may not change billing never sees it: their dashboard opens instead', async () => {
+    canBilling = false
+    const { container } = draw()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/s1'))
+    expect(container.querySelector('[data-sheet]')).toBeNull()
+  })
+
+  it('a team that pays already goes back to the dashboard it came from, and to /switch only from elsewhere', async () => {
+    subscription = { subscription_status: 'active', plan_id: 'business' }
+    search = new URLSearchParams(`site=${SITE_ID}`)
+    const first = draw()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(`/sites/${SITE_ID}`))
+    expect(replace).not.toHaveBeenCalledWith(expect.stringMatching(/^\/switch/))
+    first.unmount()
+    replace.mockReset()
+    search = new URLSearchParams()
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/switch'))
+  })
+
+  it('the dashboard waits under the sheet, comes up at its foot, and is fetched ahead', async () => {
+    const { container } = draw()
+    const peek = container.querySelector('.ob-peek') as HTMLElement
+    expect(peek).toBeTruthy()
+    await waitFor(() => expect(peek.getAttribute('data-peek')).toBe('up'))
+    expect(container.querySelector('[data-sheet-scene="dashboard"]')).toBeTruthy()
+    expect(prefetch).toHaveBeenCalledWith('/sites/s1')
+  })
+
+  it('"Continue for free" rises into the dashboard the address names', async () => {
+    search = new URLSearchParams(`site=${SITE_ID}`)
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
+    expect(rise).toHaveBeenCalledTimes(1)
+    // jsdom lays nothing out: the frame measures 0 wide, which the rise takes as a plain move.
+    expect(rise.mock.calls[0][1]).toEqual({ top: 0, left: 0, width: 0 })
+    expect(push).toHaveBeenCalledWith(`/sites/${SITE_ID}`)
+    expect(completeOnboarding).toHaveBeenCalledWith('o1')
+  })
+
+  it('a team with no site yet: nothing waits under the sheet, its home opens, and the onboarding flag is not written', async () => {
+    site = null
+    const { container } = draw()
+    expect(container.querySelector('.ob-peek')).toBeNull()
+    expect(container.querySelector('[data-sheet-scene="dashboard"]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
+    expect(push).toHaveBeenCalledWith('/')
+    expect(completeOnboarding).not.toHaveBeenCalled()
+  })
+
+  it('records the plan step on the server once the server publishes the fact, and never before', async () => {
+    const before = draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the dashboard' }))
+    expect(completeSetup).not.toHaveBeenCalled()
+    before.unmount()
+    meTeam = { id: 'o1', setup_completed_at: null }
+    const { container } = draw()
+    // The answer from /me arrives first (the sheet asks nothing more for it).
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    fireEvent.click(within(container).getByRole('button', { name: 'Go to the dashboard' }))
+    expect(completeSetup).toHaveBeenCalledWith('o1')
   })
 })
 

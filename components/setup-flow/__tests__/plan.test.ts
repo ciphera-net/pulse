@@ -11,7 +11,10 @@ import {
   nextStepPath,
   paysNow,
   periodWords,
+  planSheetAt,
+  planSheetFor,
   planSheetPath,
+  sheetSiteId,
   switchPath,
   titleCase,
   type Estimate,
@@ -57,6 +60,23 @@ describe('the addresses', () => {
   it('opens the sheet with a plan chosen, or the sheet alone', () => {
     expect(planSheetPath(plan)).toBe('/setup/plan?plan=business&interval=year&limit=100000')
     expect(planSheetPath(null)).toBe('/setup/plan')
+  })
+})
+
+describe('the sheet as the onboarding\'s last step (R146)', () => {
+  const ID = '0b7c2f4e-9a1d-4c3b-8e5f-2a6d9c1b7e30'
+  it('leads back to the site the address names, checked to be a site id and never a path', () => {
+    expect(sheetSiteId(ID, null)).toBe(ID)
+    expect(sheetSiteId(ID, { id: 'other' })).toBe(ID)
+    expect(sheetSiteId('/settings', { id: 's1' })).toBe('s1')
+    expect(sheetSiteId('https://example.com', null)).toBeNull()
+    expect(sheetSiteId(null, { id: 's1' })).toBe('s1')
+    expect(sheetSiteId(null, null)).toBeNull()
+  })
+  it('names the site, with the plan brought from the pricing page when there is one', () => {
+    expect(planSheetFor(ID)).toBe(`/setup/plan?site=${ID}`)
+    expect(planSheetAt(ID, '?plan=business&interval=year&limit=100000')).toBe(`/setup/plan?plan=business&interval=year&limit=100000&site=${ID}`)
+    expect(planSheetAt(ID, '')).toBe(`/setup/plan?site=${ID}`)
   })
 })
 

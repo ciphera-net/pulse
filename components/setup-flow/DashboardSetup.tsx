@@ -5,7 +5,8 @@
 // adding the script, and Pulse watching the site. The lab's coming-back page (Pulse/docs/data/02-12-2026-onboarding-
 // flow-lab/lab/a.tsx, `flow`) with the site's own values and the setup screen's own parts (site-wiring.ts). It is
 // drawn with the dashboard's block and the ramps the theme remaps, so it follows the person's theme.
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button, Switcher } from '@ciphera-net/facet'
 import type { Site } from '@/lib/api/sites'
 import { useFeature } from '@/lib/features'
@@ -13,6 +14,8 @@ import { useSite } from '@/lib/swr/dashboard'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { SETUP_FLOW_FLAG } from './flag'
 import { FLOW_KEYFRAMES } from './motion'
+import { planSheetFor } from './plan'
+import { usePlanStep } from './plan-step'
 import { CheckRows, RouteBody, RouteLabel, Seen, useCheckView } from './routes'
 import { LiveDot, SiteIcon } from './scene'
 import { useFlowSite, type FlowWiring } from './site-wiring'
@@ -36,15 +39,59 @@ export interface DashboardSetupState {
   show: boolean
   /** "Show the dashboard": the page from now on, for as long as this page stays open. */
   done: () => void
+  /**
+   * The owner's next visit after the first visit, with the plan step not passed (R146): the page gives way to the plan
+   * sheet, which rises back into it. Nothing of the page is drawn meanwhile, so the dashboard does not flash first.
+   */
+  leaving?: boolean
+}
+
+/**
+ * Pure: whether the owner's visit to a site's dashboard opens the plan sheet first (R146, the third way in). Only when
+ * the server says the step was not passed (`setup.done === false`, which a server that does not publish the fact never
+ * says), after the site's first visit, while the setup itself is not on the page (it has its own way to the sheet).
+ * `wait` while the facts the step needs are still on their way, so the dashboard is not drawn and then taken away.
+ */
+export function nextVisitPlanStep({
+  member,
+  firstVisit,
+  setupShown,
+  setupDone,
+  due,
+}: {
+  member: boolean
+  firstVisit: boolean
+  setupShown: boolean
+  setupDone: boolean | null
+  due: boolean | null
+}): 'go' | 'wait' | 'stay' {
+  if (!member || !firstVisit || setupShown || setupDone !== false) return 'stay'
+  if (due === null) return 'wait'
+  return due ? 'go' : 'stay'
 }
 
 /**
  * The rule above, held: once the setup is shown it stays through the first visit (which it announces, while the
  * site's status turns `active` under it) until the person puts it away. A page loaded after the first visit is
- * today's dashboard.
+ * today's dashboard, unless the owner's plan step is still to come (`leaving`).
  */
-export function useDashboardSetup({ member, neverVisited, hasSite }: { member: boolean; neverVisited: boolean; hasSite: boolean }): DashboardSetupState {
+export function useDashboardSetup({
+  member,
+  neverVisited,
+  hasSite,
+  siteId,
+  firstVisit = false,
+}: {
+  member: boolean
+  neverVisited: boolean
+  hasSite: boolean
+  siteId?: string
+  /** The site's install status is known and past "never installed". */
+  firstVisit?: boolean
+}): DashboardSetupState {
+  const router = useRouter()
   const flag = useFeature(SETUP_FLOW_FLAG)
+  const planStep = usePlanStep()
   const wanted = setupWantedFor({ member, flag, neverVisited })
   const [held, setHeld] = useState(false)
   const [finished, setFinished] = useState(false)
@@ -52,7 +99,12 @@ export function useDashboardSetup({ member, neverVisited, hasSite }: { member: b
   // so no frame of the page can come between the setup and its hold).
   if (wanted && !held) setHeld(true)
   const done = useCallback(() => setFinished(true), [])
-  return { show: hasSite && (wanted || held) && !finished, done }
+  const show = hasSite && (wanted || held) && !finished
+  const next = siteId ? nextVisitPlanStep({ member, firstVisit, setupShown: show, setupDone: planStep.setup.done, due: planStep.due }) : 'stay'
+  useEffect(() => {
+    if (next === 'go' && siteId) router.replace(planSheetFor(siteId))
+  }, [next, router, siteId])
+  return { show, done, leaving: next !== 'stay' }
 }
 
 /** What the status line says, as the setup screen's device tab says it. */
@@ -68,7 +120,7 @@ function statusLine(w: FlowWiring): string {
  * The head: what this page is until the first visit, with a soft tint of the brand's orange across its top. At the
  * first visit it says so and "Show the dashboard" puts it away.
  */
-function Head({ w, onShow }: { w: FlowWiring; onShow: () => void }) {
+function Head({ w, onShow, onPlan }: { w: FlowWiring; onShow: () => void; onPlan: (() => void) | null }) {
   const { flow, site } = w
   return (
     <section className="glass-block relative overflow-clip rounded-none border border-white/[0.08] px-8 pb-9 pt-8" data-setup-head={flow.live ? 'live' : 'waiting'}>
@@ -89,11 +141,18 @@ function Head({ w, onShow }: { w: FlowWiring; onShow: () => void }) {
             ? `${site.domain} is sending visits to Pulse. This page is your dashboard from now on.`
             : `${site.domain} is added. The last step is the script on your site. This page turns into your dashboard when the first visit arrives.`}
         </p>
-        {flow.live && (
-          <Button className="mt-5 h-10 rounded-none px-4 text-sm" onClick={onShow} data-show-dashboard="">
-            Show the dashboard
-          </Button>
-        )}
+        {/* R146: the owner whose plan step is still to come opens the dashboard as the setup screen does, by the plan
+            sheet; anyone else puts the setup away. The page under the head is never interrupted either way. */}
+        {flow.live &&
+          (onPlan ? (
+            <Button className="mt-5 h-10 rounded-none px-4 text-sm" onClick={onPlan} data-open-plan="">
+              Open the dashboard
+            </Button>
+          ) : (
+            <Button className="mt-5 h-10 rounded-none px-4 text-sm" onClick={onShow} data-show-dashboard="">
+              Show the dashboard
+            </Button>
+          ))}
       </div>
     </section>
   )
@@ -194,17 +253,21 @@ function RouteBlock({ w }: { w: FlowWiring }) {
  * head says so above `children` (the dashboard itself), until "Show the dashboard" calls `onShow`.
  */
 export function DashboardSetup({ site, onShow, children }: { site: Site; onShow: () => void; children: ReactNode }) {
+  const router = useRouter()
   const { mutate } = useSite(site.id)
   // After a change of address the dashboard's own copy of the site takes the server's answer.
   const onSiteChanged = useCallback((fresh: Site) => void mutate(fresh, { revalidate: false }), [mutate])
   const w = useFlowSite(site, { defaultRoute: 'self', onSiteChanged })
+  // The plan step, when the first visit arrives here (R146, the second way in): the person's own press leads to it.
+  const planStep = usePlanStep()
+  const onPlan = planStep.due === true ? () => router.push(planSheetFor(site.id)) : null
   return (
     <div className="sf-anim flex flex-col gap-3" data-setup-takeover={w.flow.live ? 'live' : 'waiting'}>
       <style>{FLOW_KEYFRAMES}</style>
       {/* The setup keeps a readable width on a wide window; the dashboard that follows the first visit takes the
           page's whole width, as it always does. */}
       <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3">
-        <Head w={w} onShow={onShow} />
+        <Head w={w} onShow={onShow} onPlan={onPlan} />
         {!w.flow.live && (
           <div className="grid gap-3 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] [&>*]:min-w-0">
             <RouteBlock w={w} />
@@ -217,8 +280,12 @@ export function DashboardSetup({ site, onShow, children }: { site: Site; onShow:
   )
 }
 
-/** The page as it stands (`children`), or the setup in its place while `setup.show` says so. */
+/**
+ * The page as it stands (`children`), the setup in its place while `setup.show` says so, or nothing while the page
+ * gives way to the plan sheet (`setup.leaving`).
+ */
 export function SetupInPlace({ setup, site, children }: { setup: DashboardSetupState; site: Site | undefined; children: ReactNode }) {
+  if (setup.leaving) return null
   if (!setup.show || !site) return <>{children}</>
   return (
     <DashboardSetup site={site} onShow={setup.done}>

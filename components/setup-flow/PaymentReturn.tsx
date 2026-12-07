@@ -6,6 +6,7 @@
 // same sheet with a dot and words above the title, the plan kept for "Try again" (finding 2). It shows wherever the
 // person lands, with a site or without one (finding 3), and a member who is not the owner is never told the owner has
 // a step left (finding 9). The lab's drawing: Pulse/docs/data/02-12-2026-onboarding-flow-lab/lab/pdi.tsx (PageD1).
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Button } from '@ciphera-net/facet'
 import { CalendarBlank, ChartLineUp, CurrencyEur, Package } from '@phosphor-icons/react'
@@ -98,22 +99,27 @@ export type PaymentReturnView =
   | { kind: 'confirmed'; plan: PaidPlan; next: NextStep }
   | { kind: Exclude<PaymentView, 'confirmed'>; plan: PaidPlan | null }
 
-/** The sheet itself. `team` is the team's name, null when it could not be read. */
+/**
+ * The sheet itself. `team` is the team's name, null when it could not be read. `dashboard` is the dashboard waiting
+ * under the sheet when the next step opens it (R145: it rises from there on "Open the dashboard").
+ */
 export function PaymentReturnSheet({
   view,
   team,
   onTryAgain,
   onCheckAgain,
   onNext,
+  dashboard,
 }: {
   view: PaymentReturnView
   team: string | null
   onTryAgain: () => void
   onCheckAgain: () => void
   onNext: () => void
+  dashboard?: ReactNode
 }) {
   return (
-    <SheetPage width={512} data="payment">
+    <SheetPage width={512} data="payment" dashboard={dashboard}>
       <div aria-live="polite" data-payment-view={view.kind}>
         <Body view={view} team={team} onTryAgain={onTryAgain} onCheckAgain={onCheckAgain} onNext={onNext} />
       </div>
@@ -121,7 +127,7 @@ export function PaymentReturnSheet({
   )
 }
 
-function Body({ view, team, onTryAgain, onCheckAgain, onNext }: Parameters<typeof PaymentReturnSheet>[0]) {
+function Body({ view, team, onTryAgain, onCheckAgain, onNext }: Omit<Parameters<typeof PaymentReturnSheet>[0], 'dashboard'>) {
   if (view.kind === 'member') {
     return (
       <>

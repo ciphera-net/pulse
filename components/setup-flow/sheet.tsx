@@ -8,7 +8,8 @@ import type { CSSProperties, ReactNode } from 'react'
 import { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS } from '@/components/uptime/uptimeMetrics'
 import { HorizonScene } from './horizon'
 import { fade, lift } from './motion'
-import { GLASS_SURFACE, Ground, PulseBrand, SHEET_SHADOW } from './scene'
+import { PEEK_SHOWN } from './peek'
+import { FOOT_REACH, GLASS_SURFACE, Ground, PulseBrand, SHEET_SHADOW } from './scene'
 
 /** Inside a glass sheet: a lighter pane with the ink's hairline, the sign-up page's own (id-frontend GLASS_PANE). */
 export const SHEET_PANE = 'border border-white/[0.08] bg-white/[0.05]'
@@ -17,24 +18,28 @@ export const SHEET_PANE = 'border border-white/[0.08] bg-white/[0.05]'
 export const SHEET_PAD = 'px-5 pb-6 pt-7 sm:px-8 sm:pb-8 sm:pt-9'
 
 // The horizon stands in the window's lower part, as on the sign-in: from `lg` fixed to the window, so a tall sheet
-// scrolls in front of it; below `lg` it follows the page, under the sheet.
+// scrolls in front of it; below `lg` it follows the page, under the sheet. With the dashboard waiting under the sheet
+// (R145) the horizon stands where the setup's question has it (FootScene): its rim just above the dashboard, whose top
+// edge is the waiting dashboard's (DashboardPeek, PEEK_SHOWN above the window's foot), the two the same width.
 const SHEET_SCENE_CSS = `
 .ps-scene { position: relative; z-index: 0; width: 100%; }
 .ps-scene-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 5rem; pointer-events: none; background: linear-gradient(to bottom, transparent, #0a0a0a); }
 @media (min-width: 1024px) {
   .ps-scene { position: fixed; inset: 0; overflow: clip; pointer-events: none; }
   .ps-move { transform: translateY(max(640px, 74vh)); }
+  .ps-scene[data-sheet-scene='dashboard'] .ps-move { transform: translateY(calc(100vh - ${PEEK_SHOWN})); }
+  .ps-scene[data-sheet-scene='dashboard'] .ps-flow { margin-top: 0 !important; height: auto !important; }
 }
 `
 
-function SheetScene() {
+function SheetScene({ dashboard }: { dashboard: boolean }) {
   return (
-    <div className="ps-scene" aria-hidden data-sheet-scene="">
+    <div className="ps-scene" aria-hidden data-sheet-scene={dashboard ? 'dashboard' : ''}>
       <div className="ps-move">
         <div className="mx-auto w-full max-w-6xl px-6 sm:px-10">
-          <div className="mt-10 h-[clamp(160px,30vh,320px)] lg:mt-[clamp(6rem,15vh,9rem)] lg:h-[clamp(200px,38vh,400px)]">
+          <div className="ps-flow mt-10 h-[clamp(160px,30vh,320px)] lg:mt-[clamp(6rem,15vh,9rem)] lg:h-[clamp(200px,38vh,400px)]">
             <div className="relative">
-              <HorizonScene />
+              <HorizonScene reach={dashboard ? FOOT_REACH : undefined} />
             </div>
           </div>
         </div>
@@ -46,9 +51,10 @@ function SheetScene() {
 
 /**
  * A page with ONE glass sheet in front of the horizon: the brand at the top left, `right` at the top right (a way out),
- * and the sheet `width` wide at most (560 px as the setup's question, 512 as the sign-in).
+ * and the sheet `width` wide at most (560 px as the setup's question, 512 as the sign-in). `dashboard` is the dashboard
+ * waiting under the sheet (R145: a DashboardPeek, which the dashboard rises from), or nothing.
  */
-export function SheetPage({ width, right, children, data }: { width: 512 | 560; right?: ReactNode; children: ReactNode; data: string }) {
+export function SheetPage({ width, right, children, data, dashboard }: { width: 512 | 560; right?: ReactNode; children: ReactNode; data: string; dashboard?: ReactNode }) {
   return (
     <Ground>
       <style>{SHEET_SCENE_CSS}</style>
@@ -63,7 +69,8 @@ export function SheetPage({ width, right, children, data }: { width: 512 | 560; 
           </div>
         </div>
       </main>
-      <SheetScene />
+      <SheetScene dashboard={!!dashboard} />
+      {dashboard}
     </Ground>
   )
 }

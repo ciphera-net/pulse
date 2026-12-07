@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { SWRConfig, useSWRConfig } from 'swr'
+import type { ReactNode } from 'react'
+import type { MeResponse } from '@/lib/api/me'
+
+// When the plan step is due (R146), and the server writes that finish it. Nothing here reaches a server: /me, the
+// onboarding write and the plan step's own write are stood in for, and SWR gets a fresh cache per render.
+
+let me: MeResponse | undefined
+vi.mock('@/lib/api/me', () => ({ getMe: () => (me ? Promise.resolve(me) : new Promise(() => {})) }))
+const completeOnboarding = vi.fn()
+const completeSetup = vi.fn()
+vi.mock('@/lib/api/organization', () => ({
+  completeOnboarding: (...a: unknown[]) => completeOnboarding(...a),
+  completeSetup: (...a: unknown[]) => completeSetup(...a),
+}))
+let user: { id: string; org_id: string; role: string } | null = { id: 'u1', org_id: 'o1', role: 'owner' }
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user }) }))
+let canBilling = true
+vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'billing.manage' ? canBilling : false) }))
+let beta: boolean | null = true
+vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? beta : false) }))
+
+import { ME_CACHE_KEY, planStepDue, teamSetupOf, usePlanStep, useTeamSetup } from '../plan-step'
+
+const team = (extra: Record<string, unknown> = {}) => ({ id: 'o1', name: 'Northwind Studio', slug: 'n', role: 'owner', onboarding_completed_at: '2026-12-01T00:00:00Z', last_active_at: null, joined_at: '2026-12-01T00:00:00Z', features: ['setup-flow'], ...extra })
+const answer = (extra: Record<string, unknown> = {}): MeResponse => ({ user_id: 'u1', teams: [team(extra)], default_team_id: 'o1' })
+let cache: Map<string, unknown>
+const wrapper = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => cache as never }}>{children}</SWRConfig>
+
+beforeEach(() => {
+  cache = new Map()
+  me = answer()
+  user = { id: 'u1', org_id: 'o1', role: 'owner' }
+  canBilling = true
+  beta = true
+  for (const f of [completeOnboarding, completeSetup]) f.mockReset()
+  completeOnboarding.mockResolvedValue(undefined)
+  completeSetup.mockResolvedValue(undefined)
+})
+
+describe('the plan step\'s fact', () => {
+  it('is read under the key the betas are read under: no request of its own', async () => {
+    const real = await vi.importActual<typeof import('@/lib/features')>('@/lib/features')
+    expect(ME_CACHE_KEY).toBe(real.ME_KEY)
+  })
+  it('is not known from a server that does not publish it, or for a team /me does not list', () => {
+    expect(teamSetupOf(answer(), 'o1')).toEqual({ supported: false, done: null })
+    expect(teamSetupOf(undefined, 'o1')).toEqual({ supported: false, done: null })
+    expect(teamSetupOf(answer({ setup_completed_at: null }), 'other')).toEqual({ supported: false, done: null })
+  })
+  it('says whether the step was passed once the server publishes it', () => {
+    expect(teamSetupOf(answer({ setup_completed_at: null }), 'o1')).toEqual({ supported: true, done: false })
+    expect(teamSetupOf(answer({ setup_completed_at: '2026-12-07T09:00:00Z' }), 'o1')).toEqual({ supported: true, done: true })
+  })
+})
+
+describe('planStepDue', () => {
+  const open = { supported: true, done: false }
+  it('waits for the beta, and is never due without it', () => {
+    expect(planStepDue({ beta: null, canBilling: true, setup: open })).toBeNull()
+    expect(planStepDue({ beta: false, canBilling: true, setup: open })).toBe(false)
+  })
+  it('is never due for a person who may not change billing (R146)', () => {
+    expect(planStepDue({ beta: true, canBilling: false, setup: open })).toBe(false)
+  })
+  it('is due until the server says the step was passed, and while the server cannot say', () => {
+    expect(planStepDue({ beta: true, canBilling: true, setup: open })).toBe(true)
+    expect(planStepDue({ beta: true, canBilling: true, setup: { supported: false, done: null } })).toBe(true)
+    expect(planStepDue({ beta: true, canBilling: true, setup: { supported: true, done: true } })).toBe(false)
+  })
+})
+
+describe('usePlanStep and its writes', () => {
+  it('is due for the owner with the beta, and not for a member', async () => {
+    const { result } = renderHook(() => usePlanStep(), { wrapper })
+    expect(result.current.due).toBe(true)
+    canBilling = false
+    const second = renderHook(() => usePlanStep(), { wrapper })
+    expect(second.result.current.due).toBe(false)
+  })
+  it('finishes the onboarding with the existing write for a team with a site, and makes no request a server lacks', async () => {
+    const { result } = renderHook(() => useTeamSetup(), { wrapper })
+    await waitFor(() => expect(cache.get(ME_CACHE_KEY)).toBeTruthy())
+    act(() => result.current.finishOnServer({ hasSite: true }))
+    expect(completeOnboarding).toHaveBeenCalledWith('o1')
+    // Today's server publishes no `setup_completed_at`: the plan step's own route is not called.
+    expect(completeSetup).not.toHaveBeenCalled()
+  })
+  it('never writes the onboarding flag for a team with no site (a site is what that flag waits for)', () => {
+    const { result } = renderHook(() => useTeamSetup(), { wrapper })
+    act(() => result.current.finishOnServer({ hasSite: false }))
+    expect(completeOnboarding).not.toHaveBeenCalled()
+  })
+  it('records the plan step once the server publishes the fact, and the cached /me carries it at once', async () => {
+    me = answer({ setup_completed_at: null })
+    const { result } = renderHook(() => ({ setup: useTeamSetup(), swr: useSWRConfig() }), { wrapper })
+    await waitFor(() => expect(result.current.setup.setup).toEqual({ supported: true, done: false }))
+    act(() => result.current.setup.finishOnServer({ hasSite: true }))
+    expect(completeSetup).toHaveBeenCalledWith('o1')
+    await waitFor(() => expect(result.current.setup.setup).toEqual({ supported: true, done: true }))
+  })
+})

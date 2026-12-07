@@ -135,6 +135,24 @@ describe('the setup layout and the plan sheets', () => {
     draw()
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/setup/site'))
   })
+  it('draws a reload of the confirmed payment (?from=paid) on its sheet, with a site or without one', async () => {
+    pathname = '/setup/done'
+    search = 'from=paid'
+    sites = []
+    inApp = true
+    draw()
+    await bare()
+    expect(replace).not.toHaveBeenCalled()
+  })
+  it('keeps the return from the checkout as the server addresses it, with the plan, on /setup/done with no site', async () => {
+    pathname = '/setup/done'
+    search = 'from=checkout&interval=year&limit=100000&plan=business'
+    sites = []
+    inApp = true
+    draw()
+    await bare()
+    expect(replace).not.toHaveBeenCalled()
+  })
   it('keeps the sheet when the done page drops ?from=checkout after the payment is confirmed', async () => {
     pathname = '/setup/done'
     search = 'from=checkout'
