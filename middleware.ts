@@ -16,7 +16,7 @@ const PUBLIC_ROUTES = new Set([
   // * these addresses answer 404 (app/forgot-password/page.tsx and the two beside it).
   '/forgot-password',
   '/reset-password',
-  '/settings/account/email/confirm',
+  '/confirm-email',
   // * D43 — the ONE dashboard address the marketing `/pricing` page's plan
   // * buttons link to. The marketing app has no session, so the decision
   // * (signup vs. the plan switcher vs. the setup wizard) runs HERE instead; it
@@ -98,6 +98,7 @@ const AUTH_ONLY_ROUTES = new Set(['/login', '/signup'])
 // * goes through to the not-found page (404) for everyone, signed in or not. Pages inside a section keep the gate.
 export const APP_SECTIONS: ReadonlySet<string> = new Set([
   'auth',
+  'confirm-email',
   'connect',
   'demo',
   'forgot-password',

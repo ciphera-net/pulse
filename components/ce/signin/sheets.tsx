@@ -9,7 +9,7 @@
  *   admin" (block 2 A: the server answers `email_not_connected`, so the page needs to ask nothing first).
  * - `/reset-password?token=…`: the new password, then "Your password is changed"; "This link has expired" for a link
  *   that is used or too old. Saving it ends every session.
- * - `/settings/account/email/confirm?token=…`: the change, then "Your email is changed". It works without a session:
+ * - `/confirm-email?token=…`: the change, then "Your email is changed". It works without a session:
  *   the link is the proof.
  */
 

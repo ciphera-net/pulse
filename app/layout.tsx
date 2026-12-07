@@ -5,6 +5,7 @@ import { TeamNamesProvider } from '@/lib/team-names/provider'
 import SWRProvider from '@/components/SWRProvider'
 import InteractionScript from '@/components/InteractionScript'
 import PulseOwnTracker from '@/components/PulseOwnTracker'
+import CdnWarmup from '@/components/CdnWarmup'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 import type { Metadata, Viewport } from 'next'
 import { Geist, JetBrains_Mono } from 'next/font/google'
@@ -105,10 +106,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: bootRecoveryScript() }} />
       </head>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
-        {/* Warm up the CDN connection so the LCP hero image (served from
-            cdn.ciphera.net) starts downloading a round-trip earlier. */}
-        <link rel="preconnect" href="https://cdn.ciphera.net" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://cdn.ciphera.net" />
+        <CdnWarmup />
         {/* WCAG 2.1 A: first focusable element; visible only on keyboard focus */}
         <a
           href="#main-content"

@@ -2,11 +2,8 @@
 
 import { MotionConfig } from 'framer-motion'
 import { OfflineBanner } from '@/components/OfflineBanner'
-import { Footer } from '@/components/Footer'
-import { Header as MarketingHeader } from '@/components/marketing/Header'
 import { useAuth } from '@/lib/auth/context'
 import { useOnlineStatus } from '@/lib/hooks/useOnlineStatus'
-import { AppLink } from '@/components/AppLink'
 import { usePathname } from 'next/navigation'
 import DashboardChrome from '@/components/dashboard/DashboardChrome'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -16,6 +13,7 @@ import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute }
 import { ActiveSiteProvider } from '@/components/settings/active-site'
 import ThemeSync from '@/components/theme/ThemeSync'
 import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
+import { PublicChrome } from '@/components/layout/PublicChrome'
 
 function LayoutInner({ children }: { children: React.ReactNode }) {
   const auth = useAuth()
@@ -141,25 +139,8 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
-  // Public/marketing: sticky header + footer, all on the bordered rail.
-  // The rail container (max-w-6xl + sm:border-x) is identical on the header,
-  // this main, and the footer, so the two vertical lines run continuously top
-  // to bottom. Sections/pages render inside it and supply their own px-6;
-  // full-bleed border-b sections span the rail width. No horizontal padding
-  // here so section hairlines reach the rail edges.
-  return (
-    <div className="flex flex-col min-h-screen">
-      <MarketingHeader />
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 sm:border-x sm:border-border"
-      >
-        {children}
-      </main>
-      <Footer LinkComponent={AppLink} />
-    </div>
-  )
+  // Public/marketing: the marketing header and footer on the bordered rail (components/layout/PublicChrome.tsx).
+  return <PublicChrome>{children}</PublicChrome>
 }
 
 export default function LayoutContent({ children }: { children: React.ReactNode }) {
