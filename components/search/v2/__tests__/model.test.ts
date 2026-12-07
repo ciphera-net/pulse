@@ -140,6 +140,18 @@ describe('Keywords by page: every tile named, sized to fit', () => {
     expect(clicked(tiles.map((t) => t.data.pair))).toEqual(clicked(pairs))
   })
 
+  it.each([1, 2, 3])('names every tile on a busy site where every keyword brought a click, keeping the biggest (seed %i)', (seed) => {
+    // The demo's shape: hundreds of keywords, each with clicks. Not all fit with a name; those left out stay in the
+    // Keywords list, and every tile drawn carries its name.
+    const pairs = shownPairs(seed).map((p, i) => ({ ...p, clicks: 1 + (i % 5) }))
+    const tiles = tilesOf(pairs)
+    expect(tiles.length).toBeGreaterThan(10)
+    expect(tiles.length).toBeLessThan(pairs.length)
+    for (const t of tiles) expect(wrappedFits(t.data.pair.query, t.x1 - t.x0, t.y1 - t.y0)).toBe(true)
+    const top = [...pairs].sort((a, b) => b.impressions - a.impressions)[0]
+    expect(tiles.some((t) => t.data.pair.query === top.query)).toBe(true)
+  })
+
   it('takes the biggest keyword first, and fewer, bigger tiles with a smaller share for the names', () => {
     const pairs = shownPairs(1)
     const top = [...pairs].sort((a, b) => b.impressions - a.impressions)[0]
