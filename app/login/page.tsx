@@ -6,6 +6,7 @@ import { initiateOAuthFlow } from '@/lib/api/oauth'
 import { safeRedirectUrl } from '@/lib/utils/safe-redirect'
 import { LoadingOverlay } from '@ciphera-net/facet'
 import { cdnUrl } from '@/lib/cdn'
+import { isInviteCode } from '@ciphera-net/pulse-oauth'
 import { rememberReturnTarget } from '@/lib/auth/return-target'
 
 function LoginRedirect() {
@@ -39,6 +40,16 @@ function LoginRedirect() {
           // * Storage blocked — sign-in still works, the deep link is simply
           // * not resumed. Never let this stop the flow.
         }
+      }
+    }
+    // A failed sign-up hand-over sends the person here with the invitation they came from: remember it as the
+    // return target, so signing in lands on it. Only a real code counts; anything else is ignored.
+    const invite = searchParams.get('invite')
+    if (isInviteCode(invite)) {
+      try {
+        rememberReturnTarget(`/join/${invite}`)
+      } catch {
+        // * Storage blocked: sign-in still works.
       }
     }
     initiateOAuthFlow()

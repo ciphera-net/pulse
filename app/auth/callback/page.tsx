@@ -18,6 +18,7 @@ import { getMe, teamRole } from '@/lib/api/me'
 import { resolveLandingTarget } from '@/lib/auth/landing-target'
 import { logger } from '@/lib/utils/logger'
 import { claimReturnTarget, peekReturnTarget } from '@/lib/auth/return-target'
+import { isInviteCode } from '@ciphera-net/pulse-oauth'
 import { collectVaultKeyFromBridge } from '@/lib/auth/vault-bridge'
 import {
   SETUP_INSTALL_PATH,
@@ -26,6 +27,15 @@ import {
   chosenSiteFrom,
   rememberSiteHandoff,
 } from '@/lib/setup/chosen-site'
+
+/**
+ * The invitation a sign-up came from: the sign-up page sends it back as `invite=<code>`. Anybody can put text
+ * there, so only a real code counts (the package's rule), and what it makes is a path on this origin.
+ * A stored return target is claimed before this is read, so an explicit one still wins.
+ */
+function invitePath(value: string | null): string | null {
+  return isInviteCode(value) ? `/join/${value}` : null
+}
 
 function AuthCallbackContent() {
   const searchParams = useSearchParams()
@@ -70,6 +80,11 @@ function AuthCallbackContent() {
       window.location.assign(safeRedirectUrl(storedReturn, target))
       return
     }
+    const invited = invitePath(searchParams.get('invite'))
+    if (invited) {
+      window.location.assign(safeRedirectUrl(invited, target))
+      return
+    }
     window.location.assign(safeRedirectUrl(searchParams.get('returnTo'), target))
   }, [searchParams])
 
@@ -87,7 +102,7 @@ function AuthCallbackContent() {
     // * pending" rather than skipping provisioning for everybody whose browser
     // * blocks storage — peekReturnTarget() answers null for both.
     const storedReturn = peekReturnTarget()
-    const target = storedReturn ?? searchParams.get('returnTo')
+    const target = storedReturn ?? invitePath(searchParams.get('invite')) ?? searchParams.get('returnTo')
     if (!shouldProvisionWorkspace(target)) return null
     try {
       const ensured = await ensureDefaultOrganization()

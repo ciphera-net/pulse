@@ -281,4 +281,15 @@ describe("today's page, signed out: the sign-in never leaves the button dead (fi
     fireEvent.click(button)
     await waitFor(() => expect(h.initiateOAuthFlow).toHaveBeenCalledTimes(2))
   })
+
+  it('the sign-up carries no invitation: today\'s page keeps its sign-up until the release', async () => {
+    h.user = null
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(jsonResponse(200, {
+      organization_name: 'Acme', organization_id: 'org1', role: 'member', name: 'Engineering invite',
+    })))
+    draw()
+    fireEvent.click(await screen.findByRole('button', { name: /Sign up/i }))
+    await waitFor(() => expect(h.initiateSignupFlow).toHaveBeenCalledTimes(1))
+    expect(h.initiateSignupFlow).toHaveBeenCalledWith()
+  })
 })
