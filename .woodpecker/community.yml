@@ -1,0 +1,39 @@
+# The Community Edition's build (Community Edition plan §19, Pulse/docs/plans/06-12-2026-pulse-community-edition-plan.md).
+# Every pull request and every push to main builds the dashboard with PULSE_EDITION=community, so a change that breaks
+# the self-hosted edition fails here, on the pull request that makes it, and never first at the monthly export.
+#
+# Routes to the in-cluster Kubernetes agent: `!runner=k8s` there makes the label mandatory, and a workflow without it
+# queues pending forever (test.yml's note).
+labels:
+  runner: k8s
+
+# Dependabot's pull requests are skipped as in test.yml: they can never be merged as authored.
+when:
+  - event: push
+    branch: [main, staging]
+  - event: pull_request
+    evaluate: 'CI_COMMIT_AUTHOR != "dependabot[bot]"'
+
+steps:
+  community-build:
+    # push.yml's next-build image, memory and heap: the production build's own measured settings.
+    image: registry.ops.ciphera.net/mirror/docker.io/library/node:22-alpine-025b8e975a61@sha256:025b8e975a61d94e33abeafaad1255ef44e4898cf1a1b6446860009c72e6d284
+    backend_options:
+      kubernetes:
+        resources:
+          requests: { memory: 3Gi, cpu: 1 }
+          limits: { memory: 3Gi }
+    environment:
+      NPM_READ_TOKEN:
+        from_secret: npm_read_token
+      NODE_OPTIONS: --max-old-space-size=1280
+      NEXT_TELEMETRY_DISABLED: "1"
+    commands:
+      - export NODE_AUTH_TOKEN="$NPM_READ_TOKEN"
+      - npm ci
+      - npm run build:community
+      # The proof that the swap happened, from the built output: the community env module (the only reader of
+      # PULSE_API_INTERNAL_URL) is in the server build, and Cloud's env module (t3-env's error text) is in no bundle.
+      # Without these lines a build whose replacements silently stopped would still be green.
+      - grep -rq PULSE_API_INTERNAL_URL .next/server
+      - "! grep -rq 'Invalid environment variables' .next/static .next/server"
