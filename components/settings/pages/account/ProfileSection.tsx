@@ -17,6 +17,7 @@ import SettingsSaveBar from '@/components/settings/SettingsSaveBar'
 import { KitRow, KitRows, KitSection } from '@/components/settings/kit/Kit'
 import { CannotOpenRow, ResetDialog, TooLongLine } from '@/components/settings/names/account'
 import { NAMES_WORDS } from '@/components/settings/names/words'
+import { PROFILE_WORDS } from './profile-words'
 import { shareableName } from '@/lib/crypto/team-names'
 import { useTeamNames, useTeamNamesActions } from '@/lib/team-names/hooks'
 import { emailChangeErrorMessage, saveNameErrorMessage, unlockErrorMessage } from './errors'
@@ -322,10 +323,10 @@ export default function ProfileSection() {
   const profileLine = lineUnknown
     ? undefined
     : piiUnavailable
-      ? 'Your name and email are locked. Enter your password to see them in this browser. Pulse then keeps the key on this device for up to 30 days, until you lock it or sign out.'
+      ? PROFILE_WORDS.lineLocked
       : keyStored
-        ? 'Unlocked on this device. Your name and email are decrypted here only.'
-        : 'Your name and email are stored encrypted, and only you can unlock them. Ciphera\'s mail service keeps its own encrypted copy of your address to send you email.'
+        ? PROFILE_WORDS.lineUnlocked
+        : PROFILE_WORDS.lineDefault
 
   const profileAside = lineUnknown
     ? undefined
@@ -349,7 +350,7 @@ export default function ProfileSection() {
       ? 'Saving your name now makes the waiting email change fail. You\'d need to ask for it again.'
       : baseline.trim() === ''
         ? NAMES_WORDS.noName
-        : NAMES_WORDS.notice
+        : PROFILE_WORDS.nameNotice
   // The saved name is over what a team name can carry (set through another client): it is not shared (§14.7).
   const nameTooLong = !piiUnavailable && !valuesResolving && shareableName(baseline).kind === 'too_long'
   // This browser cannot open its team-names key, or the server's key contradicts it: the reset fixes both (§5.11).
@@ -363,8 +364,8 @@ export default function ProfileSection() {
         : emailChange.kind === 'unavailable'
           ? 'Couldn\'t check for a waiting change. You can still send a link: it replaces any earlier one, and nothing changes until it\'s opened.'
           : emailResolvedNote
-            ? 'That change was confirmed or it expired. Unlock to see your address.'
-            : NAMES_WORDS.emailNotice
+            ? PROFILE_WORDS.emailResolved
+            : PROFILE_WORDS.emailNotice
 
   const emailControl = valuesResolving || emailEditing || !canEditEmail ? undefined : (
     <>
@@ -420,7 +421,7 @@ export default function ProfileSection() {
 
           <KitRow
             label="Avatar"
-            caption="A random pattern made for your account. Shown in Pulse, and on Ciphera ID when you pick an account."
+            caption={PROFILE_WORDS.avatarCaption}
             control={
               <Button
                 variant="outline"
@@ -517,7 +518,7 @@ export default function ProfileSection() {
                       {`Open it to finish. ${expiryPhrase(emailChange.expiresAt, now)} Until then, your account stays on your current address.`}
                     </span>
                     <span className="mt-0.5 block">Opening it signs you out everywhere. Sign in again with the new address.</span>
-                    <span className="mt-0.5 block">Ciphera ID also emails your current address, in case it wasn&apos;t you.</span>
+                    <span className="mt-0.5 block">{PROFILE_WORDS.pendingWarned}</span>
                   </>
                 }
                 control={
