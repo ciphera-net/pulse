@@ -17,6 +17,8 @@ import { useFeature } from '@/lib/features'
 import { useSites } from '@/lib/swr/sites'
 import { trackWelcomeCompleted, trackWelcomeInstallContinued, trackWelcomeScriptCopied, trackWelcomeSetupLinkEmailed } from '@/lib/welcomeAnalytics'
 import { SETUP_FLOW_FLAG } from './flag'
+import { planSheetAt } from './plan'
+import { usePlanStep } from './plan-step'
 import { QuestionScreen, SetupScreen } from './screens'
 import { useFlowSite } from './site-wiring'
 
@@ -58,35 +60,40 @@ function Flow({ site }: { site: Site }) {
     router.push(pendingPlan ? `/setup/plan${preservePlanParams(searchParams)}` : '/setup/done')
   }, [completeStep, firstVisitSeen, pendingPlan, router, searchParams])
 
-  // "Open the dashboard" once the first visit is in (R55): the dashboard waiting at the foot rises into the real one
-  // (lib/dashboard-rise.ts), and the rise ends the setup itself, doing what /setup/done does for a person who picked no
-  // plan: the step, the welcome counted as completed, and the workspace's onboarding written. /setup/done stays for
-  // the checkout's return. The dashboard's code is fetched as soon as the first visit is in, so the rise does not wait.
-  const { user } = useAuth()
+  // "Open the dashboard" once the first visit is in leads to the plan step, the last step of a team's onboarding, and
+  // only then to the dashboard, which rises from under the plan sheet (R129, R130, R145, R146): with Personal chosen,
+  // or with the plan a person brought from the pricing page, as leaving did for them already. While the step's facts
+  // are on their way the sheet decides. An admin or a member, and a team that has chosen already (it pays, or passed
+  // the step), have no step left (plan-step.ts): the setup ends here and the dashboard waiting at the foot rises into
+  // the real one, as it always did (R55), doing what /setup/done does: the step, the welcome counted as completed,
+  // and the team's onboarding written. The next page's code is fetched as soon as the first visit is in.
+  const orgId = useAuth().user?.org_id ?? null
+  const planStep = usePlanStep()
+  const toPlan = planStep.due !== false
   const peekRef = useRef<HTMLDivElement | null>(null)
   const live = flow.live
   useEffect(() => {
-    if (live && !pendingPlan) router.prefetch(`/sites/${site.id}`)
-  }, [live, pendingPlan, router, site.id])
+    if (live) router.prefetch(toPlan ? '/setup/plan' : `/sites/${site.id}`)
+  }, [live, toPlan, router, site.id])
   const open = useCallback(() => {
-    if (pendingPlan) {
-      leave()
-      return
-    }
     trackWelcomeInstallContinued(firstVisitSeen())
     completeStep('install')
+    if (toPlan) {
+      // The sheet leads back to this site's dashboard, with the plan the person brought, if any.
+      router.push(planSheetAt(site.id, preservePlanParams(searchParams)))
+      return
+    }
     completeStep('done')
     trackWelcomeCompleted(true)
-    // Idempotent, and no longer the write that matters: the flag is written when the site is created (11-09-2026).
-    // /setup/done keeps it for flows that started before that; a refusal here (a member who is not the owner) or a
-    // failure changes nothing for the person, whose workspace was opened by the site's creation.
-    if (user?.org_id) completeOnboarding(user.org_id).catch(() => undefined)
+    // Idempotent, and no longer the write that matters: the flag is written when the site is created. A refusal (a
+    // member who is not the owner) or a failure changes nothing for the person.
+    if (orgId) completeOnboarding(orgId).catch(() => undefined)
     const frame = peekRef.current?.getBoundingClientRect()
     void riseToDashboard(
       () => router.push(`/sites/${site.id}`),
       frame ? { top: frame.top, left: frame.left, width: frame.width } : null,
     )
-  }, [completeStep, firstVisitSeen, leave, pendingPlan, router, site.id, user?.org_id])
+  }, [completeStep, firstVisitSeen, orgId, router, searchParams, site.id, toPlan])
 
   const leaveLabel = pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Go to the dashboard'
   if (!flow.route) {

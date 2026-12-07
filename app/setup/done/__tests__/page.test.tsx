@@ -1,23 +1,30 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act, waitFor, fireEvent } from '@testing-library/react'
+import { SWRConfig } from 'swr'
 
 // --- Mocks ---------------------------------------------------------------
 
 const mockPush = vi.fn()
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush, replace: vi.fn() }),
+  useRouter: () => ({ push: mockPush, replace: vi.fn(), prefetch: vi.fn() }),
 }))
+// /me as the server answers it today: no `setup_completed_at` on the team (the plan step's own fact is not published).
+let meTeam: Record<string, unknown> = { id: 'org_1' }
+vi.mock('@/lib/api/me', () => ({ getMe: () => Promise.resolve({ user_id: 'u1', teams: [meTeam], default_team_id: 'org_1' }) }))
 
+let mockRole: string | undefined
 vi.mock('@/lib/auth/context', () => ({
-  useAuth: () => ({ user: { org_id: 'org_1' } }),
+  useAuth: () => ({ user: { org_id: 'org_1', role: mockRole } }),
 }))
 
 const completeStep = vi.fn()
 // best-way-B: onboarding cannot complete without a site, so the site the wizard
 // holds is now the pivot these tests turn on. Mutable, reset to null each test.
-let mockSite: { id: string; domain: string } | null = null
+let mockSite: { id: string; domain: string; install_status?: string; first_event_at?: string | null } | null = null
+// The plan the return address names (the setup context reads plan, interval and limit), for the sheet's tests.
+let mockPendingPlan: { planId: string; interval: string; limit: number } | null = null
 vi.mock('@/lib/setup/context', () => ({
-  useSetup: () => ({ site: mockSite, completeStep: (...args: unknown[]) => completeStep(...args) }),
+  useSetup: () => ({ site: mockSite, pendingPlan: mockPendingPlan, completeStep: (...args: unknown[]) => completeStep(...args) }),
 }))
 const A_SITE = { id: 'site_1', domain: 'example.com' }
 // The done page now reads the sites fetch's own loading flag to decide the
@@ -28,8 +35,10 @@ vi.mock('@/lib/swr/sites', () => ({
 }))
 
 const completeOnboarding = vi.fn().mockResolvedValue({})
+const completeSetup = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/lib/api/organization', () => ({
   completeOnboarding: (...args: unknown[]) => completeOnboarding(...args),
+  completeSetup: (...args: unknown[]) => completeSetup(...args),
 }))
 
 const trackWelcomeCompleted = vi.fn()
@@ -47,8 +56,25 @@ vi.mock('@/lib/swr/dashboard', () => ({
 }))
 
 const getSubscription = vi.fn()
+// The price list, as GET /api/billing/catalog answers it: Business at 100,000 events, €19 a month or €190 a year.
+const CATALOG = {
+  currency: 'EUR',
+  vat_rate: 21,
+  yearly_months: 10,
+  plans: { business: [{ limit: 100000, month: { price: 1900, business_price: 1570 }, year: { price: 19000, business_price: 15702 } }] },
+}
 vi.mock('@/lib/api/billing', () => ({
   getSubscription: (...args: unknown[]) => getSubscription(...args),
+  getCatalog: () => Promise.resolve(CATALOG),
+}))
+
+// The setup flow's beta (R132, D1): with it the return from the checkout, and a member's arrival, are the sheet.
+let beta: boolean | null = false
+vi.mock('@/lib/features', () => ({ useSettledFeature: () => beta }))
+let teamName: string | null = 'Northwind Studio'
+let teamLoading = false
+vi.mock('@/lib/swr/organizations', () => ({
+  useOrganization: () => ({ organization: teamName ? { name: teamName } : null, isLoading: teamLoading }),
 }))
 
 vi.mock('framer-motion', () => ({
@@ -79,7 +105,14 @@ function setSearch(search: string) {
 }
 
 beforeEach(() => {
+  meTeam = { id: 'org_1' }
+  completeSetup.mockClear()
   mockSite = null
+  mockPendingPlan = null
+  mockRole = undefined
+  beta = false
+  teamName = 'Northwind Studio'
+  teamLoading = false
   mockSitesLoading = false
   getSubscription.mockReset()
   mockPush.mockClear()
@@ -434,5 +467,255 @@ describe('SetupDonePage confetti (the visual twin of welcome_completed — F-B14
     render(<SetupDonePage />)
     fireEvent.click(screen.getByRole('button', { name: SETUP_COPY.doneButton }))
     expect(mockPush).toHaveBeenCalledWith('/')
+  })
+})
+
+// ── The setup flow's beta: the payment's return as the sheet (R132, D1; words R139, R108) ─────────────────────────────
+describe('SetupDonePage with the setup flow beta (D1)', () => {
+  const ACTIVE = { subscription_status: 'active', plan_id: 'business', billing_interval: 'year', event_limit: 100000, pageview_limit: 100000, next_charge_on: '2027-12-07' }
+  beforeEach(() => {
+    beta = true
+  })
+
+  it('confirms first, naming the plan the return address carries, then names the team, the plan and the next payment', async () => {
+    setSearch('?from=checkout&plan=business&interval=year&limit=100000')
+    mockPendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    mockSite = { id: 'site_1', domain: 'example.com', install_status: 'active' }
+    let answer: (v: unknown) => void = () => {}
+    getSubscription.mockReturnValue(new Promise((r) => (answer = r)))
+    render(<SetupDonePage />)
+    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    expect(screen.getByText('Almost there')).toBeTruthy()
+    expect(screen.getByText('Business')).toBeTruthy()
+    expect(screen.getByText('100,000 a month')).toBeTruthy()
+    expect(await screen.findByText('€190.00 a year, VAT included')).toBeTruthy()
+    // Today's page is not drawn: no confetti, no "You're in!".
+    expect(screen.queryByText(SETUP_COPY.done.heading)).toBeNull()
+    await act(async () => answer(ACTIVE))
+    expect(await screen.findByText('Northwind Studio is on Business')).toBeTruthy()
+    expect(screen.getByText('Payment confirmed')).toBeTruthy()
+    expect(screen.getByText('Your plan is active. The next payment is on 7 December 2027.')).toBeTruthy()
+    expect(screen.getByText('7 December 2027')).toBeTruthy()
+    expect(confettiMounts).not.toHaveBeenCalled()
+    // The purchase and the setup's completion are counted as without the beta.
+    expect(trackPlanPurchased).toHaveBeenCalledWith('setup')
+    expect(completeStep).toHaveBeenCalledWith('done')
+  })
+
+  it('opens the dashboard after a confirmed payment at the end of the setup (the first visit is in)', async () => {
+    setSearch('?from=checkout')
+    mockSite = { id: 'site_1', domain: 'example.com', install_status: 'active' }
+    getSubscription.mockResolvedValue(ACTIVE)
+    render(<SetupDonePage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the dashboard' }))
+    expect(mockPush).toHaveBeenCalledWith('/sites/site_1')
+  })
+
+  it('goes back to the setup when the site has had no visit yet, and adds a site when there is none (finding 3)', async () => {
+    setSearch('?from=checkout')
+    mockSite = { id: 'site_1', domain: 'example.com', install_status: 'never_installed', first_event_at: null }
+    getSubscription.mockResolvedValue(ACTIVE)
+    const { unmount } = render(<SetupDonePage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to the setup' }))
+    expect(mockPush).toHaveBeenCalledWith('/setup/install')
+    unmount()
+    setSearch('?from=checkout')
+    mockSite = null
+    render(<SetupDonePage />)
+    expect(await screen.findByText('Your plan is active. Add your site next, so Pulse can start counting.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Add your site' }))
+    expect(mockPush).toHaveBeenCalledWith('/setup/site')
+  })
+
+  it("says a failed payment in R108's words and tries again with the plan kept (finding 2)", async () => {
+    setSearch('?from=checkout&plan=business&interval=year&limit=100000')
+    mockPendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    getSubscription.mockResolvedValue({ subscription_status: '', checkout_failed_at: '2026-12-07T08:00:00Z' })
+    render(<SetupDonePage />)
+    expect(await screen.findByText("Your payment didn't go through")).toBeTruthy()
+    expect(screen.getByText('Payment not taken')).toBeTruthy()
+    expect(
+      screen.getByText("The payment was declined or cancelled, so your plan wasn't activated. Nothing has been charged. You can try again with the same or another payment method."),
+    ).toBeTruthy()
+    expect(screen.getByText('Business')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(mockPush).toHaveBeenCalledWith('/setup/plan?plan=business&interval=year&limit=100000')
+    expect(screen.getByRole('link', { name: 'View billing' }).getAttribute('href')).toBe('/settings/organization/billing')
+  })
+
+  it('names no plan before confirmation when the return address carries none, and tries again on the bare sheet', async () => {
+    setSearch('?from=checkout')
+    getSubscription.mockResolvedValue({ subscription_status: '', checkout_failed_at: '2026-12-07T08:00:00Z' })
+    const { container } = render(<SetupDonePage />)
+    expect(await screen.findByText("Your payment didn't go through")).toBeTruthy()
+    expect(container.querySelector('[data-paid-plan]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(mockPush).toHaveBeenCalledWith('/setup/plan')
+  })
+
+  it("says a check that could not run in its own words, and checks again", async () => {
+    vi.useFakeTimers()
+    setSearch('?from=checkout')
+    getSubscription.mockRejectedValue(new Error('network'))
+    render(<SetupDonePage />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000)
+    })
+    expect(screen.getByText("We can't check your payment right now")).toBeTruthy()
+    expect(screen.getByText("Pulse can't check right now")).toBeTruthy()
+    const calls = getSubscription.mock.calls.length
+    getSubscription.mockResolvedValue(ACTIVE)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(getSubscription.mock.calls.length).toBeGreaterThan(calls)
+    expect(screen.getByText('Northwind Studio is on Business')).toBeTruthy()
+  })
+
+  it('says a payment not confirmed in time in its own words', async () => {
+    vi.useFakeTimers()
+    setSearch('?from=checkout')
+    getSubscription.mockResolvedValue({ subscription_status: '' })
+    render(<SetupDonePage />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000)
+    })
+    expect(screen.getByText("We couldn't confirm your payment")).toBeTruthy()
+    expect(screen.getByText('Pulse is still waiting for an answer')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('holds the confirmed page until the team is read, then names it', async () => {
+    setSearch('?from=checkout')
+    teamLoading = true
+    teamName = null
+    getSubscription.mockResolvedValue(ACTIVE)
+    const { rerender } = render(<SetupDonePage />)
+    await act(async () => {})
+    expect(screen.getByText('Confirming your payment')).toBeTruthy()
+    teamLoading = false
+    teamName = 'Northwind Studio'
+    rerender(<SetupDonePage />)
+    expect(screen.getByText('Northwind Studio is on Business')).toBeTruthy()
+  })
+
+  it('never tells a member who is not the owner that the owner has a step left (finding 9)', async () => {
+    setSearch('')
+    mockRole = 'member'
+    mockSite = A_SITE
+    completeOnboarding.mockRejectedValue(new ApiError('Only the owner can complete onboarding', 403))
+    render(<SetupDonePage />)
+    expect(await screen.findByText("You're in Northwind Studio")).toBeTruthy()
+    expect(screen.getByText("Your account is ready. The team's sites are on the dashboard.")).toBeTruthy()
+    expect(screen.queryByText(/step left/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open the dashboard' }))
+    expect(mockPush).toHaveBeenCalledWith('/')
+  })
+
+  it("keeps today's page for the owner's own last page without a checkout", () => {
+    setSearch('')
+    mockRole = 'owner'
+    render(<SetupDonePage />)
+    expect(screen.getByText(SETUP_COPY.done.heading)).toBeTruthy()
+  })
+
+  it('draws nothing while the beta is not known', () => {
+    beta = null
+    setSearch('?from=checkout')
+    getSubscription.mockReturnValue(new Promise(() => {}))
+    const { container } = render(<SetupDonePage />)
+    expect(container.innerHTML).toBe('')
+  })
+})
+
+// R145, R146 and the reload: the confirmed sheet comes back with a reload, the dashboard rises from under it, and a
+// confirmed payment records the plan step once the server publishes it.
+describe('SetupDonePage with the setup flow beta: the reload, the rise, the plan step', () => {
+  const ACTIVE = { subscription_status: 'active', plan_id: 'business', billing_interval: 'year', event_limit: 100000, pageview_limit: 100000, next_charge_on: '2027-12-07' }
+  beforeEach(() => {
+    beta = true
+  })
+
+  it('keeps ?from=paid in the address once the payment is confirmed (without the beta, nothing, as today)', async () => {
+    setSearch('?from=checkout&interval=year&limit=100000&plan=business')
+    getSubscription.mockResolvedValue(ACTIVE)
+    const { unmount } = render(<SetupDonePage />)
+    await screen.findByText('Northwind Studio is on Business')
+    expect(window.location.search).toBe('?from=paid')
+    unmount()
+    beta = false
+    setSearch('?from=checkout')
+    render(<SetupDonePage />)
+    await screen.findByText(SETUP_COPY.done.heading)
+    expect(window.location.search).toBe('')
+  })
+
+  it('a reload of the confirmed payment shows the confirmed sheet again, read once and counted never', async () => {
+    setSearch('?from=paid')
+    mockSite = { id: 'site_1', domain: 'example.com', install_status: 'active' }
+    getSubscription.mockResolvedValue(ACTIVE)
+    render(<SetupDonePage />)
+    expect(await screen.findByText('Northwind Studio is on Business')).toBeTruthy()
+    expect(screen.getByText('Payment confirmed')).toBeTruthy()
+    expect(getSubscription).toHaveBeenCalledTimes(1)
+    expect(trackPlanPurchased).not.toHaveBeenCalled()
+    expect(trackWelcomeCompleted).not.toHaveBeenCalled()
+    expect(screen.queryByText(SETUP_COPY.done.heading)).toBeNull()
+    expect(confettiMounts).not.toHaveBeenCalled()
+  })
+
+  it('a reload whose subscription is no longer active is the owner\'s last page, as without a checkout', async () => {
+    setSearch('?from=paid')
+    getSubscription.mockResolvedValue({ subscription_status: 'canceled' })
+    render(<SetupDonePage />)
+    expect(await screen.findByText(SETUP_COPY.done.heading)).toBeTruthy()
+  })
+
+  it('without the beta, a ?from=paid address is today\'s page and asks nothing', () => {
+    beta = false
+    setSearch('?from=paid')
+    render(<SetupDonePage />)
+    expect(screen.getByText(SETUP_COPY.done.heading)).toBeTruthy()
+    expect(getSubscription).not.toHaveBeenCalled()
+  })
+
+  it('the dashboard waits under the confirmed sheet and rises on "Open the dashboard" (R145)', async () => {
+    setSearch('?from=checkout')
+    mockSite = { id: 'site_1', domain: 'example.com', install_status: 'active' }
+    getSubscription.mockResolvedValue(ACTIVE)
+    const { container } = render(<SetupDonePage />)
+    const open = await screen.findByRole('button', { name: 'Open the dashboard' })
+    const peek = container.querySelector('.ob-peek') as HTMLElement
+    expect(peek).toBeTruthy()
+    await waitFor(() => expect(peek.getAttribute('data-peek')).toBe('up'))
+    fireEvent.click(open)
+    // jsdom has no view transitions: the rise is a plain move, to the site's dashboard.
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/sites/site_1'))
+  })
+
+  it('nothing waits under the sheet when the next step is not the dashboard', async () => {
+    setSearch('?from=checkout')
+    mockSite = { id: 'site_1', domain: 'example.com', install_status: 'never_installed', first_event_at: null }
+    getSubscription.mockResolvedValue(ACTIVE)
+    const { container } = render(<SetupDonePage />)
+    await screen.findByRole('button', { name: 'Back to the setup' })
+    expect(container.querySelector('.ob-peek')).toBeNull()
+  })
+
+  it('a confirmed payment records the plan step once the server publishes the fact (R146), and never before', async () => {
+    setSearch('?from=checkout')
+    getSubscription.mockResolvedValue(ACTIVE)
+    const { unmount } = render(<SetupDonePage />)
+    await screen.findByText('Northwind Studio is on Business')
+    expect(completeSetup).not.toHaveBeenCalled()
+    unmount()
+    meTeam = { id: 'org_1', setup_completed_at: null }
+    setSearch('?from=checkout')
+    // A fresh cache: /me is read once and kept for minutes, as in the app.
+    render(<SWRConfig value={{ provider: () => new Map() }}><SetupDonePage /></SWRConfig>)
+    await screen.findByText('Northwind Studio is on Business')
+    await waitFor(() => expect(completeSetup).toHaveBeenCalledWith('org_1'))
+    expect(completeSetup).toHaveBeenCalledTimes(1)
   })
 })

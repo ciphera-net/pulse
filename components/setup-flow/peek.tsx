@@ -1,11 +1,12 @@
 'use client'
 
 // The empty dashboard at the foot of the setup screen (R55): out of sight under the window until the first visit, then
-// it comes up at the foot, as the question screen shows it. "Open the dashboard" raises it into the person's real
-// dashboard (lib/dashboard-rise.ts), which starts from where this frame stands: the frame has the window's shape, so
-// the dashboard's picture grows from it without stretching. It is a picture, never a control: the sheet's button is
-// the one way on. From `lg` up only: below, the setup screen stacks and nothing waits at its foot, so the dashboard
-// opens with a plain move.
+// it comes up at the foot, as the question screen shows it. The person's real dashboard rises from it
+// (lib/dashboard-rise.ts), which starts from where this frame stands: the frame has the window's shape, so the
+// dashboard's picture grows from it without stretching. Since the plan step came between the two (R130, R145) it also
+// waits under the plan sheet and the payment's return, and rises from there. It is a picture, never a control: the
+// sheet's button is the one way on. From `lg` up only: below, the screens stack and nothing waits at their foot, so
+// the dashboard opens with a plain move.
 import { useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { RISE_MS } from '@/lib/dashboard-rise'
 import { DASHBOARD_SKELETON, SETTLE } from './scene'

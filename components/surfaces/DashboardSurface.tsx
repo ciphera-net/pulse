@@ -355,7 +355,15 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // The setup inside the dashboard (R42): before a site's first visit, for a member of a team with the setup flow's
   // beta, the setup stands where the page would be. The setup module owns that beta and its rule; this page asks no
   // flag itself (no-beta.test.ts).
-  const setup = useDashboardSetup({ member: caps.member, neverVisited, hasSite: !!siteRecord })
+  const installStatus = installLive?.install_status ?? siteRecord?.install_status
+  const setup = useDashboardSetup({
+    member: caps.member,
+    neverVisited,
+    hasSite: !!siteRecord,
+    siteId: siteRecord?.id,
+    // The plan step comes after the site's first visit (R146): the install status, known and past "never installed".
+    firstVisit: installStatus !== undefined && installStatus !== 'never_installed',
+  })
   const filtered = filters.length > 0
   const clearFilters = caps.filters ? handleClearFilters : undefined
   const canWiden = period !== 'all'

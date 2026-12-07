@@ -16,10 +16,24 @@ import PaymentForm from '@/components/checkout/PaymentForm'
 import { trackPlanPicked } from '@/lib/welcomeAnalytics'
 import { Button, Switcher, toast } from '@ciphera-net/facet'
 import { TIMING } from '@/lib/motion'
+import { useSettledFeature } from '@/lib/features'
+import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { PlanSheetPage } from '@/components/setup-flow/PlanSheet'
 
 const DEFAULT_LIMIT = TRAFFIC_TIERS[0].value
 
+/**
+ * With the setup flow's beta, the plan step is the sheet (R129 to R131, P1: components/setup-flow/PlanSheet.tsx), for
+ * the end of the setup, a plan brought from the pricing page and Settings → Privacy's link alike. Without it, today's
+ * page. Nothing is drawn until the beta is known (the setup layout shows its loading screen meanwhile).
+ */
 export default function SetupPlanPage() {
+  const beta = useSettledFeature(SETUP_FLOW_FLAG)
+  if (beta === null) return null
+  return beta ? <PlanSheetPage /> : <TodaySetupPlanPage />
+}
+
+function TodaySetupPlanPage() {
   const router = useRouter()
   const { pendingPlan, completeStep } = useSetup()
   const { data: subscription } = useSubscription()

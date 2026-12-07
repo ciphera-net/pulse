@@ -29,15 +29,27 @@ vi.mock('@/lib/swr/sites', () => ({ useSites: () => ({ isLoading: sitesLoading }
 let flag: boolean | null = true
 vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? flag : false) }))
 let canEdit = true
-vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'sites.edit' ? canEdit : false) }))
+// The permission answer is stood in for; the plan step's gate is the real useIsOwner, on the role below (R146), so a
+// test can hand `billing.manage` to an admin, as the server's role answer could, and see the step stay the owner's.
+let canBilling = true
+vi.mock('@/lib/auth/permissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/permissions')>()),
+  useCan: (p: string) => (p === 'sites.edit' ? canEdit : p === 'billing.manage' ? canBilling : false),
+}))
 
 let status: { install_status: string } = { install_status: 'never_installed' }
 const statusMutate = vi.fn()
 const previewMutate = vi.fn()
+// The team's plan: unknown (still on its way) until a test says otherwise.
+let subscription: { subscription_status: string } | undefined
 vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: status, mutate: statusMutate }),
   usePagePreview: () => ({ data: null, mutate: previewMutate }),
+  useSubscription: () => ({ data: subscription }),
 }))
+// /me as the server answers it today: no `setup_completed_at` yet (the plan step's own fact is not published).
+let meTeam: Record<string, unknown> = { id: 'o1', features: ['setup-flow'] }
+vi.mock('@/lib/api/me', () => ({ getMe: () => Promise.resolve({ user_id: 'u1', teams: [meTeam], default_team_id: 'o1' }) }))
 vi.mock('@/lib/swr/install-check', () => ({ useInstallCheck: () => ({ check: undefined }) }))
 
 const detectFramework = vi.fn()
@@ -60,9 +72,10 @@ vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeCompleted: (a: boolean) => tracked.completed(a),
   trackWelcomeSetupLinkEmailed: () => tracked.emailed(),
 }))
-vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1' } }) }))
+let role = 'owner'
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role } }) }))
 const completeOnboarding = vi.fn()
-vi.mock('@/lib/api/organization', () => ({ completeOnboarding: (...a: unknown[]) => completeOnboarding(...a) }))
+vi.mock('@/lib/api/organization', () => ({ completeOnboarding: (...a: unknown[]) => completeOnboarding(...a), completeSetup: vi.fn() }))
 vi.mock('@ciphera-net/facet', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // The two screens keep what they were given.
@@ -94,6 +107,10 @@ beforeEach(() => {
   sitesLoading = false
   flag = true
   canEdit = true
+  canBilling = true
+  role = 'owner'
+  subscription = undefined
+  meTeam = { id: 'o1', features: ['setup-flow'] }
   status = { install_status: 'never_installed' }
   question = null
   setupScreen = null
@@ -171,25 +188,70 @@ describe('SetupFlowPage', () => {
     act(() => setupScreen.leave())
     expect(tracked.continued).toHaveBeenCalledWith(true)
   })
-  it('opens the dashboard at the first visit (R55): the setup is finished as /setup/done finishes it, and the site\'s dashboard is next', async () => {
+  it('opens the plan step at the first visit (R130, R146), which leads back to this site and finishes the setup there', async () => {
     status = { install_status: 'active' }
     search = new URLSearchParams('route=self')
     draw()
     await waitFor(() => expect(setupScreen.flow.live).toBe(true))
-    // The dashboard's code is fetched as soon as the first visit is in.
-    expect(prefetch).toHaveBeenCalledWith('/sites/s1')
+    // The plan sheet's code is fetched as soon as the first visit is in.
+    expect(prefetch).toHaveBeenCalledWith('/setup/plan')
+    expect(setupScreen.openLabel).toBe('Open the dashboard')
     expect(setupScreen.peekRef).toBeTruthy()
     await act(async () => setupScreen.open())
     expect(tracked.continued).toHaveBeenCalledWith(true)
     expect(completeStep).toHaveBeenCalledWith('install')
+    // The setup's own answer (`route`) stays behind; the sheet learns the site whose dashboard comes next.
+    expect(push).toHaveBeenCalledWith('/setup/plan?site=s1')
+    // The sheet finishes the setup (Personal) or the payment's return does (Business): nothing is counted here yet.
+    expect(completeStep).not.toHaveBeenCalledWith('done')
+    expect(tracked.completed).not.toHaveBeenCalled()
+    expect(completeOnboarding).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalledWith('/sites/s1')
+  })
+  it('with a plan picked before sign-up, the open button opens the same sheet with that plan', async () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    status = { install_status: 'active' }
+    search = new URLSearchParams('plan=business&interval=year&limit=100000&route=self')
+    draw()
+    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
+    await act(async () => setupScreen.open())
+    expect(push).toHaveBeenCalledWith('/setup/plan?plan=business&interval=year&limit=100000&site=s1')
+    expect(completeStep).not.toHaveBeenCalledWith('done')
+    expect(tracked.completed).not.toHaveBeenCalled()
+  })
+  const risesStraight = async () => {
+    status = { install_status: 'active' }
+    search = new URLSearchParams('route=self')
+    draw()
+    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
+    await waitFor(() => expect(prefetch).toHaveBeenCalledWith('/sites/s1'))
+    await act(async () => setupScreen.open())
+    // No plan step left: the setup ends here as /setup/done ends it, and the dashboard rises (a plain move in jsdom).
     expect(completeStep).toHaveBeenCalledWith('done')
     expect(tracked.completed).toHaveBeenCalledWith(true)
     expect(completeOnboarding).toHaveBeenCalledWith('o1')
-    // jsdom has no view transitions: the rise is a plain move, straight to the dashboard, never to /setup/done.
     expect(push).toHaveBeenCalledWith('/sites/s1')
-    expect(push).not.toHaveBeenCalledWith('/setup/done')
+    expect(push).not.toHaveBeenCalledWith(expect.stringMatching(/^\/setup\/plan/))
+  }
+  it('an admin never meets the plan step, even with billing.manage: the dashboard rises at once (R146)', async () => {
+    role = 'admin'
+    await risesStraight()
   })
-  it('a failed onboarding write does not stop the move: the site\'s creation wrote it already', async () => {
+  it('a member never meets the plan step: the dashboard rises at once (R146)', async () => {
+    role = 'member'
+    canBilling = false
+    await risesStraight()
+  })
+  it('a team that pays already has chosen: the dashboard rises at once', async () => {
+    subscription = { subscription_status: 'active' }
+    await risesStraight()
+  })
+  it('a team whose server says the plan step was passed: the dashboard rises at once', async () => {
+    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: '2026-12-07T09:00:00Z' }
+    await risesStraight()
+  })
+  it('a failed onboarding write does not stop the rise: the site\'s creation wrote it already', async () => {
+    role = 'admin'
     completeOnboarding.mockRejectedValue(new Error('403'))
     status = { install_status: 'active' }
     search = new URLSearchParams('route=self')
@@ -197,18 +259,6 @@ describe('SetupFlowPage', () => {
     await waitFor(() => expect(setupScreen.flow.live).toBe(true))
     await act(async () => setupScreen.open())
     expect(push).toHaveBeenCalledWith('/sites/s1')
-  })
-  it('with a plan picked before sign-up, the open button leaves for the checkout and nothing rises', async () => {
-    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
-    status = { install_status: 'active' }
-    search = new URLSearchParams('plan=business&interval=year&limit=100000&route=self')
-    draw()
-    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
-    expect(prefetch).not.toHaveBeenCalled()
-    await act(async () => setupScreen.open())
-    expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/setup\/plan\?.*plan=business/))
-    expect(completeStep).not.toHaveBeenCalledWith('done')
-    expect(tracked.completed).not.toHaveBeenCalled()
   })
   it('does not ask a person who may not edit the site to verify it', async () => {
     canEdit = false
