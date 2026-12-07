@@ -1,7 +1,14 @@
 import type { NextConfig } from 'next'
 import { writeFileSync } from 'fs'
 import withPWAInit from "@ducanh2912/next-pwa"
-import { buildEdition, communityReplacements, CommunityReplacementPlugin, PACKAGE_STAND_INS, REFUSED_PACKAGES } from './scripts/community-edition.mjs'
+import {
+  buildEdition,
+  communityCacheVersion,
+  communityReplacements,
+  CommunityReplacementPlugin,
+  PACKAGE_STAND_INS,
+  REFUSED_PACKAGES,
+} from './scripts/community-edition.mjs'
 
 // * The edition this build is for (Community Edition plan, §19): `PULSE_EDITION=community` makes the community
 // * build, in which a file under community/ replaces the file at the same path (scripts/community-edition.mjs).
@@ -271,11 +278,19 @@ const nextConfig: NextConfig = {
       // * 🔴 ITS OWN WEBPACK CACHE. The persistent cache keys a resolved module by its request, not by this build's
       // * aliases, so a Cloud build after a community build in the same checkout reused the community stand-ins
       // * (measured 07-12-2026: the Cloud login chunk held the stand-in). CI builds start clean; a laptop does not.
+      // * The Cloud-only packages are refused outright: any import of one fails the build, with the importer named
+      // * (every importer has a replacement since 07-12-2026; .woodpecker/community.yml checks the output too).
+      const refuse = REFUSED_PACKAGES
       if (config.cache && typeof config.cache === 'object') {
-        config.cache = { ...config.cache, name: `${(config.cache as { name?: string }).name ?? 'webpack'}-community` }
+        const cache = config.cache as { name?: string; version?: string }
+        config.cache = {
+          ...config.cache,
+          name: `${cache.name ?? 'webpack'}-community`,
+          // * And a fresh cache whenever the replacement table or the refusals change: the cache is invalidated by
+          // * config files only, and a new file under community/ is not one (scripts/community-edition.mjs).
+          version: `${cache.version ?? ''}|ce-${communityCacheVersion(process.cwd(), COMMUNITY_REPLACEMENTS, refuse)}`,
+        }
       }
-      // * PULSE_CE_STRICT=1 refuses the Cloud-only packages outright (the default once every importer is replaced).
-      const refuse = process.env.PULSE_CE_STRICT === '1' ? REFUSED_PACKAGES : []
       config.plugins = [...(config.plugins || []), new CommunityReplacementPlugin(COMMUNITY_REPLACEMENTS, refuse)]
       config.resolve = config.resolve || {}
       config.resolve.alias = {

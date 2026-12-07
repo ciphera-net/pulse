@@ -20,6 +20,7 @@ import { useTwoFactor } from './useTwoFactor'
 import { usePasskeyEnrolDialog, isPasskeyEnrolCancelled } from './PasskeyEnrolDialog'
 import { useRecoveryEnrolDialog, isRecoveryEnrolCancelled } from './RecoveryEnrolDialog'
 import { LoadingRows } from './parts'
+import { ACCOUNT_WORDS } from './account-words'
 
 /**
  * Account (settings overhaul P10, drawn in round 10): what is yours alone, the same in every team. Profile, Display,
@@ -99,7 +100,7 @@ export default function AccountPage() {
       <SignInSection twoFactor={twoFactor} onAddPasskey={addPasskey} />
       <RecoverySection twoFactor={twoFactor} onEnrol={enrolRecovery} />
       <DevicesSection />
-      <ActivitySection />
+      {ACCOUNT_WORDS.securityActivity && <ActivitySection />}
       <DeleteAccountSection />
       {twoFactor.dialogs}
       {passkeyModal}
@@ -117,7 +118,12 @@ export default function AccountPage() {
 function useRecoveryPrompt() {
   const [dismissedHere, setDismissedHere] = useState(false)
   const { recoveryPromptDismissed, stamp } = usePreferences()
-  const { data: status } = useSWR<{ enrolled: boolean }>(RECOVERY_STATUS_KEY, getRecoveryStatus, RECOVERY_STATUS_OPTIONS)
+  // A server with no recovery phrase (the Community Edition) has nothing to prompt for, so it asks nothing.
+  const { data: status } = useSWR<{ enrolled: boolean }>(
+    ACCOUNT_WORDS.recoveryPhrase ? RECOVERY_STATUS_KEY : null,
+    getRecoveryStatus,
+    RECOVERY_STATUS_OPTIONS,
+  )
 
   const dismiss = useCallback(() => {
     // Closes on the click; a failed write is reported by stamp() and means it returns next session.

@@ -7,6 +7,7 @@ import { Prohibit, ShieldCheck } from '@phosphor-icons/react'
 import { useAuth } from '@/lib/auth/context'
 import { listPasskeys, deletePasskey, renamePasskey, type PasskeyCredential } from '@/lib/api/webauthn'
 import { changePassword } from '@/lib/auth/change-password'
+import { ACCOUNT_WORDS } from './account-words'
 import { performSessionOpaqueReauth } from '@/lib/auth/tessera/opaque-reauth'
 import { usePendingKeys, whilePending } from '@/lib/hold/pending'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
@@ -31,7 +32,7 @@ export default function SignInSection({ twoFactor, onAddPasskey }: {
   return (
     <KitSection
       title="Sign-in and security"
-      description="Your password never leaves your browser. Ciphera checks it with OPAQUE, so its servers never see it."
+      description={ACCOUNT_WORDS.signInLine}
       icon={<ShieldCheck />}
     >
       <KitRows>
@@ -123,7 +124,7 @@ function PasswordRow() {
           <PasswordInput label="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
           <PasswordInput label="New password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required />
           <PasswordInput label="Confirm new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
-          <p className="text-xs text-muted-foreground">At least 12 characters. Your recovery phrase and passkey keep working.</p>
+          <p className="text-xs text-muted-foreground">{ACCOUNT_WORDS.passwordHint}</p>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={close} disabled={busy}>Cancel</Button>
@@ -248,10 +249,7 @@ function PasskeyRow({ onAdd }: { onAdd: () => Promise<void> }) {
           <KitStatus tone={broken ? 'broken' : 'live'}>{pkName(pk)}</KitStatus>
           {` · Added ${dayLabel(pk.createdAt, zone)}${broken ? '. It no longer works: remove it and add it again.' : ''}`}
         </span>
-        <span className="mt-0.5 block">
-          Sign in with your fingerprint, face or device PIN instead of your password and two-factor code. It also unlocks
-          your encrypted profile.
-        </span>
+        <span className="mt-0.5 block">{ACCOUNT_WORDS.passkeyCaption}</span>
       </>
     )
     control = (
@@ -264,7 +262,7 @@ function PasskeyRow({ onAdd }: { onAdd: () => Promise<void> }) {
     caption = (
       <>
         <KitStatus tone="off">No passkey yet</KitStatus>
-        {' · You can add one. It asks for your email and password once.'}
+        {ACCOUNT_WORDS.passkeyNone}
       </>
     )
     control = (

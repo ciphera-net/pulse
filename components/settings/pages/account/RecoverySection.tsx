@@ -7,6 +7,7 @@ import { Lifebuoy } from '@phosphor-icons/react'
 import { getRecoveryStatus } from '@/lib/api/recovery'
 import { KitRow, KitRows, KitSection, KitStatus } from '@/components/settings/kit/Kit'
 import type { TwoFactor } from './useTwoFactor'
+import { ACCOUNT_WORDS } from './account-words'
 
 /** The SWR key the recovery prompt reads too, so one request answers both and a new phrase updates both. */
 export const RECOVERY_STATUS_KEY = 'recovery-status'
@@ -14,7 +15,8 @@ export const RECOVERY_STATUS_OPTIONS = { revalidateOnFocus: false, dedupingInter
 
 /**
  * Recovery (R3): the recovery phrase (a forgotten password) and the two-factor recovery codes (a lost authenticator
- * app), together.
+ * app), together. A server with no recovery phrase (the Community Edition) shows the codes alone and asks nothing
+ * about a phrase.
  *
  * 🔑 The phrase's state is nullable and shown as its own state while unknown, never defaulted: "Not set up" while the
  * answer is in flight would invite somebody who is set up to make a new phrase, which replaces the one they wrote down.
@@ -24,7 +26,11 @@ export default function RecoverySection({ twoFactor, onEnrol }: {
   /** Opens the phrase dialog; resolves once the phrase is confirmed or on a cancel, rejects on a failure it showed. */
   onEnrol: (options: { replacing: boolean }) => Promise<void>
 }) {
-  const { data, error, mutate } = useSWR<{ enrolled: boolean }>(RECOVERY_STATUS_KEY, getRecoveryStatus, RECOVERY_STATUS_OPTIONS)
+  const { data, error, mutate } = useSWR<{ enrolled: boolean }>(
+    ACCOUNT_WORDS.recoveryPhrase ? RECOVERY_STATUS_KEY : null,
+    getRecoveryStatus,
+    RECOVERY_STATUS_OPTIONS,
+  )
   const [busy, setBusy] = useState(false)
   const enrolled = data ? data.enrolled : null
   const failed = enrolled === null && !!error
@@ -58,19 +64,21 @@ export default function RecoverySection({ twoFactor, onEnrol }: {
       title="Recovery"
       description={failed
         ? "Couldn't check your recovery phrase. Reload the page to try again."
-        : 'Ways back in if you forget your password or lose your authenticator app.'}
+        : ACCOUNT_WORDS.recoveryLine}
       icon={<Lifebuoy />}
     >
       <KitRows>
-        <KitRow
-          label="Recovery phrase"
-          caption={phraseCaption}
-          control={
-            <Button variant="outline" size="sm" onClick={() => void run()} disabled={busy || enrolled === null}>
-              {busy ? 'Working…' : enrolled ? 'Replace phrase' : 'Set up phrase'}
-            </Button>
-          }
-        />
+        {ACCOUNT_WORDS.recoveryPhrase && (
+          <KitRow
+            label="Recovery phrase"
+            caption={phraseCaption}
+            control={
+              <Button variant="outline" size="sm" onClick={() => void run()} disabled={busy || enrolled === null}>
+                {busy ? 'Working…' : enrolled ? 'Replace phrase' : 'Set up phrase'}
+              </Button>
+            }
+          />
+        )}
         <KitRow
           label="Recovery codes"
           caption={twoFactor.enabled

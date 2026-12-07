@@ -32,12 +32,27 @@ steps:
       - export NODE_AUTH_TOKEN="$NPM_READ_TOKEN"
       - npm ci
       - npm run build:community
-      # The proof that the swap happened, from the built output: the community env module (the only reader of
-      # PULSE_API_INTERNAL_URL) is in the server build, and Cloud's env module (t3-env's error text) is in no bundle.
-      # Without these lines a build whose replacements silently stopped would still be green.
+      # The proof that the swap happened, from the built output. 🔴 Every "must be absent" check is an `if … then exit 1`,
+      # never a line starting with `!`: Woodpecker runs these commands under `set -e`, which ignores a failure inverted
+      # by `!` (measured 07-12-2026 in this image's sh), so such a line enforces nothing unless it happens to be last.
+      #
+      # The community env module (the only reader of PULSE_API_INTERNAL_URL) is in the server build, and Cloud's env
+      # module (t3-env's error text) is in no bundle. Without these lines a build whose replacements silently stopped
+      # would still be green.
       - grep -rq PULSE_API_INTERNAL_URL .next/server
-      - "! grep -rq 'Invalid environment variables' .next/static .next/server"
+      - "if grep -rq 'Invalid environment variables' .next/static .next/server; then echo 'Cloud env module in the community build' >&2; exit 1; fi"
       # A replaced client component used by a server layout: the community team-names provider is in the build
       # (its SWR key), and Cloud's sealing code (a literal only lib/team-names/reconcile.ts holds) is not.
       - grep -rq ce-team-people .next/static
-      - "! grep -rq team_names/open_failed .next/static .next/server"
+      - "if grep -rq team_names/open_failed .next/static .next/server; then echo 'Cloud team-names sealing in the community build' >&2; exit 1; fi"
+      # The Cloud-only packages (@ciphera-net/auth, @ciphera-net/tessera) are refused at resolution
+      # (scripts/community-edition.mjs), and the output shows it: a literal each package holds, and tessera's
+      # WebAssembly. Each is first found in the package itself (the control: a literal the package renamed would make
+      # its absence prove nothing), then in no bundle. Measured 07-12-2026 on one tree: the Cloud build holds all three
+      # (3, 2 and 2 files, and tessera_bg.wasm), the community build none.
+      - "grep -rqF 'vault-proof: a purpose is three ASCII bytes' node_modules/@ciphera-net/auth/dist"
+      - "if grep -rqF 'vault-proof: a purpose is three ASCII bytes' .next/static .next/server; then echo '@ciphera-net/auth in the community build' >&2; exit 1; fi"
+      - "grep -rqF 'vault-bridge: the frame failed to load' node_modules/@ciphera-net/auth/dist"
+      - "if grep -rqF 'vault-bridge: the frame failed to load' .next/static .next/server; then echo '@ciphera-net/auth vault bridge in the community build' >&2; exit 1; fi"
+      - find node_modules/@ciphera-net/tessera -name tessera_bg.wasm | grep -q .
+      - "if find .next -name '*.wasm' | grep -q .; then echo '@ciphera-net/tessera WebAssembly in the community build' >&2; exit 1; fi"

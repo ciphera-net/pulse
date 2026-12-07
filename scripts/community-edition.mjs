@@ -9,6 +9,7 @@
  * The community build runs on webpack only (`npm run dev:community`, `npm run build:community`): Turbopack would load
  * the Cloud files without a word, so next.config.ts refuses to start it in the community edition.
  */
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
@@ -16,7 +17,8 @@ export const EDITIONS = ['cloud', 'community']
 
 /**
  * The Cloud-only packages and the community build's stand-ins for them. A package with a stand-in is loaded as that
- * file; the others are refused (CommunityReplacementPlugin's `refuse`) once every importer has a replacement.
+ * file; the others are refused (CommunityReplacementPlugin's `refuse`): an import of one fails the community build,
+ * with the importer named (every importer has had a replacement since 07-12-2026).
  */
 export const PACKAGE_STAND_INS = { '@ciphera-net/pulse-oauth': 'lib/ce/shims/pulse-oauth.ts' }
 export const REFUSED_PACKAGES = ['@ciphera-net/auth', '@ciphera-net/tessera']
@@ -58,6 +60,24 @@ export function communityReplacements(root) {
   }
   walk(base)
   return out
+}
+
+/**
+ * A short fingerprint of what the community build resolves differently: every replacement (by path, relative to
+ * `root`), the package stand-ins and the refused packages. next.config.ts adds it to the community webpack cache's
+ * version.
+ *
+ * 🔴 Webpack's persistent cache remembers how each import resolved and is invalidated by changes to the build's
+ * config FILES, never by a new file under community/: the alias table is computed by listing a folder. Measured
+ * 07-12-2026: after three replacements were added, a community build still loaded Cloud's copies from the cache next
+ * to the new ones. With the fingerprint in the cache version, a changed table starts a fresh cache.
+ */
+export function communityCacheVersion(root, replacements, refused) {
+  const rel = (path) => relative(root, path).split(sep).join('/')
+  const table = [...replacements].map(([original, replacement]) => `${rel(original)}=${rel(replacement)}`).sort()
+  const stand = Object.entries(PACKAGE_STAND_INS).map(([name, file]) => `${name}=${file}`).sort()
+  const body = JSON.stringify({ table, stand, refused: [...refused].sort() })
+  return createHash('sha256').update(body).digest('hex').slice(0, 12)
 }
 
 /**

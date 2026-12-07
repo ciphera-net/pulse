@@ -11,7 +11,12 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildEdition, communityReplacements, CommunityReplacementPlugin } from '../scripts/community-edition.mjs'
+import {
+  buildEdition,
+  communityCacheVersion,
+  communityReplacements,
+  CommunityReplacementPlugin,
+} from '../scripts/community-edition.mjs'
 
 const ROOT = join(__dirname, '..')
 
@@ -140,5 +145,28 @@ describe('CommunityReplacementPlugin', () => {
     run(none)
     expect(other.createData.resource).toBe('/r/lib/envy.ts')
     expect(none).toEqual({})
+  })
+})
+
+describe('communityCacheVersion', () => {
+  const root = '/repo'
+  const table = (...rels: string[]) => new Map(rels.map((r) => [`${root}/${r}`, `${root}/community/${r}`]))
+
+  it('is stable for the same table and refusals, in any order', () => {
+    const a = communityCacheVersion(root, table('lib/env.ts', 'lib/a.ts'), ['x', 'y'])
+    expect(communityCacheVersion(root, table('lib/a.ts', 'lib/env.ts'), ['y', 'x'])).toBe(a)
+    expect(a).toMatch(/^[0-9a-f]{12}$/)
+  })
+
+  it('changes when a replacement is added or removed', () => {
+    const before = communityCacheVersion(root, table('lib/env.ts'), [])
+    expect(communityCacheVersion(root, table('lib/env.ts', 'lib/auth/tessera/passkey-enrol.ts'), [])).not.toBe(before)
+    expect(communityCacheVersion(root, table(), [])).not.toBe(before)
+  })
+
+  it('changes when the strict refusals change', () => {
+    expect(communityCacheVersion(root, table('lib/env.ts'), ['@ciphera-net/auth'])).not.toBe(
+      communityCacheVersion(root, table('lib/env.ts'), []),
+    )
   })
 })
