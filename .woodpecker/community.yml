@@ -31,6 +31,10 @@ steps:
     commands:
       - export NODE_AUTH_TOKEN="$NPM_READ_TOKEN"
       - npm ci
+      # The CE's own tree type-checked (scripts/community-typecheck.mjs): every community/ file in place of the file it
+      # replaces, so a replacement whose exports no longer match Cloud's callers fails here. Plain `type-check` cannot
+      # see that (measured 07-12-2026: a removed export, 0 errors there, 1 here). About 10 s and 0.8 GiB.
+      - npm run type-check:community
       - npm run build:community
       # The proof that the swap happened, from the built output. 🔴 Every "must be absent" check is an `if … then exit 1`,
       # never a line starting with `!`: Woodpecker runs these commands under `set -e`, which ignores a failure inverted

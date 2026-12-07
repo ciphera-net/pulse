@@ -5,10 +5,15 @@
  * empty profile.
  */
 
-/** Never produced here. Declared so the shared Profile section compiles against this file as it does against Cloud's. */
+import type { VaultData } from '@/lib/crypto/vault'
+
+/**
+ * Never produced here. Declared with Cloud's profile type (lib/crypto/vault.ts, which imports nothing) so the shared
+ * Profile section compiles against this file as it does against Cloud's; the key is never stored (vault-store.ts).
+ */
 export interface UnlockedVault {
-  pii: never
-  vaultKey: never
+  pii: VaultData
+  vaultKey: unknown
 }
 
 export async function unlockVaultPII(_opts: { password: string }): Promise<UnlockedVault> {

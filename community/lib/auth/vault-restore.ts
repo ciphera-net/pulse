@@ -7,15 +7,13 @@
  */
 
 import { authFetch } from '@/lib/api/client'
+import type { VaultData } from '@/lib/crypto/vault'
 
-/** The plain profile fields Cloud's vault holds. */
-export interface PlainProfile {
-  email?: string
-  display_name?: string
-}
-
-/** Never reached in the Community Edition (no key is ever stored); refuses plainly if it is. */
-export async function openVaultWithKey(_vaultKey: unknown): Promise<PlainProfile> {
+/**
+ * Never reached in the Community Edition (no key is ever stored); refuses plainly if it is. It answers Cloud's type
+ * (lib/crypto/vault.ts, which imports nothing) so the shared Profile section compiles against this file.
+ */
+export async function openVaultWithKey(_vaultKey: unknown): Promise<VaultData> {
   throw new Error('This server keeps no encrypted vault: the profile carries the name and the email.')
 }
 

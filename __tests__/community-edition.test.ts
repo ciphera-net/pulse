@@ -7,7 +7,8 @@
  *   renamed Cloud file must never leave its replacement unused);
  * - the swap happens on the RESOLVED path, so every way of importing the file is caught, and a `?query` survives.
  */
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,6 +18,7 @@ import {
   communityReplacements,
   CommunityReplacementPlugin,
 } from '../scripts/community-edition.mjs'
+import { rewriteCommunitySpecifiers, writeCommunityTree } from '../scripts/community-tree.mjs'
 
 const ROOT = join(__dirname, '..')
 
@@ -168,5 +170,52 @@ describe('communityCacheVersion', () => {
     expect(communityCacheVersion(root, table('lib/env.ts'), ['@ciphera-net/auth'])).not.toBe(
       communityCacheVersion(root, table('lib/env.ts'), []),
     )
+  })
+})
+
+describe('the Community Edition tree (scripts/community-tree.mjs)', () => {
+  it('rewrites @/community/ specifiers in either quote, and nothing else', () => {
+    const src = [
+      "import { a } from '@/community/lib/x'",
+      'export * from "@/community/lib/y"',
+      "const m = await import('@/community/lib/z')",
+      "import { b } from '@/communityish/lib/w'",
+      "// a comment naming community/lib/x stays",
+    ].join('\n')
+    expect(rewriteCommunitySpecifiers(src)).toBe(
+      [
+        "import { a } from '@/lib/x'",
+        'export * from "@/lib/y"',
+        "const m = await import('@/lib/z')",
+        "import { b } from '@/communityish/lib/w'",
+        "// a comment naming community/lib/x stays",
+      ].join('\n'),
+    )
+  })
+
+  it('puts each community file over the one it replaces and leaves community/ out', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ce-tree-src-'))
+    const out = mkdtempSync(join(tmpdir(), 'ce-tree-out-'))
+    try {
+      const write = (rel: string, body: string) => {
+        mkdirSync(join(root, rel, '..'), { recursive: true })
+        writeFileSync(join(root, rel), body)
+      }
+      write('lib/env.ts', 'cloud env')
+      write('lib/plain.ts', 'shared')
+      write('community/lib/env.ts', "import { x } from '@/community/lib/other'")
+      write('lib/other.ts', 'cloud other')
+      write('community/lib/other.ts', 'ce other')
+      execFileSync('git', ['init', '-q'], { cwd: root })
+      const replaced = writeCommunityTree(root, out)
+      expect(replaced).toEqual(['lib/env.ts', 'lib/other.ts'])
+      expect(readFileSync(join(out, 'lib/env.ts'), 'utf8')).toBe("import { x } from '@/lib/other'")
+      expect(readFileSync(join(out, 'lib/other.ts'), 'utf8')).toBe('ce other')
+      expect(readFileSync(join(out, 'lib/plain.ts'), 'utf8')).toBe('shared')
+      expect(existsSync(join(out, 'community'))).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(out, { recursive: true, force: true })
+    }
   })
 })

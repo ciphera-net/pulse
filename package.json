@@ -18,6 +18,7 @@
     "start": "next start",
     "lint": "eslint .",
     "type-check": "tsc --noEmit",
+    "type-check:community": "node scripts/community-typecheck.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:smoke": "playwright test tests/settings-smoke.spec.ts",
