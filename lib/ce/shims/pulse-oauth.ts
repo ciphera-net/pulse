@@ -7,6 +7,8 @@
  * `isSiteHost` is the package's own rule, copied as it is: edition-neutral code (lib/setup/chosen-site.ts) uses it.
  */
 
+import { peekReturnTarget } from '@/lib/auth/return-target'
+
 /** A bare host name of at least two labels, lowercase, as the package defines it. */
 const SITE_HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 
@@ -38,8 +40,13 @@ export async function initiateOAuthFlow(_opts?: unknown): Promise<void> {
   window.location.href = '/login'
 }
 
-/** A server is joined by invite, so a "sign up" goes to the sign-in page as well. */
+/**
+ * A server is joined by invite. A "sign up" started from an invite's page (which remembers itself as the place to come
+ * back to, app/join/[code]/page.tsx) opens the sign-in page on that invite's own one-step sign-up; any other goes to
+ * the sign-in page.
+ */
 export async function initiateSignupFlow(_opts?: unknown): Promise<void> {
   if (typeof window === 'undefined') return
-  window.location.href = '/login'
+  const code = /^\/join\/([A-Za-z0-9]{12})$/.exec(peekReturnTarget() ?? '')?.[1]
+  window.location.href = code ? `/login?invite=${code}` : '/login'
 }

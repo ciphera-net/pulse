@@ -18,9 +18,16 @@ import { sourceFiles, writeCommunityTree } from './community-tree.mjs'
 const root = process.cwd()
 const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/
 
+// Tests are never built (and the tree's own test names @/community/ as sample text).
+const TEST = /(^|\/)__tests__\/|\.test\.(ts|tsx|js|mjs)$/
+
 // A Cloud file must never name a community file: the Cloud build would load it.
 const leaks = sourceFiles(root).filter(
-  (rel) => !rel.startsWith('community/') && SOURCE.test(rel) && /(['"])@\/community\//.test(readFileSync(join(root, rel), 'utf8')),
+  (rel) =>
+    !rel.startsWith('community/') &&
+    SOURCE.test(rel) &&
+    !TEST.test(rel) &&
+    /(['"])@\/community\//.test(readFileSync(join(root, rel), 'utf8')),
 )
 if (leaks.length) {
   console.error(`These files outside community/ import @/community/…, which the Cloud build would load:\n  ${leaks.join('\n  ')}`)

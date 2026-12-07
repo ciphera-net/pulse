@@ -71,6 +71,24 @@ async function post<T>(path: string, body: unknown): Promise<Outcome<T>> {
   return { ok: true, value: (data ?? {}) as T }
 }
 
+/** Whether the server still needs its first account (a new server opens on the first run). */
+export async function setupRequired(): Promise<Outcome<boolean>> {
+  let res: Response
+  try {
+    res = await fetch('/api/v1/auth/setup/status', { credentials: 'include' })
+  } catch {
+    return { ok: false, error: NETWORK }
+  }
+  const data = (await res.json().catch(() => null)) as { setup_required?: unknown; error?: string; code?: string } | null
+  if (!res.ok || typeof data?.setup_required !== 'boolean') {
+    return {
+      ok: false,
+      error: { code: data?.code ?? 'unknown', message: data?.error || 'Something went wrong. Try again.', status: res.status },
+    }
+  }
+  return { ok: true, value: data.setup_required }
+}
+
 /** Hands a token answer to the dashboard's own session cookies. */
 async function keep(answer: Outcome<Tokens>): Promise<Outcome<{ kind: 'signed_in' }>> {
   if (!answer.ok) return answer
