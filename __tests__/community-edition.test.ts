@@ -77,20 +77,38 @@ describe('communityReplacements, on a made-up tree', () => {
 })
 
 describe('CommunityReplacementPlugin', () => {
-  /** Drives the plugin through webpack's two hooks, as a compilation would. */
-  function afterResolveOf(plugin: CommunityReplacementPlugin) {
-    let afterResolve: ((data: { createData?: { resource?: string } }) => void) | null = null
+  type Hook = (data: Record<string, unknown>) => void
+  /** Drives the plugin through webpack's hooks, as a compilation would: the factory's beforeResolve and afterResolve. */
+  function hooksOf(plugin: CommunityReplacementPlugin) {
+    const tapped: { before: Hook | null; after: Hook | null } = { before: null, after: null }
     plugin.apply({
       hooks: {
         normalModuleFactory: {
           tap: (_: string, onFactory: (factory: unknown) => void) =>
-            onFactory({ hooks: { afterResolve: { tap: (_n: string, cb: typeof afterResolve) => (afterResolve = cb) } } }),
+            onFactory({
+              hooks: {
+                beforeResolve: { tap: (_n: string, cb: Hook) => (tapped.before = cb) },
+                afterResolve: { tap: (_n: string, cb: Hook) => (tapped.after = cb) },
+              },
+            }),
         },
       },
     } as never)
-    if (!afterResolve) throw new Error('the plugin did not tap afterResolve')
-    return afterResolve as (data: { createData?: { resource?: string } }) => void
+    if (!tapped.before || !tapped.after) throw new Error('the plugin did not tap both hooks')
+    return tapped as { before: Hook; after: Hook }
   }
+  const afterResolveOf = (plugin: CommunityReplacementPlugin) => hooksOf(plugin).after as (data: { createData?: { resource?: string } }) => void
+
+  it('refuses a listed package, naming the importer, and lets everything else through', () => {
+    const plugin = new CommunityReplacementPlugin(new Map(), ['@ciphera-net/tessera'])
+    const { before } = hooksOf(plugin)
+    expect(() => before({ request: '@ciphera-net/tessera', contextInfo: { issuer: '/r/lib/auth/x.ts' } })).toThrow(
+      /must not load @ciphera-net\/tessera: \/r\/lib\/auth\/x\.ts imports @ciphera-net\/tessera/,
+    )
+    expect(() => before({ request: '@ciphera-net/tessera/wasm', contextInfo: { issuer: '/r/a.ts' } })).toThrow(/must not load/)
+    expect(() => before({ request: '@ciphera-net/tessera-like', contextInfo: { issuer: '/r/a.ts' } })).not.toThrow()
+    expect(() => before({ request: './local', contextInfo: { issuer: '/r/a.ts' } })).not.toThrow()
+  })
 
   it('swaps a resolved file for its replacement and keeps the query', () => {
     const plugin = new CommunityReplacementPlugin(new Map([['/r/lib/env.ts', '/r/community/lib/env.ts']]))
@@ -102,6 +120,15 @@ describe('CommunityReplacementPlugin', () => {
     expect(plain.createData.resource).toBe('/r/community/lib/env.ts')
     expect(withQuery.createData.resource).toBe('/r/community/lib/env.ts?__next_edge_ssr_entry__')
     expect([...plugin.used]).toEqual(['/r/lib/env.ts'])
+  })
+
+  it('moves resourceResolveData.path with the resource, as Next identifies client components by it', () => {
+    const plugin = new CommunityReplacementPlugin(new Map([['/r/lib/a.tsx', '/r/community/lib/a.tsx']]))
+    const run = afterResolveOf(plugin) as (data: { createData?: { resource?: string; resourceResolveData?: { path?: string } } }) => void
+    const data = { createData: { resource: '/r/lib/a.tsx', resourceResolveData: { path: '/r/lib/a.tsx' } } }
+    run(data)
+    expect(data.createData.resource).toBe('/r/community/lib/a.tsx')
+    expect(data.createData.resourceResolveData.path).toBe('/r/community/lib/a.tsx')
   })
 
   it('leaves every other module alone', () => {

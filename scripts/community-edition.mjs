@@ -62,7 +62,8 @@ export function communityReplacements(root) {
 
 /**
  * Swaps a resolved module for its community replacement. Runs in webpack's `afterResolve`, where `createData.resource`
- * is the absolute path (with any `?query` kept), so `@/lib/env`, `../env` and `./env.ts` are all caught.
+ * is the absolute path (with any `?query` kept), so `@/lib/env`, `../env` and `./env.ts` are all caught. Both the
+ * resource and `resourceResolveData.path` move, because Next identifies client components by the latter.
  */
 export class CommunityReplacementPlugin {
   /**
@@ -96,6 +97,11 @@ export class CommunityReplacementPlugin {
         if (!to) return
         this.used.add(file)
         data.resource = at === -1 ? to : to + data.resource.slice(at)
+        // Next keys a client component by resourceResolveData.path (its React Client Manifest, so the server and the
+        // client agree on a module's id): the path must move too, or a replaced client component used by a server
+        // component is missing from the manifest ("Could not find the module ... in the React Client Manifest").
+        const resolved = data.resourceResolveData
+        if (resolved && resolved.path === file) resolved.path = to
       })
     })
   }

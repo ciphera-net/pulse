@@ -281,6 +281,16 @@ const nextConfig: NextConfig = {
       config.resolve.alias = {
         ...config.resolve.alias,
         ...Object.fromEntries(Object.entries(PACKAGE_STAND_INS).map(([name, file]) => [`${name}$`, `${process.cwd()}/${file}`])),
+        // * The replacements at RESOLUTION time, keyed by the absolute path (with and without its extension, as the
+        // * resolver asks for both): every part of Next then sees the community file from the start. A swap made only
+        // * after resolution left a replaced client component used by a server layout out of the page's server
+        // * chunks (measured 07-12-2026: `/connect` prerender, "i[a] is not a function").
+        ...Object.fromEntries(
+          [...COMMUNITY_REPLACEMENTS].flatMap(([original, replacement]) => [
+            [`${original}$`, replacement],
+            [`${original.replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, '')}$`, replacement],
+          ]),
+        ),
       }
     }
     config.experiments = { ...config.experiments, asyncWebAssembly: true, layers: true }

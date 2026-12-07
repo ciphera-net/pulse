@@ -37,3 +37,7 @@ steps:
       # Without these lines a build whose replacements silently stopped would still be green.
       - grep -rq PULSE_API_INTERNAL_URL .next/server
       - "! grep -rq 'Invalid environment variables' .next/static .next/server"
+      # A replaced client component used by a server layout: the community team-names provider is in the build
+      # (its SWR key), and Cloud's sealing code (a literal only lib/team-names/reconcile.ts holds) is not.
+      - grep -rq ce-team-people .next/static
+      - "! grep -rq team_names/open_failed .next/static .next/server"
