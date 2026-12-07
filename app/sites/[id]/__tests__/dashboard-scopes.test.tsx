@@ -640,7 +640,7 @@ describe('a share link (public, scoped): the share page\'s rules, inside the sur
   it('does not tell a public reader that "your data is intact"', async () => {
     dashboardState = { error: Object.assign(new Error('boom'), { status: 500 }) }
     await mount(shareScope)
-    expect(screen.getByText('Couldn’t load the dashboard')).toBeTruthy()
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
     expect(screen.getByText('The analytics request failed (HTTP 500).')).toBeTruthy()
     expect(screen.getByText('Retry')).toBeTruthy()
     // The toolbar stays, so the reader can choose another window (pulse#893).
@@ -653,7 +653,7 @@ describe('the member keeps the reassurance on a failed load', () => {
     dashboardState = { error: Object.assign(new Error('boom'), { status: 500 }) }
     await mount(memberScope('site-1'))
     expect(
-      screen.getByText('The analytics request failed (HTTP 500). Your data is intact — this is a loading problem, not a data problem.'),
+      screen.getByText('The analytics request failed (HTTP 500). Your data is intact.'),
     ).toBeTruthy()
   })
 })

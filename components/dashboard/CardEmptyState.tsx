@@ -33,7 +33,8 @@ import { cn } from '@/lib/utils'
 // nothing else, with no way into settings (PUL-34). A filter the reader set themselves is the one exception: the
 // demo lets a visitor filter, so it lets them clear it.
 //
-// It is decided HERE, from the ambient scope and facts, so a block added later cannot get it wrong.
+// It is decided HERE, from the ambient scope and facts, so a block added later cannot get it wrong. Before a site's
+// first visit `fresh` comes before `live`: realtime says what the rest of the dashboard says.
 // ---------------------------------------------------------------------------
 
 /** Where the tracking options live. The settings page reads which site from `pulse_active_site`, as the banner's link does. */
@@ -45,6 +46,17 @@ export const EMPTY_FILTER_LINE = 'Change the filter or clear it to see this bloc
 export const EMPTY_FILTER_ACTION = 'Clear filter'
 export const EMPTY_RANGE_LINE = 'Try a longer range.'
 export const EMPTY_OFF_ACTION = 'Open site settings'
+
+/**
+ * Whether a block says "No visitors yet": the site has never had a visit (the dashboard's facts), and the reader is
+ * the team's (a public reader gets a block's heading alone). For a block that draws its own empty state (the heat
+ * map, the conversion block), so it reads the fact as every block here does.
+ */
+export function useNeverVisitedBlock(): boolean {
+  const scope = useOptionalSiteScope()
+  const facts = useEmptyFacts()
+  return facts.neverVisited && !(scope && !canWrite(scope))
+}
 
 /** The heading of a block whose range has none of its kind: "No visits in this range". */
 export const emptyRangeTitle = (kind: string) => `No ${kind} in this range`
@@ -81,14 +93,19 @@ export default function CardEmptyState({ icon, kind, fresh, docs, off, live = fa
   // and under it, an empty block was taller than a block of seven rows.
   const box = cn('h-full py-6', className)
 
+  const reader = Boolean(scope && !canWrite(scope))
+  // A site that has never had a visit is said to be one in realtime too: the never-visited rule runs before the live
+  // one, so pressing the orb does not trade "No visitors yet" for "Nobody on the site" (round of 07-12-2026, section
+  // 3). Realtime then draws the block as it is drawn outside it.
+  const neverVisited = useNeverVisitedBlock()
+
   // "Nobody on the site" is a claim about the whole site, so it is made only on a live count that is known and at
   // zero. Otherwise the block says what it has none of, which is true whoever is on the site, and true while the
   // count has not arrived.
-  if (live) return <EmptyState icon={icon} title={facts.nobodyLive ? REALTIME_EMPTY_LINE : emptyLiveTitle(kind)} className={box} />
+  if (live && !neverVisited) return <EmptyState icon={icon} title={facts.nobodyLive ? REALTIME_EMPTY_LINE : emptyLiveTitle(kind)} className={box} />
 
   const title = emptyRangeTitle(kind)
 
-  const reader = Boolean(scope && !canWrite(scope))
   const filtered = facts.filtered
 
   if (off && !reader) {
@@ -108,7 +125,7 @@ export default function CardEmptyState({ icon, kind, fresh, docs, off, live = fa
     )
   }
 
-  if (facts.neverVisited && !reader) {
+  if (neverVisited) {
     return (
       <EmptyState
         icon={icon}

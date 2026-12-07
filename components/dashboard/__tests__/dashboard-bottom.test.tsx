@@ -6,7 +6,8 @@ import ConversionBlock, { flowLabel } from '@/components/dashboard/bottom/Conver
 import WeekHeat, { heatWeek, sayHeatValue } from '@/components/dashboard/bottom/WeekHeat'
 import { PerformanceTile, SearchTile, UptimeTile } from '@/components/dashboard/bottom/OverviewTiles'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
-import { SiteScopeProvider, SITE_PAGES, type SiteScope } from '@/lib/scope/SiteScope'
+import { EmptyFactsProvider } from '@/lib/dashboard/emptyFacts'
+import { SiteScopeProvider, SITE_PAGES, memberScope, type SiteScope } from '@/lib/scope/SiteScope'
 
 // ---------------------------------------------------------------------------
 // THE BOTTOM OF THE NEW DASHBOARD (owner ruling R35 of 15-11-2026): what converts beside the week, then Search,
@@ -892,5 +893,71 @@ describe('DashboardBottom', () => {
     for (const hook of [h.useGSCStatus, h.useGSCOverview, h.useGSCDailyTotals, h.useUptimeStatus, h.usePerformanceLatest, h.usePerformanceConfig]) {
       expect(hook.mock.calls.flat().some((arg) => typeof arg === 'string' && arg.includes('country'))).toBe(false)
     }
+  })
+})
+
+// ─── Before the site's first visit (round of 07-12-2026, section 3, fault 3) ────────────────────────────────────
+// The heat map and the Journeys tab read the never-visited fact as the other blocks do: "No visitors yet" with their
+// own line, never "This range ..." about a site that has never had a visit. A public reader is never told it.
+
+describe('the heat map and the Journeys tab before the first visit', () => {
+  const NEVER = { filtered: false, neverVisited: true, canWiden: true, nobodyLive: false }
+  const before = (ui: React.ReactElement, scope: SiteScope = memberScope(SITE), neverVisited = true) =>
+    inFrame(<EmptyFactsProvider value={{ ...NEVER, neverVisited }}>{ui}</EmptyFactsProvider>, scope)
+  const emptyRead = () => ({
+    title: document.querySelector('[data-empty-state] h3')?.textContent ?? null,
+    line: document.querySelector('[data-empty-state] p')?.textContent ?? null,
+  })
+  const flowOf = (total: number) => ({ depth: 3, total_sessions: total, columns: [], links: [] })
+  /** The heat map's scale: "Less", its five squares, "More", in one element. */
+  const legend = () => [...document.querySelectorAll('[data-bottom-block="week"] span')].some((el) => el.textContent === 'LessMore')
+  const openJourneys = () => fireEvent.click(screen.getByRole('radio', { name: 'Journeys' }))
+
+  it('the heat map says "No visitors yet" and what it will show, with no time, no sentence about the range and no scale', () => {
+    h.useDailyStats.mockReturnValue(answer([]))
+    before(<WeekHeat siteId={SITE} dateRange={dateRange} />)
+    expect(emptyRead()).toEqual({ title: 'No visitors yet', line: 'The days and hours your visitors come are shown here.' })
+    expect(screen.queryByTestId('week-heat-headline')).toBeNull()
+    expect(document.querySelector('[data-heat-grid]')).toBeNull()
+    expect(screen.queryByText('This range has no visits yet.')).toBeNull()
+    expect(legend()).toBe(false)
+    // The tabs stay, as every block keeps its head.
+    expect(screen.getByRole('radio', { name: 'Pageviews' })).toBeTruthy()
+  })
+
+  it('the heat map keeps its week for a site with visits, and for a public reader', () => {
+    for (const [scope, never] of [[memberScope(SITE), false], [demo, true]] as const) {
+      h.useDailyStats.mockReturnValue(answer([]))
+      const { unmount } = before(<WeekHeat siteId={SITE} dateRange={dateRange} />, scope, never)
+      expect(screen.getByTestId('week-heat-headline').textContent).toBe('—This range has no visits yet.')
+      expect(legend()).toBe(true)
+      expect(document.querySelector('[data-empty-state]')).toBeNull()
+      unmount()
+    }
+  })
+
+  it('the Journeys tab says "No visitors yet" and the Journeys page\'s own line', () => {
+    h.useJourneyFlow.mockReturnValue(answer(flowOf(0)))
+    before(<ConversionBlock siteId={SITE} dateRange={dateRange} />)
+    openJourneys()
+    expect(emptyRead()).toEqual({ title: 'No visitors yet', line: 'Journeys appear here as visitors move through your site.' })
+    expect(screen.getByTestId('conversion-empty').textContent).not.toContain('No journeys in this range')
+  })
+
+  it('the Journeys tab keeps "No journeys in this range" for a site with visits, and for a public reader', () => {
+    for (const [scope, never] of [[memberScope(SITE), false], [demo, true]] as const) {
+      h.useJourneyFlow.mockReturnValue(answer(flowOf(0)))
+      const { unmount } = before(<ConversionBlock siteId={SITE} dateRange={dateRange} />, scope, never)
+      openJourneys()
+      expect(emptyRead()).toEqual({ title: 'No journeys in this range', line: 'A journey needs a visit of two pages or more.' })
+      unmount()
+    }
+  })
+
+  it('the Funnels tab keeps its own words: a funnel can be made before any visit', () => {
+    h.useFunnels.mockReturnValue(answer([]))
+    h.useFunnelListStats.mockReturnValue(answer({}))
+    before(<ConversionBlock siteId={SITE} dateRange={dateRange} />)
+    expect(emptyRead()).toEqual({ title: 'No funnels yet', line: 'A funnel shows how many visitors get from one step to the next.' })
   })
 })

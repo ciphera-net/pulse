@@ -44,8 +44,10 @@ vi.mock('next/link', () => ({
 
 // The beta (banner-install-check) and the install check's API. Off unless a case turns it on, so every case above the
 // flag's own block is the banner exactly as it was.
-const beta = vi.hoisted(() => ({ on: false }))
-vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (beta.on && flag === 'banner-install-check') }))
+const beta = vi.hoisted(() => ({ on: false, setupFlow: false as boolean | null }))
+vi.mock('@/lib/features', () => ({
+  useFeature: (flag: string) => (flag === 'setup-flow' ? beta.setupFlow : beta.on && flag === 'banner-install-check'),
+}))
 const api = vi.hoisted(() => ({ get: vi.fn(), start: vi.fn() }))
 vi.mock('@/lib/api/install-check', () => ({ getInstallCheck: api.get, startInstallCheck: api.start }))
 
@@ -60,6 +62,8 @@ beforeEach(() => {
   canEdit = true
   liveStatus = undefined
   beta.on = false
+  beta.setupFlow = false
+  sessionStorage.clear()
   api.get.mockReset().mockResolvedValue({ status: 'none' })
   api.start.mockReset()
 })
@@ -102,6 +106,40 @@ describe('InstallBanner', () => {
     expect(screen.getByRole('link', { name: 'Troubleshooting guide' }).getAttribute('href')).toBe(
       docsUrl('troubleshooting'),
     )
+  })
+
+  it('"Set up" opens the site\'s own settings, remembering which site', () => {
+    render(<InstallBanner siteId="s1" />)
+    const setUp = screen.getByRole('link', { name: 'Set up →' })
+    expect(setUp.getAttribute('href')).toBe('/settings/site/general')
+    fireEvent.click(setUp)
+    expect(sessionStorage.getItem('pulse_active_site')).toBe('s1')
+  })
+
+  it('with the setup flow\'s beta, "Set up" opens the site\'s dashboard, which is the setup (R156)', () => {
+    beta.setupFlow = true
+    render(<InstallBanner siteId="s1" />)
+    const setUp = screen.getByRole('link', { name: 'Set up →' })
+    expect(setUp.getAttribute('href')).toBe('/sites/s1')
+    fireEvent.click(setUp)
+    // The site is in the address: nothing is remembered for a settings page that is not opened.
+    expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
+  })
+
+  it('keeps "Set up" on settings while the beta is not known yet', () => {
+    beta.setupFlow = null
+    render(<InstallBanner siteId="s1" />)
+    expect(screen.getByRole('link', { name: 'Set up →' }).getAttribute('href')).toBe('/settings/site/general')
+  })
+
+  it('with the beta, a site that went quiet is still sent to check its snippet in settings: that is not "add the script"', () => {
+    beta.setupFlow = true
+    sites = site('stalled')
+    render(<InstallBanner siteId="s1" />)
+    const check = screen.getByRole('link', { name: 'Check the snippet →' })
+    expect(check.getAttribute('href')).toBe('/settings/site/general')
+    fireEvent.click(check)
+    expect(sessionStorage.getItem('pulse_active_site')).toBe('s1')
   })
 
   it('offers no setup link to someone who cannot edit the site', () => {

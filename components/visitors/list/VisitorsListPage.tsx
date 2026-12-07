@@ -82,6 +82,18 @@ const NOBODY: Record<Show, string> = {
   'one-page': 'Every visitor went past their first page in this period.',
 }
 
+/**
+ * "Left after one page" with nobody in it. Its claim that every visitor went past their first page is made only when
+ * the period had visitors (the strip's count, read under the same filter and never the tab): with none, the period
+ * has nobody to say it of. `undefined` while the count is on its way, so neither is said too early; a count that did
+ * not load says only what the empty tab shows. Pure.
+ */
+export function onePageNobodyLine(visitors: number | null | undefined): string | undefined {
+  if (visitors === undefined) return undefined
+  if (visitors === null) return 'No visitor left after their first page in this period.'
+  return visitors > 0 ? NOBODY['one-page'] : 'No visitor in this period.'
+}
+
 /** The words this page keeps in the address. The links out leave them behind. */
 const PAGE_PARAMS = ['filters', 'show', 'col'] as const
 
@@ -251,6 +263,13 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
         {Array.from({ length: 8 }, (_, i) => <SkeletonCard key={i} className="h-9" />)}
       </div>
     )
+  } else if (rows.length === 0 && show === 'one-page' && !summary.data && !summary.error) {
+    // "Left after one page" waits for the period's count before it says why it is empty (onePageNobodyLine).
+    listBody = (
+      <div className="space-y-2" aria-hidden="true" data-visitors-skeleton="">
+        {Array.from({ length: 8 }, (_, i) => <SkeletonCard key={i} className="h-9" />)}
+      </div>
+    )
   } else if (rows.length === 0) {
     listBody = (
       <p className="py-10 text-center text-sm text-neutral-500" data-visitors-nobody={show}>
@@ -262,7 +281,11 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
             </Link>
             .
           </>
-        ) : live && show === 'all' ? REALTIME_EMPTY_LINE : NOBODY[show]}
+        ) : live && show === 'all'
+          ? REALTIME_EMPTY_LINE
+          : show === 'one-page'
+            ? onePageNobodyLine(summary.data ? summary.data.current.visitors : summary.error ? null : undefined)
+            : NOBODY[show]}
       </p>
     )
   } else {

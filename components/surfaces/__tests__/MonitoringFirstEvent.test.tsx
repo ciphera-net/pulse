@@ -17,9 +17,11 @@ vi.mock('@/lib/auth/permissions', () => ({ useCan: (permission: string) => mockU
 
 // The beta, as /me lists it for the active team: true, false, or null while /me has not answered.
 let mockBeta: boolean | null = true
+// The setup flow's beta (R156): off unless a case turns it on.
+let mockSetupFlow: boolean | null = false
 vi.mock('@/lib/features', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/features')>()),
-  useFeature: (flag: string) => (flag === 'monitoring-on-by-default' ? mockBeta : false),
+  useFeature: (flag: string) => (flag === 'monitoring-on-by-default' ? mockBeta : flag === 'setup-flow' ? mockSetupFlow : false),
 }))
 
 let rec: Recorder
@@ -83,6 +85,7 @@ const uptimeSettled = () => waitFor(() => expect(readsOf('/uptime/status').lengt
 
 beforeEach(() => {
   mockBeta = true
+  mockSetupFlow = false
   mockUseCan.mockReset().mockReturnValue(true)
   sent.length = 0
   sessionStorage.clear()
@@ -134,6 +137,35 @@ describe('Uptime before the first event, with the beta', () => {
     await new Promise((r) => setTimeout(r, 400))
     expect(screen.queryByText(UPTIME_TITLE)).toBeNull()
     expect(screen.queryByText('Uptime monitoring is off')).toBeNull()
+  })
+})
+
+describe('with the setup flow\'s beta, the one action opens the site\'s dashboard, which is the setup (R156)', () => {
+  it('on Uptime, and nothing is remembered for a settings page that is not opened', async () => {
+    mockSetupFlow = true
+    renderInScope(<UptimeSurface />, MEMBER)
+    await uptimeSettled()
+    expect(await screen.findByText(UPTIME_TITLE)).toBeInTheDocument()
+    const install = screen.getByRole('link', { name: 'Install the script' })
+    expect(install).toHaveAttribute('href', `/sites/${SITE_ID}`)
+    fireEvent.click(install)
+    expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
+    expect(rec.writes()).toEqual([])
+  })
+
+  it('on Performance', async () => {
+    mockSetupFlow = true
+    renderInScope(<PerformanceSurface />, MEMBER)
+    expect(await screen.findByText(PERF_TITLE)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Install the script' })).toHaveAttribute('href', `/sites/${SITE_ID}`)
+  })
+
+  it('keeps Settings, General while the beta is not known yet', async () => {
+    mockSetupFlow = null
+    renderInScope(<UptimeSurface />, MEMBER)
+    await uptimeSettled()
+    expect(await screen.findByText(UPTIME_TITLE)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Install the script' })).toHaveAttribute('href', '/settings/site/general')
   })
 })
 

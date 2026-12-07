@@ -22,6 +22,9 @@ vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { org_id: 'org1' 
 vi.mock('@/lib/swr/sites', () => ({ useSites: () => ({ sites, isLoading: false }) }))
 vi.mock('@/lib/swr/members', () => ({ useMembers: () => ({ members }) }))
 vi.mock('@/lib/api/client', () => ({ default: vi.fn() }))
+// The setup flow's beta, as /me lists it for the active team (null while /me has not answered).
+let setupFlow: boolean | null = false
+vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'setup-flow' ? setupFlow : false) }))
 
 // SWR is keyed per-resource in the hook; return the right fixture per key.
 // The goal check reads the org-wide /onboarding/status aggregate (WS2.4b) —
@@ -49,6 +52,33 @@ beforeEach(() => {
   members = [{ id: 'u1' }]
   hasGoal = false
   hasInvite = undefined
+  setupFlow = false
+})
+
+describe('the script step\'s destination', () => {
+  it('is the site\'s settings without the setup flow\'s beta, and while the beta is not known yet', () => {
+    for (const answer of [false, null]) {
+      setupFlow = answer
+      const { result } = renderHook(() => useOnboarding())
+      expect(item(result.current, 'script').href).toBe('/settings/site/general')
+    }
+  })
+
+  it('is the first site\'s dashboard with the beta: the setup until the first visit (R156)', () => {
+    setupFlow = true
+    sites = [{ id: 's1', install_status: 'never_installed' }, { id: 's2', install_status: 'never_installed' }]
+    const { result } = renderHook(() => useOnboarding())
+    expect(item(result.current, 'script').href).toBe('/sites/s1')
+    // The other steps keep theirs.
+    expect(item(result.current, 'goal').href).toBe('/settings/site/events')
+  })
+
+  it('has no destination with the beta either while there is no site', () => {
+    setupFlow = true
+    sites = []
+    const { result } = renderHook(() => useOnboarding())
+    expect(item(result.current, 'script').href).toBeUndefined()
+  })
 })
 
 describe('useOnboarding', () => {

@@ -29,6 +29,9 @@ vi.mock('@/lib/swr/dashboard', () => ({
 }))
 vi.mock('@/lib/swr/monitoring-default', () => ({ useStartsAtFirstEvent: (...a: unknown[]) => seams.starts(...a) }))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: (permission: string) => seams.can(permission) }))
+// The setup flow's beta, as /me lists it for the active team (null while /me has not answered).
+const flags = vi.hoisted(() => ({ setupFlow: false as boolean | null }))
+vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'setup-flow' ? flags.setupFlow : false) }))
 
 const { SetupAction } = await import('../setup')
 
@@ -46,6 +49,7 @@ beforeEach(() => {
   seams.site.mockReset()
   seams.starts.mockReset()
   seams.can.mockReset()
+  flags.setupFlow = false
   sessionStorage.clear()
 })
 afterEach(() => cleanup())
@@ -89,6 +93,32 @@ describe('the Uptime and Performance widgets before the first event (beta, optio
     expect(screen.getByText('Uptime monitoring turns on by itself')).toBeInTheDocument()
     expect(screen.getByText('Performance checks are off')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Turn on checks' })).toHaveAttribute('href', '/sites/site-1/performance')
+  })
+})
+
+describe('with the setup flow\'s beta (R156)', () => {
+  it('"Install the script" opens the site\'s dashboard, which is the setup until the first visit, on both widgets', () => {
+    flags.setupFlow = true
+    given()
+    render(<><SetupAction id="uptime" siteId="site-1" /><SetupAction id="performance" siteId="site-1" /></>)
+    const links = screen.getAllByRole('link', { name: 'Install the script' })
+    expect(links).toHaveLength(2)
+    for (const link of links) expect(link).toHaveAttribute('href', '/sites/site-1')
+    // The site is in the address: nothing is remembered for a settings page that is not opened.
+    fireEvent.click(links[0])
+    expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
+  })
+
+  it('keeps Settings, General while the beta is not known yet, and still offers no button to a reader', () => {
+    flags.setupFlow = null
+    given()
+    const first = render(<SetupAction id="uptime" siteId="site-1" />)
+    expect(screen.getByRole('link', { name: 'Install the script' })).toHaveAttribute('href', '/settings/site/general')
+    first.unmount()
+    flags.setupFlow = true
+    given({ canEdit: false })
+    render(<SetupAction id="uptime" siteId="site-1" />)
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })
 

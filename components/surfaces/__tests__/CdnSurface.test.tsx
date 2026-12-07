@@ -113,7 +113,7 @@ describe('CDN surface: a member (unchanged)', () => {
   it('keeps the reassurance on a failed status check', async () => {
     rec = recorder(cdnRoutes({ '/integrations/bunny/status': new Error('down') }))
     renderInScope(<CdnSurface />, MEMBER)
-    expect(await screen.findByText(/Your data is intact — this is a loading problem, not a data problem\./)).toBeInTheDocument()
+    expect(await screen.findByText('The connection status request failed. Your data is intact.')).toBeInTheDocument()
   })
 })
 

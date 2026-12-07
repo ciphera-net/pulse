@@ -6,6 +6,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, CaretRight, Funnel as FunnelIcon, Path, SignIn, Target } from '@phosphor-icons/react'
 import { buttonVariants } from '@ciphera-net/facet'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
+import { EMPTY_FRESH_TITLE, useNeverVisitedBlock } from '@/components/dashboard/CardEmptyState'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SkeletonLine } from '@/components/skeleton/primitives'
@@ -349,6 +350,9 @@ function Loading({ tab, figures = false }: { tab: Tab; figures?: boolean }) {
 
 export default function ConversionBlock({ siteId, dateRange, period, prevRange, filters }: ConversionBlockProps) {
   const scope = useOptionalSiteScope() ?? memberScope(siteId)
+  // Before the site's first visit the Journeys tab says so, as every other block does, never "No journeys in this
+  // range". The Funnels tab keeps its words: a funnel can be made before any visit.
+  const neverVisited = useNeverVisitedBlock()
   const [tab, setTab] = useState<Tab>('funnels')
   const { data: funnels, error: funnelsError, mutate: retryFunnels } = useFunnels(siteId)
   const { data: funnelStats, error: statsError, mutate: retryStats } = useFunnelListStats(siteId, dateRange.start, dateRange.end, filters, period)
@@ -437,7 +441,9 @@ export default function ConversionBlock({ siteId, dateRange, period, prevRange, 
     } else if (!flow) {
       body = <Loading tab="journeys" />
     } else if (flow.total_sessions === 0 || flow.links.length === 0) {
-      empty = { icon: <Path />, title: 'No journeys in this range', line: 'A journey needs a visit of two pages or more.' }
+      empty = neverVisited
+        ? { icon: <Path />, title: EMPTY_FRESH_TITLE, line: 'Journeys appear here as visitors move through your site.' }
+        : { icon: <Path />, title: 'No journeys in this range', line: 'A journey needs a visit of two pages or more.' }
     } else {
       right = <MetricUnitLabel unit="Sessions" />
       body = <MiniFlow flow={flow} href={scopeHref(scope, 'journeys')} />

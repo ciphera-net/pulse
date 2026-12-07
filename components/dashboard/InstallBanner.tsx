@@ -10,6 +10,7 @@ import { useInstallCheck } from '@/lib/swr/install-check'
 import { checkView } from '@/components/settings/pages/general/install-check'
 import { CheckLineRow } from '@/components/settings/pages/general/CheckLineRow'
 import { docsUrl } from '@/lib/docs'
+import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
 
 // ---------------------------------------------------------------------------
 // The dashboard's install-health banner (design round 24-08-2026, B1).
@@ -72,6 +73,8 @@ export default function InstallBanner({ siteId }: { siteId: string }) {
 
   // The check is offered only with the beta on, and only to people who can start it (the POST needs sites.edit).
   const withCheck = useFeature('banner-install-check') === true && canEdit
+  // With the setup flow's beta, "Set up" opens the site's dashboard, which is the setup until the first visit (R156).
+  const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
   const { check, run, starting, checking } = useInstallCheck(siteId, withCheck && shown)
   // The steps open when the check is asked for here, or when one is seen running (started here or on Settings), and
   // stay open after it ends. Set during render, React's pattern for state that follows what a hook reports.
@@ -101,10 +104,11 @@ export default function InstallBanner({ siteId }: { siteId: string }) {
       </div>
     </div>
   )
+  const toSetup = neverInstalled && setupFlow
   const setUp = (
     <Link
-      href="/settings/site/general"
-      onClick={() => sessionStorage.setItem('pulse_active_site', siteId)}
+      href={toSetup ? addScriptHref(siteId) : '/settings/site/general'}
+      onClick={toSetup ? undefined : () => sessionStorage.setItem('pulse_active_site', siteId)}
       className="text-brand-ink transition-colors duration-fast ease-apple hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
     >
       {neverInstalled ? 'Set up →' : 'Check the snippet →'}

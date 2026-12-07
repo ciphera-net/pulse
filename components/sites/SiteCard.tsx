@@ -18,8 +18,10 @@ import { CompactNumber } from '@/components/ui/compact-number'
 import { SkeletonBar } from '@/components/skeletons'
 import { usePagePreview } from '@/lib/swr/dashboard'
 import { useActiveTeam } from '@/lib/hooks/useActiveTeam'
-import { DOCS_ORIGIN } from '@/lib/docs'
+import { docsUrl } from '@/lib/docs'
 import { useCan } from '@/lib/auth/permissions'
+import { useFeature } from '@/lib/features'
+import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
 import { displayDomain } from '@/lib/utils/displayDomain'
 import { pctChange } from '@/lib/utils/pctChange'
 
@@ -53,6 +55,9 @@ export function sevenDayFigures(overview: SiteOverview): { visitors: number; pre
     previous: overview.visitors_prev_7d ?? null,
   }
 }
+
+/** Where "Read the docs" goes: the install guide, as from the dashboard's install banner (one label, one place). */
+const INSTALL_GUIDE = docsUrl('script-installation')
 
 /** The app's pop-up glass (`.glass-panel`: 0.75 over a 40 px blur, saturate 1.5) on the dark ground's colour. */
 const POPUP_GLASS = 'bg-neutral-950/75 backdrop-blur-[40px] backdrop-saturate-150'
@@ -102,6 +107,9 @@ export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
   const figures = overview && !neverInstalled ? sevenDayFigures(overview) : null
   const tint = useFaviconTint(site.domain, inView && preview === null)
   const settingsProps = activeSiteHref(site.id)
+  // "Set it up" with the setup flow's beta: the site's dashboard, which is the setup until the first visit (R156).
+  const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
+  const setUpProps = setupFlow ? { href: addScriptHref(site.id), onClick: (e: React.MouseEvent) => e.stopPropagation() } : settingsProps
 
   return (
     <div
@@ -156,12 +164,12 @@ export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
               <p className="mt-1 text-xs text-neutral-400">Add the tracking script to the site and its visitors show here.</p>
               <div className="relative mt-3 flex items-center justify-center gap-4 text-xs font-medium">
                 {canEditSite && (
-                  <Link {...settingsProps} className="pointer-events-auto text-brand-ink hover:underline">
+                  <Link {...setUpProps} className="pointer-events-auto text-brand-ink hover:underline">
                     Set it up
                   </Link>
                 )}
                 <Link
-                  href={DOCS_ORIGIN}
+                  href={INSTALL_GUIDE}
                   target="_blank"
                   onClick={(e) => e.stopPropagation()}
                   className="pointer-events-auto text-neutral-300 hover:text-white hover:underline"

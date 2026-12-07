@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { CalendarDots } from '@phosphor-icons/react'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
+import CardEmptyState, { useNeverVisitedBlock } from '@/components/dashboard/CardEmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SkeletonLine } from '@/components/skeleton/primitives'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
@@ -223,6 +225,9 @@ export default function WeekHeat({ siteId, dateRange, filters }: WeekHeatProps) 
 
   const shown = over ?? week.best
   const measured = shown !== null && week.max > 0
+  // Before the site's first visit the block says so, as every other block does, never "This range has no visits".
+  const neverVisited = useNeverVisitedBlock()
+  const fresh = !measured && neverVisited
   const label = `${METRICS.find((m) => m.value === metric)?.label} by weekday and two-hour block`
 
   return (
@@ -250,6 +255,8 @@ export default function WeekHeat({ siteId, dateRange, filters }: WeekHeatProps) 
           <div className="flex h-full flex-col justify-center">
             <ErrorCard title="Couldn't load the week" description="The rest of the dashboard is unaffected." onRetry={() => retry()} />
           </div>
+        ) : fresh ? (
+          <CardEmptyState icon={<CalendarDots />} kind="visits" fresh="The days and hours your visitors come are shown here." />
         ) : (
           <>
             <div className="mb-3 min-h-[3.25rem] shrink-0" aria-live="polite" data-testid="week-heat-headline">
@@ -271,7 +278,8 @@ export default function WeekHeat({ siteId, dateRange, filters }: WeekHeatProps) 
 
       <div className="mt-3.5 flex h-6 shrink-0 items-center gap-3">
         <span className={FRAME_CARD_NOTE} />
-        <Legend />
+        {/* The scale of a grid that is not drawn says nothing: the row keeps its height, so the block keeps its size. */}
+        {!fresh && <Legend />}
       </div>
     </div>
   )
