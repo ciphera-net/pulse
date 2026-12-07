@@ -72,8 +72,10 @@ vi.mock('@/lib/api/me', () => ({
 }))
 
 const trackWelcomeSiteAdded = vi.fn()
+const trackSignedUp = vi.fn()
 vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeSiteAdded: (...a: unknown[]) => trackWelcomeSiteAdded(...a),
+  trackSignedUp: (...a: unknown[]) => trackSignedUp(...a),
 }))
 vi.mock('@/lib/utils/timezones', () => ({ browserTimeZone: () => 'Europe/Brussels' }))
 
@@ -120,6 +122,8 @@ describe('auth callback, the invitation a sign-up came from', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith(`/join/${CODE}`))
     expect(assign).toHaveBeenCalledTimes(1)
     expect(ensureDefaultOrganization).not.toHaveBeenCalled()
+    // * Joining somebody else's team is no new workspace, so no sign-up is counted (lib/welcomeAnalytics.ts).
+    expect(trackSignedUp).not.toHaveBeenCalled()
   })
 
   it('keeps a stored return target first', async () => {
@@ -136,5 +140,7 @@ describe('auth callback, the invitation a sign-up came from', () => {
     await waitFor(() => expect(assign).toHaveBeenCalled())
     expect(assign).not.toHaveBeenCalledWith(expect.stringContaining('/join/'))
     expect(ensureDefaultOrganization).toHaveBeenCalledTimes(1)
+    // * A code that is no invitation leaves an ordinary sign-up: its first workspace is counted once.
+    expect(trackSignedUp).toHaveBeenCalledTimes(1)
   })
 })

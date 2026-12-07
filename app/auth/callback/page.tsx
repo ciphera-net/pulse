@@ -20,6 +20,7 @@ import { logger } from '@/lib/utils/logger'
 import { claimReturnTarget, peekReturnTarget } from '@/lib/auth/return-target'
 import { isInviteCode } from '@ciphera-net/pulse-oauth'
 import { collectVaultKeyFromBridge } from '@/lib/auth/vault-bridge'
+import { trackSignedUp } from '@/lib/welcomeAnalytics'
 import {
   SETUP_INSTALL_PATH,
   SETUP_SITE_PATH,
@@ -106,6 +107,10 @@ function AuthCallbackContent() {
     if (!shouldProvisionWorkspace(target)) return null
     try {
       const ensured = await ensureDefaultOrganization()
+      // * A sign-up, counted the moment the workspace exists and before the
+      // * site is added below (lib/welcomeAnalytics.ts has the rules). Only
+      // * the call that made this account's first workspace answers created.
+      if (ensured.created) trackSignedUp()
       provisionedOrgRef.current = ensured.organization.id
       // 🔴 AND SWITCH INTO IT BEFORE LANDING. Landing without this makes the
       // destination page discover the new team late and repair it itself — a
