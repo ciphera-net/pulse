@@ -24,7 +24,6 @@ function renderForm(overrides: Partial<ComponentProps<typeof PaymentForm>> = {})
       vatId=""
       verifiedVatId=""
       businessName="Ciphera BV"
-      billingEmail="billing@ciphera.net"
       address="Kerkstraat 1"
       city="Brussels"
       postalCode="1000"
@@ -102,6 +101,16 @@ describe('PaymentForm for an offer (PUL-105)', () => {
     expect(createCheckoutSession.mock.calls[0][0]).toMatchObject({
       plan_id: 'business', interval: 'year', limit: 250000, return_to: 'billing', offer_id: '6f1c2b3a-0000-4000-8000-000000000001',
     })
+  })
+
+  it('sends no billing_email: invoices go to the team owner', async () => {
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.example/x' })
+    renderForm()
+    fireEvent.click(screen.getByRole('radio', { name: 'Cards' }))
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to payment/i }))
+    await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1))
+    expect(createCheckoutSession.mock.calls[0][0]).not.toHaveProperty('billing_email')
+    expect(screen.queryByLabelText(/billing email/i)).toBeNull()
   })
 
   it('sends no offer_id for a checkout at the price list', async () => {

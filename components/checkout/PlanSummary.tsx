@@ -38,8 +38,6 @@ interface PlanSummaryProps {
   onVerifiedVatIdChange: (v: string) => void
   businessName: string
   onBusinessNameChange: (v: string) => void
-  billingEmail: string
-  onBillingEmailChange: (v: string) => void
   address: string
   onAddressChange: (v: string) => void
   city: string
@@ -63,7 +61,7 @@ function toTitleCase(s: string) {
   return s.replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
 }
 
-export default function PlanSummary({ plan, interval, onIntervalChange, limit, country, vatId, onCountryChange, onVatIdChange, verifiedVatId, onVerifiedVatIdChange, businessName, onBusinessNameChange, billingEmail, onBillingEmailChange, address, onAddressChange, city, onCityChange, postalCode, onPostalCodeChange, missingFields = [], offer }: PlanSummaryProps) {
+export default function PlanSummary({ plan, interval, onIntervalChange, limit, country, vatId, onCountryChange, onVatIdChange, verifiedVatId, onVerifiedVatIdChange, businessName, onBusinessNameChange, address, onAddressChange, city, onCityChange, postalCode, onPostalCodeChange, missingFields = [], offer }: PlanSummaryProps) {
   const [vatResult, setVatResult] = useState<VATResult | null>(null)
   const [vatLoading, setVatLoading] = useState(false)
   // Set when the VAT-calculation request itself failed (network/backend) — the
@@ -187,19 +185,6 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
             autoComplete="organization"
             aria-invalid={missingFields.includes('business_name') || undefined}
             className={fieldClass('business_name')}
-          />
-        </div>
-        <div>
-          <label htmlFor="billing-email" className="block text-sm font-medium text-neutral-300 mb-1.5">Billing email</label>
-          <input
-            id="billing-email"
-            type="email"
-            value={billingEmail}
-            onChange={(e) => onBillingEmailChange(e.target.value)}
-            placeholder="billing@example.com"
-            autoComplete="off"
-            aria-invalid={missingFields.includes('billing_email') || undefined}
-            className={fieldClass('billing_email')}
           />
         </div>
         <div>

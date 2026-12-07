@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { Button, buttonVariants } from '@ciphera-net/facet'
+import { buttonVariants } from '@ciphera-net/facet'
 import { Files } from '@phosphor-icons/react'
 import { useAuth } from '@/lib/auth/context'
 import { useCan } from '@/lib/auth/permissions'
@@ -13,9 +13,9 @@ import { KitRow, KitRows, KitSection, KitStatus } from '@/components/settings/ki
 import { cn } from '@/lib/utils'
 
 /**
- * Reports and invoices (R42, option G): the team's two emails stay where they are made, scheduled emails in Sharing
- * and the billing email in Billing, and this page says so with a row and a button to each. The scheduled emails row
- * leads with how many run across the team's sites (R24); the billing email row never shows the address.
+ * Reports and invoices (R42, option G): scheduled emails stay where they are made, in Sharing, and this page says so
+ * with a row and a button. The row leads with how many run across the team's sites (R24). Invoices have no row since
+ * 07-12-2026: they go to the team's owner, and the Billing category caption on the page says so.
  */
 
 function hrefOf(key: SettingsPageKey): string {
@@ -25,7 +25,6 @@ function hrefOf(key: SettingsPageKey): string {
 }
 
 const SHARING_HREF = hrefOf('sharing')
-const BILLING_HREF = hrefOf('billing')
 const LINK_BUTTON = cn(buttonVariants({ variant: 'outline', size: 'sm' }))
 
 /** What the row can say about the team's scheduled emails. */
@@ -74,13 +73,11 @@ function runningStatus(running: Running): ReactNode {
 // oneSite (ask 18, 29-11-2026): a team with one site reads "for your site" where several read "for each site".
 export function ReportsAndInvoices({ alone, oneSite = false }: { alone: boolean; oneSite?: boolean }) {
   const status = runningStatus(useRunningSchedules())
-  // The Billing page is listed only for people who can see billing; for anyone else its button is dimmed (R24).
-  const canSeeBilling = useCan('billing.view')
 
   return (
     <KitSection
-      title="Reports and invoices"
-      description={alone ? 'You set these up in Sharing and Billing.' : 'Your team sets these up in Sharing and Billing.'}
+      title="Reports"
+      description={alone ? 'You set these up in Sharing.' : 'Your team sets these up in Sharing.'}
       icon={<Files />}
     >
       <KitRows>
@@ -97,23 +94,6 @@ export function ReportsAndInvoices({ alone, oneSite = false }: { alone: boolean;
               <Link href={SHARING_HREF} className={LINK_BUTTON}>
                 Open Sharing
               </Link>
-            }
-          />
-        </div>
-        <div data-notif-pointer="billing">
-          <KitRow
-            label="Billing email"
-            caption={`Invoices, failed payments and refunds go to ${alone ? 'your' : "the team's"} billing email, set in Billing.`}
-            control={
-              canSeeBilling ? (
-                <Link href={BILLING_HREF} className={LINK_BUTTON}>
-                  Open Billing
-                </Link>
-              ) : (
-                <Button variant="outline" size="sm" disabled>
-                  Open Billing
-                </Button>
-              )
             }
           />
         </div>
