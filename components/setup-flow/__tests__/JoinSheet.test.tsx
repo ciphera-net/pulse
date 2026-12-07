@@ -321,6 +321,8 @@ describe('signed out', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'New to Pulse? Create an account' }))
     expect(h.initiateSignupFlow).toHaveBeenCalledTimes(1)
     expect(h.rememberReturnTarget).toHaveBeenCalledWith('/join/abc123')
+    // The invitation's code goes along, so the sign-up page skips its website question.
+    expect(h.initiateSignupFlow).toHaveBeenCalledWith(undefined, { invite: 'abc123' })
   })
 
   it('a link that cannot be used leads to Pulse\'s front page', async () => {

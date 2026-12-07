@@ -31,7 +31,9 @@ export async function initiateOAuthFlow(redirectPath = '/auth/callback') {
  * `site` is a site the visitor named before signing up (a bare host). The
  * package adds it to the sign-up URL when it is one and leaves it out when it
  * is anything else, so a caller may pass a URL parameter here as it found it.
+ * `invite` is a team invite code: the sign-up page then skips its website question and
+ * hands the code back, and the package leaves out anything that is not a code.
  */
-export async function initiateSignupFlow(redirectPath = '/auth/callback', options: { site?: string } = {}) {
-  return kickoffSignup({ idUrl: ID_URL, redirectPath, onStart: track, site: options.site })
+export async function initiateSignupFlow(redirectPath = '/auth/callback', options: { site?: string; invite?: string } = {}) {
+  return kickoffSignup({ idUrl: ID_URL, redirectPath, onStart: track, site: options.site, invite: options.invite })
 }
