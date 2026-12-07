@@ -14,6 +14,13 @@ import { join, relative, sep } from 'node:path'
 
 export const EDITIONS = ['cloud', 'community']
 
+/**
+ * The Cloud-only packages and the community build's stand-ins for them. A package with a stand-in is loaded as that
+ * file; the others are refused (CommunityReplacementPlugin's `refuse`) once every importer has a replacement.
+ */
+export const PACKAGE_STAND_INS = { '@ciphera-net/pulse-oauth': 'lib/ce/shims/pulse-oauth.ts' }
+export const REFUSED_PACKAGES = ['@ciphera-net/auth', '@ciphera-net/tessera']
+
 /** The edition this build is for: `community` only when PULSE_EDITION says so exactly; Cloud otherwise. */
 export function buildEdition(value = process.env.PULSE_EDITION) {
   if (value === undefined || value === '' || value === 'cloud') return 'cloud'
@@ -58,13 +65,28 @@ export function communityReplacements(root) {
  * is the absolute path (with any `?query` kept), so `@/lib/env`, `../env` and `./env.ts` are all caught.
  */
 export class CommunityReplacementPlugin {
-  constructor(replacements) {
+  /**
+   * @param replacements the map from communityReplacements()
+   * @param refuse package names the community build must not load; an import of one becomes a build error naming the
+   *   importing file (webpack's own `alias: false` would quietly load an empty module instead)
+   */
+  constructor(replacements, refuse = []) {
     this.replacements = replacements
+    this.refuse = refuse
     this.used = new Set()
   }
 
   apply(compiler) {
     compiler.hooks.normalModuleFactory.tap('CommunityReplacementPlugin', (factory) => {
+      factory.hooks.beforeResolve.tap('CommunityReplacementPlugin', (resolveData) => {
+        const request = resolveData?.request
+        if (typeof request !== 'string') return
+        const refused = this.refuse.find((name) => request === name || request.startsWith(`${name}/`))
+        if (refused) {
+          const from = resolveData.contextInfo?.issuer || '(unknown importer)'
+          throw new Error(`The community build must not load ${refused}: ${from} imports ${request}`)
+        }
+      })
       factory.hooks.afterResolve.tap('CommunityReplacementPlugin', (resolveData) => {
         const data = resolveData.createData
         if (!data || typeof data.resource !== 'string') return
