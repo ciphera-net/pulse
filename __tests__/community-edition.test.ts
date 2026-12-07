@@ -1,0 +1,117 @@
+// @vitest-environment node
+/**
+ * The Community Edition's build switch (scripts/community-edition.mjs; Community Edition plan §19). What these pin:
+ * - the edition is Cloud unless PULSE_EDITION says `community` exactly, and an unknown value stops the build instead
+ *   of quietly building Cloud;
+ * - a file under community/ replaces the file at the same path, and one whose counterpart is missing is an error (a
+ *   renamed Cloud file must never leave its replacement unused);
+ * - the swap happens on the RESOLVED path, so every way of importing the file is caught, and a `?query` survives.
+ */
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { buildEdition, communityReplacements, CommunityReplacementPlugin } from '../scripts/community-edition.mjs'
+
+const ROOT = join(__dirname, '..')
+
+describe('buildEdition', () => {
+  it('is Cloud unless PULSE_EDITION is exactly community', () => {
+    expect(buildEdition(undefined)).toBe('cloud')
+    expect(buildEdition('')).toBe('cloud')
+    expect(buildEdition('cloud')).toBe('cloud')
+    expect(buildEdition('community')).toBe('community')
+  })
+
+  it('refuses any other value', () => {
+    expect(() => buildEdition('Community')).toThrow(/PULSE_EDITION/)
+    expect(() => buildEdition('ce')).toThrow(/PULSE_EDITION/)
+  })
+})
+
+describe('communityReplacements, on this repository', () => {
+  it('maps every community/ file to an existing file at the same path', () => {
+    const map = communityReplacements(ROOT)
+    expect(map.size).toBeGreaterThan(0)
+    expect(map.get(join(ROOT, 'lib/env.ts'))).toBe(join(ROOT, 'community/lib/env.ts'))
+    for (const [original, replacement] of map) {
+      expect(replacement.startsWith(join(ROOT, 'community'))).toBe(true)
+      expect(original).toBe(replacement.replace(join(ROOT, 'community'), ROOT))
+    }
+  })
+})
+
+describe('communityReplacements, on a made-up tree', () => {
+  let dir = ''
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true })
+    dir = ''
+  })
+  const file = (path: string) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), 'export {}\n')
+  }
+
+  it('fails on a replacement with no counterpart', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ce-switch-'))
+    file('community/lib/gone.ts')
+    expect(() => communityReplacements(dir)).toThrow(/community\/lib\/gone\.ts replaces nothing/)
+  })
+
+  it('leaves tests and type declarations out', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ce-switch-'))
+    file('lib/a.ts')
+    file('community/lib/a.ts')
+    file('community/lib/__tests__/a.test.ts')
+    file('community/lib/b.test.ts')
+    file('community/types.d.ts')
+    const map = communityReplacements(dir)
+    expect([...map.keys()]).toEqual([join(dir, 'lib/a.ts')])
+  })
+
+  it('has nothing to replace without a community/ folder', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ce-switch-'))
+    file('lib/a.ts')
+    expect(communityReplacements(dir).size).toBe(0)
+  })
+})
+
+describe('CommunityReplacementPlugin', () => {
+  /** Drives the plugin through webpack's two hooks, as a compilation would. */
+  function afterResolveOf(plugin: CommunityReplacementPlugin) {
+    let afterResolve: ((data: { createData?: { resource?: string } }) => void) | null = null
+    plugin.apply({
+      hooks: {
+        normalModuleFactory: {
+          tap: (_: string, onFactory: (factory: unknown) => void) =>
+            onFactory({ hooks: { afterResolve: { tap: (_n: string, cb: typeof afterResolve) => (afterResolve = cb) } } }),
+        },
+      },
+    } as never)
+    if (!afterResolve) throw new Error('the plugin did not tap afterResolve')
+    return afterResolve as (data: { createData?: { resource?: string } }) => void
+  }
+
+  it('swaps a resolved file for its replacement and keeps the query', () => {
+    const plugin = new CommunityReplacementPlugin(new Map([['/r/lib/env.ts', '/r/community/lib/env.ts']]))
+    const run = afterResolveOf(plugin)
+    const plain = { createData: { resource: '/r/lib/env.ts' } }
+    const withQuery = { createData: { resource: '/r/lib/env.ts?__next_edge_ssr_entry__' } }
+    run(plain)
+    run(withQuery)
+    expect(plain.createData.resource).toBe('/r/community/lib/env.ts')
+    expect(withQuery.createData.resource).toBe('/r/community/lib/env.ts?__next_edge_ssr_entry__')
+    expect([...plugin.used]).toEqual(['/r/lib/env.ts'])
+  })
+
+  it('leaves every other module alone', () => {
+    const plugin = new CommunityReplacementPlugin(new Map([['/r/lib/env.ts', '/r/community/lib/env.ts']]))
+    const run = afterResolveOf(plugin)
+    const other = { createData: { resource: '/r/lib/envy.ts' } }
+    const none = {}
+    run(other)
+    run(none)
+    expect(other.createData.resource).toBe('/r/lib/envy.ts')
+    expect(none).toEqual({})
+  })
+})

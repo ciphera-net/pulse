@@ -1,0 +1,80 @@
+/**
+ * The Community Edition's build switch (Community Edition plan, §19).
+ *
+ * `PULSE_EDITION=community` at build time selects the community build. Its one rule: a file under `community/`
+ * replaces the file at the same path below the repository root (`community/lib/env.ts` replaces `lib/env.ts`), for
+ * every import of it, by alias or by relative path. The replacement is made after webpack has resolved an import to a
+ * file, so it cannot be bypassed by how the import is written.
+ *
+ * The community build runs on webpack only (`npm run dev:community`, `npm run build:community`): Turbopack would load
+ * the Cloud files without a word, so next.config.ts refuses to start it in the community edition.
+ */
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+
+export const EDITIONS = ['cloud', 'community']
+
+/** The edition this build is for: `community` only when PULSE_EDITION says so exactly; Cloud otherwise. */
+export function buildEdition(value = process.env.PULSE_EDITION) {
+  if (value === undefined || value === '' || value === 'cloud') return 'cloud'
+  if (value === 'community') return 'community'
+  throw new Error(`PULSE_EDITION must be "cloud" or "community", not ${JSON.stringify(value)}`)
+}
+
+const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/
+const NOT_SOURCE = /(^|[\\/])__tests__([\\/]|$)|\.test\.[a-z]+$|\.d\.ts$/
+
+/**
+ * Every replacement the community build makes: the absolute path of the Cloud file to the absolute path of the file
+ * that replaces it. A file under community/ whose counterpart is missing is an error, so a renamed Cloud file can never
+ * leave its replacement silently unused.
+ */
+export function communityReplacements(root) {
+  const base = join(root, 'community')
+  const out = new Map()
+  if (!existsSync(base)) return out
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) {
+        if (name !== '__tests__') walk(path)
+        continue
+      }
+      if (!SOURCE.test(name) || NOT_SOURCE.test(path)) continue
+      const rel = relative(base, path)
+      const original = join(root, rel)
+      if (!existsSync(original)) {
+        throw new Error(`community/${rel.split(sep).join('/')} replaces nothing: ${rel.split(sep).join('/')} does not exist`)
+      }
+      out.set(original, path)
+    }
+  }
+  walk(base)
+  return out
+}
+
+/**
+ * Swaps a resolved module for its community replacement. Runs in webpack's `afterResolve`, where `createData.resource`
+ * is the absolute path (with any `?query` kept), so `@/lib/env`, `../env` and `./env.ts` are all caught.
+ */
+export class CommunityReplacementPlugin {
+  constructor(replacements) {
+    this.replacements = replacements
+    this.used = new Set()
+  }
+
+  apply(compiler) {
+    compiler.hooks.normalModuleFactory.tap('CommunityReplacementPlugin', (factory) => {
+      factory.hooks.afterResolve.tap('CommunityReplacementPlugin', (resolveData) => {
+        const data = resolveData.createData
+        if (!data || typeof data.resource !== 'string') return
+        const at = data.resource.indexOf('?')
+        const file = at === -1 ? data.resource : data.resource.slice(0, at)
+        const to = this.replacements.get(file)
+        if (!to) return
+        this.used.add(file)
+        data.resource = at === -1 ? to : to + data.resource.slice(at)
+      })
+    })
+  }
+}

@@ -1,6 +1,16 @@
 import type { NextConfig } from 'next'
 import { writeFileSync } from 'fs'
 import withPWAInit from "@ducanh2912/next-pwa"
+import { buildEdition, communityReplacements, CommunityReplacementPlugin } from './scripts/community-edition.mjs'
+
+// * The edition this build is for (Community Edition plan, §19): `PULSE_EDITION=community` makes the community
+// * build, in which a file under community/ replaces the file at the same path (scripts/community-edition.mjs).
+// * The community build runs on webpack only: Turbopack would load the Cloud files without a word.
+const EDITION = buildEdition()
+if (EDITION === 'community' && process.env.TURBOPACK) {
+  throw new Error('The community build runs on webpack: use `npm run dev:community` or `npm run build:community`.')
+}
+const COMMUNITY_REPLACEMENTS = EDITION === 'community' ? communityReplacements(process.cwd()) : new Map<string, string>()
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -216,6 +226,7 @@ writeFileSync('public/build-id.json', JSON.stringify({ buildId: BUILD_ID }))
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_ID: BUILD_ID,
+    NEXT_PUBLIC_PULSE_EDITION: EDITION,
   },
   reactStrictMode: true,
   // * No `X-Powered-By: Next.js`. The cluster's ingress stripped it on the way out; served
@@ -256,6 +267,9 @@ const nextConfig: NextConfig = {
   // asyncWebAssembly + emit tessera_bg.wasm as a static asset, and stub `fs` for the
   // browser bundle (mirrors the Turbopack alias above).
   webpack: (config) => {
+    if (COMMUNITY_REPLACEMENTS.size > 0) {
+      config.plugins = [...(config.plugins || []), new CommunityReplacementPlugin(COMMUNITY_REPLACEMENTS)]
+    }
     config.experiments = { ...config.experiments, asyncWebAssembly: true, layers: true }
     config.module.rules.push({ test: /\.wasm$/, type: 'asset/resource' })
     config.resolve = config.resolve || {}
