@@ -29,9 +29,13 @@ vi.mock('@/lib/swr/sites', () => ({ useSites: () => ({ isLoading: sitesLoading }
 let flag: boolean | null = true
 vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? flag : false) }))
 let canEdit = true
-// Who may change billing: the plan step is theirs alone (R146).
+// The permission answer is stood in for; the plan step's gate is the real useIsOwner, on the role below (R146), so a
+// test can hand `billing.manage` to an admin, as the server's role answer could, and see the step stay the owner's.
 let canBilling = true
-vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'sites.edit' ? canEdit : p === 'billing.manage' ? canBilling : false) }))
+vi.mock('@/lib/auth/permissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/permissions')>()),
+  useCan: (p: string) => (p === 'sites.edit' ? canEdit : p === 'billing.manage' ? canBilling : false),
+}))
 
 let status: { install_status: string } = { install_status: 'never_installed' }
 const statusMutate = vi.fn()
@@ -67,7 +71,8 @@ vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeInstallContinued: (i: boolean) => tracked.continued(i),
   trackWelcomeCompleted: (a: boolean) => tracked.completed(a),
 }))
-vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1' } }) }))
+let role = 'owner'
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role } }) }))
 const completeOnboarding = vi.fn()
 vi.mock('@/lib/api/organization', () => ({ completeOnboarding: (...a: unknown[]) => completeOnboarding(...a), completeSetup: vi.fn() }))
 vi.mock('@ciphera-net/facet', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -102,6 +107,7 @@ beforeEach(() => {
   flag = true
   canEdit = true
   canBilling = true
+  role = 'owner'
   subscription = undefined
   meTeam = { id: 'o1', features: ['setup-flow'] }
   status = { install_status: 'never_installed' }
@@ -220,7 +226,12 @@ describe('SetupFlowPage', () => {
     expect(push).toHaveBeenCalledWith('/sites/s1')
     expect(push).not.toHaveBeenCalledWith(expect.stringMatching(/^\/setup\/plan/))
   }
-  it('a person who may not change billing never meets the plan step: the dashboard rises at once (R146)', async () => {
+  it('an admin never meets the plan step, even with billing.manage: the dashboard rises at once (R146)', async () => {
+    role = 'admin'
+    await risesStraight()
+  })
+  it('a member never meets the plan step: the dashboard rises at once (R146)', async () => {
+    role = 'member'
     canBilling = false
     await risesStraight()
   })
@@ -233,7 +244,7 @@ describe('SetupFlowPage', () => {
     await risesStraight()
   })
   it('a failed onboarding write does not stop the rise: the site\'s creation wrote it already', async () => {
-    canBilling = false
+    role = 'admin'
     completeOnboarding.mockRejectedValue(new Error('403'))
     status = { install_status: 'active' }
     search = new URLSearchParams('route=self')

@@ -1,7 +1,7 @@
 'use client'
 
-// When the plan step is due (R146): it is the last step of a team's onboarding, shown once, and only to the person who
-// can change the team's billing, when they open the dashboard after the site's first visit. Three ways lead to it: the
+// When the plan step is due (R146): it is the last step of a team's onboarding, shown once, and only to the team's
+// owner, when they open the dashboard after the site's first visit. Three ways lead to it: the
 // setup screen's "Open the dashboard" (SetupFlowPage), the dashboard's own setup when the first visit arrives there
 // (DashboardSetup), and the owner's next visit to the dashboard (useDashboardSetup). Any choice on the sheet finishes
 // the onboarding on the server.
@@ -13,12 +13,17 @@
 // Pulse/docs/plans/07-12-2026-plan-done-invitations-round.md, section 11). Until a server publishes it, the next visit
 // never opens the sheet (nothing could say it was passed), while the two ways that answer the person's own press
 // still lead to it.
+//
+// 🔑 WHO: THE OWNER, BY THE ROLE (R146). The gate is the JWT's role slug (useIsOwner, as the onboarding wall's
+// isSubjectToOnboardingWall), never the `billing.manage` permission: that is the owner's by default, but the server's
+// role answer could hand it to another role, while the write that finishes the step (`complete-setup`) is the owner's
+// alone. Admins and members go straight to the dashboard.
 import { useCallback } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import { getMe, type MeResponse } from '@/lib/api/me'
 import { completeOnboarding, completeSetup } from '@/lib/api/organization'
 import { useAuth } from '@/lib/auth/context'
-import { useCan } from '@/lib/auth/permissions'
+import { useIsOwner } from '@/lib/auth/permissions'
 import { useFeature } from '@/lib/features'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { SETUP_FLOW_FLAG } from './flag'
@@ -42,13 +47,13 @@ export function teamSetupOf(me: MeResponse | undefined, orgId: string | null | u
 
 /**
  * Pure: whether the plan step is due for the person looking. `null` while the beta is still on its way. Never for a
- * person who may not change billing (they go straight to the dashboard), and never once the server says the step was
- * passed. A team that pays already has chosen: the sheet itself sends it on (PlanSheetPage), and the server records
- * the step at its first payment.
+ * person who is not the team's owner (admins and members go straight to the dashboard), and never once the server says
+ * the step was passed. A team that pays already has chosen: the sheet itself sends it on (PlanSheetPage), and the
+ * server records the step at its first payment.
  */
-export function planStepDue({ beta, canBilling, setup }: { beta: boolean | null; canBilling: boolean; setup: TeamSetup }): boolean | null {
+export function planStepDue({ beta, owner, setup }: { beta: boolean | null; owner: boolean; setup: TeamSetup }): boolean | null {
   if (beta === null) return null
-  if (!beta || !canBilling) return false
+  if (!beta || !owner) return false
   return setup.done !== true
 }
 
@@ -104,8 +109,8 @@ export interface PlanStep extends TeamSetupState {
 export function usePlanStep(): PlanStep {
   const isPublic = useOptionalSiteScope()?.mode === 'public'
   const beta = useFeature(SETUP_FLOW_FLAG)
-  const canBilling = useCan('billing.manage')
+  const owner = useIsOwner()
   const team = useTeamSetup()
-  const due = isPublic ? false : planStepDue({ beta, canBilling, setup: team.setup })
+  const due = isPublic ? false : planStepDue({ beta, owner, setup: team.setup })
   return { ...team, due }
 }

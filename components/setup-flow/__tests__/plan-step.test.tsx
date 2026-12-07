@@ -17,8 +17,13 @@ vi.mock('@/lib/api/organization', () => ({
 }))
 let user: { id: string; org_id: string; role: string } | null = { id: 'u1', org_id: 'o1', role: 'owner' }
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user }) }))
+// The gate is the role (R146): the real useIsOwner reads the user above. The permission answer is stood in for, so a
+// test can hand `billing.manage` to an admin, as the server's role answer could, and see the step stay the owner's.
 let canBilling = true
-vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'billing.manage' ? canBilling : false) }))
+vi.mock('@/lib/auth/permissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/permissions')>()),
+  useCan: (p: string) => (p === 'billing.manage' ? canBilling : false),
+}))
 let beta: boolean | null = true
 vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? beta : false) }))
 
@@ -59,26 +64,37 @@ describe('the plan step\'s fact', () => {
 describe('planStepDue', () => {
   const open = { supported: true, done: false }
   it('waits for the beta, and is never due without it', () => {
-    expect(planStepDue({ beta: null, canBilling: true, setup: open })).toBeNull()
-    expect(planStepDue({ beta: false, canBilling: true, setup: open })).toBe(false)
+    expect(planStepDue({ beta: null, owner: true, setup: open })).toBeNull()
+    expect(planStepDue({ beta: false, owner: true, setup: open })).toBe(false)
   })
-  it('is never due for a person who may not change billing (R146)', () => {
-    expect(planStepDue({ beta: true, canBilling: false, setup: open })).toBe(false)
+  it('is never due for a person who is not the team\'s owner (R146)', () => {
+    expect(planStepDue({ beta: true, owner: false, setup: open })).toBe(false)
   })
   it('is due until the server says the step was passed, and while the server cannot say', () => {
-    expect(planStepDue({ beta: true, canBilling: true, setup: open })).toBe(true)
-    expect(planStepDue({ beta: true, canBilling: true, setup: { supported: false, done: null } })).toBe(true)
-    expect(planStepDue({ beta: true, canBilling: true, setup: { supported: true, done: true } })).toBe(false)
+    expect(planStepDue({ beta: true, owner: true, setup: open })).toBe(true)
+    expect(planStepDue({ beta: true, owner: true, setup: { supported: false, done: null } })).toBe(true)
+    expect(planStepDue({ beta: true, owner: true, setup: { supported: true, done: true } })).toBe(false)
   })
 })
 
 describe('usePlanStep and its writes', () => {
-  it('is due for the owner with the beta, and not for a member', async () => {
+  it.each([
+    ['owner', true, true],
+    // An admin whose role the server answered with `billing.manage`: the step is still the owner's alone.
+    ['admin', true, false],
+    ['admin', false, false],
+    ['member', false, false],
+  ])('is due for the owner alone (R146): %s, billing.manage %s, due %s', (role, billing, due) => {
+    user = { id: 'u1', org_id: 'o1', role }
+    canBilling = billing
     const { result } = renderHook(() => usePlanStep(), { wrapper })
-    expect(result.current.due).toBe(true)
-    canBilling = false
-    const second = renderHook(() => usePlanStep(), { wrapper })
-    expect(second.result.current.due).toBe(false)
+    expect(result.current.due).toBe(due)
+  })
+  it('is due only on the role\'s word: not for a role that is not known, nor with no one signed in', () => {
+    user = { id: 'u1', org_id: 'o1', role: '' }
+    expect(renderHook(() => usePlanStep(), { wrapper }).result.current.due).toBe(false)
+    user = null
+    expect(renderHook(() => usePlanStep(), { wrapper }).result.current.due).toBe(false)
   })
   it('finishes the onboarding with the existing write for a team with a site, and makes no request a server lacks', async () => {
     const { result } = renderHook(() => useTeamSetup(), { wrapper })

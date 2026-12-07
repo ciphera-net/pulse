@@ -20,9 +20,14 @@ vi.mock('next/navigation', () => ({
 let flag: boolean | null = true
 vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? flag : false) }))
 let canEdit = true
-// Who may change billing: the plan step is theirs alone (R146). Off unless a test of the plan step says otherwise.
+// The permission answer is stood in for; the plan step's gate is the real useIsOwner, on the role of `user` below
+// (R146), so a test can hand `billing.manage` to an admin, as the server's role answer could, and see the step stay the
+// owner's.
 let canBilling = false
-vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'sites.edit' ? canEdit : p === 'billing.manage' ? canBilling : false) }))
+vi.mock('@/lib/auth/permissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/permissions')>()),
+  useCan: (p: string) => (p === 'sites.edit' ? canEdit : p === 'billing.manage' ? canBilling : false),
+}))
 // A signed-in person only where a test of the plan step needs /me; everywhere else nobody, as before.
 let user: { id: string; org_id: string; role: string } | null = null
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user }) }))
@@ -261,7 +266,7 @@ describe('SetupInPlace', () => {
 describe('the plan step from the dashboard', () => {
   it('at the first visit here, the owner whose step is still to come opens the dashboard by the plan sheet; the page is not interrupted', () => {
     status = { install_status: 'active' }
-    canBilling = true
+    user = { id: 'u1', org_id: 'o1', role: 'owner' }
     draw()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('The first visit is in')
     expect(screen.getByTestId('the-dashboard')).toBeTruthy()
@@ -271,8 +276,13 @@ describe('the plan step from the dashboard', () => {
     fireEvent.click(open)
     expect(push).toHaveBeenCalledWith('/setup/plan?site=s1')
   })
-  it('someone who may not change billing puts the setup away, as today', () => {
+  it.each([
+    ['an admin, even with billing.manage', 'admin', true],
+    ['a member', 'member', false],
+  ])('%s puts the setup away, as today (R146)', (_who, role, billing) => {
     status = { install_status: 'active' }
+    user = { id: 'u2', org_id: 'o1', role }
+    canBilling = billing
     draw()
     expect(document.querySelector('[data-open-plan]')).toBeNull()
     expect(document.querySelector('[data-show-dashboard]')?.textContent).toBe('Show the dashboard')
@@ -323,9 +333,13 @@ describe('the plan step from the dashboard', () => {
     expect(unknown.result.current.leaving).toBe(false)
     expect(replace).not.toHaveBeenCalled()
   })
-  it('never for someone who may not change billing', async () => {
+  it.each([
+    ['an admin, even with billing.manage', 'admin', true],
+    ['a member', 'member', false],
+  ])('never for %s (R146)', async (_who, role, billing) => {
     vi.useRealTimers()
-    user = { id: 'u2', org_id: 'o1', role: 'member' }
+    user = { id: 'u2', org_id: 'o1', role }
+    canBilling = billing
     meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: null }
     const { result } = hook(nextVisit)
     await act(async () => new Promise((r) => setTimeout(r, 30)))

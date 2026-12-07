@@ -15,7 +15,7 @@ import TierSlider from '@/components/billing/TierSlider'
 import { SkeletonLine } from '@/components/skeleton/primitives'
 import { calculateVAT, createCheckoutSession, getCatalog, type SubscriptionDetails } from '@/lib/api/billing'
 import { ApiError } from '@/lib/api/client'
-import { useCan } from '@/lib/auth/permissions'
+import { useIsOwner } from '@/lib/auth/permissions'
 import { cdnUrl } from '@/lib/cdn'
 import { riseToDashboard } from '@/lib/dashboard-rise'
 import { COUNTRY_OPTIONS } from '@/lib/countries'
@@ -90,8 +90,9 @@ const PRIMARY = 'h-12 w-full rounded-none text-[15px] font-semibold'
 const ARRIVAL: { interval: Interval; limit: number } = { interval: 'year', limit: 100000 }
 
 /**
- * `/setup/plan` with the setup flow's beta. A person who may not change billing never meets the sheet: their dashboard
- * opens instead (R146). A team that already pays never meets it either: it has chosen. At the end of its onboarding
+ * `/setup/plan` with the setup flow's beta. Only the team's owner meets the sheet (R146, by the role as the plan step's
+ * gate in plan-step.ts): an admin or a member gets their dashboard instead. A team that already pays never meets it
+ * either: it has chosen. At the end of its onboarding
  * (the address names the site whose dashboard comes next) its dashboard opens; from the pricing page or Settings it
  * goes to /switch with the plan it brought (finding 1). The sheet waits for the team's plan and its name, so it never
  * draws a choice it then takes back.
@@ -100,7 +101,7 @@ export function PlanSheetPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { pendingPlan, site } = useSetup()
-  const canBilling = useCan('billing.manage')
+  const owner = useIsOwner()
   const { data: subscription, isLoading: subscriptionLoading } = useSubscription()
   const { organization, isLoading: teamLoading } = useOrganization()
   const pays = paysNow(subscription)
@@ -108,11 +109,11 @@ export function PlanSheetPage() {
   const siteId = sheetSiteId(searchParams.get('site'), site)
 
   useEffect(() => {
-    if (!canBilling) router.replace(siteId ? `/sites/${siteId}` : '/')
+    if (!owner) router.replace(siteId ? `/sites/${siteId}` : '/')
     else if (pays) router.replace(lastStepOf ? `/sites/${lastStepOf}` : switchPath(pendingPlan))
-  }, [canBilling, lastStepOf, pays, pendingPlan, router, siteId])
+  }, [owner, lastStepOf, pays, pendingPlan, router, siteId])
 
-  if (!canBilling || subscriptionLoading || teamLoading || pays) return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
+  if (!owner || subscriptionLoading || teamLoading || pays) return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
   return <PlanSheet team={organization?.name ?? null} subscription={subscription ?? null} siteId={siteId} />
 }
 

@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => search,
 }))
 // The rise (R145): jsdom has no view transitions, so the real one is a plain move; this spy keeps what it was given.
-const rise = vi.fn((navigate: () => void, _from: unknown) => {
+const rise = vi.fn<(navigate: () => void, from: unknown) => Promise<void>>((navigate) => {
   navigate()
   return Promise.resolve()
 })
@@ -24,9 +24,13 @@ vi.mock('@/lib/dashboard-rise', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/dashboard-rise')>()),
   riseToDashboard: (navigate: () => void, from: unknown) => rise(navigate, from),
 }))
-// Who may change billing: the plan step is theirs alone (R146).
+// The permission answer is stood in for; the sheet's gate is the real useIsOwner, on the role below (R146), so a test
+// can hand `billing.manage` to an admin, as the server's role answer could, and see the sheet stay the owner's.
 let canBilling = true
-vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'billing.manage' ? canBilling : false) }))
+vi.mock('@/lib/auth/permissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/permissions')>()),
+  useCan: (p: string) => (p === 'billing.manage' ? canBilling : false),
+}))
 // /me as the server answers it today: no `setup_completed_at` on the team, until a test publishes it.
 let meTeam: Record<string, unknown> = { id: 'o1' }
 vi.mock('@/lib/api/me', () => ({ getMe: () => Promise.resolve({ user_id: 'u1', teams: [meTeam], default_team_id: 'o1' }) }))
@@ -36,7 +40,8 @@ let pendingPlan: Pending = null
 let site: { id: string; domain: string } | null = { id: 's1', domain: 'example.com' }
 const completeStep = vi.fn()
 vi.mock('@/lib/setup/context', () => ({ useSetup: () => ({ pendingPlan, site, completeStep }) }))
-vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role: 'owner' } }) }))
+let role = 'owner'
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role } }) }))
 
 let subscription: Record<string, unknown> | undefined
 let subscriptionLoading = false
@@ -133,6 +138,7 @@ beforeEach(() => {
   team = { name: 'Northwind Studio' }
   teamLoading = false
   canBilling = true
+  role = 'owner'
   meTeam = { id: 'o1' }
   for (const f of [push, replace, prefetch, completeStep, getCatalog, calculateVAT, createCheckoutSession, completeOnboarding, completeSetup, tracked.picked, tracked.started, tracked.completed]) f.mockReset()
   rise.mockClear()
@@ -303,8 +309,12 @@ describe('leaving with Personal', () => {
 describe('the last step of the onboarding', () => {
   const SITE_ID = '0b7c2f4e-9a1d-4c3b-8e5f-2a6d9c1b7e30'
 
-  it('a person who may not change billing never sees it: their dashboard opens instead', async () => {
-    canBilling = false
+  it.each([
+    ['an admin, even with billing.manage', 'admin', true],
+    ['a member', 'member', false],
+  ])('%s never sees it: their dashboard opens instead (R146)', async (_who, who, billing) => {
+    role = who
+    canBilling = billing
     const { container } = draw()
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/sites/s1'))
     expect(container.querySelector('[data-sheet]')).toBeNull()
