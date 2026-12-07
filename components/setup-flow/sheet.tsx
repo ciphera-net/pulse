@@ -1,9 +1,11 @@
 'use client'
 
-// The sheet page the plan step (R131, P1) and the payment's return (R132, D1) stand on: one glass sheet in front of the
-// horizon, as the setup's question (R40) and the sign-in (R69) stand. The round's lab drew it (Pulse/docs/data/
-// 02-12-2026-onboarding-flow-lab/lab/pdi-kit.tsx, SheetPage of kind "setup"); this is that drawing with the app's own
-// scene, horizon and motion. On a phone the glass stays, 16 px beside the sheet and 20 px inside it (R120).
+// The sheet page the plan step (R131, P1), the payment's return (R132, D1) and the invitation (R133, J1) stand on: one
+// glass sheet in front of the horizon, as the setup's question (R40) and the sign-in (R69) stand. The round's lab drew
+// it (Pulse/docs/data/02-12-2026-onboarding-flow-lab/lab/pdi-kit.tsx, SheetPage); this is that drawing with the app's
+// own scene, horizon and motion. Of kind "setup" (the plan step, the payment's return) the glass stays on a phone, 16 px
+// beside the sheet and 20 px inside it (R120); of kind "signin" (the invitation) it gives way to the page below `lg`,
+// as the sign-in's does.
 import type { CSSProperties, ReactNode } from 'react'
 import { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS } from '@/components/uptime/uptimeMetrics'
 import { HorizonScene } from './horizon'
@@ -30,6 +32,9 @@ const SHEET_SCENE_CSS = `
   .ps-scene[data-sheet-scene='dashboard'] .ps-move { transform: translateY(calc(100vh - ${PEEK_SHOWN})); }
   .ps-scene[data-sheet-scene='dashboard'] .ps-flow { margin-top: 0 !important; height: auto !important; }
 }
+@media (max-width: 1023px) {
+  .ps-signin-sheet { border: 0; background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding-left: 0; padding-right: 0; }
+}
 `
 
 function SheetScene({ dashboard }: { dashboard: boolean }) {
@@ -52,9 +57,25 @@ function SheetScene({ dashboard }: { dashboard: boolean }) {
 /**
  * A page with ONE glass sheet in front of the horizon: the brand at the top left, `right` at the top right (a way out),
  * and the sheet `width` wide at most (560 px as the setup's question, 512 as the sign-in). `dashboard` is the dashboard
- * waiting under the sheet (R145: a DashboardPeek, which the dashboard rises from), or nothing.
+ * waiting under the sheet (R145: a DashboardPeek, which the dashboard rises from), or nothing. `kind` says whose rule a
+ * phone follows: "setup" keeps the glass, "signin" lets it give way to the page below `lg` (the lab's two kinds).
  */
-export function SheetPage({ width, right, children, data, dashboard }: { width: 512 | 560; right?: ReactNode; children: ReactNode; data: string; dashboard?: ReactNode }) {
+export function SheetPage({
+  kind = 'setup',
+  width,
+  right,
+  children,
+  data,
+  dashboard,
+}: {
+  kind?: 'setup' | 'signin'
+  width: 512 | 560
+  right?: ReactNode
+  children: ReactNode
+  data: string
+  dashboard?: ReactNode
+}) {
+  const sheet = kind === 'setup' ? SHEET_PAD : 'ps-signin-sheet px-8 pb-8 pt-9'
   return (
     <Ground>
       <style>{SHEET_SCENE_CSS}</style>
@@ -62,9 +83,9 @@ export function SheetPage({ width, right, children, data, dashboard }: { width: 
         <PulseBrand />
         {right && <div className="shrink-0 text-sm">{right}</div>}
       </header>
-      <main className="relative z-10 flex flex-1 flex-col px-4 pb-16 sm:px-10 lg:pb-12">
+      <main className={`relative z-10 flex flex-1 flex-col ${kind === 'setup' ? 'px-4' : 'px-6'} pb-16 sm:px-10 lg:pb-12`}>
         <div className="lg:flex lg:flex-1 lg:flex-col lg:justify-center" style={lift(420)}>
-          <div className={`relative mx-auto w-full ${SHEET_PAD} ${GLASS_SURFACE} ${SHEET_SHADOW}`} style={{ maxWidth: width }} data-sheet={data}>
+          <div className={`relative mx-auto w-full ${sheet} ${GLASS_SURFACE} ${SHEET_SHADOW}`} style={{ maxWidth: width }} data-sheet={data} data-sheet-kind={kind}>
             <div style={fade(380, 60)}>{children}</div>
           </div>
         </div>
@@ -75,10 +96,11 @@ export function SheetPage({ width, right, children, data, dashboard }: { width: 
   )
 }
 
-/** The sheet's head: an optional line above, the title in display type, its line under it. */
-export function SheetHead({ eyebrow, title, line }: { eyebrow?: ReactNode; title: ReactNode; line?: ReactNode }) {
+/** The sheet's head: an optional mark (the team's square) and line above, the title in display type, its line under it. */
+export function SheetHead({ mark, eyebrow, title, line }: { mark?: ReactNode; eyebrow?: ReactNode; title: ReactNode; line?: ReactNode }) {
   return (
     <div className="text-center" data-sheet-head="">
+      {mark && <div className="mb-5 flex justify-center" data-sheet-mark="">{mark}</div>}
       {eyebrow && <div className="mb-4 flex justify-center">{eyebrow}</div>}
       <h1 className="text-balance break-words font-display text-[1.75rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[2.125rem]" data-sheet-title="">
         {title}
