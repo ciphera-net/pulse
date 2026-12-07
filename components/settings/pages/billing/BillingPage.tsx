@@ -28,7 +28,7 @@ import { trackPaymentMethodChanged, trackPlanCancelled, trackPlanResumed } from 
 import { eventMeter, formatPlanName, getPlanPricing } from '@/lib/plans'
 import { formatEuro } from '@/lib/utils/money'
 import { cn } from '@/lib/utils'
-import { BillingDetailsSection } from './BillingDetailsSection'
+import { BillingDetailsSection, hasBillingDetails } from './BillingDetailsSection'
 import { CancelPlanDialog } from './CancelPlanDialog'
 import { InvoicesSection } from './InvoicesSection'
 import { agreedPriceFigure, OFFER_RETURN_WORDS, offerLine } from './offer'
@@ -270,9 +270,9 @@ export default function BillingPage() {
     }
   }
 
-  // Shown to the owner, and to anyone once a billing email is on file. A free team with no billing row cannot keep
+  // Shown to the owner, and to anyone once a business name or address is on file. A free team with no billing row cannot keep
   // details yet (the server drops the address without one), so the owner of one is not offered the form.
-  const showDetails = Boolean(sub.billing_email) || (manage && state !== 'free')
+  const showDetails = hasBillingDetails(sub) || (manage && state !== 'free')
 
   return (
     <KitPage>

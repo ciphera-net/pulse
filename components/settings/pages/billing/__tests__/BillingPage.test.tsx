@@ -136,7 +136,6 @@ const business: SubscriptionDetails = {
   pageview_usage: 4000,
   sites_count: 2,
   has_payment_method: true,
-  billing_email: 'billing@example.com',
   business_name: 'Example BV',
 }
 
@@ -688,8 +687,7 @@ describe('Billing details', () => {
     renderPage()
     const name = (await screen.findByLabelText('Business name')) as HTMLInputElement
     expect(name.value).toBe('Example BV')
-    const email = screen.getByLabelText('Billing email')
-    expect(email.closest('[data-kit-row]')!.textContent).toContain('Invoices and failed-payment emails go here.')
+    expect(screen.queryByLabelText('Billing email')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Save billing details' })).toBeNull()
 
     fireEvent.change(name, { target: { value: 'Example Group BV' } })
@@ -721,8 +719,8 @@ describe('Billing details', () => {
     expect(toast.error).toHaveBeenCalledWith("Couldn't save your billing details. Try again.")
   })
 
-  it('no billing email yet: the line asks for the details', async () => {
-    mockSubscription = { ...business, billing_email: null, business_name: undefined }
+  it('no details on file yet: the line asks for them', async () => {
+    mockSubscription = { ...business, business_name: undefined, billing_address: undefined, billing_city: undefined, billing_postal_code: undefined }
     renderPage()
     await planSection()
     expect(section('Billing details')!.querySelector('header p')!.textContent).toBe(
@@ -737,7 +735,8 @@ describe('Billing details', () => {
     await planSection()
     const details = section('Billing details')!
     expect(details.querySelector('input')).toBeNull()
-    expect(details.textContent).toBe('Billing detailsBusiness nameExample BVBilling emailbilling@example.comAddressRue de la Loi 16, 1000 Brussels')
+    expect(details.textContent).not.toContain('Billing email')
+    expect(details.textContent).toBe('Billing detailsBusiness nameExample BVAddressRue de la Loi 16, 1000 Brussels')
   })
 })
 

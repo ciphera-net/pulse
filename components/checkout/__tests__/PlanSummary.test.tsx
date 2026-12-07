@@ -68,8 +68,6 @@ function renderSummary(country: string) {
       onVatIdChange={noop}
       businessName=""
       onBusinessNameChange={noop}
-      billingEmail=""
-      onBillingEmailChange={noop}
       address=""
       onAddressChange={noop}
       city=""
@@ -105,8 +103,7 @@ describe('PlanSummary VAT race', () => {
         verifiedVatId="" onVerifiedVatIdChange={noop}
         onCountryChange={noop} onVatIdChange={noop}
         businessName="" onBusinessNameChange={noop}
-        billingEmail="" onBillingEmailChange={noop}
-        address="" onAddressChange={noop}
+                address="" onAddressChange={noop}
         city="" onCityChange={noop}
         postalCode="" onPostalCodeChange={noop}
       />,
@@ -133,8 +130,7 @@ describe('PlanSummary VAT race', () => {
         verifiedVatId="" onVerifiedVatIdChange={noop}
         onCountryChange={noop} onVatIdChange={noop}
         businessName="" onBusinessNameChange={noop}
-        billingEmail="" onBillingEmailChange={noop}
-        address="" onAddressChange={noop}
+                address="" onAddressChange={noop}
         city="" onCityChange={noop}
         postalCode="" onPostalCodeChange={noop}
       />,
@@ -151,8 +147,7 @@ describe('PlanSummary before a country is chosen', () => {
         verifiedVatId="" onVerifiedVatIdChange={noop}
         onCountryChange={noop} onVatIdChange={noop}
         businessName="" onBusinessNameChange={noop}
-        billingEmail="" onBillingEmailChange={noop}
-        address="" onAddressChange={noop}
+                address="" onAddressChange={noop}
         city="" onCityChange={noop}
         postalCode="" onPostalCodeChange={noop}
       />,
@@ -190,8 +185,7 @@ describe('PlanSummary for an offer', () => {
         verifiedVatId="" onVerifiedVatIdChange={noop}
         onCountryChange={noop} onVatIdChange={noop}
         businessName="" onBusinessNameChange={noop}
-        billingEmail="" onBillingEmailChange={noop}
-        address="" onAddressChange={noop}
+                address="" onAddressChange={noop}
         city="" onCityChange={noop}
         postalCode="" onPostalCodeChange={noop}
         offer={OFFER}

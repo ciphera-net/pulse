@@ -33,7 +33,6 @@ export default function SetupPlanPage() {
   const [vatId, setVatId] = useState('')
   const [verifiedVatId, setVerifiedVatId] = useState('')
   const [businessName, setBusinessName] = useState('')
-  const [billingEmail, setBillingEmail] = useState('')
   const [address, setAddress] = useState('')
   const [city, setCity] = useState('')
   const [postalCode, setPostalCode] = useState('')
@@ -81,7 +80,6 @@ export default function SetupPlanPage() {
     if (!subscription || billingRefilled.current) return
     billingRefilled.current = true
     setBusinessName((v) => v || subscription.business_name || '')
-    setBillingEmail((v) => v || subscription.billing_email || '')
     setAddress((v) => v || subscription.billing_address || '')
     setCity((v) => v || subscription.billing_city || '')
     setPostalCode((v) => v || subscription.billing_postal_code || '')
@@ -144,8 +142,6 @@ export default function SetupPlanPage() {
                 onVerifiedVatIdChange={setVerifiedVatId}
                 businessName={businessName}
                 onBusinessNameChange={(v) => { setBusinessName(v); setMissingFields((f) => f.filter((k) => k !== 'business_name')) }}
-                billingEmail={billingEmail}
-                onBillingEmailChange={(v) => { setBillingEmail(v); setMissingFields((f) => f.filter((k) => k !== 'billing_email')) }}
                 address={address}
                 onAddressChange={(v) => { setAddress(v); setMissingFields((f) => f.filter((k) => k !== 'address')) }}
                 city={city}
@@ -164,7 +160,6 @@ export default function SetupPlanPage() {
                 vatId={vatId}
                 verifiedVatId={verifiedVatId}
                 businessName={businessName}
-                billingEmail={billingEmail}
                 address={address}
                 city={city}
                 postalCode={postalCode}

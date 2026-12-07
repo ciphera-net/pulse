@@ -79,7 +79,6 @@ vi.mock('@/components/checkout/PlanSummary', () => ({
     <div
       data-testid="plan-summary"
       data-business={String(p.businessName ?? '')}
-      data-email={String(p.billingEmail ?? '')}
       data-address={String(p.address ?? '')}
       data-city={String(p.city ?? '')}
       data-postal={String(p.postalCode ?? '')}
@@ -207,7 +206,6 @@ describe('SetupPlanPage prices-fetch retry state', () => {
 describe('coming back from a cancelled payment', () => {
   const billing = {
     business_name: 'Guard BV',
-    billing_email: 'guard@example.com',
     billing_address: 'Teststraat 1',
     billing_city: 'Brussel',
     billing_postal_code: '1000',
@@ -220,7 +218,6 @@ describe('coming back from a cancelled payment', () => {
     render(<SetupPlanPage />)
     const s = screen.getByTestId('plan-summary')
     expect(s.getAttribute('data-business')).toBe('Guard BV')
-    expect(s.getAttribute('data-email')).toBe('guard@example.com')
     expect(s.getAttribute('data-address')).toBe('Teststraat 1')
     expect(s.getAttribute('data-city')).toBe('Brussel')
     expect(s.getAttribute('data-postal')).toBe('1000')

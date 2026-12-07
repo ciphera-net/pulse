@@ -76,7 +76,6 @@ export interface SubscriptionDetails {
   tax_id?: TaxID | null
   /** Account credit balance in cents (from proration credits, etc.). */
   credit_balance?: number
-  billing_email?: string | null
   billing_address?: string
   billing_city?: string
   billing_postal_code?: string
@@ -238,7 +237,6 @@ export interface CreateCheckoutParams {
   country: string
   vat_id?: string
   method?: string
-  billing_email: string
   business_name: string
   address: string
   city: string
@@ -369,7 +367,6 @@ export async function getCatalog(): Promise<PriceCatalog> {
 }
 
 export async function updateBillingSettings(params: {
-  billing_email?: string
   business_name?: string
   country?: string
   vat_id?: string

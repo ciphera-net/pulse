@@ -19,7 +19,6 @@ const PAYMENT_METHODS = [
 
 const FIELD_FOCUS_IDS: Record<string, string> = {
   business_name: 'billing-business-name',
-  billing_email: 'billing-email',
   address: 'billing-address',
   city: 'billing-city',
   postal_code: 'billing-postal-code',
@@ -28,7 +27,6 @@ const FIELD_FOCUS_IDS: Record<string, string> = {
 
 const FIELD_LABELS: Record<string, string> = {
   business_name: 'business name',
-  billing_email: 'billing email',
   address: 'address',
   city: 'city',
   postal_code: 'postal code',
@@ -44,7 +42,6 @@ interface PaymentFormProps {
   /** The VAT ID that passed VIES verification ('' when none) — see PlanSummary. */
   verifiedVatId: string
   businessName: string
-  billingEmail: string
   address: string
   city: string
   postalCode: string
@@ -57,7 +54,7 @@ interface PaymentFormProps {
   offerId?: string
 }
 
-export default function PaymentForm({ plan, interval, limit, country, vatId, verifiedVatId, businessName, billingEmail, address, city, postalCode, onMissingFields, returnTo, offerId }: PaymentFormProps) {
+export default function PaymentForm({ plan, interval, limit, country, vatId, verifiedVatId, businessName, address, city, postalCode, onMissingFields, returnTo, offerId }: PaymentFormProps) {
   const [selectedMethod, setSelectedMethod] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -91,7 +88,6 @@ export default function PaymentForm({ plan, interval, limit, country, vatId, ver
 
     const missing: string[] = []
     if (!businessName.trim()) missing.push('business_name')
-    if (!billingEmail.trim()) missing.push('billing_email')
     if (!address.trim()) missing.push('address')
     if (!city.trim()) missing.push('city')
     if (!postalCode.trim()) missing.push('postal_code')
@@ -125,7 +121,6 @@ export default function PaymentForm({ plan, interval, limit, country, vatId, ver
         country,
         vat_id: verifiedVatId || undefined,
         method: selectedMethod,
-        billing_email: billingEmail,
         business_name: businessName,
         address,
         city,

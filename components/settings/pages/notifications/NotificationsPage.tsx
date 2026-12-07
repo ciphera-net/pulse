@@ -39,7 +39,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 // Copy deck §12.7, and §13.3 for the three emails added on 07-11-2026: a role change (Team), a dashboard shared by link
 // (Security) and a goal's first conversion (Site activity).
 const CAPTIONS: Record<string, string> = {
-  billing: 'Renewals, plan changes and event use. Invoices, failed payments and refunds go to the billing email.',
+  billing: "Renewals, plan changes and event use. Invoices, failed payments and refunds go to the team's owner.",
   security: 'A new API key, or a dashboard shared by link, in your team.',
   // The Account emails, always on: the inactive-team emails (13-11-2026, options round A) and the data-deletion notice
   // (28-11-2026, ruled with round 23).
