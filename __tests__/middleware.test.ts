@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 import { NextRequest } from 'next/server'
-import { APP_SECTIONS, isPublicRoute, middleware } from '../middleware'
+import { APP_SECTIONS, isPublicConnect, isPublicRoute, middleware } from '../middleware'
 
 function createRequest(path: string, cookies: Record<string, string> = {}, host?: string): NextRequest {
   const url = new URL(path, 'http://localhost:3000')
@@ -258,6 +258,34 @@ describe('middleware — a cold visit keeps where it was going', () => {
   it('an authenticated visitor is untouched by any of this', () => {
     const res = middleware(createRequest('/settings', { pulse_access: 'tok' }))
     expect(res.headers.get('location')).toBeNull()
+  })
+
+  // * A WordPress plugin's request (step 6): its card opens signed out and offers "Create an account" and "Sign in"
+  // * itself. Only with `wordpress` in the query: the assistants' consent above keeps its sign-in gate.
+  describe('/connect with a WordPress plugin\'s request', () => {
+    it.each(['/connect?wordpress=abcdefghijklmnopqrstuvwxyz', '/connect?wordpress=invalid', '/connect?wordpress=unavailable', '/connect?wordpress=', '/connect?request=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567&wordpress=abcdefghijklmnopqrstuvwxyz'])(
+      'serves %s signed out',
+      (path) => {
+        expect(middleware(createRequest(path)).headers.get('location')).toBeNull()
+      },
+    )
+
+    it.each(['/connect', '/connect?request=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', '/connect?wp=abcdefghijklmnopqrstuvwxyz', '/connect/wordpress?wordpress=abcdefghijklmnopqrstuvwxyz'])(
+      'keeps the sign-in gate on %s',
+      (path) => {
+        const loc = new URL(middleware(createRequest(path)).headers.get('location') as string)
+        expect(loc.pathname).toBe('/login')
+        expect(loc.searchParams.get('returnTo')).toBe(path)
+      },
+    )
+
+    it('is public by its query alone: no other page becomes public with it', () => {
+      expect(isPublicConnect('/connect', new URLSearchParams('wordpress=x'))).toBe(true)
+      expect(isPublicConnect('/connect', new URLSearchParams('request=x'))).toBe(false)
+      expect(isPublicConnect('/settings', new URLSearchParams('wordpress=x'))).toBe(false)
+      expect(isPublicConnect('/connect/', new URLSearchParams('wordpress=x'))).toBe(false)
+      expect(isPublicRoute('/connect')).toBe(false)
+    })
   })
 
   // M5 (PULSE-140): a GA4 sign-in whose state fails to verify lands the Google

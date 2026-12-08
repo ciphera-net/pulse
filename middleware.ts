@@ -87,6 +87,13 @@ export function isPublicRoute(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
 }
 
+// * The card a WordPress plugin sends its administrator to (`/connect?wordpress=<id>`): it opens signed out too, and
+// * offers "Create an account" and "Sign in" itself, carrying the request through either. Only with `wordpress` in the
+// * query: the assistants' consent (`/connect?request=<id>`) keeps the sign-in gate below, which carries its query.
+export function isPublicConnect(pathname: string, searchParams: URLSearchParams): boolean {
+  return pathname === '/connect' && searchParams.has('wordpress')
+}
+
 const AUTH_ONLY_ROUTES = new Set(['/login', '/signup'])
 
 // * THIS APP'S OWN SECTIONS: the first segment of every page or route under app/ (route groups unwrapped, api/ left to
@@ -200,7 +207,7 @@ export function middleware(request: NextRequest) {
   }
 
   // * Public route → allow through
-  if (isPublicRoute(pathname)) {
+  if (isPublicRoute(pathname) || isPublicConnect(pathname, request.nextUrl.searchParams)) {
     return withStagingHeader(NextResponse.next(), isStaging)
   }
 
