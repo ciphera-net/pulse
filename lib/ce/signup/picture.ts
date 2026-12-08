@@ -13,6 +13,8 @@
  * sealed (owner ruling R30); it lives in memory, so a reload simply has no picture.
  */
 
+import { setupCodeHeaders } from './setup-code'
+
 export const PICTURE_URL = '/api/tools/site-lookup/picture'
 
 /** How often a picture being drawn is asked for again, and for how long at most. */
@@ -24,6 +26,8 @@ export type PictureAnswer = { state: 'ready'; src: string } | { state: 'drawing'
 
 export interface PictureDeps {
   fetch: typeof fetch
+  /** The setup code the page was opened with (lib/ce/signup/setup-code.ts): the picture takes it as the look-up does. */
+  setupCode?: string | null
 }
 
 /**
@@ -43,7 +47,7 @@ export async function askForPicture(ticket: string, deps: PictureDeps): Promise<
   try {
     const res = await deps.fetch(PICTURE_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...setupCodeHeaders(deps.setupCode) },
       body: JSON.stringify({ ticket }),
       credentials: 'omit',
     })
