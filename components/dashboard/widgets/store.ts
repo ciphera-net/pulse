@@ -4,6 +4,7 @@
 // (lib/api/dashboardLayout.ts, read through useDashboardWidgets below). This store holds only what this page knows:
 // whether Customize is on, the draft it edits, the gallery, and the widget a press last moved (for its brief outline).
 // Done sends the draft when Pulse's Undo bar runs out (review I4, owner W21); Cancel drops it.
+import { hasFeature } from '@/lib/edition'
 import { useSyncExternalStore } from 'react'
 import { toast } from '@ciphera-net/facet'
 import type { DeferredAction } from '@ciphera-net/facet-hold'
@@ -26,8 +27,8 @@ export const DEFAULT_LAYOUT: Placed[] = [
   { id: 'conversion', size: 'l' },
   { id: 'week', size: 'l' },
   { id: 'search', size: 's' },
-  { id: 'uptime', size: 's' },
-  { id: 'performance', size: 'm' },
+  ...(hasFeature('uptime') ? [{ id: 'uptime', size: 's' as const }] : []),
+  ...(hasFeature('performance') ? [{ id: 'performance', size: 'm' as const }] : []),
 ]
 
 interface State {

@@ -1,7 +1,8 @@
 import { ApiError } from '@/lib/api/client'
 import { readStatus } from '@/lib/api/status'
 import { isInvalidCredentials } from '@/lib/auth/tessera/errors'
-import { PasskeyPrfUnsupportedError } from '@/lib/auth/tessera/passkey-enrol'
+import { PasskeyPrfUnsupportedError } from '@/lib/auth/passkey/prf-unsupported'
+import { ACCOUNT_WORDS } from './account-words'
 import type { DeletionBlocker } from '@/lib/api/user'
 
 /**
@@ -16,7 +17,7 @@ import type { DeletionBlocker } from '@/lib/api/user'
 // Exported for the team-names password step, which says the same three things (copy deck §14.6).
 export const TOO_MANY = 'Too many tries in a short time. Wait about a minute and try again.'
 export const NO_CONNECTION = 'Couldn\'t connect. Check your connection and try again.'
-export const ID_DOWN = 'Couldn\'t reach Ciphera ID. Nothing changed. Try again.'
+export const ID_DOWN = ACCOUNT_WORDS.serverDown
 
 export function isNetworkError(err: unknown): boolean {
   return err instanceof Error && /network|fetch/i.test(err.message)
@@ -80,10 +81,10 @@ export function saveNameErrorMessage(err: unknown): string {
 }
 
 // The dialogs' shared words (§12.9, "dialogs").
-const DIALOG_WRONG = 'That email or password didn\'t match. Nothing was saved.'
+const DIALOG_WRONG = ACCOUNT_WORDS.dialogWrong
 const DIALOG_TOO_MANY = 'Too many tries. Nothing was saved. Wait a moment and try again.'
-const DIALOG_DOWN = 'Couldn\'t reach Ciphera ID. Nothing was saved. Check your connection and try again.'
-const DIALOG_REFUSED = 'Ciphera ID refused this. Nothing was saved. Try again.'
+const DIALOG_DOWN = ACCOUNT_WORDS.dialogDown
+const DIALOG_REFUSED = ACCOUNT_WORDS.dialogRefused
 
 // Bitwarden's note, as `lib/auth/passkey/authenticators.ts` words it, and as the copy deck words it (§12.4).
 const BITWARDEN_NOTE = 'Bitwarden cannot do this yet — it has no PRF support for the passkeys it stores.'

@@ -43,18 +43,22 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from '@/components/ui/command'
+import { hasFeature } from '@/lib/edition'
 
-const SITE_PAGES = [
+const ALL_SITE_PAGES = [
   { label: 'Dashboard', path: '', icon: SquaresFour, shortcut: 'g d' },
   { label: 'Pages', path: '/pages', icon: CardsThree, shortcut: 'g p' },
   { label: 'Journeys', path: '/journeys', icon: Path, shortcut: 'g j' },
   { label: 'Visitors', path: '/visitors', icon: UsersThree, shortcut: 'g v' },
   { label: 'Funnels', path: '/funnels', icon: Funnel, shortcut: 'g f' },
   { label: 'Search', path: '/search', icon: MagnifyingGlass, shortcut: 'g s' },
-  { label: 'CDN', path: '/cdn', icon: CloudArrowUp, shortcut: 'g c' },
-  { label: 'Uptime', path: '/uptime', icon: Heartbeat, shortcut: 'g u' },
-  { label: 'Performance', path: '/performance', icon: Gauge, shortcut: 'g r' },
+  { label: 'CDN', path: '/cdn', icon: CloudArrowUp, shortcut: 'g c', feature: 'cdn' },
+  { label: 'Uptime', path: '/uptime', icon: Heartbeat, shortcut: 'g u', feature: 'uptime' },
+  { label: 'Performance', path: '/performance', icon: Gauge, shortcut: 'g r', feature: 'performance' },
 ] as const
+
+// * The pages of this edition: uptime, page speed and CDN only where it has them (lib/edition).
+const SITE_PAGES = ALL_SITE_PAGES.filter((page) => !('feature' in page) || hasFeature(page.feature))
 
 interface CommandPaletteProps {
   open: boolean
@@ -202,6 +206,7 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
               (same gate as "Billing & Subscription" in the Settings group
               below) — a member without the permission keeps going to the
               marketing page, never to a tab that would just refuse them. */}
+          {hasFeature('billing') && (
           <CommandItem
             value="action-pricing"
             onSelect={() => go(canBillingView ? '/settings/organization/billing' : '/pricing')}
@@ -209,6 +214,7 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
             <Tag size={16} weight="regular" className="opacity-60" aria-hidden="true" />
             <span><HighlightMatch text="View pricing" query={search} /></span>
           </CommandItem>
+          )}
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading="Settings">
@@ -260,7 +266,7 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
               <span><HighlightMatch text={alone ? 'Invite people' : 'Team Members'} query={search} /></span>
             </CommandItem>
           )}
-          {canBillingView && (
+          {canBillingView && hasFeature('billing') && (
             <CommandItem value="settings-org-billing" onSelect={() => go('/settings/organization/billing')}>
               <CreditCard size={16} weight="regular" className="opacity-60" aria-hidden="true" />
               <span><HighlightMatch text="Billing & Subscription" query={search} /></span>

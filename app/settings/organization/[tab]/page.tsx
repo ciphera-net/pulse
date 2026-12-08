@@ -7,16 +7,16 @@ import { useCan, type Permission } from '@/lib/auth/permissions'
 import { ShieldWarning } from '@phosphor-icons/react'
 import { useTeamState } from '@/lib/hooks/useTeamState'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { EDITION_TABS } from './edition'
 
 // The team's three pages of the settings overhaul (PUL-42), each on today's route. Emails already sent link to billing
 // and api-keys, so those routes never change.
 const TeamPage = dynamic(() => import('@/components/settings/pages/team/TeamPage'))
-const BillingPage = dynamic(() => import('@/components/settings/pages/billing/BillingPage'))
 const DevelopersPage = dynamic(() => import('@/components/settings/pages/developers/DevelopersPage'))
 
 const TAB_COMPONENTS: Record<string, React.ComponentType> = {
   members: TeamPage,
-  billing: BillingPage,
+  ...EDITION_TABS,
   'api-keys': DevelopersPage,
 }
 

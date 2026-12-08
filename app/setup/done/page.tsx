@@ -13,7 +13,10 @@ import { useSites } from '@/lib/swr/sites'
 import { useOrganization } from '@/lib/swr/organizations'
 import { completeOnboarding } from '@/lib/api/organization'
 import { ApiError } from '@/lib/api/client'
-import { getCatalog, getSubscription, type SubscriptionDetails } from '@/lib/api/billing'
+// * Cloud's billing reads come through the billing seam (lib/swr/dashboard-cloud.ts): the Community Edition has no plans,
+// * so there a subscription reads null (nothing to confirm) and the catalog reads as none.
+import { fetchCatalog, fetchSubscription } from '@/lib/swr/dashboard-cloud'
+import type { SubscriptionDetails } from '@/lib/api/billing-types'
 import { eventMeter, formatPlanName, getPeriodPriceCents } from '@/lib/plans'
 import { trackPlanPurchased, trackWelcomeCompleted } from '@/lib/welcomeAnalytics'
 import { SETUP_COPY } from '@/lib/setup/copy'
@@ -84,10 +87,10 @@ function useSetupDone(beta: boolean | null) {
     // The payment and the setup's completion were counted when the payment was confirmed, in the page before the reload.
     restoredRef.current = true
     let cancelled = false
-    getSubscription()
+    fetchSubscription()
       .then((sub) => {
         if (cancelled) return
-        if (sub.subscription_status === 'active' || sub.subscription_status === 'trialing') {
+        if (sub && (sub.subscription_status === 'active' || sub.subscription_status === 'trialing')) {
           setConfirmed(sub)
           setPayment('confirmed')
         } else {
@@ -123,8 +126,13 @@ function useSetupDone(beta: boolean | null) {
       let consecutiveErrors = 0
       for (let i = 0; i < 25; i++) {
         try {
-          const sub = await getSubscription()
+          const sub = await fetchSubscription()
           if (cancelled) return
+          // No subscription to confirm (an edition without billing): the setup is done.
+          if (!sub) {
+            setPayment('none')
+            return
+          }
           consecutiveErrors = 0
           if (sub.subscription_status === 'active' || sub.subscription_status === 'trialing') {
             setConfirmed(sub)
@@ -310,7 +318,7 @@ function DoneSheet({ done }: { done: SetupDone }) {
   const { site, pendingPlan } = useSetup()
   const { sites, isLoading: sitesLoading } = useSites()
   const { organization, isLoading: teamLoading } = useOrganization()
-  const { data: catalog } = useSWR('plan-catalog', getCatalog)
+  const { data: catalog } = useSWR('plan-catalog', fetchCatalog)
   const member = !!user?.role && user.role !== 'owner'
   const team = organization?.name ?? null
   // The site this setup is about: the setup's own, else the team's newest (the setup context adopts it a render later).

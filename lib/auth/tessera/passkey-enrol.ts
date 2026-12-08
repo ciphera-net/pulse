@@ -12,9 +12,9 @@ import { authFetch } from '@/lib/api/client'
 import {
   aaguidFromRegistration,
   profileForAaguid,
-  prfUnsupportedMessage,
   type AuthenticatorProfile,
 } from '@/lib/auth/passkey/authenticators'
+import { PasskeyPrfUnsupportedError } from '@/lib/auth/passkey/prf-unsupported'
 import { forgetOrphanedCredential } from '@/lib/auth/passkey/signal'
 
 interface VaultResponse {
@@ -209,15 +209,9 @@ export interface PasskeyEnrolHandle {
   readonly _rpId?: string
 }
 
-/** Raised when the authenticator completed a ceremony but returned no PRF secret. */
-export class PasskeyPrfUnsupportedError extends Error {
-  readonly profile: AuthenticatorProfile | null
-  constructor(profile: AuthenticatorProfile | null) {
-    super(prfUnsupportedMessage(profile))
-    this.name = 'PasskeyPrfUnsupportedError'
-    this.profile = profile
-  }
-}
+// Raised when the authenticator completed a ceremony but returned no PRF secret; it lives beside the authenticator
+// names so the Account page's error words read it in both editions, and is re-exported here for this module's callers.
+export { PasskeyPrfUnsupportedError }
 
 /**
  * PHASE ONE — everything that needs no password.

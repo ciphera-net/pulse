@@ -1,6 +1,24 @@
 import type { NextConfig } from 'next'
 import { writeFileSync } from 'fs'
 import withPWAInit from "@ducanh2912/next-pwa"
+import {
+  buildEdition,
+  communityCacheVersion,
+  communityResolution,
+  CommunityReplacementPlugin,
+  PACKAGE_STAND_INS,
+  REFUSED_PACKAGES,
+} from './scripts/community-edition.mjs'
+
+// * The edition this build is for (Community Edition plan, §19): `PULSE_EDITION=community` makes the community
+// * build, in which a file under community/ replaces the file at the same path (scripts/community-edition.mjs).
+// * The community build runs on webpack only: Turbopack would load the Cloud files without a word.
+const EDITION = buildEdition()
+if (EDITION === 'community' && process.env.TURBOPACK) {
+  throw new Error('The community build runs on webpack: use `npm run dev:community` or `npm run build:community`.')
+}
+// * Its resolution table: every community/ replacement, and every left-out route's stand-in (LEFT_OUT, ROUTE_STAND_INS).
+const COMMUNITY_REPLACEMENTS = EDITION === 'community' ? communityResolution(process.cwd()) : new Map<string, string>()
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -216,6 +234,7 @@ writeFileSync('public/build-id.json', JSON.stringify({ buildId: BUILD_ID }))
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_ID: BUILD_ID,
+    NEXT_PUBLIC_PULSE_EDITION: EDITION,
   },
   reactStrictMode: true,
   // * No `X-Powered-By: Next.js`. The cluster's ingress stripped it on the way out; served
@@ -256,6 +275,40 @@ const nextConfig: NextConfig = {
   // asyncWebAssembly + emit tessera_bg.wasm as a static asset, and stub `fs` for the
   // browser bundle (mirrors the Turbopack alias above).
   webpack: (config) => {
+    if (EDITION === 'community') {
+      // * 🔴 ITS OWN WEBPACK CACHE. The persistent cache keys a resolved module by its request, not by this build's
+      // * aliases, so a Cloud build after a community build in the same checkout reused the community stand-ins
+      // * (measured 07-12-2026: the Cloud login chunk held the stand-in). CI builds start clean; a laptop does not.
+      // * The Cloud-only packages are refused outright: any import of one fails the build, with the importer named
+      // * (every importer has a replacement since 07-12-2026; .woodpecker/community.yml checks the output too).
+      const refuse = REFUSED_PACKAGES
+      if (config.cache && typeof config.cache === 'object') {
+        const cache = config.cache as { name?: string; version?: string }
+        config.cache = {
+          ...config.cache,
+          name: `${cache.name ?? 'webpack'}-community`,
+          // * And a fresh cache whenever the replacement table or the refusals change: the cache is invalidated by
+          // * config files only, and a new file under community/ is not one (scripts/community-edition.mjs).
+          version: `${cache.version ?? ''}|ce-${communityCacheVersion(process.cwd(), COMMUNITY_REPLACEMENTS, refuse)}`,
+        }
+      }
+      config.plugins = [...(config.plugins || []), new CommunityReplacementPlugin(COMMUNITY_REPLACEMENTS, refuse, process.cwd())]
+      config.resolve = config.resolve || {}
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        ...Object.fromEntries(Object.entries(PACKAGE_STAND_INS).map(([name, file]) => [`${name}$`, `${process.cwd()}/${file}`])),
+        // * The replacements at RESOLUTION time, keyed by the absolute path (with and without its extension, as the
+        // * resolver asks for both): every part of Next then sees the community file from the start. A swap made only
+        // * after resolution left a replaced client component used by a server layout out of the page's server
+        // * chunks (measured 07-12-2026: `/connect` prerender, "i[a] is not a function").
+        ...Object.fromEntries(
+          [...COMMUNITY_REPLACEMENTS].flatMap(([original, replacement]) => [
+            [`${original}$`, replacement],
+            [`${original.replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, '')}$`, replacement],
+          ]),
+        ),
+      }
+    }
     config.experiments = { ...config.experiments, asyncWebAssembly: true, layers: true }
     config.module.rules.push({ test: /\.wasm$/, type: 'asset/resource' })
     config.resolve = config.resolve || {}

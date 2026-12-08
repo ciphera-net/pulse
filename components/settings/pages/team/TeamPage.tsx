@@ -3,8 +3,9 @@
 import { KitPage } from '@/components/settings/kit/Kit'
 import { useCan } from '@/lib/auth/permissions'
 import { useTeamState } from '@/lib/hooks/useTeamState'
-import { ActivityLogSection } from './ActivityLogSection'
+import { AuditLog } from './edition'
 import { BetaSection } from './BetaSection'
+import { hasFeature } from '@/lib/edition'
 import { DangerZoneSection } from './DangerZoneSection'
 import { NameSection } from './NameSection'
 import { PeopleSection } from './PeopleSection'
@@ -33,8 +34,8 @@ export default function TeamPage() {
       {!alone && <TeamNamesPrompt />}
       {!alone && <NameSection />}
       <PeopleSection alone={alone} />
-      <BetaSection alone={alone} />
-      {!alone && canViewLog && <ActivityLogSection />}
+      {hasFeature('betas') && <BetaSection alone={alone} />}
+      {!alone && canViewLog && AuditLog && <AuditLog />}
       <DangerZoneSection alone={alone} />
     </KitPage>
   )

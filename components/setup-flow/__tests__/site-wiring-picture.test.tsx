@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
-import type { PagePreview } from '@/lib/api/performance'
+import type { PagePreview } from '@/lib/api/page-preview'
 
 // The setup screens' picture (06-12-2026). A screen opens seconds after its site is added, before the site's first
 // picture is drawn, and the picture read answered once and kept that answer for five minutes: the screen showed the
 // site's name and icon for as long as it stayed open. This drives the REAL swr through usePagePreview and the setup's
 // asking, against a mocked page-preview endpoint, on fake timers.
 const endpoint = vi.hoisted(() => ({ answer: null as PagePreview | null, fails: false, calls: 0 }))
-vi.mock('@/lib/api/performance', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('@/lib/api/performance')>()
+vi.mock('@/lib/api/page-preview', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/lib/api/page-preview')>()
   return {
     ...mod,
     getPagePreview: async () => {

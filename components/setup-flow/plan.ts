@@ -1,6 +1,6 @@
 // The plan step's and the payment return's rules, kept apart from the drawing so each is tested on its own (R129 to
 // R132, R138; Pulse/docs/plans/07-12-2026-plan-done-invitations-round.md). Everything here is pure.
-import type { PriceCatalog, SubscriptionDetails, VATResult } from '@/lib/api/billing'
+import type { PriceCatalog, SubscriptionDetails, VATResult } from '@/lib/api/billing-types'
 import type { Site } from '@/lib/api/sites'
 import { PLAN_ID_BUSINESS } from '@/lib/plans'
 

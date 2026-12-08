@@ -152,6 +152,28 @@ const rowOf = (label: string) => screen.getByText(label, { selector: 'span' }).c
 // --- The page ------------------------------------------------------------
 
 describe('NotificationsPage: the page (R42 option G, R43 option I)', () => {
+  it('on a server that cannot send email: line W1 under the lead and every email switch off (CE plan §18, block 7 B)', async () => {
+    h.getPrefsDocument.mockResolvedValue({ ...doc(), email_connected: false })
+    renderPage()
+    await ready()
+    const line = document.querySelector('[data-notif-no-email]') as HTMLElement
+    expect(line).not.toBeNull()
+    expect(line.textContent).toBe(
+      'This server cannot send email yet, so Pulse sends no emails for now. These switches turn on once email is connected. How to connect email',
+    )
+    expect(within(line).getByRole('link', { name: 'How to connect email' })).toHaveAttribute('target', '_blank')
+    const switches = screen.getAllByRole('switch')
+    expect(switches.length).toBeGreaterThan(5)
+    for (const sw of switches) expect(sw).toBeDisabled()
+  })
+
+  it("Cloud's document carries no email_connected: no line, and the switches work", async () => {
+    renderPage()
+    await ready()
+    expect(document.querySelector('[data-notif-no-email]')).toBeNull()
+    expect(switchFor('Weekly summary')).not.toBeDisabled()
+  })
+
   it('draws three sections in order, by sender, each with its line in the deck words', async () => {
     renderPage()
     await ready()

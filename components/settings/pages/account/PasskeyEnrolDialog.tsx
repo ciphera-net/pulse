@@ -10,6 +10,7 @@ import {
 } from '@/lib/auth/tessera/passkey-enrol'
 import { MODAL_SCROLL_CLASS, MODAL_CENTER_CLASS, MODAL_PANEL_CLASS } from '@/components/settings/modalChrome'
 import { passkeyEnrolErrorMessage } from './errors'
+import { ACCOUNT_WORDS } from './account-words'
 
 /**
  * Adding a passkey: the old settings' two-step dialog (PasskeyEnrolModal, removed with them) with the copy deck's words
@@ -20,8 +21,12 @@ import { passkeyEnrolErrorMessage } from './errors'
  * email, a password and a tap. Abandoning after it signals the provider to forget the credential.
  *
  * The email is asked for because Pulse's session carries no address (zero-knowledge), and the password because a
- * non-extractable vault key can only be re-wrapped from a live OPAQUE ceremony.
+ * non-extractable vault key can only be re-wrapped from a live OPAQUE ceremony. On a server whose session names the
+ * person and which checks the password itself (the Community Edition, `ACCOUNT_WORDS.passkeyAsksEmail` false), only
+ * the password is asked for.
  */
+
+const ASKS_EMAIL = ACCOUNT_WORDS.passkeyAsksEmail
 interface Pending {
   resolve: () => void
   reject: (err: Error) => void
@@ -80,8 +85,8 @@ export function usePasskeyEnrolDialog(): { requestPasskeyEnrol: () => Promise<vo
     async (e: React.FormEvent) => {
       e.preventDefault()
       if (!pending || busy || !handle) return
-      if (!email.trim() || !password) {
-        setError('Enter the email and password you sign in with.')
+      if ((ASKS_EMAIL && !email.trim()) || !password) {
+        setError(ACCOUNT_WORDS.passkeyMissing)
         return
       }
       setBusy(true)
@@ -115,10 +120,7 @@ export function usePasskeyEnrolDialog(): { requestPasskeyEnrol: () => Promise<vo
           <h2 id="account-passkey-title" className="text-lg font-semibold text-foreground">Add a passkey</h2>
           {!handle ? (
             <>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Your device or password manager makes the passkey first, so you see at once whether it can unlock your
-                profile. Nothing is saved yet.
-              </p>
+              <p className="mt-2 text-sm text-muted-foreground">{ACCOUNT_WORDS.passkeyBegin}</p>
               {error && <p className="mt-4 text-sm text-destructive" role="alert">{error}</p>}
               <div className="flex gap-2 pt-5">
                 <Button type="button" onClick={() => void onBegin()} disabled={busy}>
@@ -130,23 +132,25 @@ export function usePasskeyEnrolDialog(): { requestPasskeyEnrol: () => Promise<vo
           ) : (
             <>
               <p className="mt-2 text-sm text-muted-foreground">
-                {`${handle.profile ? handle.profile.name : 'That passkey'} can unlock your profile. Enter the email and password you sign in with to link it. They're used once.`}
+                {ACCOUNT_WORDS.passkeyReady(handle.profile ? handle.profile.name : null)}
               </p>
               <form onSubmit={onSubmit} className="mt-5 space-y-4">
-                <div className="space-y-1.5">
-                  <label htmlFor="account-passkey-email" className="block text-sm font-medium text-foreground">Sign-in email</label>
-                  <Input
-                    id="account-passkey-email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    autoFocus
-                    required
-                    disabled={busy}
-                  />
-                </div>
+                {ASKS_EMAIL && (
+                  <div className="space-y-1.5">
+                    <label htmlFor="account-passkey-email" className="block text-sm font-medium text-foreground">Sign-in email</label>
+                    <Input
+                      id="account-passkey-email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      autoFocus
+                      required
+                      disabled={busy}
+                    />
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   <label htmlFor="account-passkey-password" className="block text-sm font-medium text-foreground">Password</label>
                   <Input
@@ -155,6 +159,7 @@ export function usePasskeyEnrolDialog(): { requestPasskeyEnrol: () => Promise<vo
                     autoComplete="current-password"
                     value={password}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
+                    autoFocus={!ASKS_EMAIL}
                     required
                     disabled={busy}
                   />
@@ -175,7 +180,7 @@ export function usePasskeyEnrolDialog(): { requestPasskeyEnrol: () => Promise<vo
                 </div>
                 {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
                 <div className="flex gap-2 pt-1">
-                  <Button type="submit" disabled={busy || !email.trim() || !password}>
+                  <Button type="submit" disabled={busy || (ASKS_EMAIL && !email.trim()) || !password}>
                     {busy ? 'Setting up…' : 'Link passkey'}
                   </Button>
                   <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>

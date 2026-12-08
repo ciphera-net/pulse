@@ -1,0 +1,76 @@
+# The Community Edition's build (Community Edition plan §19, Pulse/docs/plans/06-12-2026-pulse-community-edition-plan.md).
+# Every pull request and every push to main builds the dashboard with PULSE_EDITION=community, so a change that breaks
+# the self-hosted edition fails here, on the pull request that makes it, and never first at the monthly export.
+#
+# Routes to the in-cluster Kubernetes agent: `!runner=k8s` there makes the label mandatory, and a workflow without it
+# queues pending forever (test.yml's note).
+labels:
+  runner: k8s
+
+# Dependabot's pull requests are skipped as in test.yml: they can never be merged as authored.
+when:
+  - event: push
+    branch: [main, staging]
+  - event: pull_request
+    evaluate: 'CI_COMMIT_AUTHOR != "dependabot[bot]"'
+
+steps:
+  community-build:
+    # push.yml's next-build image, memory and heap: the production build's own measured settings.
+    image: registry.ops.ciphera.net/mirror/docker.io/library/node:22-alpine-025b8e975a61@sha256:025b8e975a61d94e33abeafaad1255ef44e4898cf1a1b6446860009c72e6d284
+    backend_options:
+      kubernetes:
+        resources:
+          requests: { memory: 3Gi, cpu: 1 }
+          limits: { memory: 3Gi }
+    environment:
+      NPM_READ_TOKEN:
+        from_secret: npm_read_token
+      NODE_OPTIONS: --max-old-space-size=1280
+      NEXT_TELEMETRY_DISABLED: "1"
+    commands:
+      - export NODE_AUTH_TOKEN="$NPM_READ_TOKEN"
+      - npm ci
+      # The CE's own tree type-checked (scripts/community-typecheck.mjs): every community/ file in place of the file it
+      # replaces, so a replacement whose exports no longer match Cloud's callers fails here. Plain `type-check` cannot
+      # see that (measured 07-12-2026: a removed export, 0 errors there, 1 here). About 10 s and 0.8 GiB.
+      - npm run type-check:community
+      - npm run build:community
+      # The proof that the swap happened, from the built output. 🔴 Every "must be absent" check is an `if … then exit 1`,
+      # never a line starting with `!`: Woodpecker runs these commands under `set -e`, which ignores a failure inverted
+      # by `!` (measured 07-12-2026 in this image's sh), so such a line enforces nothing unless it happens to be last.
+      #
+      # The community env module (the only reader of PULSE_API_INTERNAL_URL) is in the server build, and Cloud's env
+      # module (t3-env's error text) is in no bundle. Without these lines a build whose replacements silently stopped
+      # would still be green.
+      - grep -rq PULSE_API_INTERNAL_URL .next/server
+      - "if grep -rq 'Invalid environment variables' .next/static .next/server; then echo 'Cloud env module in the community build' >&2; exit 1; fi"
+      # A replaced client component used by a server layout: the community team-names provider is in the build
+      # (its SWR key), and Cloud's sealing code (a literal only lib/team-names/reconcile.ts holds) is not.
+      - grep -rq ce-team-people .next/static
+      - "if grep -rq team_names/open_failed .next/static .next/server; then echo 'Cloud team-names sealing in the community build' >&2; exit 1; fi"
+      # The Cloud-only packages (@ciphera-net/auth, @ciphera-net/tessera) are refused at resolution
+      # (scripts/community-edition.mjs), and the output shows it: a literal each package holds, and tessera's
+      # WebAssembly. Each is first found in the package itself (the control: a literal the package renamed would make
+      # its absence prove nothing), then in no bundle. Measured 07-12-2026 on one tree: the Cloud build holds all three
+      # (3, 2 and 2 files, and tessera_bg.wasm), the community build none.
+      - "grep -rqF 'vault-proof: a purpose is three ASCII bytes' node_modules/@ciphera-net/auth/dist"
+      - "if grep -rqF 'vault-proof: a purpose is three ASCII bytes' .next/static .next/server; then echo '@ciphera-net/auth in the community build' >&2; exit 1; fi"
+      - "grep -rqF 'vault-bridge: the frame failed to load' node_modules/@ciphera-net/auth/dist"
+      - "if grep -rqF 'vault-bridge: the frame failed to load' .next/static .next/server; then echo '@ciphera-net/auth vault bridge in the community build' >&2; exit 1; fi"
+      - find node_modules/@ciphera-net/tessera -name tessera_bg.wasm | grep -q .
+      - "if find .next -name '*.wasm' | grep -q .; then echo '@ciphera-net/tessera WebAssembly in the community build' >&2; exit 1; fi"
+      # The paid features and Cloud's billing are left out of the community build (scripts/community-edition.mjs,
+      # LEFT_OUT; plan D12): a route each module calls is first found in the module (the control), then in no bundle.
+      - "grep -qF '/uptime/incidents?' lib/api/uptime.ts"
+      - "if grep -rqF '/uptime/incidents?' .next/static .next/server; then echo 'uptime monitoring in the community build' >&2; exit 1; fi"
+      - "grep -qF '/barry/conversations' lib/api/analyst.ts"
+      - "if grep -rqF '/barry/conversations' .next/static .next/server; then echo 'the AI analyst in the community build' >&2; exit 1; fi"
+      - "grep -qF '/report-schedules/summary' lib/api/reports.ts"
+      - "if grep -rqF '/report-schedules/summary' .next/static .next/server; then echo 'scheduled reports in the community build' >&2; exit 1; fi"
+      - "grep -qF '/integrations/bunny/status' lib/api/bunny.ts"
+      - "if grep -rqF '/integrations/bunny/status' .next/static .next/server; then echo 'CDN monitoring in the community build' >&2; exit 1; fi"
+      - "grep -qF '/api/billing/subscription' lib/api/billing.ts"
+      - "if grep -rqF '/api/billing/subscription' .next/static .next/server; then echo 'billing in the community build' >&2; exit 1; fi"
+      - "grep -qF '/api/audit?' lib/api/audit.ts"
+      - "if grep -rqF '/api/audit?' .next/static .next/server; then echo 'the audit log in the community build' >&2; exit 1; fi"

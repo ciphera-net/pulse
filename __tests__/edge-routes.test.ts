@@ -17,10 +17,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { COMMUNITY_ONLY_ROUTES } from '../scripts/community-edition.mjs'
 
 const ROOT = process.cwd()
 const APP = join(ROOT, 'app')
 const ROUTE_FILE = /^(page|route)\.(tsx|ts|jsx|js)$/
+// The Community Edition's own account pages: in Cloud each is a "not found" stub, so Cloud's edge never routes them
+// here (scripts/community-edition.mjs, COMMUNITY_ONLY_ROUTES).
+const COMMUNITY_ONLY = new Set(COMMUNITY_ONLY_ROUTES.map((path: string) => path.replace(/^app\//, '').replace(/\/$/, '')))
 const OPTIONAL_CATCH_ALL = /^\[\[\.\.\..+\]\]$/
 
 /** Files the build writes into public/ that git does not hold: next-pwa's worker and its runtime (the name carries a
@@ -79,6 +83,7 @@ function expectedPatterns(): string[] {
     segs.set(first, cur)
   }
   const pats: string[] = []
+  for (const name of COMMUNITY_ONLY) segs.delete(name)
   for (const [s, { exact, below }] of segs) {
     if (s.startsWith('[')) throw new Error(`app/${s} is a top-level dynamic route: it would own every path of the hostname`)
     if (exact) pats.push(`/${s}`)

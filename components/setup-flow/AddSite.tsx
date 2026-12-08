@@ -19,7 +19,8 @@ import { ArrowRight, Browser, Check, CircleNotch, Globe, Stack } from '@phosphor
 import { Button, InputGroup, InputGroupAddon, InputGroupInput, Select } from '@ciphera-net/facet'
 import { AppLink } from '@/components/AppLink'
 import { SkeletonCard } from '@/components/skeleton/primitives'
-import { AGREED_LIMIT_NOTICE } from '@/components/settings/pages/billing/offer'
+import { AGREED_LIMIT_NOTICE } from '@/lib/site-limit'
+import { hasFeature } from '@/lib/edition'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { fetchSitePicture, lookupSite, type SiteLookup, type SitePicture } from '@/lib/api/site-lookup'
 import { createSite } from '@/lib/api/sites'
@@ -299,7 +300,7 @@ function Answered({ add, answer, canBilling }: { add: AddSite; answer: SiteLooku
       const { lead, more } = limitLines(answer.limit, AGREED_LIMIT_NOTICE)
       return (
         <Note lead={lead} line={more}>
-          {!answer.limit.agreed && (
+          {!answer.limit.agreed && hasFeature('billing') && (
             <Button asChild variant="outline" className={OUTLINE}>
               <AppLink href={canBilling ? '/settings/organization/billing' : '/pricing'}>See the plans</AppLink>
             </Button>

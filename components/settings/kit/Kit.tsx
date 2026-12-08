@@ -46,10 +46,13 @@ export function KitSection({
   tone = 'default',
   aside,
   icon,
+  note,
   children,
 }: {
   title: string
   description?: React.ReactNode
+  /** A line under the lead for a state the whole section is in (a server that cannot send email), with its own look. */
+  note?: React.ReactNode
   /** A Danger zone: its heading and icon in coral. */
   tone?: 'default' | 'danger'
   /** A button or a short state at the right of the heading (a section's own action, R13). */
@@ -74,6 +77,7 @@ export function KitSection({
             {title}
           </h2>
           {description && <p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">{description}</p>}
+          {note}
         </div>
         {aside && <div data-kit-aside="" className="shrink-0 pt-0.5">{aside}</div>}
       </header>

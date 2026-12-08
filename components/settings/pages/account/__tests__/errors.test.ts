@@ -4,7 +4,7 @@ vi.mock('@/lib/auth/tessera/errors', () => ({
   isInvalidCredentials: (e: unknown) => (e as { name?: string } | null)?.name === 'InvalidCredentialsError',
 }))
 // The real error builds its words from the authenticator's profile (lib/auth/passkey/authenticators.ts).
-vi.mock('@/lib/auth/tessera/passkey-enrol', () => ({
+vi.mock('@/lib/auth/passkey/prf-unsupported', () => ({
   PasskeyPrfUnsupportedError: class PasskeyPrfUnsupportedError extends Error {
     constructor(profile: { note?: string } | null) {
       super(`${profile?.note ?? ''} Nothing was saved.`)
@@ -13,7 +13,7 @@ vi.mock('@/lib/auth/tessera/passkey-enrol', () => ({
 }))
 
 import { ApiError } from '@/lib/api/client'
-import { PasskeyPrfUnsupportedError } from '@/lib/auth/tessera/passkey-enrol'
+import { PasskeyPrfUnsupportedError } from '@/lib/auth/passkey/prf-unsupported'
 import {
   changePasswordErrorMessage,
   deletionRefusedMessage,

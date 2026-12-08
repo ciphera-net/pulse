@@ -6,7 +6,7 @@
  * remain exported for the legacy switch arms below. limit 10k–10M; month/year interval.
  */
 
-import type { PriceCatalog, SubscriptionDetails } from '@/lib/api/billing'
+import type { PriceCatalog, SubscriptionDetails } from '@/lib/api/billing-types'
 
 /** Retired 11-09-2026 — no longer sold, still valid ids on existing rows. */
 export const PLAN_ID_SOLO = 'solo'

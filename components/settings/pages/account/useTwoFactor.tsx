@@ -7,6 +7,7 @@ import { ArrowCounterClockwise, Prohibit } from '@phosphor-icons/react'
 import { useAuth } from '@/lib/auth/context'
 import { setup2FA, verify2FA, disable2FA, regenerateRecoveryCodes, type Setup2FAResponse } from '@/lib/api/2fa'
 import { KitDialogTitle } from '@/components/settings/kit/Kit'
+import { ACCOUNT_WORDS } from './account-words'
 
 type Dialog = 'enable' | 'disable' | 'regenerate' | 'codes' | null
 type SecondFactor = 'app' | 'recovery'
@@ -131,11 +132,11 @@ export function useTwoFactor() {
   }
 
   const downloadCodes = () => {
-    const content = `Ciphera recovery codes\n\nEach code signs you in once.\n\n${codes.join('\n')}\n`
+    const content = `${ACCOUNT_WORDS.codesFileTitle}\n\nEach code signs you in once.\n\n${codes.join('\n')}\n`
     const url = URL.createObjectURL(new Blob([content], { type: 'text/plain' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = 'ciphera-recovery-codes.txt'
+    a.download = ACCOUNT_WORDS.codesFileName
     a.click()
     URL.revokeObjectURL(url)
   }

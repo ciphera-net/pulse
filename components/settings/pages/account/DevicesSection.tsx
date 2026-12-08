@@ -11,6 +11,7 @@ import { KitBlock, KitRow, KitRows, KitSection, KitStatus } from '@/components/s
 import { agoLabel, dayLabel } from './format'
 import { LoadingRows } from './parts'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { ACCOUNT_WORDS } from './account-words'
 
 /** R39: this device, then the five used most recently; the rest behind "Show all". */
 export const DEVICES_SHOWN = 6
@@ -184,7 +185,7 @@ export default function DevicesSection() {
   return (
     <KitSection
       title="Devices"
-      description="Every browser signed in to your account. Signing one out ends its sessions in every Ciphera app; a page already open there can keep working for up to 16 minutes."
+      description={ACCOUNT_WORDS.devicesLine}
       icon={<Devices />}
     >
       {body}

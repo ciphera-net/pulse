@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { Button, toast } from '@ciphera-net/facet'
 import { ClockCounterClockwise } from '@phosphor-icons/react'
 import { useCan } from '@/lib/auth/permissions'
-import { useBingStatus, useBunnyStatus, useGSCStatus, useSite } from '@/lib/swr/dashboard'
+import { useBingStatus, useGSCStatus, useSite } from '@/lib/swr/dashboard'
+import { useBunnyRead } from './edition'
 import { useImportSources } from '@/lib/import/useImportSources'
 import { ga4CallbackMessage, type ImportMessage } from '@/lib/import/messages'
 import type { SourceId } from '@/lib/import/source-display'
@@ -59,7 +60,7 @@ export default function DataPage({ siteId }: { siteId: string }) {
   // A member's page has no services, so their status is never asked for.
   const gsc = useGSCStatus(canManage ? siteId : '')
   const bing = useBingStatus(canManage ? siteId : '')
-  const bunny = useBunnyStatus(canManage ? siteId : '')
+  const bunny = useBunnyRead(canManage ? siteId : '')
 
   const sourcesState = useImportSources(siteId)
   const sources = sourcesState.status === 'available' ? sourcesState.sources : []
@@ -71,7 +72,7 @@ export default function DataPage({ siteId }: { siteId: string }) {
   const ga4Notice = useCallbackCodes()
 
   const loading =
-    (canManage && (gsc.isLoading || bing.isLoading || bunny.isLoading)) ||
+    (canManage && (gsc.isLoading || bing.isLoading || bunny?.isLoading)) ||
     sourcesState.status === 'loading' ||
     (sourcesState.status === 'available' && slot.status === 'loading') ||
     (canExport && !site && !siteError)

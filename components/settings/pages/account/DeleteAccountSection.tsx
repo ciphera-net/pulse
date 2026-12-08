@@ -14,10 +14,11 @@ import { formatPlanName } from '@/lib/plans'
 import { DESTRUCTIVE_OUTLINE } from '@/components/settings/unified/DangerZone'
 import { KitDialogTitle, KitRow, KitRows, KitSection, KitWarningLine } from '@/components/settings/kit/Kit'
 import { deletionRefusedMessage, reauthErrorMessage } from './errors'
+import { ACCOUNT_WORDS } from './account-words'
 
-const GOES = 'Goes: your Ciphera account and encrypted profile, every signed-in device, your passkey and recovery codes, and your place in every team.'
+const GOES = ACCOUNT_WORDS.goes
 // Somebody alone has no other team to leave: their own goes, named below.
-const GOES_ALONE = 'Goes: your Ciphera account and encrypted profile, every signed-in device, and your passkey and recovery codes.'
+const GOES_ALONE = ACCOUNT_WORDS.goesAlone
 
 function sitesPhrase(count: number, domains: string[]): string {
   return count === 1 ? `its site (${domains.join(', ')})` : `its ${count} sites (${domains.join(', ')})`
@@ -119,7 +120,7 @@ export default function DeleteAccountSection() {
       <KitRows>
         <KitRow
           label="Delete account"
-          caption="Delete your Ciphera account, here and in every Ciphera app."
+          caption={ACCOUNT_WORDS.deleteCaption}
           control={
             <Button variant="outline" size="sm" className={DESTRUCTIVE_OUTLINE} disabled={waiting} onClick={() => setOpen(true)}>
               Delete account

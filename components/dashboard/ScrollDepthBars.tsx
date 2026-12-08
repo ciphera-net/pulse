@@ -5,7 +5,7 @@ import { ArrowLineDown } from '@phosphor-icons/react'
 import { CompactNumber } from '@/components/ui/compact-number'
 import CardEmptyState from '@/components/dashboard/CardEmptyState'
 import type { ScrollDepthDistribution } from '@/lib/api/stats'
-import type { PagePreview } from '@/lib/api/performance'
+import type { PagePreview } from '@/lib/api/page-preview'
 
 // ---------------------------------------------------------------------------
 // Scroll depth, two renderings (owner pick "D6h2", 19-08-2026):

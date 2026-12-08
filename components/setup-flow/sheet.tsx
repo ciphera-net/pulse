@@ -7,7 +7,7 @@
 // beside the sheet and 20 px inside it (R120); of kind "signin" (the invitation) it gives way to the page below `lg`,
 // as the sign-in's does.
 import type { CSSProperties, ReactNode } from 'react'
-import { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS } from '@/components/uptime/uptimeMetrics'
+import { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS } from '@/lib/ui/state-colors'
 import { HorizonScene } from './horizon'
 import { fade, lift } from './motion'
 import { PEEK_SHOWN } from './peek'
