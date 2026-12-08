@@ -1,4 +1,5 @@
 import { trackingScript } from '@/lib/tracking-script'
+import { INTEGRATIONS_URL } from '@/lib/setup/integrations-guide'
 
 /**
  * The message behind the install step's "Email to developer" (options round 29-11-2026, option A). The person's own
@@ -13,8 +14,8 @@ import { trackingScript } from '@/lib/tracking-script'
 /** The beta flag (Unleash) that shows the option: on for the Ciphera team and every team with beta features on. */
 export const SEND_TO_DEVELOPER_FLAG = 'send-to-developer'
 
-/** Every platform's guide, on Pulse's own site. */
-export const INTEGRATIONS_URL = 'https://pulse.ciphera.net/integrations'
+/** Every platform's guide, on Pulse's own site (lib/setup/integrations-guide.ts; none in the Community Edition). */
+export { INTEGRATIONS_URL }
 
 export function developerEmail(domain: string, siteKey?: string | null): { subject: string; body: string } {
   // * The same hostname cut as the tag's (lib/tracking-script.ts), so the words and the tag name one site.
@@ -29,7 +30,9 @@ export function developerEmail(domain: string, siteKey?: string | null): { subje
       // * With the site's key when the page has it: the developer pastes the same tag the dashboard shows.
       trackingScript(domain, undefined, siteKey),
       '',
-      `There is a guide for each platform at ${INTEGRATIONS_URL}. Once it's in, I'll see the visits in Pulse.`,
+      INTEGRATIONS_URL
+        ? `There is a guide for each platform at ${INTEGRATIONS_URL}. Once it's in, I'll see the visits in Pulse.`
+        : "Once it's in, I'll see the visits in Pulse.",
       '',
       'Thanks',
     ].join('\r\n'),

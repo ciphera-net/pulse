@@ -1,0 +1,78 @@
+import { describe, it, expect } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+// The Uptime module's page (beta uptime-module) is drawn for members only until its release, and then for the demo
+// too, where every read goes to the public surface (GET /api/v1/public/sites/:id/<the member path>), which serves a
+// CLOSED list of routes. This pins what the page reads, by what its sources import, as the page of today does
+// (app/sites/[id]/uptime/__tests__/public-reads.test.ts): a read added here is a visible decision, with its public route
+// named below, or it 404s on /demo the day the page is released while every member test stays green.
+
+const DIR = join(process.cwd(), 'components', 'uptime', 'module')
+const SOURCES = readdirSync(DIR).filter((f) => /\.(ts|tsx)$/.test(f)).map((f) => join(DIR, f))
+
+/** Reads through the app's SWR hooks, each with the public route that answers it. */
+const HOOK_READS: Record<string, string> = {
+  useUptimeStatus: 'GET /public/sites/:id/uptime/status',
+  useUptimeIncidents: 'GET /public/sites/:id/uptime/incidents',
+}
+
+/** What the page takes from lib/swr that is not a site read of its own. */
+const NOT_READS: Record<string, string> = {
+  dashboardSWRConfig: 'the hooks\' shared options',
+  useSiteSWR: 'the site read helper: its reads are the fetchers listed in DIRECT_READS, each a demo-class route',
+  useSubscription: 'the team\'s plan, a member-class read (no public route), never made under a public scope',
+}
+
+/** Direct API calls that are reads, each with its public route (lib/api/uptime.ts, through useSiteSWR in reads.ts). */
+const DIRECT_READS: Record<string, string> = {
+  getUptimeResponseTimes: 'GET /public/sites/:id/uptime/monitors/:monitorId/response-times',
+  getMonitorChecks: 'GET /public/sites/:id/uptime/monitors/:monitorId/checks',
+  getMonitorChecksBetween: 'GET /public/sites/:id/uptime/monitors/:monitorId/checks (with from and to)',
+}
+
+/** Writes, each only behind `canManage`, which a public scope never has. */
+const WRITES: Record<string, string> = {
+  createUptimeCheck: 'POST /sites/:id/uptime/monitors, from the add check popup',
+  updateUptimeCheck: 'PATCH /sites/:id/uptime/monitors/:monitorId, from the edit and Pause',
+  deleteUptimeCheck: 'DELETE /sites/:id/uptime/monitors/:monitorId, from the hold to delete',
+  checkInputOf: 'a pure helper building a PATCH body',
+}
+
+/** The names a file imports as VALUES (not `import type`, not `type X`) from modules matching `from`. */
+function valueImports(src: string, from: RegExp): string[] {
+  const names: string[] = []
+  for (const m of src.matchAll(/import\s*\{([\s\S]*?)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+    if (!from.test(m[2])) continue
+    for (const part of m[1].split(',')) {
+      const spec = part.trim()
+      if (!spec || spec.startsWith('type ')) continue
+      names.push(spec.split(/\s+as\s+/)[0].trim())
+    }
+  }
+  return names
+}
+
+const allImports = (from: RegExp) => [...new Set(SOURCES.flatMap((f) => valueImports(readFileSync(f, 'utf8'), from)))].sort()
+
+describe('the Uptime module\'s page: what it reads', () => {
+  it('reads only through hooks that have a public route, and names everything else it takes from lib/swr', () => {
+    expect(allImports(/^@\/lib\/swr\//)).toEqual([...Object.keys(HOOK_READS), ...Object.keys(NOT_READS)].sort())
+  })
+
+  it('calls the API only for reads with a public route and for the writes behind canManage', () => {
+    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(WRITES)].sort())
+    // Nothing else of lib/api but the client's error, which reads no site.
+    const others = SOURCES.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from\s*['"](@\/lib\/api\/[^'"]+)['"]/g)].map((m) => m[1]))
+    expect([...new Set(others)].filter((m) => m !== '@/lib/api/uptime' && m !== '@/lib/api/sites').sort()).toEqual(['@/lib/api/client'])
+  })
+
+  it('every write is behind canManage on the page', () => {
+    const page = readFileSync(join(DIR, 'UptimeModulePage.tsx'), 'utf8')
+    for (const mount of ['<CheckDialog', '<DeleteCheckDialog']) {
+      const at = page.indexOf(mount)
+      expect(at, mount).toBeGreaterThan(-1)
+      expect(page.slice(Math.max(0, at - 40), at), `${mount} is behind canManage`).toMatch(/canManage &&/)
+    }
+  })
+})

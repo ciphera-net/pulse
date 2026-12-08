@@ -16,6 +16,7 @@ import {
   bootMessageLight,
   bootMessageWords,
   bootRecoveryScript,
+  drawBootMessage,
   hostOf,
   isStaticFile,
   probeUrl,
@@ -366,6 +367,14 @@ describe('the message (option A, 01-12-2026)', () => {
     await settle(BOOT_CHECK_AFTER_LOAD_MS + BOOT_PROBE_FIRST_WAIT_MS + 100)
     expect(f.fetch).not.toHaveBeenCalled()
     expect(message()?.getAttribute('data-state')).toBe('trying')
+  })
+
+  it('offers Reload alone where the edition has no status page (the Community Edition)', () => {
+    const el = drawBootMessage('trying', bootMessageWords('trying', 'example.org'), false, false, '/f.woff2', '/l.png', '', () => {})
+    const plate = el.querySelector('[role="alert"]')!
+    expect(plate.querySelector('a')).toBeNull()
+    expect(plate.querySelector('button')!.textContent).toBe('Reload')
+    expect(el.innerHTML).not.toContain('Status page')
   })
 
   it('the plate is the alert, with Reload and the status page; the frame around it is hidden from screen readers', async () => {

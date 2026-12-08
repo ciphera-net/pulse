@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest'
+import type { MonitorStatus, UptimeDailyStat, UptimeIncident, UptimeMonitor, UptimeResponseTimesResponse } from '@/lib/api/uptime'
+import { uptimeChecksPerSite, uptimeMinIntervalSeconds, uptimePlacesFor } from '@/lib/plans'
+import {
+  availabilityOver, averageOver, checkDays, checkModel, checkRows, downtimeIn, episodesOf, everyWords, hoursOf, statusOf,
+  windowOf, HOURS_KEPT,
+} from '../model'
+import { minutesAround, plainOf } from '../IncidentDialog'
+import { dayWords } from '../StatusTiles'
+
+// The Uptime module's page (beta uptime-module): every figure it draws comes from these functions, over the server's
+// reads alone. A Brussels site, so the site days are not UTC days.
+
+const TZ = 'Europe/Brussels'
+const NOW = Date.parse('2026-12-07T15:30:00Z')
+
+function monitor(over: Partial<UptimeMonitor> = {}): UptimeMonitor {
+  return {
+    id: 'm1', site_id: 's1', name: 'Home page', url: 'https://example.com/', check_interval_seconds: 300,
+    expected_status_code: 200, timeout_seconds: 30, enabled: true, last_checked_at: '2026-12-07T15:29:00Z',
+    last_status: 'up', last_response_time_ms: 210, tls_expires_at: null, tls_issuer: null, tls_checked_at: null,
+    created_at: '2026-09-01T00:00:00Z', updated_at: '2026-09-01T00:00:00Z', kind: 'page', config: {}, places: ['gva'],
+    ...over,
+  }
+}
+
+function day(date: string, over: Partial<UptimeDailyStat> = {}): UptimeDailyStat {
+  return {
+    monitor_id: 'm1', date, total_checks: 288, successful_checks: 288, failed_checks: 0, degraded_checks: 0,
+    inconclusive_checks: 0, avg_response_time_ms: 200, min_response_time_ms: 120, max_response_time_ms: 900,
+    p50_response_time_ms: 190, p95_response_time_ms: 400, uptime_percentage: 100, ...over,
+  }
+}
+
+function incident(over: Partial<UptimeIncident> = {}): UptimeIncident {
+  return {
+    id: 'i1', monitor_id: 'm1', started_at: '2026-12-05T13:05:00Z', ended_at: '2026-12-05T13:52:00Z', status: 'down',
+    first_error_message: 'unexpected status code: 502 (expected 200)', first_status_code: 502, failed_checks: 10, ...over,
+  }
+}
+
+describe('a check and its episodes', () => {
+  it('keeps the episodes of its own monitor, newest first, and lists an old slow episode with the unseen ones', () => {
+    const eps = episodesOf([
+      incident({ id: 'a', started_at: '2026-12-01T10:00:00Z' }),
+      incident({ id: 'b', monitor_id: 'm2', started_at: '2026-12-02T10:00:00Z' }),
+      incident({ id: 'c', status: 'degraded', started_at: '2026-12-03T10:00:00Z' }),
+    ], 'm1')
+    expect(eps.map((e) => e.id)).toEqual(['c', 'a'])
+    expect(eps[0].kind).toBe('inconclusive')
+    expect(eps[1].kind).toBe('down')
+  })
+
+  it('is paused when stopped, else what its open episode is, else operational', () => {
+    const open = episodesOf([incident({ ended_at: null })], 'm1')
+    const unseen = episodesOf([incident({ ended_at: null, status: 'inconclusive' })], 'm1')
+    const closed = episodesOf([incident()], 'm1')
+    expect(statusOf({ enabled: false }, open)).toBe('paused')
+    expect(statusOf({ enabled: true }, open)).toBe('down')
+    expect(statusOf({ enabled: true }, unseen)).toBe('inconclusive')
+    expect(statusOf({ enabled: true }, closed)).toBe('operational')
+  })
+
+  it('says how often in words', () => {
+    expect(everyWords(60)).toBe('every minute')
+    expect(everyWords(300)).toBe('every 5 minutes')
+    expect(everyWords(3600)).toBe('every hour')
+    expect(everyWords(7200)).toBe('every 2 hours')
+    expect(everyWords(120)).toBe('every 2 minutes')
+  })
+})
+
+describe('site days', () => {
+  const window = windowOf({ start: '2026-12-04', end: '2026-12-07' }, TZ, NOW)
+
+  it('cuts the window at the site\'s midnights and never past now', () => {
+    expect(window.startMs).toBe(Date.parse('2026-12-03T23:00:00Z'))
+    expect(window.endMs).toBe(NOW)
+  })
+
+  it('draws every day of the window, an outage clipped to its day, and a day with no checks as none', () => {
+    const days = checkDays(
+      [day('2026-12-04'), day('2026-12-05', { successful_checks: 278, failed_checks: 10 }), day('2026-12-07')],
+      episodesOf([incident()], 'm1'),
+      window, TZ, NOW,
+    )
+    expect(days.map((d) => d.key)).toEqual(['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07'])
+    expect(days[1]).toMatchObject({ state: 'down', outages: 1, downtimeMin: 47 })
+    expect(days[1].availability).toBeCloseTo((278 / 288) * 100, 6)
+    expect(days[2]).toMatchObject({ state: 'none', availability: null, avgMs: null })
+    expect(days[0]).toMatchObject({ state: 'ok', availability: 100, avgMs: 200, p95Ms: 400, maxMs: 900 })
+    expect(days[0].dateObj.toISOString()).toBe('2026-12-04T00:00:00.000Z')
+  })
+
+  it('marks a day slow when an answer took over 5 s, and a day of only "couldn\'t check" as unseen', () => {
+    const days = checkDays(
+      [day('2026-12-04', { max_response_time_ms: 6200 }), day('2026-12-05', { successful_checks: 0, inconclusive_checks: 288, min_response_time_ms: null, avg_response_time_ms: 0 })],
+      [], window, TZ, NOW,
+    )
+    expect(days[0].state).toBe('slow')
+    expect(days[1]).toMatchObject({ state: 'unseen', availability: null, avgMs: null })
+  })
+
+  it('weighs a day by its checks: availability adds up and down, the average leaves out what could not be seen', () => {
+    const stats = [day('2026-12-04', { successful_checks: 99, failed_checks: 1, total_checks: 100, avg_response_time_ms: 100 }), day('2026-12-05', { successful_checks: 300, total_checks: 400, inconclusive_checks: 100, avg_response_time_ms: 400 })]
+    expect(availabilityOver(stats)).toBeCloseTo((399 / 400) * 100, 6)
+    expect(averageOver(stats)).toBeCloseTo((100 * 100 + 400 * 300) / 400, 6)
+    expect(averageOver([day('2026-12-04', { min_response_time_ms: null, avg_response_time_ms: 0 })])).toBeNull()
+  })
+
+  it('adds up the downtime inside a window, an ongoing outage up to now', () => {
+    const eps = episodesOf([incident({ started_at: '2026-12-07T15:00:00Z', ended_at: null })], 'm1')
+    expect(downtimeIn(eps, window, NOW)).toBe(30 * 60)
+  })
+})
+
+describe('the tiles and the picked check', () => {
+  const range = { start: '2026-12-04', end: '2026-12-07' }
+  const status: MonitorStatus[] = [
+    { monitor: monitor(), daily_stats: [day('2026-12-05', { successful_checks: 278, failed_checks: 10 })], overall_uptime: 0 },
+    { monitor: monitor({ id: 'm2', name: 'Checkout', url: 'https://example.com/checkout', check_interval_seconds: 60, places: null, kind: undefined }), daily_stats: [], overall_uptime: 0 },
+  ]
+
+  it('draws a row a check, in the server\'s order, each with its own episodes', () => {
+    const rows = checkRows(status, [incident(), incident({ id: 'i2', monitor_id: 'm2', ended_at: null })], windowOf(range, TZ, NOW), TZ, NOW)
+    expect(rows.map((r) => r.check.name)).toEqual(['Home page', 'Checkout'])
+    expect(rows[0].status).toBe('operational')
+    expect(rows[1].status).toBe('down')
+    expect(rows[1].check).toMatchObject({ kind: 'page', every: 'every minute', places: ['gva'] })
+    expect(rows[1].availability).toBeNull()
+  })
+
+  it('takes Slowest 5% from the server\'s exact summary, and the hours only when answered by the hour', () => {
+    const hourly: UptimeResponseTimesResponse = {
+      granularity: 'hour', start_date: range.start, end_date: range.end,
+      buckets: [{ bucket_start: '2026-12-05T10:00:00+01:00', samples: 12, avg_response_time_ms: 210, p50_response_time_ms: 200, p95_response_time_ms: 380, min_response_time_ms: 150, max_response_time_ms: 420, failed_checks: 1, degraded_checks: 0, inconclusive_checks: 1 }],
+      summary: { samples: 1000, avg_response_time_ms: 205, p50_response_time_ms: 190, p95_response_time_ms: 377, failed_checks: 10, degraded_checks: 0 },
+    }
+    const m = checkModel({ monitor: monitor(), stats: status[0].daily_stats ?? [], incidents: [incident()], times: hourly, checks: [], range, before: null, tz: TZ, now: NOW })
+    expect(m.p95Ms).toBe(377)
+    expect(m.hours).toHaveLength(1)
+    expect(m.hours?.[0]).toMatchObject({ up: 10, failed: 1, unseen: 1 })
+    expect(m.hours?.[0].date.toISOString()).toBe('2026-12-05T09:00:00.000Z')
+    expect(m.outages).toBe(1)
+    expect(m.downtimeSeconds).toBe(47 * 60)
+    expect(m.before).toBeNull()
+
+    expect(hoursOf({ ...hourly, granularity: 'day' })).toEqual({ hours: [], missing: HOURS_KEPT })
+    expect(hoursOf(undefined)).toEqual({ hours: null, missing: null })
+  })
+
+  it('is waiting for the period before until it is read, and compares with it once it is', () => {
+    const base = { monitor: monitor(), stats: [day('2026-12-05')], incidents: [], times: undefined, checks: undefined, range, tz: TZ, now: NOW }
+    expect(checkModel({ ...base, before: undefined }).before).toBeUndefined()
+    const prev = checkModel({ ...base, before: { stats: [day('2026-11-30', { avg_response_time_ms: 300 })], incidents: [], range: { start: '2026-11-30', end: '2026-12-03' } } }).before
+    expect(prev?.avgMs).toBe(300)
+    expect(prev?.days).toHaveLength(4)
+  })
+})
+
+describe('what a day and an incident say', () => {
+  it('words a day by what happened in it', () => {
+    expect(dayWords({ key: 'k', dateObj: new Date(0), state: 'none', availability: null, outages: 0, downtimeMin: 0, avgMs: null, p95Ms: null, maxMs: null })).toBe('No checks')
+    expect(dayWords({ key: 'k', dateObj: new Date(0), state: 'down', availability: 96.5, outages: 1, downtimeMin: 47, avgMs: 200, p95Ms: 400, maxMs: 900 })).toBe('96.50% · 1 outage, 47 m')
+    expect(dayWords({ key: 'k', dateObj: new Date(0), state: 'slow', availability: 100, outages: 0, downtimeMin: 0, avgMs: 200, p95Ms: 400, maxMs: 6200 })).toBe('100% · slow, 6.20 s at worst')
+  })
+
+  it('draws the minutes around an incident in 90 bars, the incident lit', () => {
+    const e = episodesOf([incident()], 'm1')[0]
+    const bars = minutesAround(e, NOW)
+    expect(bars).toHaveLength(90)
+    expect(bars.filter((b) => b.state === 'down').length).toBe(47)
+    expect(bars.every((b) => b.ms === 60_000)).toBe(true)
+  })
+
+  it('says what happened in one plain sentence', () => {
+    const [down] = episodesOf([incident()], 'm1')
+    const [timeout] = episodesOf([incident({ first_error_message: 'request failed: Get "https://example.com/": context deadline exceeded', first_status_code: null })], 'm1')
+    const [unseen] = episodesOf([incident({ status: 'inconclusive', first_error_message: 'bot check: cloudflare (status 403)', first_status_code: 403 })], 'm1')
+    expect(plainOf(down, 'page', 30)).toBe("Your site's server answered with an error, 502, so the page did not load.")
+    expect(plainOf(timeout, 'page', 30)).toBe("Your site's server sent no answer for 30 seconds, so Pulse stopped waiting.")
+    expect(plainOf(unseen, 'page', 30)).toMatch(/^Something answered in place of your site/)
+  })
+})
+
+describe('uptime\'s plan limits (owner ruling R33), as the server holds them', () => {
+  it('gives free, solo and no plan free\'s limits, and every other plan Business\'s', () => {
+    for (const id of [null, undefined, '', 'free', 'solo']) {
+      expect([uptimeChecksPerSite(id), uptimeMinIntervalSeconds(id), uptimePlacesFor(id)]).toEqual([3, 300, ['gva']])
+    }
+    for (const id of ['business', 'team', 'pioneer', 'opensource', 'startups', 'nonprofit', 'price_123', 'something-new']) {
+      expect([uptimeChecksPerSite(id), uptimeMinIntervalSeconds(id), uptimePlacesFor(id)]).toEqual([10, 60, ['gva', 'fra', 'iad']])
+    }
+  })
+})

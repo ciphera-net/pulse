@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrations, type Integration } from '@/lib/integrations'
 import { CSP_DIRECTIVES } from '@/lib/tracking-script'
+import { cdnUrl } from '@/lib/cdn'
 import { ASSISTANTS, assistantPrompt, scriptFor, tagFor, type FlowSite } from '../data'
 
 // The setup flow's prompt and links (R43), from a real site's values. The three kinds of platform the registry
@@ -72,7 +73,12 @@ describe('ASSISTANTS', () => {
       expect(carried).toContain(prompt)
     }
   })
-  it('draw their marks from Pulse\'s own CDN, so the page contacts no vendor before the click', () => {
-    for (const a of ASSISTANTS) expect(a.mark.startsWith('https://cdn.ciphera.net/pulse/connect/')).toBe(true)
+  it('draw their marks from Pulse\'s own copies, so the page contacts no vendor before the click', () => {
+    // cdnUrl: Pulse's CDN folder in Cloud (cdn.ciphera.net/pulse), the server's own /assets copies in the Community
+    // Edition (community/lib/cdn.ts).
+    for (const a of ASSISTANTS) {
+      expect(a.mark.startsWith(cdnUrl('/connect/'))).toBe(true)
+      expect(a.mark).not.toMatch(/claude\.ai|anthropic|chatgpt\.com|openai|cursor\.(com|sh)/)
+    }
   })
 })

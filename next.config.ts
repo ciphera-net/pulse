@@ -178,7 +178,30 @@ const ASSET_CDN = 'https://static.ciphera.net https://ciphera-app-static.b-cdn.n
 // * differs: who may frame the page. A second hand-written copy for /demo would drift from
 // * this one the first time a source is added to either, and the page that drifted would be
 // * the one inside the marketing page's frame.
+// *
+// * The Community Edition's build names no other host at all (communityCsp): its server serves
+// * the pages, their files, the API and the images (/assets) from one origin, and its dashboard
+// * frames nothing and runs no WebAssembly (the vault and its OPAQUE core are Cloud's).
+function communityCsp(): string {
+  const dev = process.env.NODE_ENV === 'development'
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    `connect-src 'self'${dev ? ' http://localhost:* ws://localhost:*' : ''}`,
+    "worker-src 'self' blob:",
+    "frame-src 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ')
+}
+
 function buildCsp(frameAncestors: "'none'" | "'self'"): string {
+  if (EDITION === 'community') return communityCsp()
   return [
     "default-src 'self'",
     // Next.js requires 'unsafe-inline' for its bootstrap scripts; 'unsafe-eval' only in dev (HMR).
@@ -316,7 +339,8 @@ const nextConfig: NextConfig = {
     return config
   },
   images: {
-    remotePatterns: [
+    // * The Community Edition's server fetches no image from another host: its images are its own (/assets).
+    remotePatterns: EDITION === 'community' ? [] : [
       // * `www.google.com/s2/favicons**` was removed 13-08-2026. It was the last
       // * standing permission for Google in this app: favicons have gone through
       // * the same-origin `/api/favicon` proxy (rendered `unoptimized`) for
