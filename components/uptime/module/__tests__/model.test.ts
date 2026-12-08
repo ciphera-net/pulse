@@ -3,8 +3,9 @@ import type { MonitorStatus, UptimeDailyStat, UptimeIncident, UptimeMonitor, Upt
 import { uptimeChecksPerSite, uptimeMinIntervalSeconds, uptimePlacesFor } from '@/lib/plans'
 import {
   availabilityOver, averageOver, checkDays, checkModel, checkRows, downtimeIn, episodesOf, everyWords, hoursOf, statusOf,
-  windowOf, HOURS_KEPT,
+  targetOf, windowOf, HOURS_KEPT,
 } from '../model'
+import { hostOf } from '../CheckIcon'
 import { minutesAround, plainOf } from '../IncidentDialog'
 import { dayWords } from '../StatusTiles'
 
@@ -180,6 +181,31 @@ describe('what a day and an incident say', () => {
     expect(plainOf(down, 'page', 30)).toBe("Your site's server answered with an error, 502, so the page did not load.")
     expect(plainOf(timeout, 'page', 30)).toBe("Your site's server sent no answer for 30 seconds, so Pulse stopped waiting.")
     expect(plainOf(unseen, 'page', 30)).toMatch(/^Something answered in place of your site/)
+  })
+
+  // Phase 2's kinds. MUST FAIL ON: a word or a record's answers read by the looser matches ("refused" in a word, an
+  // answer naming a timeout); a port check worded as a page that did not load.
+  it('says what happened to a word, an API, a port and a DNS check', () => {
+    const of = (msg: string, code: number | null = 200) => episodesOf([incident({ first_error_message: msg, first_status_code: code })], 'm1')[0]
+    expect(plainOf(of('word not found: "Payment refused"'), 'keyword', 30)).toBe('The page answered but did not say "Payment refused", so Pulse counted the check as down.')
+    expect(plainOf(of('answer missing: ""status":"ok""'), 'api', 30)).toBe('The endpoint answered but its answer did not contain "status":"ok", so Pulse counted the check as down.')
+    expect(plainOf(of('record mismatch: A answered 192.0.2.1 (expected 203.0.113.7)', null), 'dns', 30)).toBe('The A record pointed to 192.0.2.1 instead of 203.0.113.7, so Pulse counted the check as down.')
+    expect(plainOf(of('record missing: no MX record', null), 'dns', 30)).toBe('The name had no MX record, so Pulse counted the check as down.')
+    expect(plainOf(of('request failed: dial tcp 203.0.113.7:587: connect: connection refused', null), 'port', 30)).toBe('The server refused the connection, so the port is closed.')
+    expect(plainOf(of('request failed: dial tcp 203.0.113.7:587: i/o timeout', null), 'port', 30)).toBe('The server did not take the connection within 30 seconds.')
+  })
+})
+
+describe('what a check asks, as the page writes it', () => {
+  const monitor = (kind: string, url: string, config: Record<string, unknown>) => ({ kind, url, config }) as Pick<UptimeMonitor, 'kind' | 'url' | 'config'>
+  it('writes a port check with its port and a DNS check with its record, and reads their host back for the favicon', () => {
+    expect(targetOf(monitor('page', 'https://example.com/', {}))).toBe('https://example.com/')
+    expect(targetOf(monitor('port', 'mail.example.com', { port: 587 }))).toBe('mail.example.com:587')
+    expect(targetOf(monitor('dns', '_dmarc.example.com', { record: 'TXT', points_to: 'p=reject' }))).toBe('_dmarc.example.com (TXT record)')
+    expect(hostOf('https://shop.example.com/checkout')).toBe('shop.example.com')
+    expect(hostOf('mail.example.com:587')).toBe('mail.example.com')
+    expect(hostOf('example.com (A record)')).toBe('example.com')
+    expect(hostOf('')).toBe('')
   })
 })
 

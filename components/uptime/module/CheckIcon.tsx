@@ -6,8 +6,12 @@ import { CalendarX, Heartbeat } from '@phosphor-icons/react'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import type { CheckInfo } from './model'
 
-/** The host of the address a check asks, or '' when it has none. */
-export const hostOf = (target: string) => target.match(/^https?:\/\/([^/\s:?#]+)/)?.[1] ?? ''
+/**
+ * The host a check asks, or '' when it has none: the host of an address (a page, a word, an API), or the bare name a port
+ * or a DNS check asks (`mail.example.com:587`, `example.com (A record)`).
+ */
+export const hostOf = (target: string) =>
+  target.match(/^https?:\/\/([^/\s:?#]+)/)?.[1] ?? target.match(/^([a-z0-9_-]+(?:\.[a-z0-9_-]+)+)(?=$|[:\s])/i)?.[1] ?? ''
 
 export function CheckIcon({ check }: { check: Pick<CheckInfo, 'kind' | 'name' | 'target'> }) {
   if (check.kind === 'heartbeat' || check.kind === 'expiry') {

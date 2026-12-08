@@ -127,7 +127,16 @@ export function plainOf(e: Episode, kind: string, timeoutSeconds: number): strin
     const text = answer[1].includes('"') ? answer[1] : `"${answer[1]}"`
     return `The endpoint answered but its answer did not contain ${text}, so Pulse counted the check as down.`
   }
+  // A DNS check: the record pointed elsewhere, or there was none.
+  const mismatch = (e.error ?? '').match(/^record mismatch: ([A-Z]+) answered ([\s\S]*) \(expected ([\s\S]*)\)$/)
+  if (mismatch) return `The ${mismatch[1]} record pointed to ${mismatch[2]} instead of ${mismatch[3]}, so Pulse counted the check as down.`
+  const missing = (e.error ?? '').match(/^record missing: no ([A-Z]+) record$/)
+  if (missing) return `The name had no ${missing[1]} record, so Pulse counted the check as down.`
   const err = (e.error ?? '').toLowerCase()
+  if (kind === 'port') {
+    if (err.includes('refused')) return 'The server refused the connection, so the port is closed.'
+    if (err.includes('deadline') || err.includes('timeout') || err.includes('timed out')) return `The server did not take the connection within ${timeoutSeconds} seconds.`
+  }
   if (e.kind === 'inconclusive') return "Something answered in place of your site, so Pulse couldn't see the page. Checks like this count neither for nor against your uptime."
   if (err.includes('deadline') || err.includes('timeout') || err.includes('timed out')) return `${who} sent no answer for ${timeoutSeconds} seconds, so Pulse stopped waiting.`
   if (err.includes('refused')) return `${who} refused the connection, so nothing loaded.`

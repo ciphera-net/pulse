@@ -216,12 +216,21 @@ export function everyWords(seconds: number): string {
   return `every ${seconds} seconds`
 }
 
+/** What a check asks, as the page writes it: the address, or for a port check its name and port, for a DNS check its
+ * name and record. */
+export function targetOf(m: Pick<UptimeMonitor, 'kind' | 'url' | 'config'>): string {
+  const c = m.config ?? {}
+  if (m.kind === 'port' && typeof c.port === 'number') return `${m.url}:${c.port}`
+  if (m.kind === 'dns' && typeof c.record === 'string') return `${m.url} (${c.record} record)`
+  return m.url
+}
+
 export function checkInfo(m: UptimeMonitor): CheckInfo {
   return {
     id: m.id,
     name: m.name,
     kind: m.kind || 'page',
-    target: m.url,
+    target: targetOf(m),
     every: everyWords(m.check_interval_seconds),
     places: m.places && m.places.length > 0 ? m.places : ['gva'],
   }

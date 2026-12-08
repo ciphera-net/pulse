@@ -7,7 +7,7 @@
 //
 // It offers what the checker runs today (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md): a page check (phase
 // 1), a word on a page and an API's answer (phase 2: the word or the text in a field beside the address, round 6's
-// "Must say" and "The answer must contain"), how often within the team's plan (owner ruling R33), from Geneva. The other
+// "Must say" and "The answer must contain"), a port (Host and Port) and a DNS record (Domain, Record, Must point to), how often within the team's plan (owner ruling R33), from Geneva. The other
 // kinds of check appear with the phase that teaches the checker each one (phases 2 and 3), the other places with phase
 // 4, and the alerts to Slack, Discord and a webhook with phase 7; until then a check's alerts are the team's emails, as
 // for the site's first check.
@@ -22,9 +22,10 @@
 // and whether it runs are kept as they are.
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { BracketsCurly, Browser, Check, Globe, Heartbeat, Plus, TextAa } from '@phosphor-icons/react'
+import { BracketsCurly, Browser, Check, Globe, Heartbeat, Plug, Plus, TextAa } from '@phosphor-icons/react'
 import { Button, Input, Switcher } from '@ciphera-net/facet'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import Select from '@/components/ui/select'
 import { CountryFlag } from '@/components/search/rowPrimitives'
 import { ApiError } from '@/lib/api/client'
 import { createUptimeCheck, updateUptimeCheck, type UptimeCheckKind, type UptimeMonitor, type UptimePlace } from '@/lib/api/uptime'
@@ -42,7 +43,11 @@ const KINDS: { value: UptimeCheckKind; name: string; line: string; icon: ReactNo
   { value: 'page', name: 'Page', line: 'Checks that the page answers.', icon: <Browser className={ICON} /> },
   { value: 'keyword', name: 'Word on a page', line: 'Checks that the page says what it should.', icon: <TextAa className={ICON} /> },
   { value: 'api', name: 'API', line: 'Checks what an endpoint answers.', icon: <BracketsCurly className={ICON} /> },
+  { value: 'port', name: 'Port', line: 'Checks that a server takes connections.', icon: <Plug className={ICON} /> },
+  { value: 'dns', name: 'DNS', line: 'Checks where a name points.', icon: <Globe className={ICON} /> },
 ]
+/** The records a DNS check can ask for (pulse-backend database.UptimeDNSRecords). */
+const RECORDS = ['A', 'AAAA', 'CNAME', 'MX', 'TXT'].map((r) => ({ value: r, label: r }))
 /** The longest word and API text the server takes (pulse-backend internal/api/uptime_checks.go). */
 const MAX_WORD = 200
 const MAX_ANSWER = 500
@@ -52,7 +57,7 @@ const textOf = (config: UptimeMonitor['config'] | undefined, key: string) => {
   const v = config?.[key]
   return typeof v === 'string' ? v : ''
 }
-const NAME_HINT: Partial<Record<UptimeCheckKind, string>> = { page: 'Home page', keyword: 'Checkout', api: 'Shop API' }
+const NAME_HINT: Partial<Record<UptimeCheckKind, string>> = { page: 'Home page', keyword: 'Checkout', api: 'Shop API', port: 'Mail server', dns: 'DNS' }
 
 const EVERY = [
   { value: '60', label: '1 minute' },
@@ -144,6 +149,10 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
   // What a word on a page must say, and what an API's answer must contain.
   const [word, setWord] = useState('')
   const [contains, setContains] = useState('')
+  // A port check's port, and a DNS check's record and what it must point to.
+  const [port, setPort] = useState('')
+  const [record, setRecord] = useState('A')
+  const [pointsTo, setPointsTo] = useState('')
   const [every, setEvery] = useState('300')
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
@@ -157,6 +166,9 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     setUrl(editing?.url ?? '')
     setWord(textOf(editing?.config, 'word'))
     setContains(textOf(editing?.config, 'contains'))
+    setPort(typeof editing?.config?.port === 'number' ? String(editing.config.port) : '')
+    setRecord(textOf(editing?.config, 'record') || 'A')
+    setPointsTo(textOf(editing?.config, 'points_to'))
     setEvery(String(editing?.check_interval_seconds ?? planMinInterval ?? 300))
     setRefusal(null)
     setSaving(false)
@@ -169,8 +181,17 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
   const errorOf = (field: string) => (refusal && refusal.field === field ? refusal.error : null)
   const places: UptimePlace[] = editing?.places && editing.places.length > 0 ? (editing.places as UptimePlace[]) : ['gva']
   // The kind's own setting, as the server stores it; a page check has none.
-  const config = kind === 'keyword' ? { word: word.trim() } : kind === 'api' ? { contains: contains.trim() } : null
-  const settingMissing = config != null && Object.values(config).every((v) => v === '')
+  const portNumber = Number(port.trim())
+  const config = kind === 'keyword' ? { word: word.trim() }
+    : kind === 'api' ? { contains: contains.trim() }
+      : kind === 'port' ? { port: portNumber }
+        : kind === 'dns' ? { record, points_to: pointsTo.trim() }
+          : null
+  const settingMissing = kind === 'keyword' ? word.trim() === ''
+    : kind === 'api' ? contains.trim() === ''
+      : kind === 'port' ? !(port.trim() !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535)
+        : kind === 'dns' ? pointsTo.trim() === ''
+          : false
   const ready = name.trim() !== '' && url.trim() !== '' && !settingMissing && !tooOften && !saving
 
   const submit = async () => {
@@ -189,12 +210,15 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     }
   }
 
-  const named = refusal && !['name', 'url', 'word', 'contains', 'check_interval_seconds', 'places'].includes(refusal.field) ? refusal : null
+  const named = refusal && !['name', 'url', 'word', 'contains', 'port', 'record', 'points_to', 'check_interval_seconds', 'places'].includes(refusal.field) ? refusal : null
   // The address: on the site's domain, as round 6 drew it for each kind (an API on a subdomain of the site).
   const root = domain.replace(/^www\./, '')
-  const addressHint = kind === 'keyword' ? `https://${domain}/checkout` : kind === 'api' ? `https://api.${root}/health` : `https://${domain}/`
+  const addressHint = kind === 'keyword' ? `https://${domain}/checkout` : kind === 'api' ? `https://api.${root}/health`
+    : kind === 'port' ? `mail.${root}` : kind === 'dns' ? root : `https://${domain}/`
+  // A port check asks a host, a DNS check a domain (round 6's labels); the other kinds an address.
+  const addressLabel = kind === 'port' ? 'Host' : kind === 'dns' ? 'Domain' : 'Address'
   const address = (
-    <Field id="check-address" label="Address" error={errorOf('url')}>
+    <Field id="check-address" label={addressLabel} error={errorOf('url')}>
       <Input id="check-address" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={addressHint} inputMode="url" autoComplete="off" spellCheck={false} icon={<Globe className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('url')} />
     </Field>
   )
@@ -231,6 +255,23 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
                     {address}
                     <Field id="check-answer" label="The answer must contain" error={errorOf('contains')}>
                       <Input id="check-answer" value={contains} onChange={(e) => setContains(e.target.value)} placeholder='"status":"ok"' maxLength={MAX_ANSWER} autoComplete="off" spellCheck={false} aria-invalid={!!errorOf('contains')} />
+                    </Field>
+                  </div>
+                ) : kind === 'port' ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
+                    {address}
+                    <Field id="check-port" label="Port" error={errorOf('port')}>
+                      <Input id="check-port" value={port} onChange={(e) => setPort(e.target.value)} placeholder="587" inputMode="numeric" autoComplete="off" maxLength={5} aria-invalid={!!errorOf('port')} />
+                    </Field>
+                  </div>
+                ) : kind === 'dns' ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_120px_1fr]">
+                    {address}
+                    <Field id="check-record" label="Record" error={errorOf('record')}>
+                      <Select id="check-record" variant="input" fullWidth value={record} onChange={setRecord} options={RECORDS} />
+                    </Field>
+                    <Field id="check-points" label="Must point to" error={errorOf('points_to')}>
+                      <Input id="check-points" value={pointsTo} onChange={(e) => setPointsTo(e.target.value)} placeholder="203.0.113.7" autoComplete="off" spellCheck={false} maxLength={255} aria-invalid={!!errorOf('points_to')} />
                     </Field>
                   </div>
                 ) : address}

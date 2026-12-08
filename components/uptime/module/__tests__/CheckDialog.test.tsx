@@ -95,9 +95,9 @@ describe('the add check popup', () => {
 })
 
 describe('a word on a page and an API check', () => {
-  it('offers the three kinds the checker runs, and a page check has no text field', () => {
+  it('offers the five kinds the checker runs, and a page check has no text field', () => {
     open()
-    expect(screen.getAllByRole('radio', { name: /Page|Word on a page|API/ }).map((r) => r.getAttribute('data-form-kind'))).toEqual(['page', 'keyword', 'api'])
+    expect([...document.querySelectorAll('[data-form-kind]')].map((r) => r.getAttribute('data-form-kind'))).toEqual(['page', 'keyword', 'api', 'port', 'dns'])
     expect(screen.queryByLabelText('Must say')).toBeNull()
     expect(screen.queryByLabelText('The answer must contain')).toBeNull()
   })
@@ -142,6 +142,43 @@ describe('a word on a page and an API check', () => {
       name: 'Checkout', kind: 'keyword', url: 'https://example.com/checkout', config: { word: 'Place order' }, places: ['gva'],
       check_interval_seconds: 900, expected_status_code: 204, timeout_seconds: 10, enabled: false,
     })
+  })
+})
+
+describe('a port and a DNS check', () => {
+  it('sends a port check with its host and port, and nothing until the port is a port', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new', kind: 'port', url: 'mail.example.com', config: { port: 587 } })
+    const onSaved = open()
+    fireEvent.click(screen.getByRole('radio', { name: /^Port/ }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mail server' } })
+    fireEvent.change(screen.getByLabelText('Host'), { target: { value: 'mail.example.com' } })
+    expect(submit()).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText('Port'), { target: { value: '70000' } })
+    expect(submit()).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText('Port'), { target: { value: '587' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenCalledWith('site-1', { name: 'Mail server', kind: 'port', url: 'mail.example.com', config: { port: 587 }, places: ['gva'], check_interval_seconds: 60 })
+  })
+
+  it('sends a DNS check with its record and what it must point to, and shows a refusal under that field', async () => {
+    created.mockRejectedValue(new ApiError('refused', 422, { error: 'Enter an IPv4 address, such as 203.0.113.7.', field: 'points_to' }))
+    open()
+    fireEvent.click(screen.getByRole('radio', { name: /^DNS/ }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'DNS' } })
+    fireEvent.change(screen.getByLabelText('Domain'), { target: { value: 'example.com' } })
+    expect(submit()).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText('Must point to'), { target: { value: ' 2001:db8::7 ' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(screen.getByText('Enter an IPv4 address, such as 203.0.113.7.')).toBeTruthy())
+    expect(created).toHaveBeenCalledWith('site-1', expect.objectContaining({ kind: 'dns', url: 'example.com', config: { record: 'A', points_to: '2001:db8::7' } }))
+    expect(document.getElementById('check-points-error')).toBeTruthy()
+  })
+
+  it('holds a DNS check\'s record and target on edit', () => {
+    open({ editing: { ...MONITOR, kind: 'dns', url: 'example.com', config: { record: 'MX', points_to: 'mail.example.net' } } })
+    expect((screen.getByLabelText('Must point to') as HTMLInputElement).value).toBe('mail.example.net')
+    expect(document.getElementById('check-record')?.textContent).toContain('MX')
   })
 })
 
