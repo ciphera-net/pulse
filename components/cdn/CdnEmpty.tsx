@@ -64,16 +64,16 @@ function Axis() {
 
 /**
  * The note of a member's page, with the not-connected state's own words: its way to connect for a member who may manage
- * integrations, the title and line alone for one who may not.
+ * integrations; for one who may not, the title and line with today's sentence on who can connect it, and no button.
  */
-export function CdnConnectNote({ connect }: { connect: { heading: string; body: ReactNode; actionLabel: string; href: string } }) {
+export function CdnConnectNote({ connect }: { connect: { heading: string; body: ReactNode; actionLabel: string; href: string; fallback?: string } }) {
   const canManageIntegrations = useCan('integrations.manage')
   return (
     <CdnEmpty
       note={{
         icon: <CloudArrowUp />,
         title: connect.heading,
-        description: connect.body,
+        description: canManageIntegrations || !connect.fallback ? connect.body : <>{connect.body} {connect.fallback}</>,
         action: canManageIntegrations ? { label: connect.actionLabel, href: connect.href } : undefined,
       }}
     />

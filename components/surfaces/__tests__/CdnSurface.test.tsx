@@ -221,6 +221,8 @@ describe('CDN surface: not connected, with the setup flow\'s beta (look E1)', ()
     renderInScope(<CdnSurface />, MEMBER)
     expect(await screen.findByRole('heading', { name: 'Connect Bunny CDN' })).toBeInTheDocument()
     expect(card()?.querySelectorAll('a, button')).toHaveLength(0)
+    // Today's sentence on who can connect it stays for a member who may not (as the not-connected card says it).
+    expect(card()?.textContent).toContain('An owner or admin can connect it.')
   })
 
   it('keeps today\'s state while the beta has not answered', async () => {
