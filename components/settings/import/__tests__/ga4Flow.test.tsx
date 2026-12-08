@@ -36,8 +36,11 @@ vi.mock('@/lib/swr/dashboard', () => {
     useGSCStatus: () => status,
     useBingStatus: () => status,
     useBunnyStatus: () => status,
+    useInstallStatus: () => ({ data: undefined, error: undefined, isLoading: false, available: true, mutate: () => undefined }),
   }
 })
+// A team without the setup flow's beta: the import starts as today (its wait for the first visit is DataPage.test.tsx's).
+vi.mock('@/lib/features', () => ({ useSettledFeature: () => false, useFeature: () => false }))
 vi.mock('@/components/settings/pages/data/ConnectedServices', () => ({ ConnectedServices: () => null }))
 vi.mock('@/lib/hooks/useDisplayZone', () => ({ useDisplayZone: () => ({ zone: 'Europe/Brussels' }) }))
 vi.mock('@/lib/api/dataImports', () => ({
