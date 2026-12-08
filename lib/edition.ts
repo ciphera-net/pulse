@@ -42,3 +42,11 @@ const PRESENT: Record<Feature, true> = {
 export function hasFeature(feature: Feature): boolean {
   return PRESENT[feature] === true
 }
+
+/**
+ * The credit the dashboard owes the source of the places it shows (countries, regions, cities), shown beside them by
+ * components/dashboard/GeoCredit.tsx; null when it owes none. Cloud shows none: the credit is the Community
+ * Edition's, whose image carries DB-IP's database (community/lib/edition.ts).
+ */
+export type GeoCredit = { label: string; href: string }
+export const GEO_CREDIT: GeoCredit | null = null

@@ -5,6 +5,7 @@ import { CaretDoubleLeftIcon, CaretDoubleRightIcon, CaretDownIcon, CaretRight, C
 import { Avatar, visitorAvatarSeed } from '@ciphera-net/facet-avatar'
 import { CascadeGroup, CascadeRow } from '@/components/dashboard/Cascade'
 import { CardPager } from '@/components/dashboard/CardPager'
+import { GeoCredit } from '@/components/dashboard/GeoCredit'
 import { CardFooter } from '@/lib/dashboard/frame'
 import { ROW_NUMBER } from '@/components/dashboard/MetricRowStat'
 import { SortHead, type Sort, type SortColumn } from '@/components/dashboard/SortHead'
@@ -327,6 +328,7 @@ export default function VisitorsList({ siteId, rows, total, page, arrival, onPag
         <div data-visitors-pager="cards">
           <CardFooter>
             <CardPager page={page} pageCount={pageCount} onPageChange={onPage} label="visitors" />
+            <GeoCredit />
           </CardFooter>
         </div>
       </div>
