@@ -5,10 +5,12 @@
 // cards for groups, Cancel and the add button in the foot. From the lab's round 6
 // (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v6/CheckForm.tsx).
 //
-// It offers what the checker runs today (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md, phase 1): a page check,
-// how often within the team's plan (owner ruling R33), from Geneva. The other kinds of check appear with the phase that
-// teaches the checker each one (phases 2 and 3), the other places with phase 4, and the alerts to Slack, Discord and a
-// webhook with phase 7; until then a check's alerts are the team's emails, as for the site's first check.
+// It offers what the checker runs today (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md): a page check (phase
+// 1), a word on a page and an API's answer (phase 2: the word or the text in a field beside the address, round 6's
+// "Must say" and "The answer must contain"), how often within the team's plan (owner ruling R33), from Geneva. The other
+// kinds of check appear with the phase that teaches the checker each one (phases 2 and 3), the other places with phase
+// 4, and the alerts to Slack, Discord and a webhook with phase 7; until then a check's alerts are the team's emails, as
+// for the site's first check.
 //
 // The server is what enforces the plan (pulse-backend internal/api/uptime_checks.go): a limit it answers is shown as a
 // limit, in its own words, with the way to a bigger plan.
@@ -20,7 +22,7 @@
 // and whether it runs are kept as they are.
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Browser, Check, Globe, Heartbeat, Plus, TextAa } from '@phosphor-icons/react'
+import { BracketsCurly, Browser, Check, Globe, Heartbeat, Plus, TextAa } from '@phosphor-icons/react'
 import { Button, Input, Switcher } from '@ciphera-net/facet'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { CountryFlag } from '@/components/search/rowPrimitives'
@@ -38,7 +40,18 @@ const ERROR = 'mt-1.5 text-xs text-red-400'
 /** The kinds the checker runs today, in the popup's order. A kind joins this list with the phase that runs it. */
 const KINDS: { value: UptimeCheckKind; name: string; line: string; icon: ReactNode }[] = [
   { value: 'page', name: 'Page', line: 'Checks that the page answers.', icon: <Browser className={ICON} /> },
+  { value: 'keyword', name: 'Word on a page', line: 'Checks that the page says what it should.', icon: <TextAa className={ICON} /> },
+  { value: 'api', name: 'API', line: 'Checks what an endpoint answers.', icon: <BracketsCurly className={ICON} /> },
 ]
+/** The longest word and API text the server takes (pulse-backend internal/api/uptime_checks.go). */
+const MAX_WORD = 200
+const MAX_ANSWER = 500
+
+/** A text setting from a check's stored settings, '' when it has none. */
+const textOf = (config: UptimeMonitor['config'] | undefined, key: string) => {
+  const v = config?.[key]
+  return typeof v === 'string' ? v : ''
+}
 const NAME_HINT: Partial<Record<UptimeCheckKind, string>> = { page: 'Home page', keyword: 'Checkout', api: 'Shop API' }
 
 const EVERY = [
@@ -128,6 +141,9 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
   const [kind, setKind] = useState<UptimeCheckKind>('page')
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
+  // What a word on a page must say, and what an API's answer must contain.
+  const [word, setWord] = useState('')
+  const [contains, setContains] = useState('')
   const [every, setEvery] = useState('300')
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
@@ -139,6 +155,8 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     setKind(((editing?.kind as UptimeCheckKind | undefined) || 'page'))
     setName(editing?.name ?? '')
     setUrl(editing?.url ?? '')
+    setWord(textOf(editing?.config, 'word'))
+    setContains(textOf(editing?.config, 'contains'))
     setEvery(String(editing?.check_interval_seconds ?? planMinInterval ?? 300))
     setRefusal(null)
     setSaving(false)
@@ -150,14 +168,17 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     : null
   const errorOf = (field: string) => (refusal && refusal.field === field ? refusal.error : null)
   const places: UptimePlace[] = editing?.places && editing.places.length > 0 ? (editing.places as UptimePlace[]) : ['gva']
-  const ready = name.trim() !== '' && url.trim() !== '' && !tooOften && !saving
+  // The kind's own setting, as the server stores it; a page check has none.
+  const config = kind === 'keyword' ? { word: word.trim() } : kind === 'api' ? { contains: contains.trim() } : null
+  const settingMissing = config != null && Object.values(config).every((v) => v === '')
+  const ready = name.trim() !== '' && url.trim() !== '' && !settingMissing && !tooOften && !saving
 
   const submit = async () => {
     if (!ready) return
     setSaving(true)
     setRefusal(null)
     try {
-      const input = { name: name.trim(), kind, url: url.trim(), places, check_interval_seconds: Number(every) }
+      const input = { name: name.trim(), kind, url: url.trim(), ...(config ? { config } : {}), places, check_interval_seconds: Number(every) }
       const m = editing
         ? await updateUptimeCheck(siteId, editing.id, { ...input, expected_status_code: editing.expected_status_code, timeout_seconds: editing.timeout_seconds, enabled: editing.enabled })
         : await createUptimeCheck(siteId, input)
@@ -168,7 +189,15 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     }
   }
 
-  const named = refusal && !['name', 'url', 'check_interval_seconds', 'places'].includes(refusal.field) ? refusal : null
+  const named = refusal && !['name', 'url', 'word', 'contains', 'check_interval_seconds', 'places'].includes(refusal.field) ? refusal : null
+  // The address: on the site's domain, as round 6 drew it for each kind (an API on a subdomain of the site).
+  const root = domain.replace(/^www\./, '')
+  const addressHint = kind === 'keyword' ? `https://${domain}/checkout` : kind === 'api' ? `https://api.${root}/health` : `https://${domain}/`
+  const address = (
+    <Field id="check-address" label="Address" error={errorOf('url')}>
+      <Input id="check-address" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={addressHint} inputMode="url" autoComplete="off" spellCheck={false} icon={<Globe className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('url')} />
+    </Field>
+  )
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="flex max-h-[88vh] w-full flex-col gap-0 p-0 sm:max-w-3xl" data-check-form={editing ? 'edit' : 'add'}>
@@ -190,9 +219,21 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
                 <Field id="check-name" label="Name" error={errorOf('name')}>
                   <Input id="check-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={NAME_HINT[kind] ?? 'Home page'} maxLength={100} icon={<TextAa className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('name')} />
                 </Field>
-                <Field id="check-address" label="Address" error={errorOf('url')}>
-                  <Input id="check-address" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={`https://${domain}/`} inputMode="url" autoComplete="off" spellCheck={false} icon={<Globe className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('url')} />
-                </Field>
+                {kind === 'keyword' ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {address}
+                    <Field id="check-says" label="Must say" error={errorOf('word')}>
+                      <Input id="check-says" value={word} onChange={(e) => setWord(e.target.value)} placeholder="Pay now" maxLength={MAX_WORD} autoComplete="off" aria-invalid={!!errorOf('word')} />
+                    </Field>
+                  </div>
+                ) : kind === 'api' ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {address}
+                    <Field id="check-answer" label="The answer must contain" error={errorOf('contains')}>
+                      <Input id="check-answer" value={contains} onChange={(e) => setContains(e.target.value)} placeholder='"status":"ok"' maxLength={MAX_ANSWER} autoComplete="off" spellCheck={false} aria-invalid={!!errorOf('contains')} />
+                    </Field>
+                  </div>
+                ) : address}
               </div>
             </section>
             <section data-form-part="where">

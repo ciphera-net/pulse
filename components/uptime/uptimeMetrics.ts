@@ -251,6 +251,14 @@ export function humanizeCause(
 ): string | null {
   if (errorMessage) {
     const m = errorMessage
+    // A word on a page and an API check (pulse-backend internal/uptime/answer.go): FIRST, and anchored. They quote the
+    // site's own text, which may hold any word matched below ("Download your certificate" is not a TLS failure). The
+    // text runs from the first quote to the last; an API text that brings its own quotes is shown without more.
+    const word = m.match(/^word not found: "([\s\S]*)"$/)
+    if (word) return `The page didn't say "${word[1]}"`
+    const answer = m.match(/^answer missing: "([\s\S]*)"$/)
+    if (answer) return answer[1].includes('"') ? `The answer didn't contain ${answer[1]}` : `The answer didn't contain "${answer[1]}"`
+    if (m === 'check settings unreadable') return "Pulse couldn't read this check's settings"
     if (m.includes('context deadline exceeded') || m.includes('Client.Timeout')) {
       return timeoutSeconds ? `Timed out after ${timeoutSeconds} s` : 'Timed out'
     }
