@@ -1,0 +1,163 @@
+'use client'
+// The Uptime module's blocks under the tiles (beta uptime-module; owner rulings R12, R13): Response time (the deck's
+// Figures), the lists (Tabs and places: Incidents and Checks on the dashboard's tabs, beside the places the check runs
+// from), and When it is slow (./SlowHeat.tsx). From the lab's round 4 (Pulse/docs/data/23-11-2026-uptime-page/lab/
+// round/v4/Options.tsx), each block its picked option, drawn for the picked check from its real reads.
+//
+// What waits for a later phase instead of drawing invented numbers (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md):
+// the Maintenance tab (phase 5), and every place but Geneva (phase 4: until then the checker runs in Geneva alone, so the
+// places list holds Geneva with the check's own figures).
+import { createContext, useContext, useMemo, useState } from 'react'
+import { BlockTabs } from '@/components/dashboard/BlockTabs'
+import { RailDelta } from '@/components/funnels/FunnelRail'
+import { CountryFlag } from '@/components/search/rowPrimitives'
+import { SkeletonLine } from '@/components/skeleton/primitives'
+import { fmtCheckTime, fmtDurationSeconds, fmtMs, fmtUptimePct, humanizeCause } from '@/components/uptime/uptimeMetrics'
+import { guardedPctChange } from '@/lib/utils/pctChange'
+import { formatSiteTime, zoneParts } from '@/lib/utils/siteTime'
+import { Deck, type DeckChart, type DeckItem } from './Deck'
+import { Dot, ListCard, Message, type LRow } from './ListCard'
+import { episodeSeconds, type CheckModel } from './model'
+import { INK } from './status'
+
+/** The places the checker runs from today (phase 4 adds Frankfurt and Virginia), with what the page draws for each. */
+export const PLACES = [
+  { id: 'gva', name: 'Geneva', alpha3: 'CHE' },
+] as const
+export const placeName = (id: string) => PLACES.find((p) => p.id === id)?.name ?? null
+
+/** How the page opens an incident: a press on its row opens the incident popup (R16). */
+export const IncidentOpen = createContext<((id: string) => void) | null>(null)
+
+const msAxis = (v: number | null) => (v == null ? '—' : fmtMs(v))
+
+/** A rise in answer time is the worse way: red, with the size of the change. */
+function SlowerDelta({ now, before }: { now: number | null; before: number | null }) {
+  if (now == null || before == null) return null
+  return <RailDelta invert change={guardedPctChange(now, before, before)} />
+}
+
+// ─── Response time ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The deck's own figures. Availability is the tiles' (the main chart), so the deck holds what the tiles do not: the
+ * average answer, the slowest 5%, the outages and their time added up, each a site day on the chart.
+ */
+export function ResponseBlock({ model, name }: { model: CheckModel; name: string }) {
+  const days = model.days
+  const prev = model.before ? model.before.days : null
+  const outages = model.outages
+  const downtimeMin = Math.round(model.downtimeSeconds / 60)
+  const items: DeckItem[] = [
+    { key: 'avg', label: 'Response time', value: model.avgMs != null ? fmtMs(model.avgMs) : null, change: <SlowerDelta now={model.avgMs} before={model.before?.avgMs ?? null} />, context: 'on average', spark: days.map((d) => d.avgMs) },
+    { key: 'p95', label: 'Slowest 5%', value: model.p95Ms != null ? fmtMs(model.p95Ms) : null, context: 'responses slower than this', spark: days.map((d) => d.p95Ms) },
+    { key: 'outages', label: 'Outages', value: String(outages), context: 'times it went down', spark: days.map((d) => d.outages) },
+    { key: 'downtime', label: 'Downtime', value: downtimeMin > 0 ? fmtDurationSeconds(model.downtimeSeconds) : 'None', context: 'the outages added up', spark: days.map((d) => d.downtimeMin) },
+  ]
+  const chartFor = (key: string): DeckChart => {
+    const ghost = (i: number): number | null => {
+      const p = prev?.[i]
+      if (!p) return null
+      return key === 'avg' ? p.avgMs : key === 'outages' ? p.outages : key === 'downtime' ? p.downtimeMin : null
+    }
+    const pick = (i: number): number | null => {
+      const d = days[i]
+      return key === 'avg' ? d.avgMs : key === 'p95' ? d.p95Ms : key === 'outages' ? d.outages : d.downtimeMin
+    }
+    const chart = key === 'avg' ? 'response time by day' : key === 'p95' ? 'slowest 5% by day' : key === 'outages' ? 'outages a day' : 'downtime a day'
+    return {
+      name: `${name}, ${chart}`,
+      points: days.map((d, i) => ({ dateObj: d.dateObj, main: pick(i), ghost: ghost(i) })),
+      mainLabel: items.find((x) => x.key === key)?.label ?? '',
+      ghostLabel: prev && key !== 'p95' ? 'Previous period' : undefined,
+      format: key === 'avg' || key === 'p95' ? msAxis : key === 'outages' ? (v) => (v == null ? '—' : String(Math.round(v))) : (v) => (v == null ? '—' : `${Math.round(v)} m`),
+      tip: key === 'downtime' ? (v) => (v == null ? '—' : v === 0 ? 'None' : fmtDurationSeconds(v * 60)) : undefined,
+      integer: key === 'outages' || key === 'downtime',
+    }
+  }
+  return <Deck key={`figures-${model.monitor.id}`} id="figures" items={items} chartFor={chartFor} />
+}
+
+// ─── Lists ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type EventsTab = 'incidents' | 'checks'
+const EVENT_TABS: { value: EventsTab; label: string }[] = [
+  { value: 'incidents', label: 'Incidents' },
+  { value: 'checks', label: 'Checks' },
+]
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const dayOf = (d: Date, zone: string) => { const p = zoneParts(d, zone); return `${pad(p.day)}/${pad(p.month)}` }
+
+/** The range's incidents, newest first: what went wrong, when, for how long; a press opens the incident. */
+export function incidentRows(model: CheckModel, zone: string, open: ((id: string) => void) | null): LRow[] {
+  return model.episodes.map((e) => {
+    const seconds = episodeSeconds(e, model.now)
+    const cause = humanizeCause(e.error, e.code, model.monitor.timeout_seconds)
+    return {
+      key: e.id,
+      name: cause ?? (e.kind === 'down' ? 'The site did not answer' : 'Something answered in place of the site'),
+      icon: <Dot color={e.kind === 'down' ? INK.down : INK.unseen} />,
+      bar: seconds,
+      values: [e.start.getTime(), seconds],
+      shown: [dayOf(e.start, zone), e.end ? fmtDurationSeconds(seconds) : 'Now'],
+      change: e.end ? `${formatSiteTime(e.start, zone)} to ${formatSiteTime(e.end, zone)}` : `since ${formatSiteTime(e.start, zone)}`,
+      onPress: open ? () => open(e.id) : undefined,
+    }
+  })
+}
+
+/** The newest checks, newest first; a check that did not come back up says why under the pointer. */
+export function checkListRows(model: CheckModel, zone: string): LRow[] {
+  return (model.checks ?? []).map((c) => {
+    const result = c.effective_status ?? c.status
+    const cause = result === 'up' ? null : humanizeCause(c.error_message, c.status_code, model.monitor.timeout_seconds)
+    return {
+      key: c.id,
+      name: fmtCheckTime(c.checked_at, zone),
+      icon: <Dot color={result === 'down' ? INK.down : result === 'inconclusive' ? INK.unseen : INK.up} />,
+      bar: c.response_time_ms ?? 0,
+      values: [c.status_code ?? 0, c.response_time_ms ?? -1],
+      shown: [c.status_code ?? '—', c.response_time_ms != null ? fmtMs(c.response_time_ms) : '—'],
+      change: cause ?? undefined,
+    }
+  })
+}
+
+/** Incidents and the newest checks in one block, on the dashboard's tabs. */
+function EventsBlock({ model, zone }: { model: CheckModel; zone: string }) {
+  const openIncident = useContext(IncidentOpen)
+  const [tab, setTab] = useState<EventsTab>('incidents')
+  const head = <BlockTabs aria-label="What happened" tabs={EVENT_TABS} value={tab} onChange={setTab} />
+  const rows = useMemo(() => (tab === 'incidents' ? incidentRows(model, zone, openIncident) : checkListRows(model, zone)), [tab, model, zone, openIncident])
+  if (tab === 'incidents') {
+    return <ListCard key="incidents" id="events" name="Incidents" head={head} cols={[{ key: 'started', label: 'Started' }, { key: 'duration', label: 'Duration' }]} rows={rows} own label="incidents" state={rows.length ? null : <Message>No incidents in this period.</Message>} />
+  }
+  const state = model.checks === undefined
+    ? <div className="space-y-2 pt-1" aria-hidden="true">{Array.from({ length: 7 }).map((_, i) => <SkeletonLine key={i} className="h-9 w-full" />)}</div>
+    : rows.length ? null : <Message>No checks yet.</Message>
+  return <ListCard key="checks" id="events" name="Checks" head={head} cols={[{ key: 'code', label: 'Code' }, { key: 'response', label: 'Response' }]} rows={rows} own label="checks" state={state} />
+}
+
+/** The places the check runs from: each place's uptime and response time over the range. */
+function PlacesBlock({ model }: { model: CheckModel }) {
+  const names = model.monitor.places && model.monitor.places.length > 0 ? model.monitor.places : ['gva']
+  const rows: LRow[] = PLACES.filter((p) => names.includes(p.id)).map((p) => ({
+    key: p.id,
+    name: p.name,
+    icon: <CountryFlag alpha3={p.alpha3} />,
+    bar: model.avgMs ?? 0,
+    values: [model.availability ?? 0, model.avgMs ?? -1],
+    shown: [model.availability != null ? fmtUptimePct(model.availability) : '—', model.avgMs != null ? fmtMs(model.avgMs) : '—'],
+  }))
+  return <ListCard key={`places-${model.monitor.id}`} id="places" name="Places" cols={[{ key: 'uptime', label: 'Uptime' }, { key: 'answer', label: 'Response' }]} rows={rows} label="places" state={null} />
+}
+
+export function ListsBlock({ model, zone }: { model: CheckModel; zone: string }) {
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <EventsBlock model={model} zone={zone} />
+      <PlacesBlock model={model} />
+    </div>
+  )
+}
