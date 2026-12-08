@@ -352,7 +352,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
     setRunning(true)
     try {
       await triggerPerformanceCheck(siteId)
-      toast.success('Performance check started — three runs per device, so this takes a few minutes')
+      toast.success('Performance check started. It runs three times per device, so it takes a few minutes.')
 
       const initialAttempt = latest?.attempts.find(a => a.strategy === strategy)?.checked_at
       const startedAt = Date.now()
@@ -388,7 +388,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
             if (freshAttempt.status === 'error') {
               toast.error(
                 freshAttempt.error
-                  ? `Performance check failed — ${freshAttempt.error}`
+                  ? `Performance check failed: ${freshAttempt.error}`
                   : 'Performance check failed',
               )
             } else {
@@ -423,14 +423,14 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
         <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6">
           <div className="mb-6">
             <h1 className="text-lg font-semibold text-white">Performance</h1>
-            <p className="mt-1 text-sm text-neutral-400">Lab performance scores — mobile and desktop.</p>
+            <p className="mt-1 text-sm text-neutral-400">Lab performance scores on mobile and desktop.</p>
           </div>
           <ErrorCard
-            title="Couldn’t load performance"
+            title="Couldn't load performance"
             description={
               publicView
                 ? 'The site request failed.'
-                : 'The site request failed. Your checks are unaffected — this is a loading problem, not a data problem.'
+                : 'The site request failed. Your checks are unaffected.'
             }
             onRetry={() => {
               void mutateSite()
@@ -457,7 +457,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
           description={
             publicView
               ? "The settings request failed, so we can't tell whether monitoring is on."
-              : "The settings request failed, so we can't tell whether monitoring is on. Your checks are unaffected — this is a loading problem."
+              : "The settings request failed, so we can't tell whether monitoring is on. Your checks are unaffected."
           }
           onRetry={() => {
             void mutateConfig()
@@ -544,7 +544,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const categoryGroups = [
     { key: 'performance', label: 'Performance' },
     { key: 'accessibility', label: 'Accessibility' },
-    { key: 'best-practices', label: 'Best Practices' },
+    { key: 'best-practices', label: 'Best practices' },
     { key: 'seo', label: 'SEO' },
   ]
 
@@ -576,7 +576,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const allScores = [
     { key: 'performance', label: 'Performance', score: currentCheck?.performance_score ?? null },
     { key: 'accessibility', label: 'Accessibility', score: currentCheck?.accessibility_score ?? null },
-    { key: 'best-practices', label: 'Best Practices', score: currentCheck?.best_practices_score ?? null },
+    { key: 'best-practices', label: 'Best practices', score: currentCheck?.best_practices_score ?? null },
     { key: 'seo', label: 'SEO', score: currentCheck?.seo_score ?? null },
   ]
 
@@ -656,7 +656,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
           description={
             publicView
               ? 'The request for the latest check failed.'
-              : 'The request failed. Your scheduled checks are unaffected — this is a loading problem.'
+              : 'The request failed. Your scheduled checks are unaffected.'
           }
           onRetry={() => {
             void mutateLatest()
@@ -963,7 +963,7 @@ function PageHeader({ domain, frequency }: { domain: string; frequency: string |
         <TermInfoTip term="check_provenance" />
       </h1>
       <p className="mt-1 text-sm text-neutral-400">
-        Lab performance scores for {domain} — {cadence}, mobile and desktop.
+        Lab performance scores for {domain} on mobile and desktop, {cadence}.
       </p>
     </div>
   )

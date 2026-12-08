@@ -32,7 +32,8 @@ vi.mock('@/lib/hooks/useUrlDateRange', () => ({
   useUrlDateRange: () => ({ period: '30', dateRange: { start: '2026-07-27', end: '2026-08-26' }, periodReady: true, picker: {} }),
 }))
 vi.mock('@/lib/hooks/useFilterSuggestions', () => ({ useFilterSuggestions: () => async () => [] }))
-vi.mock('@/lib/features', () => ({ useFeature: () => false }))
+const mockUseFeature = vi.fn()
+vi.mock('@/lib/features', () => ({ useFeature: (...a: unknown[]) => mockUseFeature(...a) }))
 // The toolbar's parts are their own suites; here they are markers.
 vi.mock('@/components/dashboard/FrameToolbar', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }))
 vi.mock('@/components/dashboard/filter/search/SearchFilter', () => ({ default: () => <button type="button">Filter</button> }))
@@ -75,6 +76,8 @@ beforeEach(() => {
   mockUseJourneyFlow.mockReset().mockReturnValue(flowState(FLOW))
   mockUseSite.mockReset().mockReturnValue({ data: { id: 'x', domain: 'example.com', timezone: 'Europe/Oslo' } })
   mockUseDataWindow.mockReset().mockReturnValue(null)
+  mockUseFeature.mockReset().mockReturnValue(false)
+  sessionStorage.clear()
 })
 
 describe('a member', () => {
@@ -93,7 +96,18 @@ describe('a member', () => {
     renderUnder(member)
     expect(screen.getByText('No journey data yet')).toBeInTheDocument()
     expect(screen.getByText('Journeys appear here as visitors move through your site.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'View setup guide' })).toHaveAttribute('href', '/installation')
+    const guide = screen.getByRole('link', { name: 'View setup guide' })
+    // Without the setup flow's beta: the site's settings, on this site (never the marketing page).
+    expect(guide).toHaveAttribute('href', '/settings/site/general')
+    fireEvent.click(guide)
+    expect(sessionStorage.getItem('pulse_active_site')).toBe('site-1')
+  })
+
+  it('opens the setup on the site\'s dashboard with the setup flow\'s beta on (R156)', () => {
+    mockUseFeature.mockImplementation((flag: string) => flag === 'setup-flow')
+    mockUseJourneyFlow.mockReturnValue(flowState({ total_sessions: 0 }))
+    renderUnder(member)
+    expect(screen.getByRole('link', { name: 'View setup guide' })).toHaveAttribute('href', '/sites/site-1')
   })
 
   it('says a failed request failed', () => {

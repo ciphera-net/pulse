@@ -560,10 +560,10 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
     if (!caps.member && isLockedShare(failure)) return lockedShareCard
     const status = (failure as { status?: number })?.status
     // "Your data is intact" speaks to the site's owner: a public reader has no data here.
-    const reassurance = caps.member ? ' Your data is intact — this is a loading problem, not a data problem.' : ''
+    const reassurance = caps.member ? ' Your data is intact.' : ''
     return (
       <ErrorCard
-        title="Couldn’t load the dashboard"
+        title="Couldn't load the dashboard"
         description={status ? `The analytics request failed (HTTP ${status}).${reassurance}` : `The analytics request failed.${reassurance}`}
         onRetry={retry}
       />

@@ -3,7 +3,9 @@
 import { useCallback } from 'react'
 import useSWR from 'swr'
 import { useAuth } from '@/lib/auth/context'
+import { useFeature } from '@/lib/features'
 import { useSites } from '@/lib/swr/sites'
+import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
 import { useMembers } from '@/lib/swr/members'
 import apiRequest from '@/lib/api/client'
 
@@ -49,6 +51,10 @@ export function useOnboarding() {
   const { sites, isLoading: sitesLoading } = useSites()
   const { members, isLoading: membersLoading } = useMembers()
   const firstSiteId = sites[0]?.id ?? ''
+  // With the setup flow's beta the script step opens the site's dashboard, which is the setup until the first visit
+  // (R156). It names a site: the first, as the settings page falls back to it (every site still waits while the step
+  // is open).
+  const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
 
   // Org-wide onboarding facts in ONE request (WS2.4b, owner decision
   // 25-08-2026). The predecessor read sites[0]'s goals, so a goal on any
@@ -96,7 +102,7 @@ export function useOnboarding() {
     // correctly installed site read as incomplete forever (the old site card called it
     // "the known false green"). The server's derived install status is what
     // actually knows whether events arrived.
-    { key: 'script', label: 'Install tracking script', href: firstSiteId ? '/settings/site/general' : undefined, completed: sites.some(s => s.install_status && s.install_status !== 'never_installed'), lockedReason: needsSite },
+    { key: 'script', label: 'Install tracking script', href: firstSiteId ? (setupFlow ? addScriptHref(firstSiteId) : '/settings/site/general') : undefined, completed: sites.some(s => s.install_status && s.install_status !== 'never_installed'), lockedReason: needsSite },
     { key: 'goal', label: 'Name an event', href: firstSiteId ? '/settings/site/events' : undefined, completed: onboarding?.has_goal ?? false, lockedReason: needsSite },
     // Optional steps come after the ones that count, so the first open row is one that finishes the checklist. A
     // workspace that made an invite link has done this step before anyone joins; left open, the step kept drawing

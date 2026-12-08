@@ -235,7 +235,7 @@ function FunnelsList({ scope }: { scope: SiteScope }) {
             title="Couldn't load funnels"
             description={
               member
-                ? 'The funnels request failed. Your funnels are safe — this is a loading problem.'
+                ? 'The funnels request failed. Your funnels are safe.'
                 : 'The funnels request failed. This is usually temporary.'
             }
             onRetry={() => { void mutate() }}

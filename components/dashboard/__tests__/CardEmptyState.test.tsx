@@ -142,9 +142,29 @@ describe('the kind is switched off for the site', () => {
 })
 
 describe('realtime', () => {
-  it('reads the one realtime line when the live count is known to be at zero, whatever else is true', () => {
-    show({ nobodyLive: true, filtered: true, neverVisited: true, clearFilters: () => {} }, { live: true, off: OFF, docs: DOCS })
+  it('reads the one realtime line when the live count is known to be at zero, whatever else is true of a site with visits', () => {
+    show({ nobodyLive: true, filtered: true, clearFilters: () => {} }, { live: true, off: OFF, docs: DOCS })
     expect(read()).toEqual({ title: 'Nobody on the site in the last 5 minutes.', line: null, actions: [] })
+  })
+
+  it('before the first visit keeps saying so: the never-visited rule runs before the live one (07-12-2026)', () => {
+    // Pressing the orb on a site that has never had a visit used to trade "No visitors yet" for "Nobody on the site".
+    for (const nobodyLive of [true, false]) {
+      const { unmount } = show({ nobodyLive, neverVisited: true }, { live: true })
+      expect(read()).toEqual({ title: 'No visitors yet', line: 'Events your site sends are counted here.', actions: [] })
+      unmount()
+    }
+  })
+
+  it('before the first visit draws the block in realtime as it is drawn outside it, a switched-off kind included', () => {
+    for (const props of [{ docs: { ...DOCS, whenFresh: true } }, { off: OFF }]) {
+      const calm = show({ neverVisited: true }, props)
+      const outside = read()
+      calm.unmount()
+      const live = show({ neverVisited: true, nobodyLive: true }, { ...props, live: true })
+      expect(read()).toEqual(outside)
+      live.unmount()
+    }
   })
 
   it('says what the block has none of while somebody is on the site: nobody is not true then', () => {
@@ -169,17 +189,20 @@ describe('realtime', () => {
     expect(read()).toEqual({ title: 'No events in the last 5 minutes.', line: null, actions: [] })
   })
 
-  it('keeps realtime ahead of every other state, with somebody on the site too', () => {
-    show({ filtered: true, neverVisited: true, clearFilters: () => {} }, { live: true, off: OFF, docs: DOCS })
+  it('keeps realtime ahead of every other state of a site with visits, with somebody on the site too', () => {
+    show({ filtered: true, clearFilters: () => {} }, { live: true, off: OFF, docs: DOCS })
     expect(read()).toEqual({ title: 'No events in the last 5 minutes.', line: null, actions: [] })
   })
 
-  it('says the same to a public reader', () => {
+  it('says the same to a public reader, who is never told a site has had no visit', () => {
     show({ nobodyLive: true }, { live: true }, demoScope)
     expect(read().title).toBe('Nobody on the site in the last 5 minutes.')
     cleanup()
     show({}, { live: true }, shareScope)
     expect(read().title).toBe('No events in the last 5 minutes.')
+    cleanup()
+    show({ nobodyLive: true, neverVisited: true }, { live: true }, shareScope)
+    expect(read().title).toBe('Nobody on the site in the last 5 minutes.')
   })
 })
 
