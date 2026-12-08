@@ -19,7 +19,7 @@ import { Dot, ListCard, Message, type LRow } from './ListCard'
 import { episodeSeconds, everyWords, lateWords, type Episode } from './model'
 import { useCheckSeen, useChecksBetween } from './reads'
 import { SeenDetails } from './Seen'
-import { INK } from './status'
+import { INK, checkCause, checkInk } from './status'
 import { TILES_CSS } from './StatusTiles'
 
 const LINE = 'border-white/[0.08]'
@@ -202,14 +202,14 @@ function ChecksDuring({ siteId, of, zone, now }: { siteId: string; of: IncidentO
     return {
       key: c.id,
       name: formatSiteTime(c.checked_at, zone),
-      icon: <Dot color={down ? INK.down : result === 'inconclusive' ? INK.unseen : INK.up} />,
+      icon: <Dot color={checkInk(result)} />,
       bar: c.response_time_ms ?? 0,
       values: [c.status_code ?? 0, c.response_time_ms ?? -1],
       shown: [
         down ? <span key="code" style={{ color: INK.down }}>{c.status_code ?? '—'}</span> : (c.status_code ?? '—'),
         c.response_time_ms == null ? '—' : fmtMs(c.response_time_ms),
       ],
-      change: result === 'up' ? undefined : humanizeCause(c.error_message, c.status_code, of.timeoutSeconds) ?? undefined,
+      change: result === 'up' ? undefined : checkCause(result, humanizeCause(c.error_message, c.status_code, of.timeoutSeconds)),
     }
   })
   const state: ReactNode = error

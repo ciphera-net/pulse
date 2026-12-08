@@ -36,6 +36,7 @@ const DIRECT_READS: Record<string, string> = {
  * never asks them on /demo, where they have no route.
  */
 const MEMBER_READS: Record<string, string> = {
+  getUptimeMaintenance: 'GET /sites/:id/uptime/maintenance, the Maintenance tab and the status line (phase 5)',
   getUptimeCheckSeen: 'GET /sites/:id/uptime/monitors/:monitorId/checks/:checkId/seen, what the checker saw (behind the beta)',
 }
 
@@ -45,6 +46,10 @@ const WRITES: Record<string, string> = {
   updateUptimeCheck: 'PATCH /sites/:id/uptime/monitors/:monitorId, from the edit and Pause',
   deleteUptimeCheck: 'DELETE /sites/:id/uptime/monitors/:monitorId, from the hold to delete',
   checkInputOf: 'a pure helper building a PATCH body',
+  createUptimeMaintenance: 'POST /sites/:id/uptime/maintenance, from the maintenance popup',
+  updateUptimeMaintenance: 'PATCH /sites/:id/uptime/maintenance/:windowId, from the maintenance popup',
+  deleteUptimeMaintenance: 'DELETE /sites/:id/uptime/maintenance/:windowId, from the maintenance popup',
+  endUptimeMaintenance: 'POST /sites/:id/uptime/maintenance/:windowId/end, "End the work now"',
 }
 
 /** Helpers that ask nothing of the server: a heartbeat's token, made in the browser, and the address its job calls. */

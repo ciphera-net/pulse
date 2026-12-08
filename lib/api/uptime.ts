@@ -74,11 +74,17 @@ export function heartbeatAddress(token: string): string {
   return `${API_URL.replace(/\/+$/, '')}/heartbeat/${token}`
 }
 
+/**
+ * What a check counted as. Beside the raw results, 'maintenance': a check that was not up inside planned work, kept with
+ * its raw status and counted neither way (phase 5; pulse-backend migration 315).
+ */
+export type UptimeEffectiveResult = UptimeResult | 'maintenance'
+
 export interface UptimeCheck {
   id: string
   monitor_id: string
   status: UptimeResult
-  effective_status?: UptimeResult | null
+  effective_status?: UptimeEffectiveResult | null
   response_time_ms: number | null
   status_code: number | null
   error_message: string | null
@@ -358,4 +364,86 @@ export function checkInputOf(m: UptimeMonitor): UptimeCheckInput {
     timeout_seconds: m.timeout_seconds,
     enabled: m.enabled,
   }
+}
+
+// ─── Planned work (beta uptime-module, phase 5; pulse-backend internal/api/uptime_maintenance.go, migration 315) ─────
+
+/** One occurrence of planned work, as the server worked it out in the site's time zone. */
+export interface UptimeOccurrence {
+  start: string
+  end: string
+}
+
+export type UptimeRepeat = 'once' | 'weekly' | 'monthly'
+export type UptimeNoticeLook = 'top' | 'bottom' | 'corner'
+
+/**
+ * A maintenance window as the page reads it: as kept (its first occurrence, how it repeats, the checks it covers, the
+ * notice), with the occurrence going on now, the next, the last that ended, and those inside the read's range.
+ */
+export interface UptimeMaintenanceWindow {
+  id: string
+  site_id: string
+  name: string
+  starts_at: string
+  ends_at: string
+  repeats: UptimeRepeat
+  monitor_ids: string[]
+  notice_on: boolean
+  notice_look: UptimeNoticeLook
+  notice_text: string
+  notice_link: boolean
+  ended_occurrence: string | null
+  ended_early_at: string | null
+  created_at: string
+  updated_at: string
+  now: UptimeOccurrence | null
+  next: UptimeOccurrence | null
+  last: UptimeOccurrence | null
+  occurrences: UptimeOccurrence[]
+}
+
+export interface UptimeMaintenanceList {
+  windows: UptimeMaintenanceWindow[]
+  /** The site's time zone the occurrences were read in. */
+  timezone: string
+}
+
+/** What the maintenance popup sends: the day and the times as the site reads them; the server resolves them. */
+export interface UptimeMaintenanceInput {
+  name: string
+  day: string
+  from: string
+  to: string
+  repeats: UptimeRepeat
+  monitor_ids: string[]
+  notice: { on: boolean; look: UptimeNoticeLook; text: string; link: boolean }
+}
+
+/**
+ * The site's planned work: a member read behind the beta with no public route, so it takes a plain site id and the page
+ * never asks it under a public scope.
+ */
+export async function getUptimeMaintenance(siteId: string): Promise<UptimeMaintenanceList> {
+  return apiRequest<UptimeMaintenanceList>(`/sites/${siteId}/uptime/maintenance`)
+}
+
+/** Plans a window (422 a refused field; 403 without uptime.manage). */
+export async function createUptimeMaintenance(siteId: string, input: UptimeMaintenanceInput): Promise<UptimeMaintenanceWindow> {
+  return apiRequest<UptimeMaintenanceWindow>(`/sites/${siteId}/uptime/maintenance`, { method: 'POST', body: JSON.stringify(input) })
+}
+
+/** Changes a window: the whole window, as the popup holds it. */
+export async function updateUptimeMaintenance(siteId: string, windowId: string, input: UptimeMaintenanceInput): Promise<UptimeMaintenanceWindow> {
+  return apiRequest<UptimeMaintenanceWindow>(`/sites/${siteId}/uptime/maintenance/${windowId}`, { method: 'PATCH', body: JSON.stringify(input) })
+}
+
+/** Deletes a window. */
+export async function deleteUptimeMaintenance(siteId: string, windowId: string): Promise<void> {
+  await apiRequest(`/sites/${siteId}/uptime/maintenance/${windowId}`, { method: 'DELETE' })
+}
+
+/** "End the work now": ends the occurrence going on (409 when none is). */
+export async function endUptimeMaintenance(siteId: string, windowId: string): Promise<UptimeMaintenanceWindow> {
+  return apiRequest<UptimeMaintenanceWindow>(`/sites/${siteId}/uptime/maintenance/${windowId}/end`, { method: 'POST' })
 }

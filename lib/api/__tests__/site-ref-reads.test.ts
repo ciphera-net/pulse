@@ -159,6 +159,8 @@ const MEMBER_ONLY_READS: Array<{ name: string; call: (id: string) => Promise<unk
   { name: 'visitors.getVisitorsSummary', call: (id) => visitors.getVisitorsSummary(id, { startDate: D1, endDate: D2 }), rest: `/visitors/summary?${RANGE}` },
   // The new Uptime page's incident popup (beta, phase 2): what the checker saw, a member read behind the beta.
   { name: 'uptime.getUptimeCheckSeen', call: (id) => uptime.getUptimeCheckSeen(id, 'm1', 'c1'), rest: '/uptime/monitors/m1/checks/c1/seen' },
+  // The new Uptime page's planned work (beta, phase 5): a member read behind the beta.
+  { name: 'uptime.getUptimeMaintenance', call: (id) => uptime.getUptimeMaintenance(id), rest: '/uptime/maintenance' },
 ]
 
 let fetchSpy: ReturnType<typeof vi.fn>
@@ -283,6 +285,8 @@ describe('every function of the site API modules is classified', () => {
     'uptime.createUptimeCheck', 'uptime.updateUptimeCheck', 'uptime.deleteUptimeCheck', 'uptime.checkInputOf',
     // A heartbeat's token and the address its job calls: made in the browser, no request.
     'uptime.newHeartbeatToken', 'uptime.heartbeatAddress',
+    // Planned work's writes (beta uptime-module, phase 5), behind canManage like the checks'.
+    'uptime.createUptimeMaintenance', 'uptime.updateUptimeMaintenance', 'uptime.deleteUptimeMaintenance', 'uptime.endUptimeMaintenance',
   ])
   const classified = new Set([
     ...READS.map((r) => r.name.split('#')[0]),

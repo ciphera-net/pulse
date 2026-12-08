@@ -75,6 +75,11 @@ export interface CheckDay {
   p95Ms: number | null
   /** The slowest answer of the day. */
   maxMs: number | null
+  /**
+   * Planned work on this day for this check, as its times ("01:00 to 02:00", "from 01:00" while it goes on): the day's
+   * label says so, and the day keeps its colour, as failed checks during the work count neither way (round 8, phase 5).
+   */
+  planned?: string
 }
 
 /** One check as the page names it. */
