@@ -18,6 +18,13 @@ vi.mock('next/navigation', () => ({
 const mockUseCan = vi.fn<(permission: string) => boolean>(() => true)
 vi.mock('@/lib/auth/permissions', () => ({ useCan: (permission: string) => mockUseCan(permission) }))
 
+// The setup flow's beta (look E1): off unless a case turns it on. Every other flag answers as it does in the app.
+let mockSetupFlow: boolean | null = false
+vi.mock('@/lib/features', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/features')>()
+  return { ...actual, useFeature: (flag: string) => (flag === 'setup-flow' ? mockSetupFlow : actual.useFeature(flag)) }
+})
+
 let rec: Recorder
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
@@ -65,6 +72,7 @@ async function expectNoBunnyDataReads() {
 
 beforeEach(() => {
   search = new URLSearchParams()
+  mockSetupFlow = false
   mockUseCan.mockReset().mockReturnValue(true)
   rec = recorder(cdnRoutes())
 })
@@ -182,5 +190,44 @@ describe('CDN surface: a share link on another site (public-scoped)', () => {
     await new Promise((r) => setTimeout(r, 100))
     expect(rec.reads).toEqual([])
     expect(mockUseCan).not.toHaveBeenCalled()
+  })
+})
+
+describe('CDN surface: not connected, with the setup flow\'s beta (look E1)', () => {
+  const card = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement | null
+
+  it('draws the Edge and Origin cards as a skeleton with the note on them, its own words and its one action', async () => {
+    mockSetupFlow = true
+    rec = recorder(cdnRoutes(NOT_CONNECTED))
+    renderInScope(<CdnSurface />, MEMBER)
+    expect(await screen.findByRole('heading', { name: 'Connect Bunny CDN' })).toBeInTheDocument()
+    expect(card()?.querySelector('p')?.textContent).toBe('See bandwidth, cache performance and errors. Read-only \u00b7 uses a Bunny API key with account-wide scope \u00b7 synced every 3 hours.')
+    const actions = card()?.querySelectorAll('a, button') ?? []
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toHaveTextContent('Connect in Settings')
+    expect(actions[0]).toHaveAttribute('href', '/settings/site/integrations')
+    const ghost = document.querySelector('[data-skeleton-note] [data-ghost]') as HTMLElement
+    for (const word of ['Edge', 'what Bunny absorbed', 'Origin', 'what got through to you', 'Served from cache', 'Origin latency']) expect(ghost.textContent).toContain(word)
+    // The page's title stays; the old not-connected card with its ghost rails is gone.
+    expect(screen.getByRole('heading', { name: 'CDN' })).toBeInTheDocument()
+    expect(screen.queryByText('An owner or admin can connect it.')).toBeNull()
+    await expectNoBunnyDataReads()
+  })
+
+  it('without the button for a member who may not connect it', async () => {
+    mockSetupFlow = true
+    mockUseCan.mockReturnValue(false)
+    rec = recorder(cdnRoutes(NOT_CONNECTED))
+    renderInScope(<CdnSurface />, MEMBER)
+    expect(await screen.findByRole('heading', { name: 'Connect Bunny CDN' })).toBeInTheDocument()
+    expect(card()?.querySelectorAll('a, button')).toHaveLength(0)
+  })
+
+  it('keeps today\'s state while the beta has not answered', async () => {
+    mockSetupFlow = null
+    rec = recorder(cdnRoutes(NOT_CONNECTED))
+    renderInScope(<CdnSurface />, MEMBER)
+    expect(await screen.findByRole('heading', { name: 'Connect Bunny CDN' })).toBeInTheDocument()
+    expect(card()).toBeNull()
   })
 })

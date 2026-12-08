@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { FileText } from '@phosphor-icons/react'
+import { CardsThree, FileText } from '@phosphor-icons/react'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import SearchFilter from '@/components/dashboard/filter/search/SearchFilter'
@@ -29,6 +29,9 @@ import PagesStrip from './PagesStrip'
 import PageHours from './PageHours'
 import ScrollWho from './ScrollWho'
 import { beforeState } from './before'
+import PagesEmpty from './PagesEmpty'
+import { EMPTY_FILTER_ACTION, EMPTY_FILTER_PAGES_LINE, EMPTY_FILTER_TITLE } from '@/components/dashboard/CardEmptyState'
+import { noVisitsNote, useFirstVisitGate, useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 
 // ---------------------------------------------------------------------------
 // The Pages page as one list (rulings R78 and R82, 17-11-2026; every team's since 23-11-2026). From the
@@ -58,6 +61,10 @@ export default function PagesListPage({ siteId }: { siteId: string }) {
   const caps = useMemo(() => dashboardCapabilities(scope), [scope])
   const { data: site } = useSite(siteId)
   const searchParams = useSearchParams()
+  // The setup flow's beta: a page with nothing to show is its skeleton with one note (look E1), and before the site's
+  // first visit it says so (components/setup-flow/first-visit.tsx).
+  const beta = useSetupFlowBeta()
+  const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
     if (site?.domain) document.title = `Pages · ${displayDomain(site)} | Pulse`
@@ -150,7 +157,7 @@ export default function PagesListPage({ siteId }: { siteId: string }) {
     body = error instanceof ApiError && error.status === 422
       ? <ErrorCard title="Pages can't be shown for this range" description={filters.length ? 'Choose a shorter range or remove a filter.' : 'Choose a shorter range.'} />
       : <ErrorCard title="Could not load pages" description="The request failed. This is usually temporary." />
-  } else if (!periodReady || (isLoading && rows.length === 0)) {
+  } else if (!periodReady || gate.pending || (isLoading && rows.length === 0)) {
     // `!periodReady` counts as loading, as on the dashboard (DashboardSurface, `showSkeleton`). Until the site's
     // timezone and data window are known there is no range to ask for, and SWR reports isLoading false for a read
     // that was not asked: without this the page drew an EMPTY LIST ("0 pages", "No page was viewed") for as long as
@@ -165,6 +172,22 @@ export default function PagesListPage({ siteId }: { siteId: string }) {
     // The request was switched on and there is still no table, no error and nothing in flight: the read was not
     // made, because the scope does not answer it. That is "not available", never an empty list.
     body = <PagesNotAvailable />
+  } else if (gate.before && site) {
+    // Before the site's first visit: the strip and the list as skeletons, and the note on the list.
+    body = <PagesEmpty note={noVisitsNote('pages', { siteId, domain: displayDomain(site), member: gate.member })} />
+  } else if (beta && rows.length === 0 && filters.length > 0) {
+    // After it, a filter that matches nothing: the same skeleton under the filter and date bar, which stay, and the
+    // way out in the note.
+    body = (
+      <PagesEmpty
+        note={{
+          icon: <CardsThree />,
+          title: EMPTY_FILTER_TITLE,
+          description: EMPTY_FILTER_PAGES_LINE,
+          action: caps.filters ? { label: EMPTY_FILTER_ACTION, onClick: handleClearFilters } : undefined,
+        }}
+      />
+    )
   } else {
     const pageFilters = (path: string) => serializeFilters([...filters, { dimension: 'page', operator: 'is', values: [path] }])
     body = (

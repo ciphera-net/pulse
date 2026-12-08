@@ -508,3 +508,62 @@ describe('the setup in the page\'s place, with the setup flow\'s beta (R42)', ()
     expect(blockOrder().length).toBeGreaterThan(0)
   })
 })
+
+describe('the whole page with nothing to show, with the setup flow\'s beta (look E1)', () => {
+  const NOTHING = { pageviews: 0, visitors: 0, bounce_rate: null, avg_duration: null, avg_scroll_depth: null, avg_visible_duration: null }
+  const FILTERED = () => new URLSearchParams({ filters: serializeFilters([{ dimension: 'page', operator: 'is', values: ['/no-page-has-this-address'] }]) })
+  const nothingAnswered = () =>
+    h.useDashboard.mockImplementation(() => ({ data: { ...payload(), stats: NOTHING, realtime_visitors: 0 }, isLoading: false, error: undefined, mutate: vi.fn() }))
+  const card = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement | null
+  const blocks = ['Sources', 'ContentStats', 'Audience', 'TechSpecs', 'ContentSignals']
+
+  it('under a filter that matches nothing, draws the page as a skeleton under one note, the filter and date bar kept', async () => {
+    mockSearchParams = FILTERED()
+    nothingAnswered()
+    await mount()
+    expect(card()?.querySelector('h3')?.textContent).toBe('Nothing matches this filter')
+    expect(card()?.querySelector('p')?.textContent).toBe('Change the filter or clear it to see your dashboard again.')
+    const actions = [...(card()?.querySelectorAll('a, button') ?? [])]
+    expect(actions.map((a) => a.textContent)).toEqual(['Clear filter'])
+    // Every block stands in the skeleton, drawing its rows with no note of its own; the toolbar is not in it.
+    for (const name of blocks) expect(h.facts[name]?.look, name).toBe('ghost')
+    const ghost = document.querySelector('[data-skeleton-note] > [data-ghost]') as HTMLElement
+    expect(ghost.getAttribute('aria-hidden')).toBe('true')
+    expect(ghost.hasAttribute('inert')).toBe(true)
+    expect(ghost.querySelector('[data-dashboard-frame]')).not.toBeNull()
+    expect(ghost.contains(screen.getByTestId('deck'))).toBe(true)
+    expect(document.querySelectorAll('[data-skeleton-note-card]')).toHaveLength(1)
+    // The note's one action clears the filter, and the page is the page again.
+    await act(async () => { fireEvent.click(actions[0]) })
+    expect(card()).toBeNull()
+    for (const name of blocks) expect(h.facts[name]?.filtered, name).toBe(false)
+  })
+
+  it('in realtime with nobody on the site, draws the one note with no button', async () => {
+    mockSearchParams = new URLSearchParams('period=realtime')
+    nothingAnswered()
+    h.useRealtime.mockImplementation(() => ({ data: { visitors: 0 } }))
+    await mount()
+    expect(card()?.querySelector('h3')?.textContent).toBe('Nobody on the site right now')
+    expect(card()?.querySelector('p')?.textContent).toBe('Visitors show here the moment they arrive.')
+    expect(card()?.querySelectorAll('a, button')).toHaveLength(0)
+    for (const name of blocks) expect(h.facts[name]?.look, name).toBe('ghost')
+  })
+
+  it('when only some blocks are empty, draws the page as it is: each empty block takes its own note', async () => {
+    await mount()
+    expect(card()).toBeNull()
+    expect(document.querySelector('[data-skeleton-note]')).toBeNull()
+    for (const name of blocks) expect(h.facts[name]?.look, name).toBe('note')
+    expect(screen.getAllByTestId('card').every((c) => !c.closest('[data-ghost]'))).toBe(true)
+  })
+
+  it.each([[false], [null]])('without the beta (flag %s), under a filter that matches nothing, draws today\'s page', async (flag) => {
+    h.feature.mockImplementation((name: string) => (name === 'setup-flow' ? flag : true))
+    mockSearchParams = FILTERED()
+    nothingAnswered()
+    await mount()
+    expect(card()).toBeNull()
+    for (const name of blocks) expect(h.facts[name]?.look ?? 'today', name).toBe('today')
+  })
+})
