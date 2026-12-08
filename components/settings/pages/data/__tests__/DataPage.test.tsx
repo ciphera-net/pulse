@@ -210,7 +210,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   resetDeferred()
-  h.perms = { 'integrations.manage': true, 'analytics.export': true }
+  // An admin's rights (the Data page reads these three; sites.edit only for the first-visit button).
+  h.perms = { 'integrations.manage': true, 'analytics.export': true, 'sites.edit': true }
   h.sources = { sources: [GA4, PLAUSIBLE, MATOMO] }
   h.sourcesError = null
   h.slot = { existing_import: null }
@@ -606,8 +607,39 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
     expect(within(section('Import history')).queryByText(LINE)).toBeNull()
   })
 
-  it('a member who cannot import reads the same line and button', async () => {
+  // The button follows the add-the-script pointers' rule, `sites.edit` (the install banner, useInstallScriptAction, the
+  // sites card), never the import's own right: each case below holds one of the two without the other.
+  it('a member who cannot edit the site reads the line without the button', async () => {
     h.perms = { 'integrations.manage': false, 'analytics.export': true }
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await screen.findByText('Import history')
+    const s = section('Import history')
+    expect(s.querySelector('header p')?.textContent).toBe(LINE)
+    expect(addScript()).toBeNull()
+    expect(s.querySelector('[data-kit-aside]')).toBeNull()
+    expect(within(s).queryAllByRole('link')).toHaveLength(0)
+    expect(within(s).queryAllByRole('button')).toHaveLength(0)
+    expect(sourcesShown()).toEqual([])
+    expect(document.querySelector('[data-data-import-note]')).toBeNull()
+  })
+
+  it('without sites.edit there is no button, even with the right to import', async () => {
+    h.perms = { 'integrations.manage': true, 'analytics.export': true }
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await screen.findByText('Import history')
+    expect(section('Import history').querySelector('header p')?.textContent).toBe(LINE)
+    expect(addScript()).toBeNull()
+    expect(sourcesShown()).toEqual([])
+  })
+
+  it('an editor gets the line and the button, even without the right to import', async () => {
+    h.perms = { 'sites.edit': true, 'integrations.manage': false, 'analytics.export': true }
     h.beta = true
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'never_installed' }

@@ -56,6 +56,9 @@ function useCallbackCodes(): ImportMessage | null {
 export default function DataPage({ siteId }: { siteId: string }) {
   const canManage = useCan('integrations.manage')
   const canExport = useCan('analytics.export')
+  // Who gets "Add the script" before the first visit: people who can edit the site, the check the add-the-script
+  // pointers hide on (the install banner, useInstallScriptAction, the sites card).
+  const canEditSite = useCan('sites.edit')
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
   const [retryingSite, setRetryingSite] = useState(false)
   // A member's page has no services, so their status is never asked for.
@@ -118,6 +121,7 @@ export default function DataPage({ siteId }: { siteId: string }) {
         onLocalUpload={setLocalUpload}
         ga4Notice={ga4Notice}
         waitsForFirstVisit={importWaits === true}
+        canEditSite={canEditSite}
       />
     )
   }

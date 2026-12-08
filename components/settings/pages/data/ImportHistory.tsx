@@ -39,8 +39,9 @@ import { addScriptHref } from '@/components/setup-flow/flag'
 // Before the site's first visit, with the setup flow's beta (R185, R186; the setup module decides, in
 // components/setup-flow/import-gate.ts), no import starts: the sources give way to one line and "Add the script", which
 // opens the setup as every add-the-script pointer does (addScriptHref). The section is then a heading, its line and the
-// button at the right, with no rows and no footnote. An import the site already holds keeps its row: only a new one
-// waits.
+// button at the right, with no rows and no footnote. The button is offered as those pointers offer it, to people who
+// can edit the site (`sites.edit`); anyone else reads the line alone. An import the site already holds keeps its row:
+// only a new one waits.
 
 /** The button that stands in for the sources before the first visit (R186). */
 const ADD_SCRIPT_LABEL = 'Add the script'
@@ -74,6 +75,7 @@ export function ImportHistory({
   onLocalUpload,
   ga4Notice,
   waitsForFirstVisit,
+  canEditSite,
 }: {
   siteId: string
   site: Site | undefined
@@ -85,6 +87,8 @@ export function ImportHistory({
   ga4Notice: ImportMessage | null
   /** A new import waits for the site's first visit (the setup module's answer, useImportWaitsForFirstVisit). */
   waitsForFirstVisit: boolean
+  /** `sites.edit`: who is offered "Add the script" while the import waits, as on every add-the-script pointer. */
+  canEditSite: boolean
 }) {
   const [open, setOpen] = useState<SourceId | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -228,7 +232,7 @@ export function ImportHistory({
         description={waits ? FIRST_VISIT_LINE : held ? (canManage ? SECTION_LINE_HELD : SECTION_LINE_HELD_MEMBER) : SECTION_LINE_EMPTY}
         icon={<ClockCounterClockwise />}
         aside={
-          waits ? (
+          waits && canEditSite ? (
             <Button asChild variant="outline" size="sm">
               <Link href={addScriptHref(siteId)} data-data-import-add-script="">
                 {ADD_SCRIPT_LABEL}
