@@ -1,4 +1,4 @@
-import apiRequest, { ApiError, type SendOptions } from './client'
+import apiRequest, { API_URL, ApiError, type SendOptions } from './client'
 import { rangeQuery } from './rangeQuery'
 import { sitePath, type SiteRef } from '@/lib/scope/site-ref'
 
@@ -49,6 +49,29 @@ export interface UptimeMonitor {
   config?: Record<string, unknown> | null
   /** Where the check runs from. Absent from a server before migration 306, where every check runs from Geneva. */
   places?: string[] | null
+  /**
+   * A heartbeat's token (migration 313): the secret in the address its job calls, `<API host>/heartbeat/<token>`
+   * (heartbeatAddress). Absent for every other kind.
+   */
+  heartbeat_token?: string | null
+  /** When a heartbeat's job last called; absent until it first does, and for every other kind. */
+  last_ping_at?: string | null
+}
+
+/**
+ * A new heartbeat token: 128 random bits from the browser's own generator, as the 32 lower-case hex characters the
+ * server takes (pulse-backend internal/api/uptime_checks.go). The popup makes it so the address shows before the check
+ * is saved (round 6).
+ */
+export function newHeartbeatToken(): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** The address a heartbeat's job calls each time it runs: the API host's root, not its /api/v1 (the ping route). */
+export function heartbeatAddress(token: string): string {
+  return `${API_URL.replace(/\/+$/, '')}/heartbeat/${token}`
 }
 
 export interface UptimeCheck {
@@ -249,6 +272,14 @@ export interface UptimeCheckSeen {
   headers: [string, string][] | null
   body: string | null
   body_cut: boolean
+  /**
+   * A picture of the page the checker got, as a data URL (WebP), drawn by the Lighthouse runner on the desktop view
+   * just after the check (migration 312): at most one an hour for a check, none when the render failed. Absent from a
+   * server before it.
+   */
+  picture?: string | null
+  picture_width?: number | null
+  picture_height?: number | null
 }
 
 /**
@@ -279,6 +310,8 @@ export interface UptimeCheckInput {
   timeout_seconds?: number
   /** The edit only: false stops the check without deleting it. A new check always runs. */
   enabled?: boolean
+  /** A heartbeat's token (newHeartbeatToken). An edit that sends none keeps the heartbeat's address. */
+  heartbeat_token?: string
 }
 
 /**

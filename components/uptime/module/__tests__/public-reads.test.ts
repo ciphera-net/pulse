@@ -47,6 +47,12 @@ const WRITES: Record<string, string> = {
   checkInputOf: 'a pure helper building a PATCH body',
 }
 
+/** Helpers that ask nothing of the server: a heartbeat's token, made in the browser, and the address its job calls. */
+const HELPERS: Record<string, string> = {
+  newHeartbeatToken: 'the add check popup: 128 random bits from the browser, no request',
+  heartbeatAddress: 'the address a heartbeat\'s job calls, written from the API root, no request',
+}
+
 /** The names a file imports as VALUES (not `import type`, not `type X`) from modules matching `from`. */
 function valueImports(src: string, from: RegExp): string[] {
   const names: string[] = []
@@ -69,7 +75,7 @@ describe('the Uptime module\'s page: what it reads', () => {
   })
 
   it('calls the API only for reads with a public route and for the writes behind canManage', () => {
-    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(MEMBER_READS), ...Object.keys(WRITES)].sort())
+    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(MEMBER_READS), ...Object.keys(WRITES), ...Object.keys(HELPERS)].sort())
     // Nothing else of lib/api but the client's error, which reads no site.
     const others = SOURCES.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from\s*['"](@\/lib\/api\/[^'"]+)['"]/g)].map((m) => m[1]))
     expect([...new Set(others)].filter((m) => m !== '@/lib/api/uptime' && m !== '@/lib/api/sites').sort()).toEqual(['@/lib/api/client'])

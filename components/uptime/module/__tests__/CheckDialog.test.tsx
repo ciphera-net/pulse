@@ -10,20 +10,31 @@ import type { UptimeMonitor } from '@/lib/api/uptime'
 //   - an edit sends the whole check, keeping what the popup does not show (its expected answer, timeout, places, and
 //     whether it runs), and says Save;
 //   - a word on a page and an API check (phase 2) take their text beside the address, send it as the check's settings,
-//     send nothing until it is filled in, show the server's refusal under it, and an edit holds it.
+//     send nothing until it is filled in, show the server's refusal under it, and an edit holds it;
+//   - a heartbeat (phase 3, round 6) asks no address: it shows the address its job calls before it is saved, sends its
+//     token, interval and grace, says it is not checked from anywhere, makes a new address when the server says its
+//     token is taken, says "Copied" only once the clipboard took it, and an edit holds and sends back its own address.
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
   DialogContent: ({ children }: { children: React.ReactNode }) => <div data-testid="dialog-content">{children}</div>,
   DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
 }))
+// jsdom has no scrollIntoView; the Select keeps its highlighted option in view with it (as components/ui/__tests__/
+// select-in-dialog.test.tsx stubs it).
+Element.prototype.scrollIntoView = vi.fn()
 vi.mock('next/link', () => ({ default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }))
 
 const created = vi.fn()
 const updated = vi.fn()
+// Each new heartbeat token in turn: 000…001, 000…002 (the real one is lib/api/__tests__/uptime-heartbeat.test.ts's).
+let made = 0
+const token = (n: number) => n.toString(16).padStart(32, '0')
 vi.mock('@/lib/api/uptime', () => ({
   createUptimeCheck: (...args: unknown[]) => created(...args),
   updateUptimeCheck: (...args: unknown[]) => updated(...args),
+  newHeartbeatToken: () => token(++made),
+  heartbeatAddress: (t: string) => `https://pulse-api.test/heartbeat/${t}`,
 }))
 
 import { ApiError } from '@/lib/api/client'
@@ -50,6 +61,7 @@ const submit = () => screen.getByRole('button', { name: /Add check|Save/ })
 beforeEach(() => {
   created.mockReset()
   updated.mockReset()
+  made = 0
 })
 
 describe('the add check popup', () => {
@@ -95,9 +107,9 @@ describe('the add check popup', () => {
 })
 
 describe('a word on a page and an API check', () => {
-  it('offers the five kinds the checker runs, and a page check has no text field', () => {
+  it('offers the six kinds the checker runs, and a page check has no text field', () => {
     open()
-    expect([...document.querySelectorAll('[data-form-kind]')].map((r) => r.getAttribute('data-form-kind'))).toEqual(['page', 'keyword', 'api', 'port', 'dns'])
+    expect([...document.querySelectorAll('[data-form-kind]')].map((r) => r.getAttribute('data-form-kind'))).toEqual(['page', 'keyword', 'api', 'port', 'dns', 'heartbeat'])
     expect(screen.queryByLabelText('Must say')).toBeNull()
     expect(screen.queryByLabelText('The answer must contain')).toBeNull()
   })
@@ -179,6 +191,94 @@ describe('a port and a DNS check', () => {
     open({ editing: { ...MONITOR, kind: 'dns', url: 'example.com', config: { record: 'MX', points_to: 'mail.example.net' } } })
     expect((screen.getByLabelText('Must point to') as HTMLInputElement).value).toBe('mail.example.net')
     expect(document.getElementById('check-record')?.textContent).toContain('MX')
+  })
+})
+
+describe('a heartbeat', () => {
+  const address = () => document.querySelector('[data-form-heartbeat-address]')?.textContent
+
+  it('shows the address its job calls before saving, and sends its token, timing and no address', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new', kind: 'heartbeat', url: '', heartbeat_token: token(1) })
+    const onSaved = open()
+    fireEvent.click(screen.getByRole('radio', { name: /^Heartbeat/ }))
+    expect(screen.queryByLabelText('Address')).toBeNull()
+    expect(address()).toBe(`https://pulse-api.test/heartbeat/${token(1)}`)
+    expect(screen.getByText('If no call comes in time, Pulse counts the job as down.')).toBeTruthy()
+    expect(document.querySelector('[data-form-card="where"]')?.textContent).toBe('A heartbeat comes to Pulse, so it is not checked from anywhere. Its timing is set above.')
+    expect(screen.queryByText('How often')).toBeNull()
+    expect(screen.queryByText('From where')).toBeNull()
+    expect(submit()).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Nightly backup' } })
+    fireEvent.click(document.getElementById('check-ping') as HTMLElement)
+    fireEvent.click(screen.getByRole('option', { name: 'Every hour' }))
+    fireEvent.click(document.getElementById('check-late') as HTMLElement)
+    fireEvent.click(screen.getByRole('option', { name: '1 hour' }))
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenCalledWith('site-1', {
+      name: 'Nightly backup', kind: 'heartbeat', url: '', config: { grace: 3600 }, places: ['gva'], check_interval_seconds: 3600,
+      heartbeat_token: token(1),
+    })
+  })
+
+  it('opens on a daily ping that may be 15 minutes late, and a free plan may add it', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new', kind: 'heartbeat' })
+    const onSaved = open({ planMinInterval: 300 })
+    fireEvent.click(screen.getByRole('radio', { name: /^Heartbeat/ }))
+    expect(document.getElementById('check-ping')?.textContent).toContain('Every day')
+    expect(document.getElementById('check-late')?.textContent).toContain('15 minutes')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Nightly backup' } })
+    expect(document.querySelector('[data-form-limit]')).toBeNull()
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenCalledWith('site-1', expect.objectContaining({ check_interval_seconds: 86400, config: { grace: 900 } }))
+  })
+
+  // MUST FAIL ON: a taken address kept on screen (the job would be set up with another check's address); the server's
+  // "Open the form again" while the popup already made a new one.
+  it('makes a new address when the server says the token is taken, and asks to copy it again', async () => {
+    created.mockRejectedValueOnce(new ApiError('taken', 409, { error: 'That heartbeat address is taken. Open the form again for a new one.', field: 'heartbeat_token' }))
+    created.mockResolvedValueOnce({ ...MONITOR, id: 'new', kind: 'heartbeat' })
+    const onSaved = open()
+    fireEvent.click(screen.getByRole('radio', { name: /^Heartbeat/ }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Nightly backup' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(screen.getByText('That address was taken. Here is a new one: copy it again, then save.')).toBeTruthy())
+    expect(address()).toBe(`https://pulse-api.test/heartbeat/${token(2)}`)
+    expect(screen.queryByText(/Open the form again/)).toBeNull()
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenLastCalledWith('site-1', expect.objectContaining({ heartbeat_token: token(2) }))
+  })
+
+  it('says Copied only once the clipboard took the address', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    open()
+    fireEvent.click(screen.getByRole('radio', { name: /^Heartbeat/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the address' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy the address' }).textContent).toBe('Copied'))
+    expect(writeText).toHaveBeenCalledWith(`https://pulse-api.test/heartbeat/${token(1)}`)
+    writeText.mockRejectedValue(new Error('denied'))
+    fireEvent.click(screen.getByRole('radio', { name: /^Page/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /^Heartbeat/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the address' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: 'Copy the address' }).textContent).toBe('Copy')
+  })
+
+  it('holds a heartbeat\'s address and timing on edit and sends its own token back', async () => {
+    const beat = { ...MONITOR, kind: 'heartbeat', url: '', check_interval_seconds: 3600, config: { grace: 300 }, heartbeat_token: 'f'.repeat(32) }
+    updated.mockResolvedValue(beat)
+    const onSaved = open({ editing: beat })
+    expect(address()).toBe(`https://pulse-api.test/heartbeat/${'f'.repeat(32)}`)
+    expect(document.getElementById('check-ping')?.textContent).toContain('Every hour')
+    expect(document.getElementById('check-late')?.textContent).toContain('5 minutes')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(updated).toHaveBeenCalledWith('site-1', 'm1', expect.objectContaining({
+      kind: 'heartbeat', url: '', config: { grace: 300 }, check_interval_seconds: 3600, heartbeat_token: 'f'.repeat(32),
+    }))
   })
 })
 

@@ -7,7 +7,9 @@ import type { Site } from '@/lib/api/sites'
 //   - the page shows the check the address names (?check=), and the first check when it names none;
 //   - R34: the actions line on top of the tiles gives every member the check's address, how often and from where, and
 //     Edit check, Pause and Delete only to one who may manage uptime; a paused check offers Resume;
-//   - Add check is offered only to one who may manage uptime.
+//   - Add check is offered only to one who may manage uptime;
+//   - a heartbeat's line says the call it waits for, how often and how late it may be, never "from Geneva" (it comes to
+//     Pulse), and never its address (the address holds its secret: it is in the check's popup).
 // The blocks under the tiles are stood in for: their figures are model.test.ts's, their looks the lab's.
 
 const asked = { value: new URLSearchParams() }
@@ -77,6 +79,18 @@ describe('the Uptime module\'s page', () => {
     page(true)
     expect([...document.querySelectorAll('[data-uptime-action]')].map((b) => b.textContent)).toEqual(['Edit check', 'Pause', 'Delete'])
     expect(document.querySelector('[data-uptime-add]')).toBeTruthy()
+  })
+
+  it('says a heartbeat waits for a call, every day, up to its lateness, and is checked from nowhere', () => {
+    monitors.value = [{ monitor: monitor({ id: 'hb', name: 'Nightly backup', kind: 'heartbeat', url: '', check_interval_seconds: 86400, config: { grace: 900 }, heartbeat_token: '0123456789abcdef0123456789abcdef' }), daily_stats: [], overall_uptime: 100 }]
+    page(false)
+    const line = document.querySelector('[data-uptime-actions="line"]')?.textContent ?? ''
+    expect(line).toContain('a call from your job')
+    expect(line).toContain('every day')
+    expect(line).toContain('up to 15 minutes late')
+    expect(line).not.toContain('Geneva')
+    expect(document.body.textContent).not.toContain('checked from')
+    expect(document.body.textContent).not.toContain('0123456789abcdef0123456789abcdef')
   })
 
   it('offers Resume for a paused check, and opens the popup on the check from Edit check', () => {

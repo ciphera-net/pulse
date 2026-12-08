@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { MonitorStatus, UptimeDailyStat, UptimeIncident, UptimeMonitor, UptimeResponseTimesResponse } from '@/lib/api/uptime'
 import { uptimeChecksPerSite, uptimeMinIntervalSeconds, uptimePlacesFor } from '@/lib/plans'
 import {
-  availabilityOver, averageOver, checkDays, checkModel, checkRows, downtimeIn, episodesOf, everyWords, hoursOf, statusOf,
-  targetOf, windowOf, HOURS_KEPT,
+  availabilityOver, averageOver, checkDays, checkInfo, checkModel, checkRows, downtimeIn, episodesOf, everyWords, hoursOf,
+  lateWords, statusOf, targetOf, windowOf, HOURS_KEPT,
 } from '../model'
 import { hostOf } from '../CheckIcon'
 import { minutesAround, plainOf } from '../IncidentDialog'
@@ -193,6 +193,7 @@ describe('what a day and an incident say', () => {
     expect(plainOf(of('record missing: no MX record', null), 'dns', 30)).toBe('The name had no MX record, so Pulse counted the check as down.')
     expect(plainOf(of('request failed: dial tcp 203.0.113.7:587: connect: connection refused', null), 'port', 30)).toBe('The server refused the connection, so the port is closed.')
     expect(plainOf(of('request failed: dial tcp 203.0.113.7:587: i/o timeout', null), 'port', 30)).toBe('The server did not take the connection within 30 seconds.')
+    expect(plainOf(of('no ping: expected every 3600 s, at most 900 s late', null), 'heartbeat', 30)).toBe('No call came in time, so Pulse counted the job as down until the next call.')
   })
 })
 
@@ -206,6 +207,22 @@ describe('what a check asks, as the page writes it', () => {
     expect(hostOf('mail.example.com:587')).toBe('mail.example.com')
     expect(hostOf('example.com (A record)')).toBe('example.com')
     expect(hostOf('')).toBe('')
+  })
+
+  // Phase 3. MUST FAIL ON: a heartbeat's address (its secret) as the target the picker and the actions line show; a
+  // heartbeat said as "from Geneva" (it comes to Pulse); "every 24 hours" for a daily job.
+  it('writes a heartbeat as the call it waits for, every day in words, and how late it may be', () => {
+    expect(targetOf(monitor('heartbeat', '', { grace: 900 }))).toBe('a call from your job')
+    expect(everyWords(86400)).toBe('every day')
+    expect([300, 900, 3600, 7200].map(lateWords)).toEqual(['5 minutes', '15 minutes', '1 hour', '2 hours'])
+    const beat = {
+      id: 'hb', site_id: 'site-1', name: 'Nightly backup', url: '', check_interval_seconds: 86400, expected_status_code: 200,
+      timeout_seconds: 30, enabled: true, last_checked_at: null, last_status: 'up', last_response_time_ms: null,
+      tls_expires_at: null, tls_issuer: null, tls_checked_at: null, created_at: '', updated_at: '', kind: 'heartbeat',
+      config: { grace: 900 }, places: ['gva'], heartbeat_token: '0123456789abcdef0123456789abcdef',
+    } as UptimeMonitor
+    expect(checkInfo(beat)).toMatchObject({ target: 'a call from your job', every: 'every day', late: 'up to 15 minutes late' })
+    expect(checkInfo({ ...beat, kind: 'page', url: 'https://example.com/', config: {} }).late).toBeUndefined()
   })
 })
 

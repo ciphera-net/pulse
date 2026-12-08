@@ -27,7 +27,7 @@ import { useSubscription, useUptimeIncidents, useUptimeStatus } from '@/lib/swr/
 import { uptimeMinIntervalSeconds } from '@/lib/plans'
 import { previousDateRange } from '@/lib/hooks/periodUrl'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
-import { checkInputOf, deleteUptimeCheck, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
+import { checkInputOf, deleteUptimeCheck, heartbeatAddress, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { usePendingKeys } from '@/lib/hold/pending'
 import type { Site } from '@/lib/api/sites'
@@ -152,7 +152,15 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     if (!incidentId || !model || !picked) return null
     const episode = model.episodes.find((e) => e.id === incidentId)
     if (!episode) return null
-    return { episode, checkName: picked.check.name, checkKind: picked.check.kind, monitorId: model.monitor.id, timeoutSeconds: model.monitor.timeout_seconds }
+    const m = model.monitor
+    const grace = m.config?.grace
+    return {
+      episode, checkName: picked.check.name, checkKind: picked.check.kind, monitorId: m.id, timeoutSeconds: m.timeout_seconds,
+      target: picked.check.target,
+      ...(m.kind === 'heartbeat' && typeof grace === 'number'
+        ? { heartbeat: { every: m.check_interval_seconds, grace, address: m.heartbeat_token ? heartbeatAddress(m.heartbeat_token) : null } }
+        : {}),
+    }
   }, [incidentId, model, picked])
 
   // ── Adding, changing, pausing and deleting a check ──
@@ -235,7 +243,8 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     const head = (
       <>
         {picked.availability != null ? fmtUptimePct(picked.availability) : 'No checks'} in the last {TILE_DAYS} days
-        <span className="hidden sm:inline"> · checked from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>
+        {/* A heartbeat comes to Pulse, so it is not checked from anywhere (round 6). */}
+        {picked.check.kind !== 'heartbeat' && <span className="hidden sm:inline"> · checked from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>}
       </>
     )
     const m = model.monitor
@@ -248,7 +257,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           <span aria-hidden="true">·</span>
           <span className="whitespace-nowrap">{picked.check.every}</span>
           <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap">from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>
+          <span className="whitespace-nowrap">{picked.check.late ?? `from ${placeCount === 1 ? onePlace : `${placeCount} places`}`}</span>
         </span>
         {canManage && (
           <span className="flex min-w-0 flex-wrap items-center gap-0.5">

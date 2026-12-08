@@ -281,6 +281,8 @@ describe('every function of the site API modules is classified', () => {
     'goals.createGoal', 'goals.updateGoal', 'goals.deleteGoal',
     // The new Uptime page's writes (beta uptime-module), and the helper that turns a check into what an edit sends.
     'uptime.createUptimeCheck', 'uptime.updateUptimeCheck', 'uptime.deleteUptimeCheck', 'uptime.checkInputOf',
+    // A heartbeat's token and the address its job calls: made in the browser, no request.
+    'uptime.newHeartbeatToken', 'uptime.heartbeatAddress',
   ])
   const classified = new Set([
     ...READS.map((r) => r.name.split('#')[0]),
