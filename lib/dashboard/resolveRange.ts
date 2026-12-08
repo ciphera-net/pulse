@@ -3,7 +3,7 @@
  *
  * 🔴 THIS IS A FUNCTION BECAUSE THE INLINE VERSION LEAKED. It was one
  * expression on the dashboard page, and the first attempt at fixing the
- * 20-08-2026 themodestyhouse.com report suppressed the *request* for an
+ * report of 20-08-2026 suppressed the *request* for an
  * unresolved period while leaving this expression to fall through to the
  * client-computed range — which for the placeholder period is the same
  * thirty-day window the fix existed to keep off the screen. Extracted so the
