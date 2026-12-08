@@ -50,11 +50,16 @@ interface PlanSummaryProps {
   offer?: PlanSummaryOffer
 }
 
+// The field's look when the browser fills it in (a saved address): Facet's base stylesheet paints the fill and the ink
+// named here instead of the browser's own colours. The fill lets the bg-card panel through, so it is named as the colour
+// it shows there: Firefox draws its own colour under a fill that is not opaque.
+const FILLED_LOOK = '[--field-fill:color-mix(in_srgb,rgb(38_38_38)_50%,rgb(var(--card)))] [--field-ink:#fff]'
+
 const inputClass =
-  'w-full rounded-none border border-neutral-700 bg-neutral-800/50 px-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-orange focus:border-brand-orange transition-colors ease-apple'
+  `w-full rounded-none border border-neutral-700 bg-neutral-800/50 px-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-orange focus:border-brand-orange transition-colors ease-apple ${FILLED_LOOK}`
 
 const inputErrorClass =
-  'w-full rounded-none border border-red-500/60 bg-neutral-800/50 px-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-orange focus:border-brand-orange transition-colors ease-apple'
+  `w-full rounded-none border border-red-500/60 bg-neutral-800/50 px-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-orange focus:border-brand-orange transition-colors ease-apple ${FILLED_LOOK}`
 
 /** Convert VIES ALL-CAPS text to title case (e.g. "SA SODIMAS" → "Sa Sodimas") */
 function toTitleCase(s: string) {
