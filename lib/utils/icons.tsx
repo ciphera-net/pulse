@@ -21,16 +21,10 @@ import { FaviconOr } from '@/components/ui/FaviconOr'
 import { getChannelIcon } from '@/components/dashboard/channelIcon'
 import { hasFlag } from '@/lib/flags'
 import { getTimezoneCountry, languageFlagCode } from '@/lib/dashboard/placeFlags'
+// A brand's mark (the CDN's file, 20 px, its own colours) lives in its own small module, which the setup's "How did you
+// hear about Pulse?" shares without taking this file's tables into its bundle.
+import { brandIcon } from './brandIcon'
 const ICON_SIZE = 20
-
-/**
- * A brand's mark as the Referrers block draws it: the CDN's file, 20 px, in its own colours. The setup's question "How
- * did you hear about Pulse?" draws Google's, X's and LinkedIn's from here too, with an empty `alt` (its answers' words
- * name them).
- */
-export function brandIcon(slug: string, alt: string) {
-  return <img src={cdnUrl(`/icons/brands/${slug}.svg`)} alt={alt} width={ICON_SIZE} height={ICON_SIZE} className="inline-block" />
-}
 
 import { FAVICON_SERVICE_URL } from './favicon'
 export { FAVICON_SERVICE_URL }

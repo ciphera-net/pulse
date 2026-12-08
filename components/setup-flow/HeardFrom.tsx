@@ -16,7 +16,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { Button, InputGroup, InputGroupAddon, InputGroupInput } from '@ciphera-net/facet'
 import { BookOpen, DotsThree, Megaphone, Users } from '@phosphor-icons/react'
 import type { HeardFromAnswer } from '@/lib/api/organization'
-import { brandIcon } from '@/lib/utils/icons'
+import { brandIcon } from '@/lib/utils/brandIcon'
 import type { FlowSite } from './data'
 import { HEARD_FROM_OTHER_MAX, otherWords } from './heard-from'
 import { fade, lift } from './motion'
