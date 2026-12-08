@@ -39,6 +39,14 @@ import { canWrite, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/
 import { NotShared } from '@/components/public/states'
 import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
 import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
+import dynamic from 'next/dynamic'
+import { useFeature } from '@/lib/features'
+
+// Loaded only for a team with the beta: today's page and its bundle carry none of the new page's code.
+const UptimeModulePage = dynamic(() => import('@/components/uptime/module/UptimeModulePage'), { loading: () => <UptimeSkeleton /> })
+
+/** The Uptime module (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md): its page, for a team with the beta. */
+export const UPTIME_MODULE_FLAG = 'uptime-module'
 
 // ---------------------------------------------------------------------------
 // Uptime — the instrument-panel layout. One range control (the view switcher's
@@ -256,6 +264,9 @@ function UptimePage({ scope }: { scope: SiteScope }) {
   const mayManage = useCan('uptime.manage')
   const canEdit = !publicView && mayManage
   const siteId = scope.siteId
+  // The Uptime module's page (beta uptime-module). Null until /me answers, so neither page flashes; a public page (the
+  // demo, a share link) is never offered a beta and keeps this one.
+  const modulePage = useFeature(UPTIME_MODULE_FLAG)
 
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
   // Before the site's first event, in a team with the beta, monitoring starts by itself: the off state says so.
@@ -411,6 +422,17 @@ function UptimePage({ scope }: { scope: SiteScope }) {
             disabled: toggling,
           }}
         />
+      </div>
+    )
+  }
+
+  // ─── Enabled, with the beta: the Uptime module's page ─────────
+
+  if (modulePage === null && !publicView) return <UptimeSkeleton />
+  if (modulePage) {
+    return (
+      <div className={fadeClass}>
+        <UptimeModulePage site={site} range={apiRange} apiPeriod={allPeriod} picker={picker} canManage={canEdit} />
       </div>
     )
   }

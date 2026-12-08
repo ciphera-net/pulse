@@ -1,0 +1,41 @@
+'use client'
+// The Uptime module's reads of ONE check (beta uptime-module): its range by the hour, its newest checks and the checks
+// inside an incident. The site-wide reads (status, incidents) are the app's own hooks (lib/swr/dashboard.ts), shared
+// with today's page.
+//
+// 🔴 None of these keeps the previous answer while a new key loads. The app's uptime hooks do (keepPreviousData), which
+// is right for a change of dates on one monitor; here the key also changes with the PICKED CHECK, and holding the last
+// answer would draw one check's hours and checks under another's name until the new read lands.
+import { dashboardSWRConfig } from '@/lib/swr/dashboard'
+import { useSiteSWR } from '@/lib/swr/site-read'
+import { getMonitorChecks, getMonitorChecksBetween, getUptimeResponseTimes, type UptimeCheck, type UptimePeriodToken, type UptimeResponseTimesResponse } from '@/lib/api/uptime'
+
+/** The range by the hour (where the server keeps raw checks), with its exact summary: the heat map and Slowest 5%. */
+export function useCheckHours(siteId: string, monitorId: string | undefined, start: string, end: string, period?: UptimePeriodToken) {
+  return useSiteSWR<UptimeResponseTimesResponse>(
+    siteId, 'demo',
+    (siteKey) => (siteId && monitorId && start && end ? ['uptimeCheckHours', siteKey, monitorId, period ?? '', start, end] : null),
+    (ref) => getUptimeResponseTimes(ref, monitorId as string, start, end, period, true),
+    { ...dashboardSWRConfig, refreshInterval: 60_000, dedupingInterval: 10_000, keepPreviousData: false },
+  )
+}
+
+/** A check's newest checks, newest first: the Checks tab. */
+export function useCheckChecks(siteId: string, monitorId: string | undefined, limit = 200) {
+  return useSiteSWR<UptimeCheck[]>(
+    siteId, 'demo',
+    (siteKey) => (siteId && monitorId ? ['uptimeCheckChecks', siteKey, monitorId, limit] : null),
+    (ref) => getMonitorChecks(ref, monitorId as string, limit),
+    { ...dashboardSWRConfig, refreshInterval: 30_000, dedupingInterval: 10_000, keepPreviousData: false },
+  )
+}
+
+/** The checks made between two instants, oldest first: an incident's "Checks during it". */
+export function useChecksBetween(siteId: string, monitorId: string | undefined, from: string | null, to: string | null) {
+  return useSiteSWR<{ checks: UptimeCheck[]; more: boolean }>(
+    siteId, 'demo',
+    (siteKey) => (siteId && monitorId && from && to ? ['uptimeChecksBetween', siteKey, monitorId, from, to] : null),
+    (ref) => getMonitorChecksBetween(ref, monitorId as string, from as string, to as string),
+    { ...dashboardSWRConfig, dedupingInterval: 30_000, keepPreviousData: false },
+  )
+}

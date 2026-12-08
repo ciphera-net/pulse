@@ -1,0 +1,237 @@
+'use client'
+// The add check popup and, opened on a check, its edit (beta uptime-module; owner ruling R15: one popup), drawn as the
+// Funnels page's create popup is
+// (components/funnels/deck/FunnelEditor.tsx, R154, R155): the app's Dialog, the titled head, fields with their marks,
+// cards for groups, Cancel and the add button in the foot. From the lab's round 6
+// (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v6/CheckForm.tsx).
+//
+// It offers what the checker runs today (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md, phase 1): a page check,
+// how often within the team's plan (owner ruling R33), from Geneva. The other kinds of check appear with the phase that
+// teaches the checker each one (phases 2 and 3), the other places with phase 4, and the alerts to Slack, Discord and a
+// webhook with phase 7; until then a check's alerts are the team's emails, as for the site's first check.
+//
+// The server is what enforces the plan (pulse-backend internal/api/uptime_checks.go): a limit it answers is shown as a
+// limit, in its own words, with the way to a bigger plan.
+//
+// Opened on a check (`editing`), the same popup changes it, as the maintenance popup changes a window (owner ruling R21):
+// its title says so, its fields hold the check and the foot saves. Its Pause and Delete are on the page's actions line
+// (R34), not in the popup.
+// The whole check is sent (the server's PATCH takes it as the popup holds it): its expected answer, timeout, places
+// and whether it runs are kept as they are.
+import { useEffect, useState, type ReactNode } from 'react'
+import Link from 'next/link'
+import { Browser, Check, Globe, Heartbeat, Plus, TextAa } from '@phosphor-icons/react'
+import { Button, Input, Switcher } from '@ciphera-net/facet'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { CountryFlag } from '@/components/search/rowPrimitives'
+import { ApiError } from '@/lib/api/client'
+import { createUptimeCheck, updateUptimeCheck, type UptimeCheckKind, type UptimeMonitor, type UptimePlace } from '@/lib/api/uptime'
+import { cn } from '@/lib/utils'
+import { PLACES } from './Blocks'
+
+const LINE = 'border-white/[0.08]'
+const LABEL = 'mb-1 block text-xs font-medium text-neutral-400'
+const HEAD = 'mb-2 text-sm font-medium text-neutral-300'
+const ICON = 'h-4 w-4 shrink-0'
+const ERROR = 'mt-1.5 text-xs text-red-400'
+
+/** The kinds the checker runs today, in the popup's order. A kind joins this list with the phase that runs it. */
+const KINDS: { value: UptimeCheckKind; name: string; line: string; icon: ReactNode }[] = [
+  { value: 'page', name: 'Page', line: 'Checks that the page answers.', icon: <Browser className={ICON} /> },
+]
+const NAME_HINT: Partial<Record<UptimeCheckKind, string>> = { page: 'Home page', keyword: 'Checkout', api: 'Shop API' }
+
+const EVERY = [
+  { value: '60', label: '1 minute' },
+  { value: '300', label: '5 minutes' },
+  { value: '900', label: '15 minutes' },
+  { value: '3600', label: '1 hour' },
+]
+const NUMBER_WORDS = ['no', 'one', 'two', 'three']
+
+/** Why the server refused the check, by the field it names ('' for the whole check, as a limit on how many). */
+type Refusal = { field: string; error: string; limit: boolean }
+
+function refusalOf(e: unknown, editing: boolean): Refusal {
+  if (e instanceof ApiError && e.data && typeof e.data.error === 'string') {
+    return { field: typeof e.data.field === 'string' ? e.data.field : '', error: e.data.error, limit: e.data.code === 'PLAN_LIMIT_EXCEEDED' }
+  }
+  return { field: '', error: editing ? "Couldn't save the check. Try again in a moment." : "Couldn't add the check. Try again in a moment.", limit: false }
+}
+
+/** A field with its label above, as the funnel editor draws one, and the server's words under it when it refused. */
+function Field({ id, label, error, children, className }: { id: string; label: string; error?: string | null; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('min-w-0', className)}>
+      <label htmlFor={id} className={LABEL}>{label}</label>
+      {children}
+      {error && <p className={ERROR} id={`${id}-error`}>{error}</p>}
+    </div>
+  )
+}
+
+/** A limit, said as one: the server's words and the way to a bigger plan. */
+function LimitLine({ words }: { words: string }) {
+  return (
+    <p className="mt-2 text-xs text-neutral-400" data-form-limit="">
+      {words}{' '}
+      <Link href="/switch" className="font-medium text-brand-ink underline-offset-2 hover:underline">See plans</Link>
+    </p>
+  )
+}
+
+function KindTiles({ kind, onKind }: { kind: UptimeCheckKind; onKind: (k: UptimeCheckKind) => void }) {
+  return (
+    <div role="radiogroup" aria-label="What to check" className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-form-kinds="">
+      {KINDS.map((k) => {
+        const on = k.value === kind
+        return (
+          <button
+            key={k.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onKind(k.value)}
+            className={cn(
+              'flex min-h-[84px] flex-col items-start gap-1.5 border px-3 py-2.5 text-left transition-colors duration-fast ease-apple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange',
+              on ? 'border-white/40 bg-white/[0.04]' : `${LINE} hover:border-white/20`,
+            )}
+            data-form-kind={k.value}
+          >
+            <span className={cn('flex items-center gap-2 text-sm', on ? 'font-medium text-white' : 'text-neutral-300')}>
+              <span className={on ? 'text-brand-ink' : 'text-neutral-500'} aria-hidden="true">{k.icon}</span>
+              {k.name}
+            </span>
+            <span className="text-xs leading-snug text-neutral-500">{k.line}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export interface CheckDialogProps {
+  open: boolean
+  onClose: () => void
+  siteId: string
+  /** The site's domain: a check asks an address on it or on one of its subdomains. */
+  domain: string
+  /** The team's plan, for its limits; null while it loads (the server still enforces them). */
+  planMinInterval: number | null
+  /** Called with the check the server added or changed, once it is saved. */
+  onSaved: (m: UptimeMonitor) => void
+  /** The check to change; none adds a new one. */
+  editing?: UptimeMonitor | null
+}
+
+export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, onSaved, editing = null }: CheckDialogProps) {
+  const [kind, setKind] = useState<UptimeCheckKind>('page')
+  const [name, setName] = useState('')
+  const [url, setUrl] = useState('')
+  const [every, setEvery] = useState('300')
+  const [saving, setSaving] = useState(false)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
+
+  // Each time it opens: the check it changes, or an empty form at the plan's shortest interval (every minute on
+  // Business, as the round drew it).
+  useEffect(() => {
+    if (!open) return
+    setKind(((editing?.kind as UptimeCheckKind | undefined) || 'page'))
+    setName(editing?.name ?? '')
+    setUrl(editing?.url ?? '')
+    setEvery(String(editing?.check_interval_seconds ?? planMinInterval ?? 300))
+    setRefusal(null)
+    setSaving(false)
+  }, [open, planMinInterval, editing])
+
+  // The plan's interval, said before the server has to: the shortest interval it allows, as the server words it.
+  const tooOften = planMinInterval != null && Number(every) < planMinInterval
+    ? `Your plan checks at most every ${planMinInterval / 60} minutes. Upgrade to check every minute.`
+    : null
+  const errorOf = (field: string) => (refusal && refusal.field === field ? refusal.error : null)
+  const places: UptimePlace[] = editing?.places && editing.places.length > 0 ? (editing.places as UptimePlace[]) : ['gva']
+  const ready = name.trim() !== '' && url.trim() !== '' && !tooOften && !saving
+
+  const submit = async () => {
+    if (!ready) return
+    setSaving(true)
+    setRefusal(null)
+    try {
+      const input = { name: name.trim(), kind, url: url.trim(), places, check_interval_seconds: Number(every) }
+      const m = editing
+        ? await updateUptimeCheck(siteId, editing.id, { ...input, expected_status_code: editing.expected_status_code, timeout_seconds: editing.timeout_seconds, enabled: editing.enabled })
+        : await createUptimeCheck(siteId, input)
+      onSaved(m)
+    } catch (e) {
+      setRefusal(refusalOf(e, !!editing))
+      setSaving(false)
+    }
+  }
+
+  const named = refusal && !['name', 'url', 'check_interval_seconds', 'places'].includes(refusal.field) ? refusal : null
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="flex max-h-[88vh] w-full flex-col gap-0 p-0 sm:max-w-3xl" data-check-form={editing ? 'edit' : 'add'}>
+        <div className={`shrink-0 border-b px-6 py-4 pe-14 ${LINE}`}>
+          <DialogTitle className="flex items-center gap-2 text-lg font-semibold text-white">
+            <Heartbeat className="h-5 w-5 shrink-0 text-neutral-400" aria-hidden="true" />
+            {editing ? 'Edit check' : 'Add check'}
+          </DialogTitle>
+        </div>
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(e) => { e.preventDefault(); void submit() }}
+        >
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5" data-form-body="">
+            <section className="space-y-3" data-form-part="what">
+              <p className={HEAD}>What to check</p>
+              {KINDS.length > 1 && <KindTiles kind={kind} onKind={setKind} />}
+              <div className={`space-y-3 border bg-white/[0.02] p-4 ${LINE}`} data-form-card="what">
+                <Field id="check-name" label="Name" error={errorOf('name')}>
+                  <Input id="check-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={NAME_HINT[kind] ?? 'Home page'} maxLength={100} icon={<TextAa className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('name')} />
+                </Field>
+                <Field id="check-address" label="Address" error={errorOf('url')}>
+                  <Input id="check-address" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={`https://${domain}/`} inputMode="url" autoComplete="off" spellCheck={false} icon={<Globe className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('url')} />
+                </Field>
+              </div>
+            </section>
+            <section data-form-part="where">
+              <div className={`space-y-4 border bg-white/[0.02] p-4 ${LINE}`} data-form-card="where">
+                <div>
+                  <p className={HEAD}>How often</p>
+                  <Switcher size="sm" aria-label="How often" options={EVERY} value={every} onChange={setEvery} />
+                  {tooOften ? <LimitLine words={tooOften} /> : refusal?.field === 'check_interval_seconds' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
+                </div>
+                <div>
+                  <p className={HEAD}>From where</p>
+                  <div className="flex flex-wrap gap-2" data-form-places="">
+                    {PLACES.map((p) => (
+                      <span key={p.id} className="inline-flex h-9 items-center gap-2 border border-white/40 bg-white/[0.04] px-3 text-sm text-white" data-form-place={p.id}>
+                        <CountryFlag alpha3={p.alpha3} />
+                        {p.name}
+                        <Check weight="bold" className="h-3 w-3 text-brand-ink" aria-hidden="true" />
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-neutral-500">
+                    {places.length === 1 ? 'With one place, an outage counts when that place sees it.'
+                      : places.length === 2 ? 'An outage counts when both places see it.'
+                        : `An outage counts when at least two of the ${NUMBER_WORDS[places.length] ?? places.length} places see it.`}
+                  </p>
+                  {refusal?.field === 'places' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
+                </div>
+              </div>
+            </section>
+          </div>
+          <div className={`flex shrink-0 items-center gap-2 border-t px-6 py-3 ${LINE}`}>
+            <div className="min-w-0 flex-1" aria-live="polite">
+              {named && (named.limit ? <LimitLine words={named.error} /> : <p className="text-xs text-red-400">{named.error}</p>)}
+            </div>
+            <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="default" disabled={!ready} isLoading={saving} data-form-submit="">{editing ? 'Save' : <><Plus className="h-4 w-4" aria-hidden="true" />Add check</>}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

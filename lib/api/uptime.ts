@@ -1,4 +1,4 @@
-import apiRequest from './client'
+import apiRequest, { type SendOptions } from './client'
 import { rangeQuery } from './rangeQuery'
 import { sitePath, type SiteRef } from '@/lib/scope/site-ref'
 
@@ -13,6 +13,16 @@ import { sitePath, type SiteRef } from '@/lib/scope/site-ref'
 
 /** What one check found, or what a monitor is confirmed to be. */
 export type UptimeResult = 'up' | 'down' | 'inconclusive' | 'degraded'
+
+/**
+ * What a check asks (pulse-backend migration 306, the Uptime module, beta uptime-module). The checker runs `page`
+ * today; the server refuses the other kinds until the phase that teaches the checker each one
+ * (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md).
+ */
+export type UptimeCheckKind = 'page' | 'keyword' | 'api' | 'port' | 'dns' | 'heartbeat' | 'expiry'
+
+/** Where a check runs from (owner ruling R33: Geneva on every plan, Frankfurt and Virginia on Business). */
+export type UptimePlace = 'gva' | 'fra' | 'iad'
 
 export interface UptimeMonitor {
   id: string
@@ -33,6 +43,12 @@ export interface UptimeMonitor {
   tls_checked_at: string | null
   created_at: string
   updated_at: string
+  /** What the check asks (migration 306). Absent from a server before it, where every check is a page check. */
+  kind?: string
+  /** The kind's own settings ({} for a page check). */
+  config?: Record<string, unknown> | null
+  /** Where the check runs from. Absent from a server before migration 306, where every check runs from Geneva. */
+  places?: string[] | null
 }
 
 export interface UptimeCheck {
@@ -175,9 +191,13 @@ export async function getUptimeIncidents(site: SiteRef, startDate: string, endDa
 
 /**
  * Fetches the server-bucketed latency series + range summary for a monitor.
+ *
+ * `hours` asks for the range by the hour wherever the server still keeps the raw checks (90 days), however long the
+ * range (the Uptime module's "When it is slow"). The server decides and echoes `granularity`: a range it cannot
+ * answer by the hour comes back by the day, and the caller says so instead of drawing hours it does not have.
  */
-export async function getUptimeResponseTimes(site: SiteRef, monitorId: string, startDate: string, endDate: string, period?: UptimePeriodToken): Promise<UptimeResponseTimesResponse> {
-  return apiRequest<UptimeResponseTimesResponse>(sitePath(site, `/uptime/monitors/${monitorId}/response-times?${rangeQuery(startDate, endDate, period)}`))
+export async function getUptimeResponseTimes(site: SiteRef, monitorId: string, startDate: string, endDate: string, period?: UptimePeriodToken, hours = false): Promise<UptimeResponseTimesResponse> {
+  return apiRequest<UptimeResponseTimesResponse>(sitePath(site, `/uptime/monitors/${monitorId}/response-times?${rangeQuery(startDate, endDate, period)}${hours ? '&granularity=hour' : ''}`))
 }
 
 /**
@@ -186,4 +206,83 @@ export async function getUptimeResponseTimes(site: SiteRef, monitorId: string, s
 export async function getMonitorChecks(site: SiteRef, monitorId: string, limit = 50): Promise<UptimeCheck[]> {
   const res = await apiRequest<{ checks: UptimeCheck[] }>(sitePath(site, `/uptime/monitors/${monitorId}/checks?limit=${limit}`))
   return res?.checks ?? []
+}
+
+/**
+ * The checks a monitor made between two instants, oldest first, at most `limit` (an incident's "Checks during it").
+ * `more` says the window held more than the limit.
+ */
+export async function getMonitorChecksBetween(site: SiteRef, monitorId: string, from: string, to: string, limit = 200): Promise<{ checks: UptimeCheck[]; more: boolean }> {
+  const params = new URLSearchParams({ from, to, limit: String(limit) })
+  const res = await apiRequest<{ checks: UptimeCheck[]; more?: boolean }>(sitePath(site, `/uptime/monitors/${monitorId}/checks?${params.toString()}`))
+  // A server that does not know the window (older than pulse-backend's checks window) answers the newest checks: only
+  // the ones inside the window are the incident's, so the list keeps those, oldest first, and draws nothing it guessed.
+  const lo = Date.parse(from)
+  const hi = Date.parse(to)
+  const checks = (res?.checks ?? [])
+    .filter((c) => { const at = Date.parse(c.checked_at); return at >= lo && at <= hi })
+    .sort((a, b) => Date.parse(a.checked_at) - Date.parse(b.checked_at))
+  return { checks, more: res?.more === true }
+}
+
+// ─── The Uptime module's writes (beta uptime-module; pulse-backend internal/api/uptime_checks.go) ──────────────────
+
+/** What the add check popup sends. Missing numbers take the server's page defaults (200 expected, a 30 s timeout). */
+export interface UptimeCheckInput {
+  name: string
+  kind: UptimeCheckKind
+  url: string
+  config?: Record<string, unknown>
+  places?: UptimePlace[]
+  check_interval_seconds: number
+  expected_status_code?: number
+  timeout_seconds?: number
+  /** The edit only: false stops the check without deleting it. A new check always runs. */
+  enabled?: boolean
+}
+
+/**
+ * Why the server refused a check, from its answer's body: the field it names (the popup shows the words under it)
+ * and, for a plan limit, the code PLAN_LIMIT_EXCEEDED (a 403), so the popup can say it is the plan's.
+ */
+export interface UptimeCheckRefusal {
+  error: string
+  field?: string
+  code?: string
+}
+
+/** Adds a check to the site (403 PLAN_LIMIT_EXCEEDED past the plan's checks, places or interval; 422 a bad field). */
+export async function createUptimeCheck(siteId: string, input: UptimeCheckInput): Promise<UptimeMonitor> {
+  return apiRequest<UptimeMonitor>(`/sites/${siteId}/uptime/monitors`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+/** Changes a check: the whole check is sent, as the popup holds it. */
+export async function updateUptimeCheck(siteId: string, monitorId: string, input: UptimeCheckInput): Promise<UptimeMonitor> {
+  return apiRequest<UptimeMonitor>(`/sites/${siteId}/uptime/monitors/${monitorId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+}
+
+/** Deletes a check and its history. `keepalive` lets an Undo window's last send outlive the page (useDeferredRemoval). */
+export async function deleteUptimeCheck(siteId: string, monitorId: string, send: SendOptions = {}): Promise<void> {
+  await apiRequest(`/sites/${siteId}/uptime/monitors/${monitorId}`, { method: 'DELETE', keepalive: send.keepalive })
+}
+
+/** A check's whole body as it is now, for a change of one part (the server's PATCH takes the whole check). */
+export function checkInputOf(m: UptimeMonitor): UptimeCheckInput {
+  return {
+    name: m.name,
+    kind: (m.kind || 'page') as UptimeCheckKind,
+    url: m.url,
+    config: m.config && Object.keys(m.config).length > 0 ? m.config : undefined,
+    places: (m.places && m.places.length > 0 ? m.places : ['gva']) as UptimePlace[],
+    check_interval_seconds: m.check_interval_seconds,
+    expected_status_code: m.expected_status_code,
+    timeout_seconds: m.timeout_seconds,
+    enabled: m.enabled,
+  }
 }
