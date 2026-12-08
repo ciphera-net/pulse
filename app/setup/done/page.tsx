@@ -10,7 +10,7 @@ import { useSetup } from '@/lib/setup/context'
 import { useSites } from '@/lib/swr/sites'
 import { completeOnboarding } from '@/lib/api/organization'
 import { ApiError } from '@/lib/api/client'
-import { getSubscription } from '@/lib/api/billing'
+import { fetchSubscription } from '@/lib/swr/dashboard-cloud'
 import { trackPlanPurchased, trackWelcomeCompleted } from '@/lib/welcomeAnalytics'
 import { SETUP_COPY } from '@/lib/setup/copy'
 import { Button } from '@ciphera-net/facet'
@@ -62,8 +62,13 @@ export default function SetupDonePage() {
       let consecutiveErrors = 0
       for (let i = 0; i < 25; i++) {
         try {
-          const sub = await getSubscription()
+          const sub = await fetchSubscription()
           if (cancelled) return
+          // No subscription to confirm (an edition without billing): the setup is done.
+          if (!sub) {
+            setPayment('none')
+            return
+          }
           consecutiveErrors = 0
           if (sub.subscription_status === 'active' || sub.subscription_status === 'trialing') {
             setPayment('confirmed')

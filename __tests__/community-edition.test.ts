@@ -5,7 +5,9 @@
  *   of quietly building Cloud;
  * - a file under community/ replaces the file at the same path, and one whose counterpart is missing is an error (a
  *   renamed Cloud file must never leave its replacement unused);
- * - the swap happens on the RESOLVED path, so every way of importing the file is caught, and a `?query` survives.
+ * - the swap happens on the RESOLVED path, so every way of importing the file is caught, and a `?query` survives;
+ * - what the Community Edition leaves out (LEFT_OUT: the paid features, Cloud's own parts) is absent from its tree,
+ *   refused by its build with the importer named, and a left-out route answers "not found" in this repository's build.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,6 +19,10 @@ import {
   communityCacheVersion,
   communityReplacements,
   CommunityReplacementPlugin,
+  isLeftOut,
+  LEFT_OUT,
+  leftOutRouteStandIns,
+  ROUTE_STAND_INS,
 } from '../scripts/community-edition.mjs'
 import { rewriteCommunitySpecifiers, writeCommunityTree } from '../scripts/community-tree.mjs'
 
@@ -213,6 +219,139 @@ describe('the Community Edition tree (scripts/community-tree.mjs)', () => {
       expect(readFileSync(join(out, 'lib/other.ts'), 'utf8')).toBe('ce other')
       expect(readFileSync(join(out, 'lib/plain.ts'), 'utf8')).toBe('shared')
       expect(existsSync(join(out, 'community'))).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(out, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('LEFT_OUT, the paths the Community Edition leaves out', () => {
+  it('names only paths that exist, so a renamed paid file cannot quietly stop being left out', () => {
+    for (const path of [...LEFT_OUT.paid, ...LEFT_OUT.cloud]) expect(existsSync(join(ROOT, path)), path).toBe(true)
+  })
+
+  it('matches a folder by its prefix and a file exactly', () => {
+    expect(isLeftOut('components/uptime/UptimePanel.tsx')).toBe(true)
+    expect(isLeftOut('components/uptimeish/a.ts')).toBe(false)
+    expect(isLeftOut('lib/api/uptime.ts')).toBe(true)
+    expect(isLeftOut('lib/api/uptime.tsx')).toBe(false)
+    expect(isLeftOut('lib/api/sites.ts')).toBe(false)
+  })
+
+  it('keeps the seams the community build loads in their place', () => {
+    for (const rel of ['lib/edition.ts', 'lib/swr/dashboard-paid.ts', 'lib/swr/dashboard-cloud.ts', 'lib/api/page-preview.ts', 'lib/api/billing-types.ts', 'components/dashboard/edition.tsx', 'components/public/edition.tsx']) {
+      expect(isLeftOut(rel), rel).toBe(false)
+    }
+  })
+})
+
+describe('leftOutRouteStandIns', () => {
+  let dir = ''
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true })
+    dir = ''
+  })
+  const file = (path: string) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), 'export {}\n')
+  }
+
+  it("maps a left-out route's page, layout and error boundary to their stand-ins, and nothing else", () => {
+    dir = mkdtempSync(join(tmpdir(), 'ce-routes-'))
+    file('app/switch/page.tsx')
+    file('app/switch/layout.tsx')
+    file('app/switch/helper.ts')
+    file('app/demo/[[...page]]/page.tsx')
+    file('app/demo/error.tsx')
+    file('app/login/page.tsx')
+    const map = leftOutRouteStandIns(dir)
+    expect(Object.fromEntries([...map].map(([from, to]) => [from.slice(dir.length + 1), to.slice(dir.length + 1)]))).toEqual({
+      'app/switch/page.tsx': ROUTE_STAND_INS.page,
+      'app/switch/layout.tsx': ROUTE_STAND_INS.layout,
+      'app/demo/[[...page]]/page.tsx': ROUTE_STAND_INS.page,
+      'app/demo/error.tsx': ROUTE_STAND_INS.error,
+    })
+  })
+
+  it('refuses a kind of route file it has no stand-in for', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ce-routes-'))
+    file('app/switch/loading.tsx')
+    expect(() => leftOutRouteStandIns(dir)).toThrow(/app\/switch\/loading\.tsx is a left-out route's loading file and has no stand-in/)
+  })
+
+  it('refuses a community/ file that replaces a left-out one', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ce-routes-'))
+    file('app/switch/page.tsx')
+    file('community/app/switch/page.tsx')
+    expect(() => communityReplacements(dir)).toThrow(/replaces a file the Community Edition leaves out/)
+  })
+
+  it('on this repository, sends every left-out route file to a stand-in that exists', () => {
+    const map = leftOutRouteStandIns(ROOT)
+    expect(map.get(join(ROOT, 'app/switch/page.tsx'))).toBe(join(ROOT, ROUTE_STAND_INS.page))
+    for (const [, to] of map) expect(existsSync(to), to).toBe(true)
+  })
+})
+
+describe('CommunityReplacementPlugin, the left-out paths', () => {
+  const afterOf = (plugin: CommunityReplacementPlugin) => {
+    let after: ((data: Record<string, unknown>) => void) | null = null
+    plugin.apply({
+      hooks: {
+        normalModuleFactory: {
+          tap: (_: string, onFactory: (factory: unknown) => void) =>
+            onFactory({
+              hooks: {
+                beforeResolve: { tap: () => undefined },
+                afterResolve: { tap: (_n: string, cb: (data: Record<string, unknown>) => void) => (after = cb) },
+              },
+            }),
+        },
+      },
+    } as never)
+    if (!after) throw new Error('the plugin did not tap afterResolve')
+    return after as (data: Record<string, unknown>) => void
+  }
+
+  it('refuses a module that resolves to a left-out path, naming the importer', () => {
+    const run = afterOf(new CommunityReplacementPlugin(new Map(), [], '/r'))
+    expect(() => run({ createData: { resource: '/r/lib/api/uptime.ts' }, contextInfo: { issuer: '/r/components/x.tsx' } })).toThrow(
+      /must not load lib\/api\/uptime\.ts, which the Community Edition leaves out: \/r\/components\/x\.tsx imports it/,
+    )
+    expect(() => run({ createData: { resource: '/r/components/uptime/A.tsx?x' }, contextInfo: {} })).toThrow(/leaves out/)
+    expect(() => run({ createData: { resource: '/r/lib/api/sites.ts' }, contextInfo: {} })).not.toThrow()
+    expect(() => run({ createData: { resource: '/elsewhere/lib/api/uptime.ts' }, contextInfo: {} })).not.toThrow()
+  })
+
+  it("lets a left-out route through once it is swapped for its stand-in", () => {
+    const run = afterOf(new CommunityReplacementPlugin(new Map([['/r/app/switch/page.tsx', '/r/lib/ce/routes/not-found-page.tsx']]), [], '/r'))
+    const data = { createData: { resource: '/r/app/switch/page.tsx' }, contextInfo: {} }
+    run(data)
+    expect(data.createData.resource).toBe('/r/lib/ce/routes/not-found-page.tsx')
+  })
+
+  it('refuses nothing without a root', () => {
+    const run = afterOf(new CommunityReplacementPlugin(new Map()))
+    expect(() => run({ createData: { resource: '/r/lib/api/uptime.ts' }, contextInfo: {} })).not.toThrow()
+  })
+})
+
+describe('the Community Edition tree, without LEFT_OUT', () => {
+  it('leaves every left-out file out', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ce-tree-src-'))
+    const out = mkdtempSync(join(tmpdir(), 'ce-tree-out-'))
+    try {
+      for (const rel of ['lib/api/uptime.ts', 'lib/api/sites.ts', 'components/uptime/A.tsx', 'app/switch/page.tsx']) {
+        mkdirSync(join(root, rel, '..'), { recursive: true })
+        writeFileSync(join(root, rel), 'export {}\n')
+      }
+      execFileSync('git', ['init', '-q'], { cwd: root })
+      writeCommunityTree(root, out)
+      expect(existsSync(join(out, 'lib/api/sites.ts'))).toBe(true)
+      expect(existsSync(join(out, 'lib/api/uptime.ts'))).toBe(false)
+      expect(existsSync(join(out, 'components/uptime'))).toBe(false)
+      expect(existsSync(join(out, 'app/switch'))).toBe(false)
     } finally {
       rmSync(root, { recursive: true, force: true })
       rmSync(out, { recursive: true, force: true })

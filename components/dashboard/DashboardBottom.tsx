@@ -2,7 +2,8 @@
 
 import ConversionBlock from '@/components/dashboard/bottom/ConversionBlock'
 import WeekHeat from '@/components/dashboard/bottom/WeekHeat'
-import { PerformanceTile, SearchTile, UptimeTile } from '@/components/dashboard/bottom/OverviewTiles'
+import { SearchTile } from '@/components/dashboard/bottom/OverviewTiles'
+import { PerformanceTile, UptimeTile } from '@/components/dashboard/edition'
 
 // ---------------------------------------------------------------------------
 // THE BOTTOM OF THE NEW DASHBOARD (owner ruling R35 of 15-11-2026: "the pair with the three tiles", the heat map
@@ -39,8 +40,8 @@ export default function DashboardBottom({ siteId, dateRange, period, prevRange, 
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0" data-dashboard-bottom="tiles">
         <SearchTile siteId={siteId} dateRange={dateRange} />
-        <UptimeTile siteId={siteId} dateRange={dateRange} period={period} />
-        <PerformanceTile siteId={siteId} />
+        {UptimeTile && <UptimeTile siteId={siteId} dateRange={dateRange} period={period} />}
+        {PerformanceTile && <PerformanceTile siteId={siteId} />}
       </div>
     </>
   )

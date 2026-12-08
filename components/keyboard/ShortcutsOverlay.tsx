@@ -7,6 +7,7 @@ import { XIcon } from '@ciphera-net/facet'
 import { SPRING, TIMING } from '@/lib/motion'
 import { PERIOD_PRESETS } from '@/lib/constants/periods'
 import { CUSTOM_RANGE_KEY, FILTER_KEY, RANGE_KEYS, REALTIME_KEY, keyCap } from '@/lib/keyboard/shortcuts'
+import { hasFeature, type Feature } from '@/lib/edition'
 
 interface ShortcutsOverlayProps {
   open: boolean
@@ -14,13 +15,15 @@ interface ShortcutsOverlayProps {
 }
 
 interface ShortcutRow {
+  /** The feature the row's page belongs to, when only some editions have it (lib/edition). */
+  feature?: Feature
   keys: string[]
   label: string
 }
 
 // 🔴 Mirrors ShortcutHandler's SITE_KEY_MAP by hand. It said `g p` for Performance from 22-09-2026, when that key
 // moved to Pages and Performance took `g r`, until 16-11-2026 (components/keyboard/__tests__ checks both now).
-export const NAVIGATION: ShortcutRow[] = [
+const ALL_NAVIGATION: ShortcutRow[] = [
   { keys: ['g', 'h'], label: 'Home (your sites)' },
   { keys: ['g', 'd'], label: 'Dashboard' },
   { keys: ['g', 'p'], label: 'Pages' },
@@ -28,11 +31,14 @@ export const NAVIGATION: ShortcutRow[] = [
   { keys: ['g', 'v'], label: 'Visitors' },
   { keys: ['g', 'f'], label: 'Funnels' },
   { keys: ['g', 's'], label: 'Search' },
-  { keys: ['g', 'c'], label: 'CDN' },
-  { keys: ['g', 'u'], label: 'Uptime' },
-  { keys: ['g', 'r'], label: 'Performance' },
+  { keys: ['g', 'c'], label: 'CDN', feature: 'cdn' },
+  { keys: ['g', 'u'], label: 'Uptime', feature: 'uptime' },
+  { keys: ['g', 'r'], label: 'Performance', feature: 'performance' },
   { keys: ['g', 'i'], label: 'Integrations' },
 ]
+
+// * The rows of this edition: uptime, page speed and CDN only where it has them (lib/edition).
+export const NAVIGATION: ShortcutRow[] = ALL_NAVIGATION.filter((row) => !row.feature || hasFeature(row.feature))
 
 // The date menu's rows in its own order, each with the letter its cap shows (lib/keyboard/shortcuts.ts). A row with
 // no letter (Last year) is not listed.

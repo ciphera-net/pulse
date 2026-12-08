@@ -66,6 +66,9 @@ export const LEFT_OUT = {
     'components/settings/pages/sharing/GrowthReportForm.tsx',
     'components/settings/pages/sharing/ScheduledEmailsSection.tsx',
     'components/settings/pages/sharing/ScheduleForm.tsx',
+    'components/settings/pages/sharing/reportParts.ts',
+    'components/settings/export/reportFields.tsx',
+    'components/settings/pages/notifications/ReportsAndInvoices.tsx',
     'lib/api/reports.ts',
     'lib/reports/',
     // The team's audit log.
@@ -76,6 +79,7 @@ export const LEFT_OUT = {
     // Billing and plans.
     'app/switch/',
     'app/setup/plan/',
+    'app/sites/new/classic.tsx',
     'app/start/',
     'components/billing/',
     'components/checkout/',
@@ -92,6 +96,13 @@ export const LEFT_OUT = {
 }
 
 const LEFT_OUT_PATHS = [...LEFT_OUT.paid, ...LEFT_OUT.cloud]
+
+/**
+ * Routes only the Community Edition serves: its own account pages. Each has a Cloud file at its path, because a
+ * community/ file must replace one, and Cloud's answers "not found" (Cloud's accounts are Ciphera ID's). Cloud's edge
+ * therefore never routes them to this app (__tests__/edge-routes.test.ts leaves them out).
+ */
+export const COMMUNITY_ONLY_ROUTES = ['app/confirm-email/', 'app/forgot-password/', 'app/reset-password/']
 
 /** True when `rel` (a path relative to the repository root, with forward slashes) is left out of the CE. */
 export function isLeftOut(rel) {

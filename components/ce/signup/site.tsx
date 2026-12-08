@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { ArrowRight, Check, CircleNotch, Globe } from '@phosphor-icons/react'
 import { Button } from '@ciphera-net/facet'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ce/ui/input-group'
+import { SkeletonCard } from '@/components/skeleton/primitives'
 import type { FirstRunFlow } from './flow'
 import { rise } from './motion'
 
@@ -97,7 +98,7 @@ export function LookupNote({ flow, surface = 'border border-border bg-card' }: {
   if (lookup.state === 'looking') {
     return (
       <div className={`flex items-center gap-3.5 px-4 py-3 ${surface}`} style={rise(200)}>
-        <span className="h-10 w-10 shrink-0 bg-neutral-800" style={{ animation: 'sf-pulse 1.2s ease-in-out infinite' }} />
+        <SkeletonCard className="h-10 w-10 shrink-0" />
         <span className="text-sm text-neutral-400">Looking at {lookup.host}</span>
       </div>
     )

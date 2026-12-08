@@ -60,3 +60,17 @@ steps:
       - "if grep -rqF 'vault-bridge: the frame failed to load' .next/static .next/server; then echo '@ciphera-net/auth vault bridge in the community build' >&2; exit 1; fi"
       - find node_modules/@ciphera-net/tessera -name tessera_bg.wasm | grep -q .
       - "if find .next -name '*.wasm' | grep -q .; then echo '@ciphera-net/tessera WebAssembly in the community build' >&2; exit 1; fi"
+      # The paid features and Cloud's billing are left out of the community build (scripts/community-edition.mjs,
+      # LEFT_OUT; plan D12): a route each module calls is first found in the module (the control), then in no bundle.
+      - "grep -qF '/uptime/incidents?' lib/api/uptime.ts"
+      - "if grep -rqF '/uptime/incidents?' .next/static .next/server; then echo 'uptime monitoring in the community build' >&2; exit 1; fi"
+      - "grep -qF '/barry/conversations' lib/api/analyst.ts"
+      - "if grep -rqF '/barry/conversations' .next/static .next/server; then echo 'the AI analyst in the community build' >&2; exit 1; fi"
+      - "grep -qF '/report-schedules/summary' lib/api/reports.ts"
+      - "if grep -rqF '/report-schedules/summary' .next/static .next/server; then echo 'scheduled reports in the community build' >&2; exit 1; fi"
+      - "grep -qF '/integrations/bunny/status' lib/api/bunny.ts"
+      - "if grep -rqF '/integrations/bunny/status' .next/static .next/server; then echo 'CDN monitoring in the community build' >&2; exit 1; fi"
+      - "grep -qF '/api/billing/subscription' lib/api/billing.ts"
+      - "if grep -rqF '/api/billing/subscription' .next/static .next/server; then echo 'billing in the community build' >&2; exit 1; fi"
+      - "grep -qF '/api/audit?' lib/api/audit.ts"
+      - "if grep -rqF '/api/audit?' .next/static .next/server; then echo 'the audit log in the community build' >&2; exit 1; fi"

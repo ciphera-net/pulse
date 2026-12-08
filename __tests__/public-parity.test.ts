@@ -22,6 +22,9 @@ const ROOT = process.cwd()
 const MEMBER_TREE = join(ROOT, 'app', 'sites', '[id]')
 const SURFACES = join(ROOT, 'components', 'surfaces')
 const PUBLIC_PAGE = join(ROOT, 'components', 'public', 'PublicPage.tsx')
+// The public router's edition seam: the paid pages' surfaces (uptime, page speed, CDN) render from there, so the
+// Community Edition's build, which replaces it, has none (Community Edition plan, D12).
+const PUBLIC_PAGE_EDITION = join(ROOT, 'components', 'public', 'edition.tsx')
 
 /** Member routes that are never public, each with the reason. Keyed like the routes below. */
 const PRIVATE_MEMBER_ROUTES: Record<string, string> = {
@@ -131,13 +134,14 @@ describe('the demo cannot drift from the product', () => {
   })
 
   it('renders every surface in the public router, so a new one cannot be added to the product and left out of the demo', () => {
-    const router = sourceOf(PUBLIC_PAGE)
+    // The router and its edition seam, read as one: a surface rendered by either is rendered by the router.
+    const router = `${sourceOf(PUBLIC_PAGE)}\n${sourceOf(PUBLIC_PAGE_EDITION)}`
     expect(surfaceNames.length).toBeGreaterThanOrEqual(9)
     for (const name of surfaceNames) {
-      expect(router, `${name} is not imported by components/public/PublicPage.tsx`).toContain(`from '@/components/surfaces/${name}'`)
+      expect(router, `${name} is not imported by components/public/PublicPage.tsx or its edition seam`).toContain(`from '@/components/surfaces/${name}'`)
       // (Until the branches are combined the funnel page is rendered through a local alias, `FunnelDetail`.)
       const tags = name === 'FunnelDetailSurface' ? ['FunnelDetailSurface', 'FunnelDetail'] : [name]
-      expect(router, `${name} is imported but never rendered by components/public/PublicPage.tsx`).toMatch(new RegExp(`<(${tags.join('|')})\\b`))
+      expect(router, `${name} is imported but never rendered by components/public/PublicPage.tsx or its edition seam`).toMatch(new RegExp(`<(${tags.join('|')})\\b`))
     }
   })
 })

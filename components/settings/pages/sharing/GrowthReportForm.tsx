@@ -32,7 +32,8 @@ import {
 } from '@/components/settings/export/reportFields'
 import { KitRow, KitRows, KitStatus } from '@/components/settings/kit/Kit'
 import { MAX_PASSWORD_BYTES, PASSWORD_TOO_LONG, makeReportError, pdfError } from './errors'
-import { FormFooter, Problem, linkWords } from './parts'
+import { FormFooter, Problem } from './parts'
+import { linkWords } from './reportParts'
 
 // Sharing → Growth reports: the form that asks pulse-backend to freeze a report, and the report it made (copy deck
 // §6.3; the form approved as shots B-3 and B-6, drawn here in the kit). The server resolves the period in the site's

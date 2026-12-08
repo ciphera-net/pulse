@@ -17,7 +17,7 @@ import { NOTIFICATION_CATEGORIES } from '@/lib/notifications/categories'
 import { KitPage, KitRow, KitRows, KitSection } from '@/components/settings/kit/Kit'
 import SettingsLoadingState from '@/components/settings/SettingsLoadingState'
 import { SignInEmails } from './SignInEmails'
-import { ReportsAndInvoices } from './ReportsAndInvoices'
+import { ReportsRow } from './edition'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { docsUrl } from '@/lib/docs'
 
@@ -224,7 +224,7 @@ export default function NotificationsPage() {
 
       <SignInEmails emailOff={noEmail} />
 
-      <ReportsAndInvoices alone={alone} oneSite={oneSite} />
+      {ReportsRow && <ReportsRow alone={alone} oneSite={oneSite} />}
     </KitPage>
   )
 }

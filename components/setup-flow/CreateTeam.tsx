@@ -15,6 +15,7 @@ import { SkeletonLine } from '@/components/skeleton/primitives'
 import { orgCreateError } from '@/lib/api/orgErrors'
 import { useAuth } from '@/lib/auth/context'
 import { FREE_EVENT_LIMIT, FREE_SITE_LIMIT, formatSiteCount } from '@/lib/plans'
+import { hasFeature } from '@/lib/edition'
 import { useCreateTeam } from '@/lib/setup/create-team'
 import { useOrganization } from '@/lib/swr/organizations'
 import { BLOCK, FACT_MARK, FIELD } from './AddSite'
@@ -43,13 +44,17 @@ function TeamFacts() {
         </span>
         You
       </dd>
-      <dt className="text-neutral-500">Plan</dt>
-      <dd className="flex min-w-0 items-center gap-2 text-white" data-team-fact="plan">
-        <span className={FACT_MARK}>
-          <Package className="text-neutral-400" />
-        </span>
-        Free: {formatSiteCount(FREE_SITE_LIMIT)}, {FREE_EVENT_LIMIT.toLocaleString('en-US')} events a month
-      </dd>
+      {hasFeature('billing') && (
+        <>
+          <dt className="text-neutral-500">Plan</dt>
+          <dd className="flex min-w-0 items-center gap-2 text-white" data-team-fact="plan">
+            <span className={FACT_MARK}>
+              <Package className="text-neutral-400" />
+            </span>
+            Free: {formatSiteCount(FREE_SITE_LIMIT)}, {FREE_EVENT_LIMIT.toLocaleString('en-US')} events a month
+          </dd>
+        </>
+      )}
       <dt className="text-neutral-500">Beta features</dt>
       <dd className="flex min-w-0 items-center gap-2 text-white" data-team-fact="beta">
         <span className={FACT_MARK}>

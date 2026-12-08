@@ -199,7 +199,7 @@ export default function PrivacyPage({ siteId }: { siteId: string }) {
   const learned = site.learned_dynamic_parents ?? []
   const keptPatterns = new Set(draft.rules.filter((r) => r.type === 'keep').map((r) => r.pattern.trim()))
   const retention = site.data_retention_months
-  const belowTopPlans = subscription !== undefined && getMaxRetentionMonthsForPlan(subscription.plan_id) < TOP_PLAN_RETENTION_MONTHS
+  const belowTopPlans = subscription != null && getMaxRetentionMonthsForPlan(subscription.plan_id) < TOP_PLAN_RETENTION_MONTHS
 
   const addRule = () => {
     const index = draft.rules.length
@@ -250,7 +250,7 @@ export default function PrivacyPage({ siteId }: { siteId: string }) {
             caption={
               <>
                 <span className="block">
-                  {subscription !== undefined && `The most your ${formatPlanName(subscription.plan_id)} plan allows. `}
+                  {subscription != null && `The most your ${formatPlanName(subscription.plan_id)} plan allows. `}
                   {RETENTION_FACT}
                 </span>
                 {belowTopPlans && (

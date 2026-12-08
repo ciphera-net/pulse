@@ -1,117 +1,8 @@
 import apiRequest, { type SendOptions } from './client'
-
-export interface TaxID {
-  type: string
-  value: string
-  country?: string
-}
-
-/**
- * Subscription lifecycle status. `''` means never subscribed (free/Personal tier).
- * Mirrors the backend state machine (`internal/billing/state.go`).
- */
-export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'canceled' | ''
-
-export interface SubscriptionDetails {
-  plan_id: string
-  subscription_status: SubscriptionStatus
-  /** The calendar date Mollie will next charge, "YYYY-MM-DD", or null when there
-   *  is no scheduled charge (a grant, the free tier, a cancelled subscription).
-   *
-   *  A DATE STRING, never an instant. It replaced current_period_end on 15-08-2026:
-   *  that field was a timestamp carrying the checkout's time-of-day, which rendered
-   *  as a different day for viewers in different timezones — the billing page showed
-   *  "RENEWS Sun, 16/08/2026" for a charge Mollie took on the 15th. A value with no
-   *  time-of-day cannot render on the wrong day, so pass it to
-   *  formatCalendarDateFull and NEVER to `new Date(...)`.
-   *
-   *  Optional because a backend older than 15-08-2026 does not send it; absence is
-   *  "unknown", to be rendered as an explicit absent state. */
-  next_charge_on?: string | null
-  /** The calendar date a MANUAL GRANT ends, "YYYY-MM-DD", or null when the org is
-   *  not on a grant (every paying subscription, the free tier) or the grant is
-   *  perpetual.
-   *
-   *  A DIFFERENT FACT from next_charge_on, and deliberately a different field
-   *  (backend migration 142). Until then the admin grant path wrote a grant's end
-   *  date into next_charge_on — the column that means "Mollie will charge here" —
-   *  so a granted org's page announced a renewal for a date on which no money would
-   *  move. Same rendering rule: pass it to formatCalendarDateFull, NEVER to
-   *  `new Date(...)`. */
-  grant_expires_on?: string | null
-  billing_interval: string
-  pageview_limit: number
-  has_payment_method: boolean
-  /** True when subscription is set to cancel at the end of the current period. */
-  cancel_at_period_end?: boolean
-  /** ISO timestamp at which a scheduled cancellation takes effect (present when cancel_at_period_end). */
-  cancel_effective_at?: string
-  /** Number of sites for the org (billing usage). Present when backend supports usage API. */
-  sites_count?: number
-  /** How many sites the team may have: its plan's, or an accepted offer's own while it pays at it (0: no cap). The
-   *  number the server enforces when a site is added (pulse-backend teamSiteLimit); absent from an older server. */
-  site_limit?: number
-  /** When the payment of the team's open checkout failed, expired or was cancelled at Mollie (pulse-backend migration
-   *  299); null when there is none, and absent from an older server. The next checkout clears it, so a value is the
-   *  latest checkout's: the page a person returns to after paying says the payment didn't go through from it, at once. */
-  checkout_failed_at?: string | null
-  /** Pageviews in the current metering window. Sent for EVERY org, including
-   *  free-tier ones and orgs with no billing row — it used to be hardcoded to 0
-   *  for those, which made the over-cap banner unreachable for exactly the
-   *  population most likely to hit a cap. */
-  pageview_usage?: number
-  /** The runaway backstop: 2x pageview_limit. Crossing pageview_limit costs money
-   *  and nothing else — data keeps being collected. Only crossing THIS stops
-   *  ingestion. Optional because a backend older than 15-08-2026 does not send it;
-   *  treat its absence as "unknown", never as 0 (0 would read as "already over"). */
-  pageview_hard_ceiling?: number
-  /** The same three numbers under the names that say what they count since 07-11-2026: every event, not only
-   *  pageviews. Read these first and fall back to pageview_* (a backend from before sends only those). */
-  event_limit?: number
-  event_usage?: number
-  event_hard_ceiling?: number
-  /** Business name from billing (optional). */
-  business_name?: string
-  /** Tax ID collected on the billing customer (VAT, EIN, etc.). */
-  tax_id?: TaxID | null
-  /** Account credit balance in cents (from proration credits, etc.). */
-  credit_balance?: number
-  billing_address?: string
-  billing_city?: string
-  billing_postal_code?: string
-  /** Billing country, ISO-3166 alpha-2.
-   *
-   *  🔑 Sent unconditionally since 08-09-2026. It used to be reachable only
-   *  inside `tax_id`, which is null for an org with no VAT number — so for most
-   *  customers the country was invisible to the client, and it is the field at
-   *  the top of the checkout form. */
-  billing_country?: string
-  pending_plan_id?: string
-  pending_limit?: number
-  pending_interval?: string
-  /** When the pending change applies, by the server's own rule (the current plan priced as the change was: at an agreed
-   *  price when the team pays one). Absent when it cannot say, or from an older server. */
-  pending_change_timing?: 'payment' | 'renewal'
-  payment_failed_at?: string
-  /** The price agreed with this team, when its subscription was created by accepting an offer: what its first period
-   *  cost and what each renewal costs. Absent at the price list. */
-  agreed_price?: AgreedPrice | null
-}
-
-/** An accepted offer's prices, in EUR cents (each with Belgian VAT and without, as the catalog carries them). */
-export interface AgreedPrice {
-  offer_id: string
-  first: CatalogPrice
-  renewal: CatalogPrice
-  /** The price list's price when the offer was made; null for a custom offer (a size the list does not hold, or a site
-   *  limit), whose renewal price stands in for one. */
-  list: CatalogPrice | null
-  /** The offer's own site limit while the team pays at it; null when it kept the plan's. Absent from an older server. */
-  site_limit?: number | null
-  /** True while the team's last payment is the one that accepted the offer, so it is in the period its first price
-   *  paid for; false from the first renewal on. */
-  first_period: boolean
-}
+import type { SubscriptionDetails, CatalogPrice, PriceCatalog } from './billing-types'
+// * The subscription's and the price catalog's shapes live in ./billing-types, which every edition compiles: the readers
+// * of a team's plan run in the Community Edition too, where a team has none (lib/swr/dashboard-cloud.ts).
+export type { TaxID, SubscriptionStatus, SubscriptionDetails, AgreedPrice, CatalogPrice, CatalogTier, PriceCatalog } from './billing-types'
 
 /** An open offer made to this team (GET /api/billing/offer): a plan, size and interval at a first-period price and a
  *  renewal price, accepted at checkout until `accept_by` (a calendar date, "YYYY-MM-DD", inclusive). */
@@ -185,7 +76,6 @@ export interface ChangePlanParams {
   interval: string
   limit: number
 }
-
 
 export interface ChangePlanResult {
   ok: boolean
@@ -337,29 +227,6 @@ export async function calculateVAT(params: CalculateVATParams, signal?: AbortSig
     body: JSON.stringify(params),
     signal,
   })
-}
-
-/** One plan, limit and interval in the catalog, in EUR cents. `price` includes Belgian VAT (what EU consumers and
- *  Belgian businesses pay); `business_price` is without VAT (EU businesses outside Belgium with a VAT number, and
- *  buyers outside the EU). */
-export interface CatalogPrice {
-  price: number
-  business_price: number
-}
-
-export interface CatalogTier {
-  limit: number
-  month: CatalogPrice
-  year: CatalogPrice
-}
-
-/** GET /api/billing/catalog: every priced plan's tiers in ascending order of limit. The server owns every price,
- *  the yearly one included; nothing here multiplies. */
-export interface PriceCatalog {
-  currency: string
-  vat_rate: number
-  yearly_months: number
-  plans: Record<string, CatalogTier[]>
 }
 
 export async function getCatalog(): Promise<PriceCatalog> {
