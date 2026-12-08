@@ -1,0 +1,319 @@
+'use client'
+// The Uptime module's page (beta uptime-module; plan Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md, phase 1;
+// design record Pulse/docs/plans/23-11-2026-uptime-overhaul-plan.md). The lab's round 5 page as picked
+// (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v5/UptimeV5.tsx, variant C), drawn from the site's real checks:
+//   R14  a check picker at the start of the top bar (each check's favicon), and a picked check is the whole page
+//   R9   its row of status.ciphera.net's tiles, the last 90 site days whatever the page's dates
+//   R12  Response time (the deck's figures), the lists (Incidents and Checks on tabs, beside the places), When it is slow
+//   R15  the add check popup;  R16 to R18  an incident opens in a popup over the check
+//   R34  a check's actions: the new Funnels page's actions line on top of its tiles (Edit check, Pause, Delete)
+// The picked check is in the address (?check=<id>), so a reload or a shared link opens the same check.
+//
+// Shown only to a team with the beta (components/surfaces/UptimeSurface.tsx decides); a public page (the demo, a share
+// link) keeps today's page until the release.
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { useSWRConfig } from 'swr'
+import { Heartbeat, Pause, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
+import { EntityPicker, buttonVariants, toast } from '@ciphera-net/facet'
+import DateRangePicker from '@/components/ui/DateRangePicker'
+import FrameToolbar from '@/components/dashboard/FrameToolbar'
+import { ErrorCard } from '@/components/ui/ErrorCard'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { SkeletonCard } from '@/components/skeletons'
+import { DashboardFrameProvider } from '@/lib/dashboard/frame'
+import { FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
+import { useSubscription, useUptimeIncidents, useUptimeStatus } from '@/lib/swr/dashboard'
+import { uptimeMinIntervalSeconds } from '@/lib/plans'
+import { previousDateRange } from '@/lib/hooks/periodUrl'
+import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
+import { checkInputOf, deleteUptimeCheck, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
+import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
+import { usePendingKeys } from '@/lib/hold/pending'
+import type { Site } from '@/lib/api/sites'
+import { shiftDayKey, zoneDayKey } from '@/lib/utils/siteTime'
+import { fmtUptimePct } from '@/components/uptime/uptimeMetrics'
+import { cn } from '@/lib/utils'
+import { CheckDialog } from './CheckDialog'
+import { DeleteCheckDialog } from './DeleteCheckDialog'
+import { IncidentOpen, ListsBlock, PLACES, ResponseBlock, placeName } from './Blocks'
+import { CheckIcon } from './CheckIcon'
+import { IncidentDialog, type IncidentOf } from './IncidentDialog'
+import { checkModel, checkRows, windowOf } from './model'
+import { useCheckChecks, useCheckHours } from './reads'
+import { SlowHeat } from './SlowHeat'
+import { CouldntCheckNote, StatusNow } from './status'
+import { StatusTiles } from './StatusTiles'
+
+/** The tiles always show the last 90 site days, as status.ciphera.net's do (round 4); the blocks keep the page's range. */
+const TILE_DAYS = 90
+const BUTTON = cn(buttonVariants({ variant: 'chrome', size: 'toolbar' }), 'min-w-0 gap-2 font-medium ease-apple [&_svg]:size-4')
+
+type Picker = React.ComponentProps<typeof DateRangePicker>
+
+/** The actions line's buttons: the Funnels page's (components/funnels/deck/OpenedFunnel.tsx, ActionsLine). */
+const GHOST = cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'h-8 gap-1.5 px-2 text-[13px] font-normal [&_svg]:size-3.5')
+
+export interface UptimeModulePageProps {
+  site: Site
+  /** The page's range, empty until its period is known (fetchableRange). */
+  range: { start: string; end: string }
+  apiPeriod: UptimePeriodToken | undefined
+  picker: Picker
+  /** Whoever looks may add, change, pause and delete checks: a member of the site's team with uptime.manage. */
+  canManage: boolean
+}
+
+/** Writes the picked check into the address, without a new history entry: Back leaves the page, as on the dashboard. */
+function writeCheck(id: string | null) {
+  const u = new URL(window.location.href)
+  u.searchParams.delete('incident')
+  if (id) u.searchParams.set('check', id)
+  else u.searchParams.delete('check')
+  window.history.replaceState(window.history.state, '', u.toString())
+}
+
+export default function UptimeModulePage({ site, range, apiPeriod, picker, canManage }: UptimeModulePageProps) {
+  // The team's shortest interval (owner ruling R33), said in the popup before the server has to; null while it loads.
+  const { data: subscription } = useSubscription()
+  const planMinInterval = subscription ? uptimeMinIntervalSeconds(subscription.plan_id) : null
+  const asked = useSearchParams()
+  const { mutate } = useSWRConfig()
+  const [now] = useState(() => Date.now())
+  const siteId = site.id
+  const tz = site.timezone ?? null
+  // Instants (an incident's start, a check's time) follow the person's own clock; days stay the site's calendar.
+  const zone = useDisplayZone(site.timezone).zone
+
+  // ── The site-wide reads: every check's days and episodes, over the page's range and over the tiles' 90 days ──
+  const status = useUptimeStatus(siteId, range.start, range.end, apiPeriod)
+  const incidents = useUptimeIncidents(siteId, range.start, range.end, apiPeriod)
+  const tileRange = useMemo(() => {
+    const end = zoneDayKey(new Date(now), tz)
+    return { start: shiftDayKey(end, -(TILE_DAYS - 1)), end }
+  }, [now, tz])
+  const tileStatus = useUptimeStatus(siteId, tileRange.start, tileRange.end)
+  const tileIncidents = useUptimeIncidents(siteId, tileRange.start, tileRange.end)
+  // The period before, for the deck's dashed line: nothing precedes All time.
+  const prevRange = useMemo(() => (range.start && range.end && apiPeriod !== 'all' ? previousDateRange(range) : null), [range, apiPeriod])
+  const prevStatus = useUptimeStatus(siteId, prevRange?.start, prevRange?.end)
+  const prevIncidents = useUptimeIncidents(siteId, prevRange?.start ?? '', prevRange?.end ?? '')
+
+  const tileWindow = useMemo(() => windowOf(tileRange, tz, now), [tileRange, tz, now])
+  // A check deleted a moment ago is hidden while its Undo bar shows (useDeferredRemoval), then gone from the reads.
+  const pending = usePendingKeys()
+  const rows = useMemo(
+    () => checkRows(tileStatus.data?.monitors, tileIncidents.data?.incidents, tileWindow, tz, now).filter((r) => !pending.has(`check:${r.check.id}`)),
+    [tileStatus.data, tileIncidents.data, tileWindow, tz, now, pending],
+  )
+
+  // ── The picked check ──
+  const [pickedId, setPickedId] = useState<string | null>(() => asked.get('check'))
+  const picked = rows.find((r) => r.check.id === pickedId) ?? rows[0] ?? null
+  const monitor: UptimeMonitor | null = useMemo(() => {
+    if (!picked) return null
+    return status.data?.monitors?.find((m) => m.monitor.id === picked.check.id)?.monitor
+      ?? tileStatus.data?.monitors?.find((m) => m.monitor.id === picked.check.id)?.monitor
+      ?? null
+  }, [picked, status.data, tileStatus.data])
+  const hours = useCheckHours(siteId, monitor?.id, range.start, range.end, apiPeriod)
+  const checks = useCheckChecks(siteId, monitor?.id)
+
+  const model = useMemo(() => {
+    if (!monitor || !range.start || !range.end || !status.data) return null
+    const stats = status.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? []
+    let before: Parameters<typeof checkModel>[0]['before']
+    if (!prevRange) before = null
+    else if (prevStatus.data) before = { stats: prevStatus.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? [], incidents: prevIncidents.data?.incidents, range: prevRange }
+    else before = prevStatus.error ? null : undefined
+    return checkModel({ monitor, stats, incidents: incidents.data?.incidents, times: hours.data, checks: checks.data, range, before, tz, now })
+  }, [monitor, range, status.data, incidents.data, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, tz, now])
+
+  const pickCheck = useCallback((id: string) => {
+    setPickedId(id)
+    writeCheck(id)
+  }, [])
+
+  // ── An incident, in a popup over the check (R16); in the address, so a reload keeps it open ──
+  const [incidentId, setIncidentId] = useState<string | null>(() => asked.get('incident'))
+  const openIncident = useCallback((id: string) => {
+    setIncidentId(id)
+    const u = new URL(window.location.href)
+    u.searchParams.set('incident', id)
+    window.history.replaceState(window.history.state, '', u.toString())
+  }, [])
+  const closeIncident = useCallback(() => {
+    setIncidentId(null)
+    const u = new URL(window.location.href)
+    u.searchParams.delete('incident')
+    window.history.replaceState(window.history.state, '', u.toString())
+  }, [])
+  const incidentOf: IncidentOf | null = useMemo(() => {
+    if (!incidentId || !model || !picked) return null
+    const episode = model.episodes.find((e) => e.id === incidentId)
+    if (!episode) return null
+    return { episode, checkName: picked.check.name, checkKind: picked.check.kind, monitorId: model.monitor.id, timeoutSeconds: model.monitor.timeout_seconds }
+  }, [incidentId, model, picked])
+
+  // ── Adding, changing, pausing and deleting a check ──
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<UptimeMonitor | null>(null)
+  const [deleting, setDeleting] = useState<UptimeMonitor | null>(null)
+  const removeLater = useDeferredRemoval()
+  // Every uptime read of the site is read again, so the picker, the row and the blocks draw the check as it is now.
+  const reread = useCallback(
+    () => mutate((key) => Array.isArray(key) && (key[0] === 'uptimeStatus' || key[0] === 'uptimeIncidents') && typeof key[1] === 'string' && key[1].includes(siteId)),
+    [mutate, siteId],
+  )
+  const saved = useCallback(async (m: UptimeMonitor) => {
+    const added = !editing
+    setFormOpen(false)
+    setEditing(null)
+    toast.success(added ? `"${m.name}" added. Its first check runs within a minute.` : `"${m.name}" saved.`)
+    await reread()
+    pickCheck(m.id)
+  }, [editing, reread, pickCheck])
+  const togglePause = useCallback(async (m: UptimeMonitor) => {
+    setEditing(null)
+    try {
+      await updateUptimeCheck(siteId, m.id, { ...checkInputOf(m), enabled: !m.enabled })
+      toast.success(m.enabled ? `"${m.name}" paused. Pulse checks it again when you resume it.` : `"${m.name}" resumed.`)
+      await reread()
+    } catch {
+      toast.error(m.enabled ? `Couldn't pause "${m.name}". Try again.` : `Couldn't resume "${m.name}". Try again.`)
+    }
+  }, [siteId, reread])
+  const removeCheck = useCallback(() => {
+    if (!deleting) return
+    const { id, name } = deleting
+    const next = rows.find((r) => r.check.id !== id)?.check.id ?? null
+    removeLater({
+      key: `check:${id}`,
+      message: `"${name}" deleted`,
+      send: ({ keepalive }) => deleteUptimeCheck(siteId, id, { keepalive }),
+      refresh: reread,
+      failure: `Couldn't delete "${name}". Try again.`,
+    })
+    setDeleting(null)
+    setEditing(null)
+    if (next) pickCheck(next)
+  }, [deleting, rows, removeLater, siteId, reread, pickCheck])
+
+  useEffect(() => {
+    if (!site.domain) return
+    document.title = picked ? `${picked.check.name} · Uptime · ${site.domain} | Pulse` : `Uptime · ${site.domain} | Pulse`
+  }, [site.domain, picked])
+
+  // ── What the page draws ──
+  const failed = (!!status.error && !status.data) || (!!tileStatus.error && !tileStatus.data)
+  const noChecks = !!tileStatus.data && rows.length === 0
+  const ready = !!model && !!picked
+  const placeCount = picked?.check.places.filter((p) => PLACES.some((x) => x.id === p)).length || 1
+  const onePlace = placeName(picked?.check.places.find((p) => PLACES.some((x) => x.id === p)) ?? 'gva')
+
+  let body: React.ReactNode
+  if (failed) {
+    body = (
+      <div className="mt-6">
+        <ErrorCard
+          title="Couldn't load uptime"
+          description="The request failed. Your monitoring is unaffected: this is a loading problem."
+          onRetry={() => { void status.mutate(); void tileStatus.mutate() }}
+        />
+      </div>
+    )
+  } else if (noChecks) {
+    body = <section className={`${FRAME_SURFACE} mt-6`}><EmptyState icon={<Heartbeat />} title="No checks yet" description={canManage ? 'Add a check to start watching this site.' : 'No check watches this site yet.'} /></section>
+  } else if (!ready || !model || !picked) {
+    body = (
+      <div className="mt-6 space-y-6" aria-hidden="true">
+        <SkeletonCard className="h-[148px]" />
+        <SkeletonCard className="h-[422px]" />
+      </div>
+    )
+  } else {
+    const head = (
+      <>
+        {picked.availability != null ? fmtUptimePct(picked.availability) : 'No checks'} in the last {TILE_DAYS} days
+        <span className="hidden sm:inline"> · checked from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>
+      </>
+    )
+    const m = model.monitor
+    // R34: the new Funnels page's actions line (OpenedFunnel's ActionsLine, its classes), on top of the tiles. As there,
+    // its facts show to every member and its actions only to one who may change the check.
+    const line = (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border border-b-0 border-white/[0.08] bg-white/[0.02] px-4 py-2" data-uptime-actions="line">
+        <span className="flex min-w-0 flex-1 basis-[240px] flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-neutral-400">
+          <span className="min-w-0 truncate">{picked.check.target}</span>
+          <span aria-hidden="true">·</span>
+          <span className="whitespace-nowrap">{picked.check.every}</span>
+          <span aria-hidden="true">·</span>
+          <span className="whitespace-nowrap">from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>
+        </span>
+        {canManage && (
+          <span className="flex min-w-0 flex-wrap items-center gap-0.5">
+            <button type="button" className={cn(GHOST, 'text-neutral-300 [&_svg]:text-muted-foreground')} onClick={() => setEditing(m)} data-uptime-action="edit"><PencilSimple aria-hidden="true" />Edit check</button>
+            <button type="button" className={cn(GHOST, 'text-neutral-300 [&_svg]:text-muted-foreground')} onClick={() => void togglePause(m)} data-uptime-action="pause">{m.enabled ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{m.enabled ? 'Pause' : 'Resume'}</button>
+            <button type="button" className={cn(GHOST, 'text-red-400 hover:text-red-300 [&_svg]:text-red-400')} onClick={() => setDeleting(m)} data-uptime-action="delete"><Trash aria-hidden="true" />Delete</button>
+          </span>
+        )}
+      </div>
+    )
+    body = (
+      <div className="mt-6 space-y-6" data-uptime-page="module" data-uptime-check={picked.check.id}>
+        <CouldntCheckNote model={model} />
+        <div>{line}<StatusTiles row={picked} head={head} /></div>
+        <ResponseBlock model={model} name={picked.check.name} />
+        <ListsBlock model={model} zone={zone} />
+        <SlowHeat model={model} />
+      </div>
+    )
+  }
+
+  return (
+    <DashboardFrameProvider>
+      <IncidentOpen.Provider value={openIncident}>
+        <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" data-uptime-module="">
+          <FrameToolbar>
+            {picked ? (
+              <EntityPicker
+                items={rows.map((r) => ({ id: r.check.id, label: r.check.name, sublabel: r.check.target, leading: <CheckIcon check={r.check} /> }))}
+                activeId={picked.check.id}
+                onSelect={pickCheck}
+                label="Check"
+                searchable={rows.length > 7}
+                trigger={<span className="flex min-w-0 items-center gap-2" data-uptime-picker=""><CheckIcon check={picked.check} /><span className="truncate">{picked.check.name}</span></span>}
+                triggerProps={{ className: cn(BUTTON, 'max-w-none text-inherit hover:text-inherit') }}
+              />
+            ) : (
+              <span className="h-5" />
+            )}
+            {model && <span className="hidden min-w-0 md:flex"><StatusNow model={model} /></span>}
+            <div className="hidden flex-1 sm:block" />
+            {canManage && (
+              <button type="button" className={BUTTON} data-uptime-add="" onClick={() => setFormOpen(true)}>
+                <Plus weight="bold" aria-hidden="true" />
+                <span className="min-w-0 truncate">Add check</span>
+              </button>
+            )}
+            <DateRangePicker {...picker} />
+          </FrameToolbar>
+          {body}
+        </div>
+      </IncidentOpen.Provider>
+      <IncidentDialog siteId={siteId} of={incidentOf} zone={zone} now={now} icon={picked ? <CheckIcon check={picked.check} /> : undefined} onClose={closeIncident} />
+      {canManage && (
+        <CheckDialog
+          open={formOpen || !!editing}
+          onClose={() => { setFormOpen(false); setEditing(null) }}
+          siteId={siteId}
+          domain={site.domain}
+          planMinInterval={planMinInterval}
+          onSaved={saved}
+          editing={editing}
+        />
+      )}
+      {canManage && <DeleteCheckDialog open={!!deleting} name={deleting?.name ?? ''} onCancel={() => setDeleting(null)} onConfirm={removeCheck} />}
+    </DashboardFrameProvider>
+  )
+}

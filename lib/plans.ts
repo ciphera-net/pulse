@@ -80,6 +80,31 @@ export function getSitesLimitForPlan(planId: string | null | undefined): number 
 }
 
 /**
+ * Uptime's limits (owner ruling R33, 07-12-2026), mirroring the server's table (pulse-backend internal/plans/uptime.go),
+ * which is what enforces them when a check is added or changed. Free, the retired solo plan and no plan take free's
+ * side; every other id takes Business's, the granted plans and the retired team plan included, and unlike the site
+ * limit an unknown id is never uncapped.
+ */
+export const FREE_UPTIME_CHECKS = 3
+export const BUSINESS_UPTIME_CHECKS = 10
+const uptimeOnFree = (planId: string | null | undefined) => !planId || planId === 'free' || planId === PLAN_ID_SOLO
+
+/** How many checks a site may have, counting the first one Pulse creates for it. */
+export function uptimeChecksPerSite(planId: string | null | undefined): number {
+  return uptimeOnFree(planId) ? FREE_UPTIME_CHECKS : BUSINESS_UPTIME_CHECKS
+}
+
+/** The shortest time between two checks, in seconds: five minutes on free, one minute otherwise. */
+export function uptimeMinIntervalSeconds(planId: string | null | undefined): number {
+  return uptimeOnFree(planId) ? 300 : 60
+}
+
+/** The places a check may run from: Geneva on free, Geneva, Frankfurt and Virginia otherwise. */
+export function uptimePlacesFor(planId: string | null | undefined): readonly string[] {
+  return uptimeOnFree(planId) ? ['gva'] : ['gva', 'fra', 'iad']
+}
+
+/**
  * Marketing copy for the purchasable plans — the single source of truth for
  * every in-app plan picker (/setup/plan, /switch). Duplicated literals in the
  * two pages drifted against each other and against the marketing site before
