@@ -30,6 +30,13 @@ export function forgetAllPendingAuth(): void {}
 
 export function prunePendingAuth(): void {}
 
+/** The package's PKCE parameters, re-exported by lib/api/oauth.ts. The shim never makes any. */
+export interface OAuthParams {
+  state: string
+  codeVerifier: string
+  codeChallenge: string
+}
+
 export async function generateOAuthParams(): Promise<never> {
   throw new Error('This server signs people in on its own sign-in page: there is no OAuth round trip.')
 }

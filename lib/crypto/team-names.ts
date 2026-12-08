@@ -31,7 +31,6 @@
  *             sealer refuses (team_names/email_unsealable), the opener answers null.
  */
 
-import type { VaultOps } from '@ciphera-net/tessera'
 import {
   SUITE_P256_SHA256_AES256GCM,
   asBytes,
@@ -47,6 +46,16 @@ import {
   type SealTrace,
 } from './hpke'
 import { TeamNamesError } from '@/lib/team-names/errors'
+
+/**
+ * The vault's two operations, as @ciphera-net/tessera's `VaultOps` declares them (a Tessera session's `vault` is one).
+ * Declared here rather than imported: the Community Edition builds this module too and does not install that package,
+ * and TypeScript compares the two by shape, so a Tessera vault is still checked against it.
+ */
+export interface VaultOps {
+  seal(context: string, plaintext: Uint8Array): Promise<Uint8Array>
+  open(context: string, envelope: Uint8Array): Promise<Uint8Array>
+}
 
 export const TEAM_NAMES_SUITE = SUITE_P256_SHA256_AES256GCM
 export const WIRE_VERSION = 0x01
