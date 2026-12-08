@@ -526,6 +526,19 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
     expect(h.installAsked).toContain('site-1')
   })
 
+  it('the Google window landing with ?ga4=first_visit_required: the line once, and the code scrubbed', async () => {
+    // The callback refuses a new GA4 import before the first visit and lands here; the section already says why.
+    window.history.replaceState({}, '', '/settings/site/integrations?ga4=first_visit_required')
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await screen.findByText('Import history')
+    expect(screen.getAllByText(LINE)).toHaveLength(1)
+    expect(addScript()).not.toBeNull()
+    expect(window.location.search).toBe('')
+  })
+
   it('the button opens what every add-the-script pointer opens with the beta (the setup on the site dashboard)', async () => {
     h.beta = true
     h.perms = { ...h.perms, 'sites.edit': true }

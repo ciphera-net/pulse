@@ -93,6 +93,9 @@ const MATOMO = { source: 'matomo', kind: 'api_key', enabled: true }
 const GA4 = { source: 'ga4', kind: 'oauth', enabled: true }
 
 const EMAIL = 'analytics@example.com'
+// The setup flow's beta: a NEW GA4 import for a site with no first visit yet is refused at its sign-in URL, at its
+// callback (?ga4=) and at Start (409 first_visit_required). The words are the map's, never the server's text.
+const FIRST_VISIT = "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
 const PROPERTY = { property_id: 'properties/556606761', name: 'Status', stream_host: 'id.example.com', stream_ids: ['11223344'] }
 const HOSTS = {
   hostnames: [
@@ -265,6 +268,16 @@ describe('connect (state 1 A)', () => {
     expect(within(b).queryByText('Waiting for Google')).toBeNull()
   })
 
+  it('says the first-visit refusal of a new sign-in (409 first_visit_required) in the map’s words, and opens no Google window', async () => {
+    h.getGA4AuthURL.mockRejectedValue(Object.assign(new Error('x'), { status: 409, data: { code: 'first_visit_required', error: 'raw' } }))
+    renderPage()
+    fireEvent.click(within(await ga4Block()).getByRole('button', { name: 'Connect' }))
+    const line = await within(block('Google Analytics')).findByText(FIRST_VISIT)
+    expect(line.closest('[data-import-error="line"]')).not.toBeNull()
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(screen.queryByText('raw')).toBeNull()
+  })
+
   it('reads the slot again when another import already holds it', async () => {
     h.getGA4AuthURL.mockRejectedValue(Object.assign(new Error('x'), { status: 409, data: { code: 'import_exists', import_id: 'imp-x' } }))
     renderPage()
@@ -288,6 +301,14 @@ describe('the callback code (?ga4=)', () => {
     renderPage()
     const b = await ga4Block()
     expect(await within(b).findByText('Google sign-in was cancelled, so nothing was connected.')).toBeInTheDocument()
+    expect(window.location.search).toBe('')
+  })
+
+  it('says the first-visit refusal under the GA4 row (the callback lands with it before any code is exchanged)', async () => {
+    window.history.replaceState({}, '', '/settings/site/integrations?ga4=first_visit_required')
+    renderPage()
+    const b = await ga4Block()
+    expect(await within(b).findByText(FIRST_VISIT)).toBeInTheDocument()
     expect(window.location.search).toBe('')
   })
 
@@ -513,6 +534,18 @@ describe('choosing what to import (states 2–5)', () => {
     // Under what caused it: right over the row that holds Start the import.
     const alert = line.closest('[data-import-error="line"]') as HTMLElement
     expect(alert.nextElementSibling?.hasAttribute('data-import-actions')).toBe(true)
+  })
+
+  it('says the first-visit refusal of Start the import (the shared confirm, 409) in the map’s words', async () => {
+    h.confirmGA4Import.mockRejectedValue(Object.assign(new Error('x'), { status: 409, data: { code: 'first_visit_required', error: 'raw' } }))
+    renderPage()
+    const b = await ga4Block()
+    await within(b).findByText('id.example.com and www.id.example.com, 99.3% of pageviews')
+    await waitFor(() => expect(within(b).getByRole('button', { name: 'Start the import' })).toBeEnabled())
+    fireEvent.click(within(b).getByRole('button', { name: 'Start the import' }))
+    const line = await within(b).findByText(FIRST_VISIT)
+    expect(line.closest('[data-import-error="line"]')).not.toBeNull()
+    expect(within(b).queryByText('raw')).toBeNull()
   })
 
   it("puts a report's incompatible field behind Details", async () => {

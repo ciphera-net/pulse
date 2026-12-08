@@ -908,6 +908,41 @@ describe('Matomo (M11-j)', () => {
     expect(screen.queryByText('raw')).toBeNull()
   })
 
+  // The setup flow's beta: the server refuses a NEW connection, and Start on a waiting one, for a site with no first
+  // visit yet (409 first_visit_required). The words are the map's, never the server's text ('raw' here).
+  const FIRST_VISIT = "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
+  const firstVisitRefusal = () => Object.assign(new Error('Conflict'), { status: 409, data: { error: 'raw', code: 'first_visit_required' } })
+
+  it('says the first-visit refusal of a new connection under the token, with nothing behind Details', async () => {
+    h.connectMatomo.mockRejectedValue(firstVisitRefusal())
+    renderPage()
+    fireEvent.click(await within(await findBlock('Matomo')).findByRole('button', { name: 'Connect' }))
+    fireEvent.change(screen.getByLabelText('Matomo address'), { target: { value: 'https://stats.example.org' } })
+    fireEvent.change(screen.getByLabelText('Token'), { target: { value: 'secret-token' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Load sites' }))
+    const line = await screen.findByText(FIRST_VISIT)
+    expect(line.closest('[data-import-error="line"]')).not.toBeNull()
+    expect(screen.queryByTestId('import-error-details')).toBeNull()
+    expect(screen.queryByText('raw')).toBeNull()
+  })
+
+  it('says the first-visit refusal of Start on a waiting connection', async () => {
+    h.slot = { existing_import: awaiting }
+    h.getMatomoProperties.mockResolvedValue({
+      properties: [{ id: '3', name: 'acme.example', main_url: 'https://acme.example', timezone: 'Europe/Brussels' }],
+      suggested_id: '3',
+    })
+    h.confirmDataImport.mockRejectedValue(firstVisitRefusal())
+    renderPage()
+    await findBlock('Matomo')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start the import' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Start the import' }))
+    const line = await within(block('Matomo')).findByText(FIRST_VISIT)
+    expect(line.closest('[data-import-error="line"]')).not.toBeNull()
+    expect(h.confirmDataImport).toHaveBeenCalledWith('s1', 'imp-m', '3', {})
+    expect(screen.queryByText('raw')).toBeNull()
+  })
+
   it('says a token that can see no site in words, and a failed list without waiting forever', async () => {
     h.slot = { existing_import: awaiting }
     h.getMatomoProperties.mockResolvedValueOnce({ properties: [], suggested_id: null })
