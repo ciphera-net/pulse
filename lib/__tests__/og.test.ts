@@ -111,11 +111,14 @@ describe('app/', () => {
 
   it('declares openGraph only next to twitter, both from lib/og.ts', () => {
     const app = join(process.cwd(), 'app')
-    const declaring = sources(app).filter((f) => /\bopenGraph\s*:/.test(stripComments(readFileSync(f, 'utf8'))))
+    // The root layout's metadata is lib/root-metadata.ts (its edition's seam, app/layout.tsx exports it), so it is
+    // held to the same rule.
+    const files = [...sources(app), join(process.cwd(), 'lib', 'root-metadata.ts')]
+    const declaring = files.filter((f) => /\bopenGraph\s*:/.test(stripComments(readFileSync(f, 'utf8'))))
     expect(declaring.length).toBeGreaterThanOrEqual(4)
     for (const file of declaring) {
       const code = stripComments(readFileSync(file, 'utf8'))
-      const name = relative(app, file)
+      const name = relative(process.cwd(), file)
       expect(code, `${name}: an openGraph block without a twitter block ships X the root layout's card and title`).toMatch(
         /\btwitter\s*:/
       )

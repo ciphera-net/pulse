@@ -19,8 +19,9 @@ import { join } from 'node:path'
  */
 const CONFIG = readFileSync(join(__dirname, '../../next.config.ts'), 'utf8')
 
+// Cloud's policy (buildCsp); the Community Edition's own (communityCsp, above it) frames nothing.
 const frameSrc = (): string =>
-  CONFIG.split('\n').find((l) => l.includes('"frame-src')) ?? ''
+  CONFIG.slice(CONFIG.indexOf('function buildCsp(')).split('\n').find((l) => l.includes('"frame-src')) ?? ''
 
 describe('the CSP lets Pulse frame what it has to', () => {
   it('names the identity provider — the vault-key bridge lives there', () => {

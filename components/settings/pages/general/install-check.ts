@@ -1,5 +1,10 @@
 import type { InstallCheckState, InstallCheckStep, InstallCheckStepKey } from '@/lib/api/install-check'
 import { ago } from './status'
+import { SCRIPT_ORIGIN } from '@/lib/tracker-hosts'
+
+// The host a site's CSP must allow for the script: the edition's (js.ciphera.net in Cloud, the server in the
+// Community Edition).
+const SCRIPT_HOST = new URL(SCRIPT_ORIGIN).host
 
 /**
  * The install check's words (option B, 16-11-2026; plan Pulse/docs/plans/16-11-2026-verify-installation-plan.md).
@@ -73,7 +78,7 @@ function failCaption(s: InstallCheckStep, domain: string, place: CheckPlace): { 
     }
   }
   if (place === 'banner' && s.cause === 'blocked_csp') {
-    return { caption: "Your site's Content Security Policy blocks js.ciphera.net.", fix: 'directives' }
+    return { caption: `Your site's Content Security Policy blocks ${SCRIPT_HOST}.`, fix: 'directives' }
   }
   switch (s.cause) {
     case 'unreachable':
@@ -93,7 +98,7 @@ function failCaption(s: InstallCheckStep, domain: string, place: CheckPlace): { 
         ? { caption: `The script is set up for ${s.found}. Change its data-domain to ${domain}.`, fix: null }
         : { caption: `The visit was sent for ${s.found}. Add data-domain="${domain}" to the script.`, fix: null }
     case 'blocked_csp':
-      return { caption: "Your site's Content Security Policy blocks js.ciphera.net. Add the two directives below to it.", fix: 'csp' }
+      return { caption: `Your site's Content Security Policy blocks ${SCRIPT_HOST}. Add the two directives below to it.`, fix: 'csp' }
     case 'blocked':
       return { caption: `The browser refused the script.${why}`, fix: 'troubleshooting' }
     case 'failed':

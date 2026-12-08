@@ -1,8 +1,11 @@
+import { cdnOrigin } from '@/lib/cdn'
+
 /**
  * Competitor logo on the shared CDN (the same assets the ciphera.net comparison
- * blog posts use). Referenced as an absolute cross-property URL — cdn.ciphera.net
- * is allowlisted in next.config remotePatterns and the CSP img-src; never copied
- * into public/.
+ * blog posts use), at the CDN's root rather than Pulse's folder: cdnOrigin(),
+ * which is cdn.ciphera.net in Cloud (allowlisted in next.config remotePatterns
+ * and the CSP img-src) and the server's own /assets copies in the Community
+ * Edition (community/lib/cdn.ts). Never copied into public/.
  *
  * 🔑 The file name is the comparison slug written in hex (`google-analytics` →
  * `_676f6f676c652d616e616c7974696373.png`), never the slug itself (27-10-2026).
@@ -15,7 +18,7 @@
  * PULSE-118) does not pull the comparison tables into its bundle.
  * lib/comparisons.ts re-exports both names, so every existing import holds.
  */
-export const COMPARISON_LOGO_BASE = 'https://cdn.ciphera.net/website/blog/tools'
+export const COMPARISON_LOGO_BASE = `${cdnOrigin()}/website/blog/tools`
 
 /** `s` as lowercase hex of its UTF-8 bytes. TextEncoder, not Buffer: client components draw these logos. */
 function hexOf(s: string): string {

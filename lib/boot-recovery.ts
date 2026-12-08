@@ -28,6 +28,8 @@
  * each must be self-contained: no imports, no outer variables.
  */
 
+import { BOOT_MESSAGE_FONT, BOOT_MESSAGE_LOGO, BOOT_MESSAGE_STATUS } from '@/lib/boot-hosts'
+
 export const BOOT_RELOAD_KEY = 'pulse_boot_reloads'
 export const BOOT_RELOAD_LIMIT = 3
 export const BOOT_RELOAD_WINDOW_MS = 10 * 60 * 1000
@@ -38,15 +40,8 @@ export const BOOT_CHECK_LATEST_MS = 20000
 export const BOOT_PROBE_FIRST_WAIT_MS = 2000
 export const BOOT_PROBE_MAX_WAIT_MS = 30000
 export const BOOT_PROBE_MAX_TRIES = 40
-/**
- * The message's Geist: the app's own file (latin, weights 100 to 900, `22a5144ee8d83bca-s.p.woff2` on the static host),
- * copied to cdn.ciphera.net so the message keeps its type when the static host is what failed. The name carries the
- * file's hash, so a new copy is a new name. Allowed by font-src (next.config.ts).
- */
-export const BOOT_MESSAGE_FONT = 'https://cdn.ciphera.net/pulse/fonts/geist-latin-22a5144ee8d83bca.woff2'
-/** The rail's logo (components/dashboard/Sidebar.tsx); hidden if it cannot load either. */
-export const BOOT_MESSAGE_LOGO = 'https://cdn.ciphera.net/pulse/pulse_icon_no_margins.png'
-export const BOOT_MESSAGE_STATUS = 'https://status.ciphera.net'
+// The message's font, logo and status page are the edition's (lib/boot-hosts.ts).
+export { BOOT_MESSAGE_FONT, BOOT_MESSAGE_LOGO, BOOT_MESSAGE_STATUS } from '@/lib/boot-hosts'
 
 /** One of the page's own build files (Next writes them under /_next/static/, on any host). */
 export function isStaticFile(url: string): boolean {
@@ -136,7 +131,7 @@ export function drawBootMessage(state: string, w: string[], light: boolean, phon
     '<span aria-hidden="true" style="flex:none;width:6px;height:6px;border-radius:9999px;background-color:rgb(253,94,15)"></span><span data-title></span></p>' +
     '<p data-body style="margin:4px 0 0;font:400 12px/16px ' + F + ';color:' + p.m + '"></p>' +
     '<div style="margin-top:12px;display:flex;justify-content:center;gap:16px"><button type="button" data-reload style="' + link + p.b + '">Reload</button>' +
-    '<a href="' + status + '" target="_blank" rel="noreferrer" style="' + link + p.k + '">Status page</a></div></div>'
+    (status ? '<a href="' + status + '" target="_blank" rel="noreferrer" style="' + link + p.k + '">Status page</a>' : '') + '</div></div>'
   const center = box('position:absolute;inset:0;display:grid;place-items:center;padding:24px;box-sizing:border-box', plate)
   const size = phone ? 28 : 36
   const img = '<img alt="" src="' + logo + '" style="display:block;object-fit:contain;width:' + size + 'px;height:' + size + 'px">'
