@@ -3,11 +3,12 @@
 // The setup flow in the app (the flow plan, section 7.1): `/setup/install` asks the question and shows the setup
 // screen when the team has the beta `setup-flow` (R3). Everything a screen shows comes from the app's own reads
 // (site-wiring.ts): the site from the setup context, its install status (polled while the first visit is awaited), its
-// install check, its page preview and its platform. With the flag off the page is today's.
-import { useCallback, useEffect, useRef } from 'react'
+// install check, its page preview and its platform. With the flag off the page is today's. Before the setup's first
+// screen, a team's owner who has not been asked yet meets "How did you hear about Pulse?" once (HeardFrom.tsx, R172).
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/auth/context'
-import { completeOnboarding } from '@/lib/api/organization'
+import { completeOnboarding, type HeardFromAnswer } from '@/lib/api/organization'
 import { riseToDashboard } from '@/lib/dashboard-rise'
 import { useSetup } from '@/lib/setup/context'
 import { preservePlanParams } from '@/lib/setup/utils'
@@ -15,8 +16,18 @@ import { SETUP_COPY } from '@/lib/setup/copy'
 import type { Site } from '@/lib/api/sites'
 import { useFeature } from '@/lib/features'
 import { useSites } from '@/lib/swr/sites'
-import { trackWelcomeCompleted, trackWelcomeInstallContinued, trackWelcomeScriptCopied, trackWelcomeSetupLinkEmailed } from '@/lib/welcomeAnalytics'
+import {
+  trackWelcomeCompleted,
+  trackWelcomeHeardFromAnswered,
+  trackWelcomeHeardFromShown,
+  trackWelcomeHeardFromSkipped,
+  trackWelcomeInstallContinued,
+  trackWelcomeScriptCopied,
+  trackWelcomeSetupLinkEmailed,
+} from '@/lib/welcomeAnalytics'
 import { SETUP_FLOW_FLAG } from './flag'
+import { HeardFromScreen } from './HeardFrom'
+import { useHeardFrom } from './heard-from'
 import { planSheetAt } from './plan'
 import { usePlanStep } from './plan-step'
 import { QuestionScreen, SetupScreen } from './screens'
@@ -95,7 +106,40 @@ function Flow({ site }: { site: Site }) {
     )
   }, [completeStep, firstVisitSeen, orgId, router, searchParams, site.id, toPlan])
 
+  // "How did you hear about Pulse?" (R166, R172 to R176): one screen before the setup's first, for the team's owner the
+  // server says has not been asked (heard-from.ts). Decided once, as the setup opens: /me is in hand by then (the beta
+  // came from it), so the screen is there from the first frame, and a /me read again later can never put it in front
+  // of a screen the person has started on. An answer or "Skip" passes it in this page whatever the server answers:
+  // the write is never waited for, and a refusal or a failure only reports itself.
+  const heardFrom = useHeardFrom()
+  const record = heardFrom.record
+  const [askHeard] = useState(heardFrom.due)
+  const [heardPassed, setHeardPassed] = useState(false)
+  const showHeard = askHeard && !heardPassed
+  const heardCounted = useRef(false)
+  useEffect(() => {
+    if (!showHeard || heardCounted.current) return
+    heardCounted.current = true
+    trackWelcomeHeardFromShown()
+  }, [showHeard])
+  const answerHeard = useCallback(
+    (answer: HeardFromAnswer, other?: string) => {
+      record(answer, other)
+      trackWelcomeHeardFromAnswered()
+    },
+    [record],
+  )
+  const skipHeard = useCallback(() => {
+    record('skipped')
+    trackWelcomeHeardFromSkipped()
+    setHeardPassed(true)
+  }, [record])
+  const passHeard = useCallback(() => setHeardPassed(true), [])
+
   const leaveLabel = pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Go to the dashboard'
+  if (showHeard) {
+    return <HeardFromScreen site={wiring.site} onAnswer={answerHeard} onSkip={skipHeard} onDone={passHeard} />
+  }
   if (!flow.route) {
     return <QuestionScreen site={wiring.site} flow={flow} leave={leave} leaveLabel={leaveLabel} onLinkEmailed={trackWelcomeSetupLinkEmailed} />
   }

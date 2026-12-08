@@ -41,6 +41,12 @@ export type ClientEventName =
    * `post:error`. Nothing is shown; the next ceremony tries again.
    */
   | 'vault_proof_register_failed'
+  /**
+   * The setup's "How did you hear about Pulse?" write was not taken (components/setup-flow/heard-from.ts). Detail = the
+   * status (`409`: the team's first answer stands; `0`: no connection) or `error`. Never the answer. The setup goes on
+   * either way.
+   */
+  | 'heard_from_not_saved'
 
 export function reportClientEvent(name: ClientEventName, detail?: string): void {
   if (typeof window === 'undefined') return
