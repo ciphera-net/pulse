@@ -2,7 +2,6 @@
 
 import { useEffect } from 'react'
 import { Button } from '@ciphera-net/facet'
-import { cdnUrl } from '@/lib/cdn'
 import { isChunkLoadError } from '@/lib/chunk-recovery'
 import { useChunkRecovery } from '@/lib/hooks/useChunkRecovery'
 
@@ -68,12 +67,6 @@ export default function ErrorDisplay({
       </div>
 
       <div className="text-center px-4 z-10">
-        <img
-          src={cdnUrl('/illustrations/server-down.png')}
-          alt="Something went wrong"
-          className="w-80 h-auto mx-auto mb-8"
-        />
-
         <h2 className="text-2xl font-bold text-white mb-4">
           {title}
         </h2>
