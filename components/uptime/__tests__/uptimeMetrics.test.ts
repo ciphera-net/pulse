@@ -257,6 +257,18 @@ describe('humanizeCause', () => {
     expect([401, 403, 407, 429].every((c) => refusesTheMonitor(c))).toBe(true)
     expect([200, 400, 402, 404, 410, 451, 500, 503, null, undefined].some((c) => refusesTheMonitor(c))).toBe(false)
   })
+  // A word on a page and an API check (pulse-backend internal/uptime/answer.go, 08-12-2026). MUST FAIL ON: the
+  // site's own text matched as a failure it names ("certificate" read as a TLS failure, "refused" as a refusal); the
+  // text cut at an inner quote; an API text that brings its quotes wrapped in more.
+  it('words a missing word or answer, whatever the text holds', () => {
+    expect(humanizeCause('word not found: "Pay now"', 200, 30)).toBe('The page didn\'t say "Pay now"')
+    expect(humanizeCause('word not found: "Download your certificate"', 200, 30)).toBe('The page didn\'t say "Download your certificate"')
+    expect(humanizeCause('word not found: "Payment refused: connection refused"', 200, 30)).toBe('The page didn\'t say "Payment refused: connection refused"')
+    expect(humanizeCause('word not found: "Say "hello""', 200, 30)).toBe('The page didn\'t say "Say "hello""')
+    expect(humanizeCause('answer missing: "ok"', 200, 30)).toBe('The answer didn\'t contain "ok"')
+    expect(humanizeCause('answer missing: ""status":"ok""', 200, 30)).toBe('The answer didn\'t contain "status":"ok"')
+    expect(humanizeCause('check settings unreadable', null, 30)).toBe("Pulse couldn't read this check's settings")
+  })
   it('falls back honestly', () => {
     expect(humanizeCause('something novel went wrong', null, 30)).toBe('something novel went wrong')
     expect(humanizeCause(null, 503, 30)).toBe('Status 503')

@@ -8,7 +8,9 @@ import type { UptimeMonitor } from '@/lib/api/uptime'
 //   - what the server refuses is shown where it belongs: under the field it names, or in the foot for the whole check,
 //     a plan limit with the way to the plans;
 //   - an edit sends the whole check, keeping what the popup does not show (its expected answer, timeout, places, and
-//     whether it runs), and says Save.
+//     whether it runs), and says Save;
+//   - a word on a page and an API check (phase 2) take their text beside the address, send it as the check's settings,
+//     send nothing until it is filled in, show the server's refusal under it, and an edit holds it.
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
@@ -89,6 +91,57 @@ describe('the add check popup', () => {
     fireEvent.click(submit())
     await waitFor(() => expect(screen.getByText(/Your plan allows 3 checks a site/)).toBeTruthy())
     expect(screen.getByRole('link', { name: 'See plans' })).toBeTruthy()
+  })
+})
+
+describe('a word on a page and an API check', () => {
+  it('offers the three kinds the checker runs, and a page check has no text field', () => {
+    open()
+    expect(screen.getAllByRole('radio', { name: /Page|Word on a page|API/ }).map((r) => r.getAttribute('data-form-kind'))).toEqual(['page', 'keyword', 'api'])
+    expect(screen.queryByLabelText('Must say')).toBeNull()
+    expect(screen.queryByLabelText('The answer must contain')).toBeNull()
+  })
+
+  it('sends a word on a page with its word, and nothing until the word is there', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new', kind: 'keyword', config: { word: 'Pay now' } })
+    const onSaved = open()
+    fireEvent.click(screen.getByRole('radio', { name: /Word on a page/ }))
+    fill('Checkout', 'https://example.com/checkout')
+    expect(submit()).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText('Must say'), { target: { value: '  ' } })
+    expect(submit()).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByLabelText('Must say'), { target: { value: ' Pay now ' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenCalledWith('site-1', { name: 'Checkout', kind: 'keyword', url: 'https://example.com/checkout', config: { word: 'Pay now' }, places: ['gva'], check_interval_seconds: 60 })
+  })
+
+  it('sends an API check with its text, and shows a refusal of the text under its field', async () => {
+    created.mockRejectedValue(new ApiError('refused', 422, { error: 'Use one line of text.', field: 'contains' }))
+    open()
+    fireEvent.click(screen.getByRole('radio', { name: /API/ }))
+    expect(screen.queryByLabelText('Must say')).toBeNull()
+    fill('Shop API', 'https://api.example.com/health')
+    fireEvent.change(screen.getByLabelText('The answer must contain'), { target: { value: '"status":"ok"' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(screen.getByText('Use one line of text.')).toBeTruthy())
+    expect(created).toHaveBeenCalledWith('site-1', expect.objectContaining({ kind: 'api', config: { contains: '"status":"ok"' } }))
+    expect(document.getElementById('check-answer-error')).toBeTruthy()
+  })
+
+  it('holds a word check\'s word on edit and sends it back with the whole check', async () => {
+    const wordCheck: UptimeMonitor = { ...MONITOR, kind: 'keyword', config: { word: 'Pay now' } }
+    updated.mockResolvedValue(wordCheck)
+    const onSaved = open({ editing: wordCheck })
+    expect(screen.getByRole('radio', { name: /Word on a page/ }).getAttribute('aria-checked')).toBe('true')
+    expect((screen.getByLabelText('Must say') as HTMLInputElement).value).toBe('Pay now')
+    fireEvent.change(screen.getByLabelText('Must say'), { target: { value: 'Place order' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(updated).toHaveBeenCalledWith('site-1', 'm1', {
+      name: 'Checkout', kind: 'keyword', url: 'https://example.com/checkout', config: { word: 'Place order' }, places: ['gva'],
+      check_interval_seconds: 900, expected_status_code: 204, timeout_seconds: 10, enabled: false,
+    })
   })
 })
 
