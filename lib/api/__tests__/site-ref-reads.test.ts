@@ -107,6 +107,8 @@ const READS: ReadCase[] = [
   { name: 'uptime.getUptimeIncidents', call: (s) => uptime.getUptimeIncidents(s, D1, D2), rest: `/uptime/incidents?${RANGE}&limit=200` },
   { name: 'uptime.getUptimeResponseTimes', call: (s) => uptime.getUptimeResponseTimes(s, 'm1', D1, D2), rest: `/uptime/monitors/m1/response-times?${RANGE}` },
   { name: 'uptime.getMonitorChecks', call: (s) => uptime.getMonitorChecks(s, 'm1', 50), rest: '/uptime/monitors/m1/checks?limit=50' },
+  // The new Uptime page's incident popup: the checks inside a window, on the same route.
+  { name: 'uptime.getMonitorChecksBetween', call: (s) => uptime.getMonitorChecksBetween(s, 'm1', '2026-10-01T00:00:00Z', '2026-10-01T01:00:00Z'), rest: '/uptime/monitors/m1/checks?from=2026-10-01T00%3A00%3A00Z&to=2026-10-01T01%3A00%3A00Z&limit=200' },
 
   { name: 'performance.getPerformanceConfig', call: (s) => performance.getPerformanceConfig(s), rest: '/performance/config' },
   { name: 'performance.getPerformanceLatest', call: (s) => performance.getPerformanceLatest(s), rest: '/performance/latest' },
@@ -241,6 +243,8 @@ describe('a read with no public route refuses a public ref at compile time', () 
     void goals.createGoal(ref, { name: 'n', event_name: 'e' })
     // @ts-expect-error a write: a funnel is created by a member only
     void funnels.createFunnel(ref, { name: 'n', description: '', steps: [] })
+    // @ts-expect-error a write: a check is added by a member only
+    void uptime.createUptimeCheck(ref, { name: 'n', kind: 'page', url: 'https://x.test/', check_interval_seconds: 300 })
     // @ts-expect-error a write: a check is triggered by a member only
     void performance.triggerPerformanceCheck(ref)
     // @ts-expect-error a write: a connection is removed by a member only
@@ -271,6 +275,8 @@ describe('every function of the site API modules is classified', () => {
     'bunny.getBunnyPullZones', 'bunny.connectBunny', 'bunny.disconnectBunny',
     'gsc.getGSCAuthURL', 'gsc.disconnectGSC',
     'goals.createGoal', 'goals.updateGoal', 'goals.deleteGoal',
+    // The new Uptime page's writes (beta uptime-module), and the helper that turns a check into what an edit sends.
+    'uptime.createUptimeCheck', 'uptime.updateUptimeCheck', 'uptime.deleteUptimeCheck', 'uptime.checkInputOf',
   ])
   const classified = new Set([
     ...READS.map((r) => r.name.split('#')[0]),

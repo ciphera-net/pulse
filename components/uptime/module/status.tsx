@@ -2,13 +2,14 @@
 // The Uptime module's status words (beta uptime-module): the picked check's line in the top bar, where the dashboard
 // has its live count, and the "Couldn't check" note (owner ruling R5: a card above the chart). From the lab's round 3
 // (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v3/status.tsx). The ruled colours: the status page's green and
-// coral, grey for "couldn't check" (semantic, 05-09-2026).
+// coral, grey for "couldn't check" (semantic, 05-09-2026), from the one place the app keeps them (lib/ui/state-colors.ts
+// through uptimeMetrics; the grey is the charts' axis variable, so it follows the theme).
 import { formatRelativeTime } from '@/lib/utils/formatDate'
 import { FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
-import { MONITOR_ADDRESS, MONITOR_USER_AGENT, fmtDurationSeconds, fmtMs, humanizeCause } from '@/components/uptime/uptimeMetrics'
+import { MONITOR_ADDRESS, MONITOR_USER_AGENT, UPTIME_NEG, UPTIME_POS, UPTIME_UNSEEN, fmtDurationSeconds, fmtMs, humanizeCause } from '@/components/uptime/uptimeMetrics'
 import { episodeSeconds, ongoing, type CheckModel, type CheckStatus } from './model'
 
-export const INK = { up: '#3ECF8E', down: '#F8836B', unseen: '#737373' } as const
+export const INK = { up: UPTIME_POS, down: UPTIME_NEG, unseen: UPTIME_UNSEEN } as const
 
 const STATUS_WORD: Record<CheckStatus, string> = {
   operational: 'Operational',

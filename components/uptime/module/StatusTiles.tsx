@@ -10,7 +10,7 @@
 // replaces.
 import { memo, type CSSProperties, type ReactNode } from 'react'
 import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
-import { fmtDurationSeconds, fmtMs, fmtUptimePct } from '@/components/uptime/uptimeMetrics'
+import { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS, UPTIME_UNSEEN, fmtDurationSeconds, fmtMs, fmtUptimePct } from '@/components/uptime/uptimeMetrics'
 import { cn } from '@/lib/utils'
 import type { CheckDay, CheckRow } from './model'
 
@@ -19,7 +19,7 @@ const EDGE = 4
 
 export const TILES_CSS = `
 .ut-svc{container-type:inline-size}
-.ut-bars{position:relative;--gap:2px;--row:max(30px,3.7cqw);height:var(--row);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin-inline:calc(var(--gap) / -2);--ok:#3ecf8e;--day-ok:rgba(62,207,142,.75);--deg:#fbbf24;--neg:#f8836b;--unseen:#737373;--day-none:rgb(var(--white) / .045)}
+.ut-bars{position:relative;--gap:2px;--row:max(30px,3.7cqw);height:var(--row);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin-inline:calc(var(--gap) / -2);--ok:${UPTIME_POS};--day-ok:${UPTIME_POS}bf;--deg:${UPTIME_DEGRADED};--neg:${UPTIME_NEG};--unseen:${UPTIME_UNSEEN};--day-none:rgb(var(--white) / .045)}
 .ut-b{display:block;--h:calc(var(--row) * .6);--c:var(--day-none);padding:calc(var(--row) - var(--h)) calc(var(--gap) / 2) 0;background:var(--c) content-box;transition:padding-top .16s cubic-bezier(.32,.72,0,1),background-color .16s ease}
 .ut-ok{--c:var(--day-ok)}.ut-slow{--c:var(--deg)}.ut-down{--c:var(--neg)}.ut-unseen{--c:var(--unseen)}.ut-none{--c:var(--day-none)}
 .ut-axis{display:flex;justify-content:space-between;margin-top:4px;font-size:12px;line-height:16px;color:rgb(var(--neutral-500));font-variant-numeric:tabular-nums}
