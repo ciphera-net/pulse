@@ -84,6 +84,13 @@ vi.mock('@/lib/api/me', () => ({
     me?.teams?.find((t) => t.id === teamId)?.role ?? null,
 }))
 
+// The sign-up count (lib/welcomeAnalytics.ts); the rest of the module stays real.
+const trackSignedUp = vi.fn()
+vi.mock('@/lib/welcomeAnalytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/welcomeAnalytics')>()),
+  trackSignedUp: (...a: unknown[]) => trackSignedUp(...a),
+}))
+
 import AuthCallback from '../page'
 
 const assign = vi.fn()
@@ -239,5 +246,44 @@ describe('auth callback — where a completed sign-in lands', () => {
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/setup/site'))
     expect(exchangeAuthCode).not.toHaveBeenCalled()
+  })
+})
+
+describe('auth callback, the sign-up count', () => {
+  it('counts a brand-new account once', async () => {
+    exchangeSucceedsAs('owner')
+    ensureDefaultOrganization.mockResolvedValue({
+      created: true,
+      organization: { id: 'o1', name: 'Midnight Conservatory', slug: 'midnight-conservatory-xnxv' },
+    })
+
+    render(<AuthCallback />)
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/setup/site'))
+    expect(trackSignedUp).toHaveBeenCalledTimes(1)
+  })
+
+  it('never counts a returning account, whose workspace already existed', async () => {
+    exchangeSucceedsAs('owner')
+    ensureDefaultOrganization.mockResolvedValue({
+      created: false,
+      organization: { id: 'o1', name: 'Quiet Forge', slug: 'quiet-forge-ab12' },
+    })
+    getOrganization.mockResolvedValue({ onboarding_completed_at: '2026-09-01T00:00:00Z' })
+
+    render(<AuthCallback />)
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/sites'))
+    expect(trackSignedUp).not.toHaveBeenCalled()
+  })
+
+  it('never counts an invited person, who is given no workspace here', async () => {
+    exchangeSucceedsAs('owner')
+    localStorage.setItem('pulse_auth_return_to', '/join/ABC123')
+
+    render(<AuthCallback />)
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/join/ABC123'))
+    expect(trackSignedUp).not.toHaveBeenCalled()
   })
 })

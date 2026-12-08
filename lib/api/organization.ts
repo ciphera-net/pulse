@@ -132,6 +132,16 @@ export async function completeOnboarding(organizationId: string): Promise<void> 
 }
 
 /**
+ * Record that the team's owner passed the plan step (R146; /me's `setup_completed_at`). Called only once the server
+ * publishes that field (components/setup-flow/plan-step.ts), so no request is made to a server without the route.
+ */
+export async function completeSetup(organizationId: string): Promise<void> {
+  await authFetch(`/organizations/${organizationId}/complete-setup`, {
+    method: 'POST',
+  })
+}
+
+/**
  * Rename the team (owner or admin). Only the name is sent: the team's slug is internal (unique, never in a URL), so the
  * server keeps the one it has.
  */

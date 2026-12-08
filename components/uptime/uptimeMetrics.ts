@@ -276,9 +276,9 @@ export function humanizeCause(
 
 // ─── State colors (one place; semantic, not decoration) ──────────
 
-export const UPTIME_POS = '#3ECF8E'
-export const UPTIME_NEG = '#F8836B'
-export const UPTIME_DEGRADED = '#fbbf24'
+// * In lib/ui/state-colors.ts since 08-12-2026: the setup screens' status dot uses them too, in every edition.
+import { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS } from '@/lib/ui/state-colors'
+export { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS }
 // * "Couldn't check": neither good nor bad, so a neutral, lighter than the grid's "no check at all". The charts'
 // * axis grey, by its variable, so it follows the theme (the same grey as before on dark).
 export const UPTIME_UNSEEN = 'var(--chart-axis)'

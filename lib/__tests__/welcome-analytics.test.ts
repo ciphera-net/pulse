@@ -20,6 +20,7 @@ import {
   trackOnboardingItemClicked,
   trackOnboardingDismissed,
   trackSiteFirstData,
+  trackSignedUp,
   trackPlanPurchased,
   trackPlanPicked,
   trackCheckoutStarted,
@@ -98,6 +99,14 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenCalledTimes(2)
     expect(track).toHaveBeenNthCalledWith(1, 'site_first_data', undefined, undefined)
     expect(track).toHaveBeenNthCalledWith(2, 'site_first_data', undefined, undefined)
+  })
+
+  // A sign-up, whichever button led to it: the name is pinned, nothing travels with it, and a page counts it once.
+  it('a sign-up uses the pinned name, sends nothing else, and counts once per page', () => {
+    trackSignedUp()
+    trackSignedUp()
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith('signed_up', undefined, undefined)
   })
 
   // The conversion Pulse's own site counts per source: the name and its one prop are pinned like the rest, and

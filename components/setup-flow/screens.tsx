@@ -76,8 +76,9 @@ export interface Leave {
   /** The button's words once the first visit is in: "Open the dashboard", or the checkout's. */
   openLabel: string
   /**
-   * What that button does: raise the dashboard waiting at the foot into the real one (lib/dashboard-rise.ts), or, for
-   * the checkout, leave as the header does. Without it the button leaves.
+   * What that button does: open the plan step, whose choice raises the dashboard (R130, R145), or, for a person with no
+   * plan step left, raise the dashboard waiting at the foot into the real one (lib/dashboard-rise.ts; SetupFlowPage).
+   * Without it the button leaves.
    */
   open?: () => void
   /** The frame of the dashboard waiting at the foot, for the rise to start from. */

@@ -2,15 +2,20 @@
 
 import { useState, useEffect, useRef, Suspense } from 'react'
 import { useParams } from 'next/navigation'
+import useSWR from 'swr'
 import { Spinner } from '@ciphera-net/facet'
 import { API_URL } from '@/lib/api/client'
+import { getMe } from '@/lib/api/me'
 import { useAuth } from '@/lib/auth/context'
 import { acceptInviteLink, InviteLinkInfo } from '@/lib/api/organization'
 import { initiateOAuthFlow, initiateSignupFlow } from '@/lib/api/oauth'
 import { ApiError } from '@/lib/api/client'
 import { rememberReturnTarget } from '@/lib/auth/return-target'
 import { activateTeam } from '@/lib/auth/switchOrganization'
+import { ME_KEY, useSettledFeature } from '@/lib/features'
 import { logger } from '@/lib/utils/logger'
+import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { JoinSheetPage } from '@/components/setup-flow/JoinSheet'
 
 type PageState =
   | { type: 'loading' }
@@ -34,7 +39,43 @@ function roleLabel(role: string): string {
   return role.charAt(0).toUpperCase() + role.slice(1).toLowerCase()
 }
 
-function JoinContent() {
+/** Today's loading screen: the gate's, today's page's and the sheet's while there is nothing to show yet. */
+function JoinLoading() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-neutral-950">
+      <div className="flex flex-col items-center gap-3">
+        <Spinner className="w-6 h-6 text-neutral-500" />
+        <p className="text-sm text-neutral-500">Pulse is checking this invite link</p>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Whether this person gets the new invitation sheet (R133, J1; R137): a signed-in person whose current team has the
+ * setup flow's beta. A signed-out person, and a person new to Pulse with no team yet, keep today's page until the
+ * release (useFeature answers false for both). Null while it is not known; a /me that failed keeps today's page.
+ */
+function useJoinSheetBeta(): boolean | null {
+  const { user, loading } = useAuth()
+  const beta = useSettledFeature(SETUP_FLOW_FLAG)
+  const { error } = useSWR(user ? ME_KEY : null, () => getMe(), { revalidateOnFocus: false, dedupingInterval: 300_000 })
+  if (loading) return null
+  if (!user) return false
+  if (beta === null) return error ? false : null
+  return beta
+}
+
+function JoinGate() {
+  const params = useParams<{ code: string }>()
+  const beta = useJoinSheetBeta()
+  if (beta === null) return <JoinLoading />
+  if (beta && params.code) return <JoinSheetPage code={params.code} waiting={<JoinLoading />} />
+  return <TodayJoinContent />
+}
+
+/** Today's page, for everyone without the beta. */
+function TodayJoinContent() {
   const params = useParams<{ code: string }>()
   const code = params.code
   const { user, loading: authLoading } = useAuth()
@@ -63,14 +104,16 @@ function JoinContent() {
 
   const handleJoin = async () => {
     if (joining || submittingRef.current || pageState.type !== 'valid') return
-    submittingRef.current = true
 
+    // Signing in leaves the page and sets no guard: a guard set here outlived the press, so the button did nothing
+    // after Back from the sign-in (the round "Plan, done, invitations", finding 7).
     if (!user) {
       rememberReturnTarget(`/join/${code}`)
       initiateOAuthFlow()
       return
     }
 
+    submittingRef.current = true
     setJoining(true)
     try {
       const result = await acceptInviteLink(code)
@@ -113,14 +156,7 @@ function JoinContent() {
   // ── Loading ─────────────────────────────────────────────────────────────────
 
   if (pageState.type === 'loading' || authLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-neutral-950">
-        <div className="flex flex-col items-center gap-3">
-          <Spinner className="w-6 h-6 text-neutral-500" />
-          <p className="text-sm text-neutral-500">Validating invite link&hellip;</p>
-        </div>
-      </div>
-    )
+    return <JoinLoading />
   }
 
   // ── Not found ────────────────────────────────────────────────────────────────
@@ -282,7 +318,7 @@ export default function JoinPage() {
         <Spinner className="w-6 h-6 text-neutral-500" />
       </div>
     }>
-      <JoinContent />
+      <JoinGate />
     </Suspense>
   )
 }

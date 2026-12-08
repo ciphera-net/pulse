@@ -16,6 +16,7 @@ import { LoadingOverlay, useSessionSync, SessionExpiryWarning, useSessionRefresh
 import { cdnUrl } from '@/lib/cdn'
 import { logoutAction, getSessionAction, setActiveTeamAction } from '@/app/actions/auth'
 import { getUserOrganizations, getOrganization, ensureDefaultOrganization } from '@/lib/api/organization'
+import { trackSignedUp } from '@/lib/welcomeAnalytics'
 import { activateTeam, switchOrganizationSession } from '@/lib/auth/switchOrganization'
 import { getMe, pickActiveTeam, teamRole } from '@/lib/api/me'
 import { listSites, type Site } from '@/lib/api/sites'
@@ -904,6 +905,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // Idempotent server-side, so firing both is free.
             try {
               const ensured = await ensureDefaultOrganization()
+              // A sign-up the callback did not provision (lib/welcomeAnalytics.ts).
+              if (ensured.created) trackSignedUp()
               // Records the new team as Pulse's own active-team preference
               // (X-Pulse-Team header + the pulse_team cookie). Throws only if
               // the preference could not be persisted.

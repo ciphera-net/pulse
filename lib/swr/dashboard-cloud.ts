@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth/context'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { siteReadAvailable, withAvailability } from '@/lib/swr/site-read'
 import { dashboardSWRConfig } from '@/lib/swr/config'
-import { getSubscription, type SubscriptionDetails } from '@/lib/api/billing'
+import { getCatalog, getSubscription, type PriceCatalog, type SubscriptionDetails } from '@/lib/api/billing'
 
 const fetchers = {
   subscription: () => getSubscription(),
@@ -36,4 +36,9 @@ export function useSubscription() {
  */
 export function fetchSubscription(): Promise<SubscriptionDetails | null> {
   return getSubscription()
+}
+
+/** The plans' price catalog (the payment's sheet after set-up). The Community Edition's twin answers none. */
+export function fetchCatalog(): Promise<PriceCatalog | undefined> {
+  return getCatalog()
 }

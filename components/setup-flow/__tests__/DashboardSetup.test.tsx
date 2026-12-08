@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 
@@ -10,8 +10,9 @@ let search = new URLSearchParams()
 const replace = vi.fn((to: string) => {
   search = new URLSearchParams(to.split('?')[1] ?? '')
 })
+const push = vi.fn()
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace, push: vi.fn() }),
+  useRouter: () => ({ replace, push }),
   useSearchParams: () => search,
   usePathname: () => '/sites/s1',
 }))
@@ -19,16 +20,32 @@ vi.mock('next/navigation', () => ({
 let flag: boolean | null = true
 vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? flag : false) }))
 let canEdit = true
-vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'sites.edit' ? canEdit : false) }))
+// The permission answer is stood in for; the plan step's gate is the real useIsOwner, on the role of `user` below
+// (R146), so a test can hand `billing.manage` to an admin, as the server's role answer could, and see the step stay the
+// owner's.
+let canBilling = false
+vi.mock('@/lib/auth/permissions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/permissions')>()),
+  useCan: (p: string) => (p === 'sites.edit' ? canEdit : p === 'billing.manage' ? canBilling : false),
+}))
+// A signed-in person only where a test of the plan step needs /me; everywhere else nobody, as before.
+let user: { id: string; org_id: string; role: string } | null = null
+vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user }) }))
+let meTeam: Record<string, unknown> = { id: 'o1', features: ['setup-flow'] }
+vi.mock('@/lib/api/me', () => ({ getMe: () => Promise.resolve({ user_id: 'u1', teams: [meTeam], default_team_id: 'o1' }) }))
+vi.mock('@/lib/api/organization', () => ({ completeOnboarding: vi.fn(), completeSetup: vi.fn() }))
 
 let status: { install_status: string } = { install_status: 'never_installed' }
 let preview: { screenshot: string } | null = null
 const siteMutate = vi.fn()
 const previewMutate = vi.fn()
+// The team's plan: unknown (still on its way) until a test says otherwise.
+let subscription: { subscription_status: string } | undefined
 vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: status, mutate: vi.fn() }),
   usePagePreview: () => ({ data: preview, mutate: previewMutate }),
   useSite: () => ({ data: undefined, mutate: siteMutate }),
+  useSubscription: () => ({ data: subscription }),
 }))
 vi.mock('@/lib/swr/install-check', () => ({ useInstallCheck: () => ({ check: undefined }) }))
 vi.mock('@/lib/swr/sites', () => ({ useSitesCache: () => ({ addSite: vi.fn() }) }))
@@ -67,7 +84,7 @@ vi.mock('../routes', () => ({
   },
 }))
 
-import { DashboardSetup, SetupInPlace, setupWantedFor, useDashboardSetup } from '../DashboardSetup'
+import { DashboardSetup, SetupInPlace, nextVisitPlanStep, setupWantedFor, useDashboardSetup } from '../DashboardSetup'
 import type { Site } from '@/lib/api/sites'
 
 const SITE = { id: 's1', domain: 'example.com', name: 'Example', site_key: '0123456789abcdef', detected_framework: 'nextjs' } as unknown as Site
@@ -82,7 +99,11 @@ beforeEach(() => {
   preview = null
   routeProps = null
   seenProps = null
-  for (const f of [replace, siteMutate, previewMutate, getSiteFresh, startInstallCheck]) f.mockClear()
+  canBilling = false
+  user = null
+  subscription = undefined
+  meTeam = { id: 'o1', features: ['setup-flow'] }
+  for (const f of [replace, push, siteMutate, previewMutate, getSiteFresh, startInstallCheck]) f.mockClear()
   startInstallCheck.mockResolvedValue({ status: 'running' })
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
 })
@@ -241,5 +262,115 @@ describe('SetupInPlace', () => {
   it('is the page while the site record is missing', () => {
     render(<SetupInPlace setup={{ show: true, done: vi.fn() }} site={undefined}>{page}</SetupInPlace>, { wrapper: fresh })
     expect(screen.getByTestId('the-dashboard')).toBeTruthy()
+  })
+})
+
+// The plan step (R146): the second way in is the dashboard's own setup at the first visit, the third the owner's next
+// visit after it. Both lead to the plan sheet, which rises back into this site's dashboard.
+describe('the plan step from the dashboard', () => {
+  it('at the first visit here, the owner whose step is still to come opens the dashboard by the plan sheet; the page is not interrupted', () => {
+    status = { install_status: 'active' }
+    user = { id: 'u1', org_id: 'o1', role: 'owner' }
+    draw()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('The first visit is in')
+    expect(screen.getByTestId('the-dashboard')).toBeTruthy()
+    expect(document.querySelector('[data-show-dashboard]')).toBeNull()
+    const open = document.querySelector('[data-open-plan]') as HTMLElement
+    expect(open.textContent).toBe('Open the dashboard')
+    fireEvent.click(open)
+    expect(push).toHaveBeenCalledWith('/setup/plan?site=s1')
+  })
+  it('the owner of a team that pays has chosen already: the setup is put away, as today', () => {
+    status = { install_status: 'active' }
+    user = { id: 'u1', org_id: 'o1', role: 'owner' }
+    subscription = { subscription_status: 'active' }
+    draw()
+    expect(document.querySelector('[data-open-plan]')).toBeNull()
+    expect(document.querySelector('[data-show-dashboard]')?.textContent).toBe('Show the dashboard')
+  })
+  it.each([
+    ['an admin, even with billing.manage', 'admin', true],
+    ['a member', 'member', false],
+  ])('%s puts the setup away, as today (R146)', (_who, role, billing) => {
+    status = { install_status: 'active' }
+    user = { id: 'u2', org_id: 'o1', role }
+    canBilling = billing
+    draw()
+    expect(document.querySelector('[data-open-plan]')).toBeNull()
+    expect(document.querySelector('[data-show-dashboard]')?.textContent).toBe('Show the dashboard')
+  })
+
+  describe('nextVisitPlanStep', () => {
+    const base = { member: true, firstVisit: true, setupShown: false, setupDone: false as boolean | null, due: true as boolean | null }
+    it('opens the sheet when the server says the step was not passed and it is the owner\'s', () => {
+      expect(nextVisitPlanStep(base)).toBe('go')
+    })
+    it('waits while the step\'s facts are on their way, so the dashboard is not drawn and taken away', () => {
+      expect(nextVisitPlanStep({ ...base, due: null })).toBe('wait')
+    })
+    it('stays for anyone else, before the first visit, while the setup is on the page, once passed, or on a server that cannot say', () => {
+      expect(nextVisitPlanStep({ ...base, due: false })).toBe('stay')
+      expect(nextVisitPlanStep({ ...base, member: false })).toBe('stay')
+      expect(nextVisitPlanStep({ ...base, firstVisit: false })).toBe('stay')
+      expect(nextVisitPlanStep({ ...base, setupShown: true })).toBe('stay')
+      expect(nextVisitPlanStep({ ...base, setupDone: true })).toBe('stay')
+      expect(nextVisitPlanStep({ ...base, setupDone: null })).toBe('stay')
+    })
+  })
+
+  type P = { member: boolean; neverVisited: boolean; hasSite: boolean; siteId?: string; firstVisit?: boolean }
+  const nextVisit: P = { member: true, neverVisited: false, hasSite: true, siteId: 's1', firstVisit: true }
+  const hook = (p: P) => renderHook((q: P) => useDashboardSetup(q), { initialProps: p, wrapper: fresh })
+
+  it('on the owner\'s next visit, the page gives way to the plan sheet, which leads back to it', async () => {
+    vi.useRealTimers()
+    user = { id: 'u1', org_id: 'o1', role: 'owner' }
+    canBilling = true
+    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: null }
+    const { result } = hook(nextVisit)
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/setup/plan?site=s1'))
+    expect(result.current.leaving).toBe(true)
+  })
+  it('never once the server says the step was passed, nor on a server that does not publish it', async () => {
+    vi.useRealTimers()
+    user = { id: 'u1', org_id: 'o1', role: 'owner' }
+    canBilling = true
+    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: '2026-12-07T09:00:00Z' }
+    const passed = hook(nextVisit)
+    await act(async () => new Promise((r) => setTimeout(r, 30)))
+    expect(passed.result.current.leaving).toBe(false)
+    meTeam = { id: 'o1', features: ['setup-flow'] }
+    const unknown = hook(nextVisit)
+    await act(async () => new Promise((r) => setTimeout(r, 30)))
+    expect(unknown.result.current.leaving).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+  it('never for a team that pays, even when the server has not recorded the step', async () => {
+    vi.useRealTimers()
+    user = { id: 'u1', org_id: 'o1', role: 'owner' }
+    subscription = { subscription_status: 'active' }
+    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: null }
+    const { result } = hook(nextVisit)
+    await act(async () => new Promise((r) => setTimeout(r, 30)))
+    expect(result.current.leaving).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['an admin, even with billing.manage', 'admin', true],
+    ['a member', 'member', false],
+  ])('never for %s (R146)', async (_who, role, billing) => {
+    vi.useRealTimers()
+    user = { id: 'u2', org_id: 'o1', role }
+    canBilling = billing
+    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: null }
+    const { result } = hook(nextVisit)
+    await act(async () => new Promise((r) => setTimeout(r, 30)))
+    expect(result.current.leaving).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+  it('draws nothing of the page while it gives way', () => {
+    render(<SetupInPlace setup={{ show: false, done: vi.fn(), leaving: true }} site={SITE}><div data-testid="the-dashboard" /></SetupInPlace>, { wrapper: fresh })
+    expect(screen.queryByTestId('the-dashboard')).toBeNull()
+    expect(document.querySelector('[data-setup-takeover]')).toBeNull()
   })
 })

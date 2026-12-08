@@ -8,6 +8,9 @@ type PulseEventMap = {
   welcome_site_skipped: Record<string, never>
   welcome_install_skipped: Record<string, never>
   welcome_completed: { added_site: string }
+  // A brand-new account got its first workspace (lib/welcomeAnalytics.ts): a
+  // sign-up, whichever button led to it.
+  signed_up: Record<string, never>
   // Fired at the OAuth-redirect chokepoints (lib/api/oauth.ts) so every
   // marketing CTA is counted once, right before the cross-domain hop to
   // id.ciphera.net. The script sends via sendBeacon/keepalive, so the event

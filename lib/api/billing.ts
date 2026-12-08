@@ -1,8 +1,8 @@
 import apiRequest, { type SendOptions } from './client'
-import type { SubscriptionDetails, CatalogPrice, PriceCatalog } from './billing-types'
+import type { SubscriptionDetails, CatalogPrice, PriceCatalog, VATResult } from './billing-types'
 // * The subscription's and the price catalog's shapes live in ./billing-types, which every edition compiles: the readers
 // * of a team's plan run in the Community Edition too, where a team has none (lib/swr/dashboard-cloud.ts).
-export type { TaxID, SubscriptionStatus, SubscriptionDetails, AgreedPrice, CatalogPrice, CatalogTier, PriceCatalog } from './billing-types'
+export type { TaxID, SubscriptionStatus, SubscriptionDetails, AgreedPrice, CatalogPrice, CatalogTier, PriceCatalog, VATResult } from './billing-types'
 
 /** An open offer made to this team (GET /api/billing/offer): a plan, size and interval at a first-period price and a
  *  renewal price, accepted at checkout until `accept_by` (a calendar date, "YYYY-MM-DD", inclusive). */
@@ -197,18 +197,6 @@ export async function downloadInvoicePDF(invoiceId: string): Promise<void> {
   a.download = filename ?? 'invoice.pdf'
   a.click()
   URL.revokeObjectURL(blobUrl)
-}
-
-export interface VATResult {
-  base_amount: string
-  vat_rate: number
-  vat_amount: string
-  total_amount: string
-  vat_exempt: boolean
-  vat_reason: string
-  company_name?: string
-  company_address?: string
-  vat_error?: 'invalid' | 'service_unavailable'
 }
 
 export interface CalculateVATParams {

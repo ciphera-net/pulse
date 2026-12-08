@@ -79,8 +79,10 @@ vi.mock('@/lib/api/me', () => ({
 }))
 
 const trackWelcomeSiteAdded = vi.fn()
+const trackSignedUp = vi.fn()
 vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeSiteAdded: (...a: unknown[]) => trackWelcomeSiteAdded(...a),
+  trackSignedUp: (...a: unknown[]) => trackSignedUp(...a),
 }))
 vi.mock('@/lib/utils/timezones', () => ({ browserTimeZone: () => 'Europe/Brussels' }))
 
@@ -143,6 +145,17 @@ describe('auth callback, the site chosen on the sign-up page', () => {
     expect(assign).toHaveBeenCalledTimes(1)
     expect(assign).not.toHaveBeenCalledWith('/setup/site')
     expect(claimSiteHandoff()).toBeNull()
+  })
+
+  it('counts the sign-up once, before the site it adds, so the funnels see the two in that order', async () => {
+    newAccount()
+
+    render(<AuthCallback />)
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/setup/install'))
+    expect(trackSignedUp).toHaveBeenCalledTimes(1)
+    expect(trackWelcomeSiteAdded).toHaveBeenCalledTimes(1)
+    expect(trackSignedUp.mock.invocationCallOrder[0]).toBeLessThan(trackWelcomeSiteAdded.mock.invocationCallOrder[0])
   })
 
   it('adds it only after the team exists and the session is in it', async () => {

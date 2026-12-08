@@ -80,6 +80,7 @@ export const LEFT_OUT = {
     'app/switch/',
     'app/setup/plan/',
     'app/sites/new/classic.tsx',
+    'components/setup-flow/PlanSheet.tsx',
     'app/start/',
     'components/billing/',
     'components/checkout/',

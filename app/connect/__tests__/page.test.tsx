@@ -38,6 +38,7 @@ const h = vi.hoisted(() => {
     rememberReturnTarget: vi.fn(),
     initiateOAuthFlow: vi.fn(),
     toastError: vi.fn(),
+    trackSignedUp: vi.fn(),
     // The ONE team-state signal (PULSE-59); each test sets it.
     teamState: 'team' as 'alone' | 'team' | null,
     // Whether the server has answered; false = still loading.
@@ -72,6 +73,10 @@ vi.mock('@/lib/auth/switchOrganization', () => ({ switchOrganizationSession: h.s
 vi.mock('@/lib/auth/return-target', () => ({ rememberReturnTarget: h.rememberReturnTarget }))
 vi.mock('@/lib/api/oauth', () => ({ initiateOAuthFlow: h.initiateOAuthFlow }))
 vi.mock('@/lib/utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } }))
+vi.mock('@/lib/welcomeAnalytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/welcomeAnalytics')>()),
+  trackSignedUp: h.trackSignedUp,
+}))
 vi.mock('@ciphera-net/facet', () => ({
   Button: ({ children, ...props }: any) => <button type="button" {...props}>{children}</button>,
   Spinner: () => <span data-testid="spinner" />,
@@ -113,7 +118,7 @@ const assign = vi.fn()
 
 beforeEach(() => {
   for (const f of [h.push, h.getConnectRequest, h.approveConnectRequest, h.denyConnectRequest, h.getUserOrganizations, h.ensureDefaultOrganization,
-    h.listSites, h.switchOrganizationSession, h.rememberReturnTarget, h.initiateOAuthFlow, h.toastError, assign]) f.mockReset()
+    h.listSites, h.switchOrganizationSession, h.rememberReturnTarget, h.initiateOAuthFlow, h.toastError, h.trackSignedUp, assign]) f.mockReset()
   h.user = { id: 'u1', email: 'me@x', org_id: 'org_a' }
   h.authLoading = false
   h.teamState = 'team'
@@ -223,6 +228,7 @@ describe('/connect', () => {
     expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
     // * They HAVE a workspace (as a member): nobody hands them another one.
     expect(h.ensureDefaultOrganization).not.toHaveBeenCalled()
+    expect(h.trackSignedUp).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith(expect.stringContaining('error=access_denied')))
   })
@@ -238,6 +244,8 @@ describe('/connect', () => {
     render(<ConnectPage />)
     const select = (await screen.findByLabelText('Team')) as HTMLSelectElement
     expect(h.ensureDefaultOrganization).toHaveBeenCalledTimes(1)
+    // * A sign-up that started from the connect request: counted once (lib/welcomeAnalytics.ts).
+    expect(h.trackSignedUp).toHaveBeenCalledTimes(1)
     // * The session moves to the new workspace BEFORE approve, because approve
     // * runs in the session's organisation (T5) — never by navigating away.
     expect(h.switchOrganizationSession).toHaveBeenCalledWith('org_new', h.refresh)
@@ -249,6 +257,19 @@ describe('/connect', () => {
     await waitFor(() => expect(h.approveConnectRequest).toHaveBeenCalledWith(REQ, { scope_all_sites: true, site_ids: [] }))
     const order = (fn: { mock: { invocationCallOrder: number[] } }) => fn.mock.invocationCallOrder[0]
     expect(order(h.switchOrganizationSession)).toBeLessThan(order(h.approveConnectRequest))
+  })
+
+  it('counts no sign-up when the workspace it asks for was made a moment earlier elsewhere', async () => {
+    h.user = { id: 'u1', email: 'me@x', org_id: '' }
+    h.getUserOrganizations
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ organization_id: 'org_new', organization_name: 'My workspace', role: 'owner' }])
+    h.ensureDefaultOrganization.mockResolvedValue({ created: false, organization: { id: 'org_new', name: 'My workspace', slug: 'my-workspace' } })
+    h.listSites.mockResolvedValue([])
+    render(<ConnectPage />)
+    await screen.findByLabelText('Team')
+    expect(h.ensureDefaultOrganization).toHaveBeenCalledTimes(1)
+    expect(h.trackSignedUp).not.toHaveBeenCalled()
   })
 
   it('says it could not load, with Try again, when giving a first-time user a workspace fails — never the dead end', async () => {

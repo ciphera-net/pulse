@@ -138,3 +138,15 @@ export interface PriceCatalog {
   yearly_months: number
   plans: Record<string, CatalogTier[]>
 }
+
+export interface VATResult {
+  base_amount: string
+  vat_rate: number
+  vat_amount: string
+  total_amount: string
+  vat_exempt: boolean
+  vat_reason: string
+  company_name?: string
+  company_address?: string
+  vat_error?: 'invalid' | 'service_unavailable'
+}
