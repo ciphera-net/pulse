@@ -33,6 +33,13 @@ function routeIcon(route: Route, platform: Integration | null): ReactNode {
 }
 const ICON_INK = '[&_svg]:shrink-0 [&_svg]:!fill-current'
 
+// On a phone the three route tabs share the width they are given, each with its icon above its word (R120): Facet's
+// Switcher has no full-width mode, so its segments are reached through the class it passes to its track. Every switcher
+// of RouteLabel takes it: the label stacks its icon on a phone, and only these classes give the tab the height and
+// width that stack needs (without them the tabs keep one line's height and the icon is cut, 08-12-2026).
+export const PHONE_TABS =
+  'max-sm:flex max-sm:w-full max-sm:[&>button]:h-auto max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-1 max-sm:[&>button]:py-2.5'
+
 export function RouteLabel({ route, platform }: { route: Route; platform: Integration | null }) {
   return (
     // On a phone the icon stands above the word, so three tabs fit the sheet's width (R120).

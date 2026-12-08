@@ -70,7 +70,9 @@ vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => <span data
 let routeProps: any = null
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let seenProps: any = null
-vi.mock('../routes', () => ({
+vi.mock('../routes', async (importOriginal) => ({
+  // The phone tabs are the real classes: the test below holds the switcher to them.
+  PHONE_TABS: (await importOriginal<typeof import('../routes')>()).PHONE_TABS,
   RouteBody: (p: { route: string }) => {
     routeProps = p
     return <div data-testid="route-body" data-route={p.route} />
@@ -211,6 +213,17 @@ describe('DashboardSetup, before the first visit', () => {
     const { container } = draw()
     expect(container.querySelector('[data-look-now]')).toBeNull()
     expect(container.textContent).toContain('Pulse shows the first visit here as soon as it arrives.')
+  })
+  it('gives the route switcher the setup screen\'s phone tabs, in a head that wraps, never in a scroll box (R120)', async () => {
+    const { PHONE_TABS } = await vi.importActual<typeof import('../routes')>('../routes')
+    draw()
+    const tabs = screen.getByLabelText('Who adds the script')
+    for (const c of PHONE_TABS.split(' ')) expect(tabs.classList.contains(c), c).toBe(true)
+    const head = tabs.parentElement as HTMLElement
+    expect(head.hasAttribute('data-setup-route-head')).toBe(true)
+    for (const c of ['flex', 'flex-wrap', 'gap-x-4', 'gap-y-3']) expect(head.classList.contains(c), c).toBe(true)
+    const block = document.querySelector('section[data-setup-route]') as HTMLElement
+    expect(block.querySelector('.overflow-x-auto, .scrollbar-hide')).toBeNull()
   })
   it('puts the dashboard\'s own copy of the site in step after a change of address', async () => {
     const changed = { ...SITE, domain: 'www.example.com' }
