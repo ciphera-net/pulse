@@ -24,7 +24,7 @@ import {
   leftOutRouteStandIns,
   ROUTE_STAND_INS,
 } from '../scripts/community-edition.mjs'
-import { rewriteCommunitySpecifiers, writeCommunityTree } from '../scripts/community-tree.mjs'
+import { rewriteCommunitySpecifiers, sourceFiles, WALK_SKIPS, writeCommunityTree } from '../scripts/community-tree.mjs'
 
 const ROOT = join(__dirname, '..')
 
@@ -222,6 +222,77 @@ describe('the Community Edition tree (scripts/community-tree.mjs)', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
       rmSync(out, { recursive: true, force: true })
+    }
+  })
+
+  // The community CI step runs in node:22-alpine (the production build's image), which has no git: there the checkout
+  // is listed by walking it. A binary name that cannot exist stands in for that image here.
+  const NO_GIT = { git: 'git-absent-on-purpose-ce-tree' }
+
+  /** A made-up clean checkout with its packages installed and a build left behind, as the CI step's workspace. */
+  const checkout = () => {
+    const root = mkdtempSync(join(tmpdir(), 'ce-tree-walk-'))
+    const write = (rel: string, body = 'x') => {
+      mkdirSync(join(root, rel, '..'), { recursive: true })
+      writeFileSync(join(root, rel), body)
+    }
+    write('.gitignore', '/node_modules\n/.next/\n')
+    write('lib/env.ts', 'cloud env')
+    write('app/page.tsx', 'page')
+    write('community/lib/env.ts', 'ce env')
+    write('public/.well-known/security.txt', 'contact')
+    write('node_modules/pkg/index.js', 'package')
+    write('.next/server/app.js', 'build output')
+    write('lib/vendored/node_modules/dep/index.js', 'nested package')
+    return root
+  }
+
+  it('lists the checkout by walking it where there is no git, without WALK_SKIPS at any depth', () => {
+    const root = checkout()
+    try {
+      mkdirSync(join(root, '.git'))
+      writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n')
+      expect(WALK_SKIPS).toEqual(['.git', 'node_modules', '.next'])
+      expect(sourceFiles(root, NO_GIT)).toEqual([
+        '.gitignore',
+        'app/page.tsx',
+        'community/lib/env.ts',
+        'lib/env.ts',
+        'public/.well-known/security.txt',
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('writes the same tree with git and without it, from a clean checkout', () => {
+    const root = checkout()
+    // The nested node_modules is the one place the walk is stricter than this .gitignore: git would list it.
+    rmSync(join(root, 'lib/vendored'), { recursive: true, force: true })
+    const viaGit = mkdtempSync(join(tmpdir(), 'ce-tree-git-'))
+    const viaWalk = mkdtempSync(join(tmpdir(), 'ce-tree-nogit-'))
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: root })
+      // git lists untracked files folder by folder, so its order can differ from a full-path sort: compare contents.
+      expect(sourceFiles(root, NO_GIT)).toEqual([...sourceFiles(root)].sort())
+      const list = (dir: string) => sourceFiles(dir, NO_GIT)
+      expect(writeCommunityTree(root, viaWalk, NO_GIT)).toEqual(writeCommunityTree(root, viaGit))
+      expect(list(viaWalk)).toEqual(list(viaGit))
+      expect(list(viaWalk)).toEqual(['.gitignore', 'app/page.tsx', 'lib/env.ts', 'public/.well-known/security.txt'])
+      expect(readFileSync(join(viaWalk, 'lib/env.ts'), 'utf8')).toBe('ce env')
+    } finally {
+      for (const dir of [root, viaGit, viaWalk]) rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('still stops on any other git failure, such as a folder that is not a repository', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ce-tree-norepo-'))
+    try {
+      writeFileSync(join(root, 'a.ts'), 'x')
+      expect(() => sourceFiles(root)).toThrow(/not a git repository/i)
+      expect(() => sourceFiles(join(root, 'missing'), NO_GIT)).toThrow(/ENOENT/)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })
