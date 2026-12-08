@@ -196,7 +196,7 @@ export function CodeBoxes({
                   if (to && refs.current.includes(to)) return
                   setActive(-1)
                 }}
-                className={`h-full w-full rounded-none border bg-white/[0.04] text-center text-transparent caret-transparent outline-none transition-[background-color,border-color,box-shadow] duration-150 selection:bg-transparent disabled:opacity-60 [--field-fill:rgb(255_255_255/0.04)] [--field-ink:transparent] autofill:text-[0px] ${box}`}
+                className={`h-full w-full rounded-none border bg-white/[0.04] text-center text-transparent caret-transparent outline-none transition-[background-color,border-color,box-shadow] duration-150 selection:bg-transparent disabled:opacity-60 [--field-fill:rgb(var(--white)/0.04)] [--field-ink:transparent] autofill:text-[0px] ${box}`}
               />
               <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
                 {char ? (
