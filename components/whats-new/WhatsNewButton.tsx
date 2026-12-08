@@ -4,7 +4,8 @@
  * @file What's new: a top-bar button and its panel, for every team (it left its beta on 09-11-2026). The panel says when a new version of Pulse is
  * ready (taking over from VersionToast, see lib/updateNotice.ts) and lists the changelog's latest Pulse posts, the
  * week's main change first as a card led by its docs screenshot. Design: "a strip of orange", picked in the options
- * rounds of 08-11-2026.
+ * rounds of 08-11-2026. On a self-hosted server it also tells the server's admins of a newer release (ReleaseStrip,
+ * useReleaseNotice: the Community Edition's only).
  *
  * Mounted twice like the getting-started chip: GlassTopBar (hidden below md) and ContentHeader (md:hidden). The data
  * lives in useWhatsNew()'s shared SWR cache and the update state in lib/updateNotice.ts, so the two cannot disagree;
@@ -20,6 +21,8 @@ import { cdnUrl } from '@/lib/cdn'
 import { useWhatsNew } from '@/lib/hooks/useWhatsNew'
 import { usePreloadImages } from '@/lib/hooks/usePreloadImages'
 import { useClaimUpdateNotice, useUpdateReady } from '@/lib/updateNotice'
+import { CHANGELOG_FALLBACK_URL, useReleaseNotice } from '@/components/whats-new/release-notice'
+import { ReleaseStrip } from '@/components/whats-new/ReleaseStrip'
 import type { WhatsNewEntry, WhatsNewKind, WhatsNewPost, WhatsNewResponse } from '@/lib/api/whatsNew'
 import { panelSurface, useGlassPanels } from '@/lib/dashboard/frame'
 
@@ -195,6 +198,9 @@ export default function WhatsNewButton() {
   const glass = useGlassPanels()
   useClaimUpdateNotice(true)
   const updateReady = useUpdateReady()
+  // A self-hosted server's newer release, for its admins (always null in Cloud): its strip leads the panel, and it
+  // lights the button's dot, red for a security release.
+  const release = useReleaseNotice()
   const { data, error, reload, markSeen } = useWhatsNew()
   const [open, setOpen] = useState(false)
   // The lead card's picture was requested only once the panel had opened, and arrived 330 ms after it (measured
@@ -311,6 +317,7 @@ export default function WhatsNewButton() {
             width: fixedPos.width,
           }}
         >
+          {release && <ReleaseStrip notice={release} />}
           {updateReady && (
             <div className="flex items-center justify-between gap-3 border-b border-border bg-neutral-900 px-4 py-2.5">
               <span className="flex items-center gap-2">
@@ -346,7 +353,7 @@ export default function WhatsNewButton() {
 
           <div className="border-t border-border px-4 py-2.5">
             <a
-              href={shown?.changelog_url ?? 'https://docs.ciphera.net/changelog/pulse'}
+              href={shown?.changelog_url ?? CHANGELOG_FALLBACK_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="group inline-flex items-center gap-1 text-xs text-neutral-400 hover:text-white"
@@ -375,10 +382,10 @@ export default function WhatsNewButton() {
       >
         <span className="relative inline-flex">
           <Sparkle className="h-[18px] w-[18px]" />
-          {(updateReady || unreadNow) && (
+          {(updateReady || unreadNow || release) && (
             <span
               data-testid="whats-new-dot"
-              className="whats-new-halo absolute inline-flex h-2 w-2 rounded-full bg-brand-orange"
+              className={`whats-new-halo absolute inline-flex h-2 w-2 rounded-full ${release?.security ? 'bg-red-500' : 'bg-brand-orange'}`}
               style={{ top: -2, right: -3 }}
             />
           )}

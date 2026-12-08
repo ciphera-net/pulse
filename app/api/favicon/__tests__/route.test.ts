@@ -325,3 +325,46 @@ describe('GET /api/favicon', () => {
     }
   })
 })
+
+// * The Community Edition (community/lib/favicon-edition.ts): an icon service is optional there. Without one every
+// * site is its monogram (a quiet 404, no error, no request out) and an email gets the glyph from the server's own
+// * copies; with one, it is asked as in Cloud.
+describe('GET /api/favicon in the Community Edition', () => {
+  let fetchSpy: ReturnType<typeof vi.fn>
+  let errorSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    fetchSpy = vi.fn().mockResolvedValue(pngResponse())
+    vi.stubGlobal('fetch', fetchSpy)
+    errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.doMock('@/lib/favicon-edition', () => import('../../../../community/lib/favicon-edition'))
+  })
+
+  afterEach(() => {
+    vi.doUnmock('@/lib/favicon-edition')
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    if (REAL_ENV === undefined) delete process.env.FAVICON_UPSTREAM_URL
+    else process.env.FAVICON_UPSTREAM_URL = REAL_ENV
+  })
+
+  it('without an icon service: a quiet 404 for the dashboard and the glyph for an email, asking no one', async () => {
+    const GET = await loadRoute(undefined)
+    const dash = await GET(req('?domain=github.com&sz=32'))
+    expect(dash.status).toBe(404)
+    const mail = await GET(req('?domain=github.com&sz=32&fallback=email'))
+    expect(mail.status).toBe(302)
+    expect(mail.headers.get('location')).toBe('/assets/email/summary-source-32x32.png')
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(errorSpy).not.toHaveBeenCalled()
+    const bad = await GET(req('?domain=not a domain&sz=999'))
+    expect(bad.status).toBe(400)
+  })
+
+  it("asks an operator's own icon service when one is set", async () => {
+    const GET = await loadRoute('http://sigil.local/icon')
+    const res = await GET(req('?domain=github.com&sz=32'))
+    expect(res.status).toBe(200)
+    expect(fetchSpy.mock.calls[0][0]).toBe('http://sigil.local/icon?domain=github.com&sz=32')
+  })
+})

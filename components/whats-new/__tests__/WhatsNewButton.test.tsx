@@ -6,10 +6,13 @@
 //  2. Opening records the posts as seen once, and the open panel keeps showing what was unread while it is read.
 //  3. "Could not load" never reads as "nothing new".
 //  4. The newest post leads as the card, with its screenshot; the rest are rows.
+//  5. A self-hosted server's newer release (the Community Edition's notice) leads the panel and lights the dot, red
+//     for a security release; Cloud has no notice, so nothing of it shows there.
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { WhatsNewPost, WhatsNewResponse } from '@/lib/api/whatsNew'
+import type { ReleaseNotice } from '../ReleaseStrip'
 
 vi.mock('framer-motion', () => {
   // The panel's own props pass through (role, aria-label, style); the animation props do not reach the DOM.
@@ -32,6 +35,12 @@ const hook = {
   markSeen: vi.fn(async () => {}),
 }
 vi.mock('@/lib/hooks/useWhatsNew', () => ({ useWhatsNew: () => hook }))
+// The edition's notice: null as in Cloud, unless a test sets the server's release.
+const release = { notice: null as ReleaseNotice | null }
+vi.mock('@/components/whats-new/release-notice', () => ({
+  useReleaseNotice: () => release.notice,
+  CHANGELOG_FALLBACK_URL: 'https://docs.ciphera.net/changelog/pulse',
+}))
 
 import WhatsNewButton, { arrange, shortPostDate } from '../WhatsNewButton'
 import { markUpdateReady, resetUpdateNoticeForTests, useUpdateNoticeClaimed } from '@/lib/updateNotice'
@@ -74,6 +83,7 @@ beforeEach(() => {
   hook.error = undefined
   hook.reload = vi.fn()
   hook.markSeen = vi.fn(async () => {})
+  release.notice = null
   resetUpdateNoticeForTests()
 })
 afterEach(() => cleanup())
@@ -174,6 +184,71 @@ describe('WhatsNewButton', () => {
     expect(dialog.style.top).not.toBe('')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: "What's new" })).toBeNull()
+  })
+})
+
+describe('a self-hosted server\'s newer release', () => {
+  const notes = 'https://github.com/ciphera-net/pulse-ce/releases/tag/v1.1.0'
+  const open = () => {
+    fireEvent.click(screen.getByRole('button', { name: "What's new" }))
+    return screen.getByRole('dialog', { name: "What's new" })
+  }
+
+  it('shows nothing of it without a notice, as in Cloud', () => {
+    hook.data = answer([{ ...week, unread: false }])
+    render(<WhatsNewButton />)
+    expect(screen.queryByTestId('whats-new-dot')).toBeNull()
+    const dialog = open()
+    expect(screen.queryByTestId('release-strip')).toBeNull()
+    expect(dialog.textContent).not.toContain('Update your server')
+  })
+
+  it('leads the panel with the release and its notes, and lights the dot with nothing unread', () => {
+    hook.data = answer([{ ...week, unread: false }])
+    release.notice = { version: '1.1.0', security: false, releaseUrl: notes }
+    render(<WhatsNewButton />)
+    const dot = screen.getByTestId('whats-new-dot')
+    expect(dot.className).toContain('bg-brand-orange')
+    expect(dot.className).not.toContain('bg-red-500')
+    const dialog = open()
+    const strip = screen.getByTestId('release-strip')
+    expect(dialog.firstElementChild).toBe(strip)
+    expect(strip.textContent).toContain('Pulse 1.1.0 is out')
+    expect(strip.textContent).toContain('Update your server to get it.')
+    const link = screen.getByRole('link', { name: 'Release notes' })
+    expect(link.getAttribute('href')).toBe(notes)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('marks a security release in red, on the dot and in the words', () => {
+    hook.data = answer([{ ...week, unread: false }])
+    release.notice = { version: '1.1.1', security: true, releaseUrl: notes }
+    render(<WhatsNewButton />)
+    expect(screen.getByTestId('whats-new-dot').className).toContain('bg-red-500')
+    open()
+    const title = screen.getByText('Pulse 1.1.1 fixes a security issue')
+    expect(title.className).toContain('text-red-400')
+    expect(screen.getByText('Update your server soon.')).toBeTruthy()
+    expect(screen.getByTestId('release-strip').querySelector('.bg-red-500')).toBeTruthy()
+  })
+
+  it('offers no notes link when the check-in named none', () => {
+    release.notice = { version: '1.1.0', security: false, releaseUrl: null }
+    render(<WhatsNewButton />)
+    open()
+    expect(screen.getByText('Pulse 1.1.0 is out')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Release notes' })).toBeNull()
+  })
+
+  it('keeps Refresh for a new dashboard, under the release', () => {
+    release.notice = { version: '1.1.0', security: false, releaseUrl: notes }
+    render(<WhatsNewButton />)
+    act(() => markUpdateReady())
+    fireEvent.click(screen.getByRole('button', { name: 'Update ready' }))
+    const dialog = screen.getByRole('dialog', { name: "What's new" })
+    expect(dialog.firstElementChild).toBe(screen.getByTestId('release-strip'))
+    expect(screen.getByText('A new version of Pulse is ready')).toBeTruthy()
   })
 })
 

@@ -1,4 +1,5 @@
 import { renderSnippet, type Integration } from '@/lib/integrations'
+import { EVENTS_ORIGIN, PLATFORM_SNIPPETS, SCRIPT_ORIGIN, TAG_NAMES_EVENTS_ORIGIN } from '@/lib/tracker-hosts'
 
 /**
  * The tracking script a site pastes: ONE builder for every surface that shows it (onboarding's install panel and the
@@ -21,8 +22,8 @@ import { renderSnippet, type Integration } from '@/lib/integrations'
 
 // * Every copied script names the rolling files, so a site gets each new version without replacing its tag. The option
 // * to lock a site to one version (Subresource Integrity) was removed on 07-11-2026; tags pasted with it keep loading
-// * the js.ciphera.net/v<version>/ copies, which stay on the CDN.
-const ROLLING_BASE = 'https://js.ciphera.net'
+// * the js.ciphera.net/v<version>/ copies, which stay on the CDN. The hosts are the edition's (lib/tracker-hosts.ts):
+// * Cloud's CDN and API, or a self-hosted server's own origin.
 
 /** The core script's three features, each a switch in the site's settings. */
 export const FEATURE_KEYS = ['scroll', 'outbound', 'downloads'] as const
@@ -83,14 +84,15 @@ const SITE_KEY = /^[0-9a-f]{16}$/
 export function trackingScript(domain: string, platform: Integration | undefined, siteKey?: string | null): string {
   const safeDomain = domain.replace(/[^a-zA-Z0-9.-]/g, '')
   const key = siteKey && SITE_KEY.test(siteKey) ? siteKey : null
-  if (platform?.snippet?.code) {
+  if (PLATFORM_SNIPPETS && platform?.snippet?.code) {
     // * No flags and no companion line: the registry's snippets still accept both for older callers. The registry
     // * writes the key in the snippet's own syntax (an attribute, or an object's entry), straight after the domain.
     return renderSnippet(platform.snippet, safeDomain, [], null, key)
   }
   const keyAttr = key ? ` data-site-key="${key}"` : ''
-  return `<script defer data-domain="${safeDomain}"${keyAttr} src="${ROLLING_BASE}/script.js"></script>`
+  const apiAttr = TAG_NAMES_EVENTS_ORIGIN ? ` data-api="${EVENTS_ORIGIN}"` : ''
+  return `<script defer data-domain="${safeDomain}"${keyAttr}${apiAttr} src="${SCRIPT_ORIGIN}/script.js"></script>`
 }
 
 /** The two directives a site with a Content Security Policy adds. */
-export const CSP_DIRECTIVES = 'script-src https://js.ciphera.net; connect-src https://pulse-api.ciphera.net'
+export const CSP_DIRECTIVES = `script-src ${SCRIPT_ORIGIN}; connect-src ${EVENTS_ORIGIN}`

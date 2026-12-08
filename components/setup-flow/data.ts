@@ -4,6 +4,7 @@
 // (Pulse/docs/data/02-12-2026-onboarding-flow-lab/lab/data.ts); here they come from the site itself.
 import { integrationDocsUrl, type Integration } from '@/lib/integrations'
 import { CSP_DIRECTIVES, trackingScript } from '@/lib/tracking-script'
+import { cdnUrl } from '@/lib/cdn'
 
 /** The site the flow is about: the parts of it the screens and the prompt name. */
 export interface FlowSite {
@@ -66,7 +67,7 @@ export function assistantPrompt(site: FlowSite, platform: Integration | null): s
  *
  * 🔴 Each link is opened once, signed in, before the screen leaves beta (the flow plan, section 7.1).
  */
-const MARKS = 'https://cdn.ciphera.net/pulse/connect'
+const MARKS = cdnUrl('/connect')
 export interface Assistant {
   id: 'claude' | 'chatgpt' | 'cursor'
   name: string
