@@ -4,9 +4,10 @@
 // it), and its parts as cards 16 px apart with 16 px inside, each as tall as what it holds. From the lab's round 7
 // (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v7/IncidentView.tsx).
 //
-// What it draws is what Pulse keeps of an incident today: its times, its cause in one plain sentence (R17: words first,
-// never the raw answer), the minutes around it, and the checks made during it. The picture of what the checker got, its
-// raw answer and the request's steps (R23, R24: the timeline) come with phase 2, when the checker keeps them.
+// What it draws is what Pulse keeps of an incident: its times, its cause in one plain sentence (R17: words first,
+// never the raw answer), the minutes around it, what the checker saw on the check that opened it (phase 2: the
+// request's steps as round 9's timeline, the raw answer behind "Show the raw answer"; Seen.tsx), and the checks made
+// during it. The picture of the page the checker got comes later in phase 2.
 import { type CSSProperties, type ReactNode } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { fmtDurationSeconds, fmtMs, humanizeCause } from '@/components/uptime/uptimeMetrics'
@@ -14,7 +15,8 @@ import { formatSiteDay, formatSiteTime } from '@/lib/utils/siteTime'
 import { cn } from '@/lib/utils'
 import { Dot, ListCard, Message, type LRow } from './ListCard'
 import { episodeSeconds, type Episode } from './model'
-import { useChecksBetween } from './reads'
+import { useCheckSeen, useChecksBetween } from './reads'
+import { SeenDetails } from './Seen'
 import { INK } from './status'
 import { TILES_CSS } from './StatusTiles'
 
@@ -117,6 +119,14 @@ function MinuteStrip({ e, zone, now }: { e: Episode; zone: string; now: number }
 /** What happened, in one plain sentence (R17: the card leads with words, never the raw answer). Pure. */
 export function plainOf(e: Episode, kind: string, timeoutSeconds: number): string {
   const who = kind === 'api' ? 'The endpoint' : "Your site's server"
+  // A word on a page and an API check first: the text they quote is the site's own and may hold any word matched below.
+  const word = (e.error ?? '').match(/^word not found: "([\s\S]*)"$/)
+  if (word) return `The page answered but did not say "${word[1]}", so Pulse counted the check as down.`
+  const answer = (e.error ?? '').match(/^answer missing: "([\s\S]*)"$/)
+  if (answer) {
+    const text = answer[1].includes('"') ? answer[1] : `"${answer[1]}"`
+    return `The endpoint answered but its answer did not contain ${text}, so Pulse counted the check as down.`
+  }
   const err = (e.error ?? '').toLowerCase()
   if (e.kind === 'inconclusive') return "Something answered in place of your site, so Pulse couldn't see the page. Checks like this count neither for nor against your uptime."
   if (err.includes('deadline') || err.includes('timeout') || err.includes('timed out')) return `${who} sent no answer for ${timeoutSeconds} seconds, so Pulse stopped waiting.`
@@ -125,14 +135,40 @@ export function plainOf(e: Episode, kind: string, timeoutSeconds: number): strin
   return `${who} did not answer as it should, so Pulse counted the check as down.`
 }
 
-/** What the checker saw when the incident began: one plain sentence. */
-function SeenBlock({ e, kind, timeoutSeconds }: { e: Episode; kind: string; timeoutSeconds: number }) {
+/**
+ * The checks the popup reads: from a minute before the incident to AFTER_MIN minutes after it. An ongoing incident's
+ * window ends at the minute the popup opened, so its key holds while it stays open. One window for both blocks that
+ * read it, so they share one request.
+ */
+function windowOf(e: Episode, now: number): { from: string; to: string } {
+  return {
+    from: new Date(e.start.getTime() - MIN).toISOString(),
+    to: new Date(Math.floor(((e.end?.getTime() ?? now) + AFTER_MIN * MIN) / MIN) * MIN).toISOString(),
+  }
+}
+
+/**
+ * What the checker saw when the incident began: one plain sentence, then what it kept of the check that opened the
+ * incident (the check whose time is the incident's start, pulse-backend recordCheck): the steps, and the raw answer
+ * behind its toggle. An incident from before the checker kept them, or one opened by the nightly repair, has the
+ * sentence alone.
+ */
+function SeenBlock({ siteId, of, now }: { siteId: string; of: IncidentOf; now: number }) {
+  const e = of.episode
+  const { from, to } = windowOf(e, now)
+  const { data } = useChecksBetween(siteId, of.monitorId, from, to)
+  const start = e.start.getTime()
+  const opening = data?.checks.find((c) => Date.parse(c.checked_at) === start)
+    ?? data?.checks.find((c) => Date.parse(c.checked_at) >= start && (c.effective_status ?? c.status) !== 'up')
+    ?? null
+  const { data: seen } = useCheckSeen(siteId, of.monitorId, opening?.id ?? null)
   return (
     <section className={CARD} data-uptime-block="seen">
       <div className="mb-3 flex items-center justify-between gap-2">
         <span className={CARD_HEAD}>What the checker saw</span>
       </div>
-      <p className="text-sm text-neutral-300" data-seen-plain="">{plainOf(e, kind, timeoutSeconds)}</p>
+      <p className="text-sm text-neutral-300" data-seen-plain="">{plainOf(e, of.checkKind, of.timeoutSeconds)}</p>
+      {seen && <SeenDetails seen={seen} error={e.error} timeoutSeconds={of.timeoutSeconds} />}
     </section>
   )
 }
@@ -140,9 +176,7 @@ function SeenBlock({ e, kind, timeoutSeconds }: { e: Episode; kind: string; time
 /** Every check made during the incident and the two minutes after it, oldest first; a failed check's code in coral. */
 function ChecksDuring({ siteId, of, zone, now }: { siteId: string; of: IncidentOf; zone: string; now: number }) {
   const e = of.episode
-  const from = new Date(e.start.getTime() - MIN).toISOString()
-  // An ongoing incident's window ends at the minute the popup opened, so its key holds while it stays open.
-  const to = new Date(Math.floor(((e.end?.getTime() ?? now) + AFTER_MIN * MIN) / MIN) * MIN).toISOString()
+  const { from, to } = windowOf(e, now)
   const { data, error } = useChecksBetween(siteId, of.monitorId, from, to)
   const rows: LRow[] = (data?.checks ?? []).map((c) => {
     const result = c.effective_status ?? c.status
@@ -182,7 +216,7 @@ export function IncidentDialog({ siteId, of, zone, now, icon, onClose }: { siteI
           </div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5" data-incident-body="">
             <MinuteStrip e={of.episode} zone={zone} now={now} />
-            <SeenBlock e={of.episode} kind={of.checkKind} timeoutSeconds={of.timeoutSeconds} />
+            <SeenBlock siteId={siteId} of={of} now={now} />
             <ChecksDuring siteId={siteId} of={of} zone={zone} now={now} />
           </div>
         </DialogContent>

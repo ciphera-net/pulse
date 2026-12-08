@@ -1,4 +1,4 @@
-import apiRequest, { type SendOptions } from './client'
+import apiRequest, { ApiError, type SendOptions } from './client'
 import { rangeQuery } from './rangeQuery'
 import { sitePath, type SiteRef } from '@/lib/scope/site-ref'
 
@@ -223,6 +223,46 @@ export async function getMonitorChecksBetween(site: SiteRef, monitorId: string, 
     .filter((c) => { const at = Date.parse(c.checked_at); return at >= lo && at <= hi })
     .sort((a, b) => Date.parse(a.checked_at) - Date.parse(b.checked_at))
   return { checks, more: res?.more === true }
+}
+
+// ─── What the checker saw (beta uptime-module, phase 2; pulse-backend internal/uptime/seen.go) ─────────────────────
+
+/** A step of a check's request, in the order they run: the DNS lookup, connecting, the TLS handshake, the wait for the
+ * first byte, the download. */
+export type UptimeStepName = 'dns' | 'connect' | 'tls' | 'wait' | 'download'
+
+/** One step: how long it took, or, where the request failed, how long it ran until it did. */
+export interface UptimeCheckStep {
+  step: UptimeStepName
+  ms: number
+  failed?: boolean
+}
+
+/**
+ * What the checker saw on the check that opened an incident: the request's steps as far as they went and, when an
+ * answer came back, its status line, its headers (names in lower case) and the first 2 KB of its body.
+ */
+export interface UptimeCheckSeen {
+  check_id: string
+  steps: UptimeCheckStep[]
+  status_line: string | null
+  headers: [string, string][] | null
+  body: string | null
+  body_cut: boolean
+}
+
+/**
+ * What the checker saw on one check, or null when nothing was kept for it (a check that opened no incident, or one
+ * made before the checker kept them). A member read behind the beta with no public route, so it takes a plain site id
+ * and the page never asks it under a public scope.
+ */
+export async function getUptimeCheckSeen(siteId: string, monitorId: string, checkId: string): Promise<UptimeCheckSeen | null> {
+  try {
+    return await apiRequest<UptimeCheckSeen>(`/sites/${siteId}/uptime/monitors/${monitorId}/checks/${checkId}/seen`)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
 }
 
 // ─── The Uptime module's writes (beta uptime-module; pulse-backend internal/api/uptime_checks.go) ──────────────────
