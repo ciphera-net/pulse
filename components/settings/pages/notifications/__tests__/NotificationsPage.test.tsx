@@ -242,7 +242,7 @@ describe('NotificationsPage: Pulse emails', () => {
       "Performance scores that drop or recover, pages losing visits, a named event's first conversion, finished imports and growth reports.",
       'A change to your role in the team.',
       'Announcements and scheduled maintenance from Ciphera.',
-      'Help with setting up a site, the first visits arriving, and a note if your team goes quiet.',
+      'Reminders while a site has no visits, the note when the first visit arrives, and a note if your team goes quiet.',
     ]) {
       expect(screen.getByText(line)).toBeInTheDocument()
     }

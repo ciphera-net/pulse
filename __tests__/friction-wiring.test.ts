@@ -116,13 +116,16 @@ describe('the install prompt points at the real snippet, from one place', () => 
     })
   }
 
-  it('the banner sends you to your own site\'s settings', () => {
+  it('the banner sends you to your own site\'s settings, or with the setup flow\'s beta to the site\'s setup', () => {
     const src = stripComments(read('components/dashboard/InstallBanner.tsx'))
-    expect(src).toMatch(/href="\/settings\/site\/general"/)
+    expect(src).toMatch(/'\/settings\/site\/general'/)
     expect(src, 'the marketing page shows data-domain="your-site.com"').not.toMatch(/\/installation/)
     // 🔴 And it must say WHICH site, or the settings page opens on whichever
     // one happened to be remembered last.
     expect(src).toMatch(/pulse_active_site/)
+    // With the beta, "Set up" opens the site's dashboard, which is the setup until the first visit (R156): a site is
+    // in the address, so nothing is remembered first. InstallBanner.test.tsx renders both.
+    expect(src).toMatch(/addScriptHref\(siteId\)/)
   })
 
   it('the one settings link an empty block may show says which site too', () => {

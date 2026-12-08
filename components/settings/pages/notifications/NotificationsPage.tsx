@@ -51,7 +51,7 @@ const CAPTIONS: Record<string, string> = {
   // Sent to the member whose role changed, and to nobody else (pulse-backend announceRoleChange).
   team: 'A change to your role in the team.',
   system: 'Announcements and scheduled maintenance from Ciphera.',
-  lifecycle: 'Help with setting up a site, the first visits arriving, and a note if your team goes quiet.',
+  lifecycle: 'Reminders while a site has no visits, the note when the first visit arrives, and a note if your team goes quiet.',
   summary: "Every Monday: last week's visitors, top pages and top sources for each site that had visits.",
   summary_monthly: "On the 1st of each month: last month's visitors, top pages and top sources for each site that had visits.",
   summary_yearly: "On 1 January: last year's visitors, top pages and top sources for each site that had visits.",

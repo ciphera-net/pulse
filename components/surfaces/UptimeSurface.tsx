@@ -344,11 +344,11 @@ function UptimePage({ scope }: { scope: SiteScope }) {
             <p className="mt-1 text-sm text-neutral-400">Availability, response time and incident history</p>
           </div>
           <ErrorCard
-            title="Couldn’t load uptime"
+            title="Couldn't load uptime"
             description={
               publicView
                 ? 'The site request failed.'
-                : 'The site request failed. Your monitoring is unaffected — this is a loading problem, not a data problem.'
+                : 'The site request failed. Your monitoring is unaffected.'
             }
             onRetry={() => {
               void mutateSite()
@@ -400,8 +400,8 @@ function UptimePage({ scope }: { scope: SiteScope }) {
           heading="Uptime monitoring is off"
           body={
             <>
-              Check <span className="font-mono text-neutral-300">https://{site.domain}</span> every 5 minutes —
-              availability, response time and incident history, with alerts by email.
+              Check <span className="font-mono text-neutral-300">https://{site.domain}</span> every 5 minutes for
+              availability and response time, with an incident history and alerts by email.
             </>
           }
           canAct={canEdit}
@@ -474,7 +474,7 @@ function UptimePage({ scope }: { scope: SiteScope }) {
           description={
             publicView
               ? 'The uptime request failed.'
-              : 'The uptime request failed. Your monitoring is unaffected — this is a loading problem.'
+              : 'The uptime request failed. Your monitoring is unaffected.'
           }
           onRetry={() => { void mutateUptime() }}
         />

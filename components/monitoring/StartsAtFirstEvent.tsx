@@ -2,7 +2,9 @@
 
 import type { ReactNode } from 'react'
 import { useCan } from '@/lib/auth/permissions'
+import { useFeature } from '@/lib/features'
 import { PageEmptyState } from '@/components/ui/PageEmptyState'
+import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
 
 /**
  * Where the tracking script is installed. The settings page reads which site from `pulse_active_site`, as the install
@@ -15,12 +17,14 @@ const SITE_SETTINGS = '/settings/site/general'
  * The one way the beta's "turns on by itself" states bring a site's first event closer: installing the script. Only
  * people who can edit the site get it, as on the install banner. The Uptime and Performance pages and their dashboard
  * widgets (option A, picked 03-12-2026) all take it from here, so the label, the page and the site it opens on are one.
+ * With the setup flow's beta it opens the site's dashboard, which is the setup until the first visit (R156).
  */
-export function useInstallScriptAction(siteId: string): { label: string; href: string; onClick: () => void } | undefined {
+export function useInstallScriptAction(siteId: string): { label: string; href: string; onClick?: () => void } | undefined {
   const canEdit = useCan('sites.edit')
-  return canEdit
-    ? { label: 'Install the script', href: SITE_SETTINGS, onClick: () => sessionStorage.setItem('pulse_active_site', siteId) }
-    : undefined
+  const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
+  if (!canEdit) return undefined
+  if (setupFlow) return { label: 'Install the script', href: addScriptHref(siteId) }
+  return { label: 'Install the script', href: SITE_SETTINGS, onClick: () => sessionStorage.setItem('pulse_active_site', siteId) }
 }
 
 /**

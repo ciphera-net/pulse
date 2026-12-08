@@ -104,10 +104,10 @@ function CDNPage() {
           <p className="mt-1 text-sm text-neutral-400">Bunny bandwidth, requests, cache performance and errors</p>
         </div>
         <ErrorCard
-          title="Couldn’t check the Bunny connection"
+          title="Couldn't check the Bunny connection"
           description={
             mayWrite
-              ? 'The connection status request failed. Your data is intact — this is a loading problem, not a data problem.'
+              ? 'The connection status request failed. Your data is intact.'
               : 'The connection status request failed.'
           }
           onRetry={() => {

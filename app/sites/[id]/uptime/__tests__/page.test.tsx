@@ -320,7 +320,7 @@ describe('Uptime page — a public scope writes nothing', () => {
     mockChecks.mockReturnValue(swr(undefined))
     mockResponseTimes.mockReturnValue(swr(undefined))
     const siteFailed = renderUnder(publicScope())
-    expect(siteFailed.container.textContent).toContain('Couldn’t load uptime')
+    expect(siteFailed.container.textContent).toContain("Couldn't load uptime")
     expect(siteFailed.container.textContent).not.toContain('Your monitoring')
   })
 

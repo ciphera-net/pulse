@@ -297,7 +297,7 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
             title="Couldn't load this funnel"
             description={
               member
-                ? 'The funnel request failed. Your data is safe — this is a loading problem.'
+                ? 'The funnel request failed. Your data is safe.'
                 : 'The funnel request failed. This is usually temporary.'
             }
             onRetry={() => { void retryFunnel() }}

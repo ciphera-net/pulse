@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, act, fireEvent } from '@testing-library/react'
 import { SiteCard, siteCardState, sevenDayFigures } from '@/components/sites/SiteCard'
 import { deletionWords } from '@/components/sites/DeletedSitesList'
 import { oneSiteTarget } from '@/components/sites/oneSite'
 import type { Site, SiteOverview } from '@/lib/api/sites'
-import { DOCS_ORIGIN } from '@/lib/docs'
+import { DOCS_ORIGIN, docsUrl } from '@/lib/docs'
 
 // The Your Sites card (24-11-2026, R125 to R127). The capture layer is not under test: no picture, so the card
 // draws its plate deterministically. The ids it asks for are kept: a team switch must not ask for another team's.
@@ -20,6 +20,9 @@ let activeTeam: string | null = null
 vi.mock('@/lib/hooks/useActiveTeam', () => ({ useActiveTeam: () => activeTeam }))
 let canEdit = true
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => canEdit }))
+// The team's betas as /me lists them: the setup flow's, or none (null while /me has not answered).
+let setupFlow: boolean | null = false
+vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'setup-flow' ? setupFlow : false) }))
 
 const site: Site = {
   id: 'site-1',
@@ -48,8 +51,10 @@ function overview(o: Partial<SiteOverview> = {}): SiteOverview {
 
 beforeEach(() => {
   canEdit = true
+  setupFlow = false
   previewAsks.length = 0
   activeTeam = null
+  sessionStorage.clear()
 })
 
 describe('SiteCard', () => {
@@ -105,8 +110,36 @@ describe('SiteCard', () => {
     expect(screen.getByText('Waiting for the first event')).toBeTruthy()
     expect(screen.getByText('Add the tracking script to the site and its visitors show here.')).toBeTruthy()
     expect(screen.getByText('Set it up').getAttribute('href')).toBe('/settings/site/general')
-    expect(screen.getByText('Read the docs').getAttribute('href')).toBe(DOCS_ORIGIN)
     expect(screen.queryByText('visitors, last 7 days')).toBeNull()
+  })
+
+  it('"Read the docs" opens the install guide, as the dashboard banner\'s does (one label, one place)', () => {
+    render(<SiteCard site={site} overview={overview({ install_status: 'never_installed' })} overviewError={false} />)
+    const docs = screen.getByText('Read the docs')
+    expect(docs.getAttribute('href')).toBe(docsUrl('script-installation'))
+    expect(docs.getAttribute('href')).not.toBe(DOCS_ORIGIN)
+    expect(docs.getAttribute('target')).toBe('_blank')
+  })
+
+  it('with the setup flow\'s beta, "Set it up" opens the site\'s dashboard, which is the setup (R156)', () => {
+    setupFlow = true
+    render(<SiteCard site={site} overview={overview({ install_status: 'never_installed' })} overviewError={false} />)
+    const setUp = screen.getByText('Set it up')
+    expect(setUp.getAttribute('href')).toBe('/sites/site-1')
+    // A site is in the address, so nothing needs remembering first.
+    fireEvent.click(setUp)
+    expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
+    // The gear still opens the site's settings: it is not an "add the script" pointer.
+    expect(screen.getByTitle('Site settings').getAttribute('href')).toBe('/settings/site/general')
+  })
+
+  it('keeps today\'s target while the beta is off or not known yet', () => {
+    for (const answer of [false, null]) {
+      setupFlow = answer
+      const { unmount } = render(<SiteCard site={site} overview={overview({ install_status: 'never_installed' })} overviewError={false} />)
+      expect(screen.getByText('Set it up').getAttribute('href')).toBe('/settings/site/general')
+      unmount()
+    }
   })
 
   it('without the right to edit the site there is no gear and no Set it up', () => {
