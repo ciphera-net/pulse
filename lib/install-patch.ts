@@ -4,8 +4,8 @@ import { EVENTS_ORIGIN, SCRIPT_ORIGIN, TAG_NAMES_EVENTS_ORIGIN } from '@/lib/tra
 
 /**
  * The one file a code project adds to load Pulse, and the two other ways to take it: a patch to download and a
- * command to paste into a terminal, the same bytes in all three (step 8 of the onboarding overhaul, PUL-103: rulings
- * R199 to R201 and R233 to R235; design Pulse/docs/plans/08-12-2026-patch-download-design.md, sections 3 and 5). ONE
+ * command to paste into a terminal, the same bytes in all three (step 8 of the onboarding overhaul, PUL-103: R199 to
+ * R201 and R233 to R235; design Pulse/docs/plans/08-12-2026-patch-download-design.md, sections 3 and 5). ONE
  * builder for every surface that shows it (the setup's "I add it myself" and Settings' Tracking script), as
  * trackingScript is one builder for the tag.
  *

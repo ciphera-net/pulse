@@ -1,6 +1,6 @@
 'use client'
 
-// Step 8's file in a code project (PUL-103, rulings R199 to R201 and R233 to R235): the file that adds the script,
+// Step 8's file in a code project (PUL-103; R199 to R201 and R233 to R235): the file that adds the script,
 // shown as text in the app's code block, with "Download as a patch" and "Copy the terminal command" in the block's
 // own foot (O3), the same bytes in all three. The setup's "I add it myself" and Settings' Tracking script draw it from
 // these parts, each in its own look; the file, the patch and the command come from lib/install-patch.ts.
@@ -13,16 +13,16 @@ import { wordsText, type InstallPatch, type PatchQuestion, type PatchTemplate, t
 
 export const INSTALL_FILE_WORDS = {
   step: 'Add this file to your project.',
-  /** R200, ruled. */
+  /** R200. */
   download: 'Download as a patch',
-  /** R200, ruled. */
+  /** R200. */
   command: 'Copy the terminal command',
   copied: 'Copied',
   commandCopied: 'Command copied to clipboard',
   // The setup's own sentence for a copy the browser refused ("Couldn't copy the prompt. Try again.").
   commandFailed: "Couldn't copy the command. Try again.",
   apply: "Apply the patch or paste the command in your site's folder.",
-  /** R201, ruled: today's steps for the same platform, one click away. */
+  /** R201: today's steps for the same platform, one click away. */
   layout: 'Add the tag to your layout yourself',
 } as const
 

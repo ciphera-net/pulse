@@ -155,7 +155,7 @@ function PlatformRow({ site, flow, onChange }: { site: FlowSite; flow: SetupFlow
  */
 export function SelfRoute({ site, flow, onCopy }: { site: FlowSite; flow: SetupFlow; onCopy?: () => void }) {
   const [picking, setPicking] = useState(false)
-  // The answer to each platform's question, by platform, so another platform starts from its own ruled answer.
+  // The answer to each platform's question, by platform, so another platform starts from its own first answer.
   const [answers, setAnswers] = useState<Record<string, string>>({})
   // The platform whose layout steps the person opened ("Add the tag to your layout yourself").
   const [layoutFor, setLayoutFor] = useState<string | null>(null)

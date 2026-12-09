@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { getIntegration, integrations } from '@/lib/integrations'
 import { installPatch, PATCH_PLATFORMS } from '@/lib/install-patch'
 
-// Step 8 on the setup's "I add it myself" (rulings R199 to R201, R233 to R235; the look round's O3 and its words):
+// Step 8 on the setup's "I add it myself" (R199 to R201, R233 to R235; the look round's O3 and its words):
 // a code framework gets the file in the code block with "Download as a patch" and "Copy the terminal command" in its
 // foot, the floor above, its question where it has one, and its layout steps one click away; Docusaurus keeps its
 // plugin first; every other platform keeps its steps with nothing about a patch. Nothing here reaches a server: the

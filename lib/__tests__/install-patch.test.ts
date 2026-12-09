@@ -88,7 +88,7 @@ describe('the templates (R201)', () => {
       expect(installPatch(id, DOMAIN, KEY)).toBeNull()
     },
   )
-  it('asks the three questions as ruled, the ruled answer chosen first (R201, R235)', () => {
+  it('asks the three questions of R201 and R235, each with its first answer chosen', () => {
     const asked = (id: string) => {
       const q = patchTemplate(id)!.question!
       return { words: wordsText(q.words), choices: q.choices.map((c) => c.label), initial: q.choices.find((c) => c.value === q.initial)!.label }
