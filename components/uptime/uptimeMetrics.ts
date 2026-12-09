@@ -259,6 +259,14 @@ export function humanizeCause(
     const answer = m.match(/^answer missing: "([\s\S]*)"$/)
     if (answer) return answer[1].includes('"') ? `The answer didn't contain ${answer[1]}` : `The answer didn't contain "${answer[1]}"`
     if (m === 'check settings unreadable') return "Pulse couldn't read this check's settings"
+    // A DNS check (pulse-backend internal/uptime/netchecks.go): the record's answers may hold any text.
+    const mismatch = m.match(/^record mismatch: ([A-Z]+) answered ([\s\S]*) \(expected [\s\S]*\)$/)
+    if (mismatch) return `The ${mismatch[1]} record points to ${mismatch[2]}`
+    const missing = m.match(/^record missing: no ([A-Z]+) record$/)
+    if (missing) return `No ${missing[1]} record found`
+    // A heartbeat (pulse-backend internal/uptime/netchecks.go, heartbeatOutcome): its job did not call in time.
+    if (m.startsWith('no ping: ')) return 'No call came in time'
+    if (m.startsWith('request refused:') && m.includes('does not point to a public address')) return 'Not a public address'
     if (m.includes('context deadline exceeded') || m.includes('Client.Timeout')) {
       return timeoutSeconds ? `Timed out after ${timeoutSeconds} s` : 'Timed out'
     }

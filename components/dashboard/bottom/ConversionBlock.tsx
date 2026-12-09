@@ -6,8 +6,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, CaretRight, Funnel as FunnelIcon, Path, SignIn, Target } from '@phosphor-icons/react'
 import { buttonVariants } from '@ciphera-net/facet'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
-import { EMPTY_FRESH_TITLE, useNeverVisitedBlock } from '@/components/dashboard/CardEmptyState'
-import { EmptyState } from '@/components/ui/EmptyState'
+import { BlockEmpty, EMPTY_FRESH_TITLE, useNeverVisitedBlock } from '@/components/dashboard/CardEmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SkeletonLine } from '@/components/skeleton/primitives'
 import { MetricUnitLabel } from '@/components/dashboard/MetricRowStat'
@@ -469,11 +468,11 @@ export default function ConversionBlock({ siteId, dateRange, period, prevRange, 
             <ErrorCard title={failed.title} description="The rest of the dashboard is unaffected." onRetry={failed.retry} />
           </div>
         ) : empty ? (
-          // One empty state across Pulse (ruling R57, 16-11-2026): the shared EmptyState, as CardEmptyState draws it in
-          // every other block. This block's states are its own (a funnel nobody entered, a filter Journeys cannot
-          // follow), so it draws EmptyState itself rather than CardEmptyState.
+          // One empty state across Pulse (ruling R57, 16-11-2026): the shared EmptyState, in the look every other block
+          // takes (BlockEmpty, as CardEmptyState draws it). This block's states are its own (a funnel nobody entered, a
+          // filter Journeys cannot follow), so it draws BlockEmpty itself rather than CardEmptyState.
           <div className="h-full" data-testid="conversion-empty">
-            <EmptyState
+            <BlockEmpty
               icon={empty.icon}
               title={empty.title}
               description={empty.line}

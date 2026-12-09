@@ -48,15 +48,16 @@ export const TILES_CSS = `
 
 const dayName = (key: string) => new Date(`${key}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
 
-/** What the pointed day's label says after the day: its uptime, then what happened. */
+/** What the pointed day's label says after the day: its uptime, then what happened, then any planned work (round 8). */
 export function dayWords(d: CheckDay): string {
-  if (d.state === 'none') return 'No checks'
+  const planned = d.planned ? `planned work ${d.planned}` : null
+  if (d.state === 'none') return ['No checks', planned].filter(Boolean).join(' · ')
   const pct = d.availability != null ? fmtUptimePct(d.availability) : null
   const minutes = fmtDurationSeconds(d.downtimeMin * 60)
   const note = d.state === 'down' ? (d.outages === 1 ? `1 outage, ${minutes}` : d.outages > 1 ? `${d.outages} outages, ${minutes}` : `down ${minutes}`)
     : d.state === 'slow' ? `slow, ${d.maxMs != null ? fmtMs(d.maxMs) : 'over 5 s'} at worst`
       : d.state === 'unseen' ? "couldn't check" : null
-  return [pct, note].filter(Boolean).join(' · ')
+  return [pct, note, planned].filter(Boolean).join(' · ')
 }
 
 /**

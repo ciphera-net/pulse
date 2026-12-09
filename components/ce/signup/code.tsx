@@ -103,6 +103,9 @@ export function CodeBoxes({
                     ? 'border-neutral-600'
                     : 'border-border'
           const size = fill ? 'h-16 min-w-0 flex-1' : 'h-14 w-11 sm:w-12'
+          // When the browser fills the code in (a one-time code from Mail or Messages), Facet's base stylesheet paints the
+          // field's own look instead of the browser's: the fill named here, no ink, and no letters while filled, since the
+          // digit shown is the span below.
           return (
             <div key={i} className={`relative ${size} ${i === 3 ? 'ml-3' : ''}`}>
               <input
@@ -193,7 +196,7 @@ export function CodeBoxes({
                   if (to && refs.current.includes(to)) return
                   setActive(-1)
                 }}
-                className={`h-full w-full rounded-none border bg-white/[0.04] text-center text-transparent caret-transparent outline-none transition-[background-color,border-color,box-shadow] duration-150 selection:bg-transparent disabled:opacity-60 ${box}`}
+                className={`h-full w-full rounded-none border bg-white/[0.04] text-center text-transparent caret-transparent outline-none transition-[background-color,border-color,box-shadow] duration-150 selection:bg-transparent disabled:opacity-60 [--field-fill:rgb(var(--white)/0.04)] [--field-ink:transparent] autofill:text-[0px] ${box}`}
               />
               <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
                 {char ? (

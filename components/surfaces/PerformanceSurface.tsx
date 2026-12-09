@@ -34,6 +34,8 @@ import { canWrite, servesPage, useSiteRef, useSiteScope, type SiteScope } from '
 import { NotShared } from '@/components/public/states'
 import { useFeature } from '@/lib/features'
 import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
+import PerformanceEmpty from '@/components/performance/PerformanceEmpty'
+import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 import { MONITORING_DEFAULT_FLAG } from '@/lib/monitoringDefaultBeta'
 
@@ -144,6 +146,8 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
   // Before the site's first event, in a team with the beta, checks start by themselves: the off state says so.
   const startsAtFirstEvent = useStartsAtFirstEvent(site)
+  // The setup flow's beta: that state is drawn on the page's skeleton (look E1, components/ui/SkeletonNote).
+  const e1 = useSetupFlowBeta()
   // The same beta takes daily checks away (frequencyOptions).
   const weeklyOrMonthly = useFeature(MONITORING_DEFAULT_FLAG) === true
   // Check STAMPS are instants and follow the person's display preference; the
@@ -499,6 +503,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
             icon={<Gauge />}
             title="Performance checks turn on by themselves"
             line={`As soon as ${site.domain} sends its first event, Pulse checks its speed every week and emails you each report.`}
+            skeleton={e1 ? (note) => <PerformanceEmpty note={note} /> : undefined}
           />
         </div>
       )

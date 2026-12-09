@@ -7,10 +7,11 @@
 //
 // It offers what the checker runs today (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md): a page check (phase
 // 1), a word on a page and an API's answer (phase 2: the word or the text in a field beside the address, round 6's
-// "Must say" and "The answer must contain"), how often within the team's plan (owner ruling R33), from Geneva. The other
-// kinds of check appear with the phase that teaches the checker each one (phases 2 and 3), the other places with phase
-// 4, and the alerts to Slack, Discord and a webhook with phase 7; until then a check's alerts are the team's emails, as
-// for the site's first check.
+// "Must say" and "The answer must contain"), a port (Host and Port) and a DNS record (Domain, Record, Must point to), how often within the team's plan (owner ruling R33), from Geneva,
+// and a heartbeat (phase 3: "Expect a ping", "It may be late by", and the address its job calls, with Copy; the popup
+// makes the address's token so it shows before the check is saved, and a heartbeat is not checked from anywhere). A
+// domain's expiry appears with the rest of phase 3, the other places with phase 4, and the alerts to Slack, Discord and
+// a webhook with phase 7; until then a check's alerts are the team's emails, as for the site's first check.
 //
 // The server is what enforces the plan (pulse-backend internal/api/uptime_checks.go): a limit it answers is shown as a
 // limit, in its own words, with the way to a bigger plan.
@@ -20,14 +21,15 @@
 // (R34), not in the popup.
 // The whole check is sent (the server's PATCH takes it as the popup holds it): its expected answer, timeout, places
 // and whether it runs are kept as they are.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { BracketsCurly, Browser, Check, Globe, Heartbeat, Plus, TextAa } from '@phosphor-icons/react'
-import { Button, Input, Switcher } from '@ciphera-net/facet'
+import { BracketsCurly, Browser, Check, Copy, Globe, Heartbeat, Plug, Plus, TextAa } from '@phosphor-icons/react'
+import { Button, Input, Switcher, toast } from '@ciphera-net/facet'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import Select from '@/components/ui/select'
 import { CountryFlag } from '@/components/search/rowPrimitives'
 import { ApiError } from '@/lib/api/client'
-import { createUptimeCheck, updateUptimeCheck, type UptimeCheckKind, type UptimeMonitor, type UptimePlace } from '@/lib/api/uptime'
+import { createUptimeCheck, heartbeatAddress, newHeartbeatToken, updateUptimeCheck, type UptimeCheckKind, type UptimeMonitor, type UptimePlace } from '@/lib/api/uptime'
 import { cn } from '@/lib/utils'
 import { PLACES } from './Blocks'
 
@@ -42,7 +44,12 @@ const KINDS: { value: UptimeCheckKind; name: string; line: string; icon: ReactNo
   { value: 'page', name: 'Page', line: 'Checks that the page answers.', icon: <Browser className={ICON} /> },
   { value: 'keyword', name: 'Word on a page', line: 'Checks that the page says what it should.', icon: <TextAa className={ICON} /> },
   { value: 'api', name: 'API', line: 'Checks what an endpoint answers.', icon: <BracketsCurly className={ICON} /> },
+  { value: 'port', name: 'Port', line: 'Checks that a server takes connections.', icon: <Plug className={ICON} /> },
+  { value: 'dns', name: 'DNS', line: 'Checks where a name points.', icon: <Globe className={ICON} /> },
+  { value: 'heartbeat', name: 'Heartbeat', line: 'Your job tells Pulse it ran.', icon: <Heartbeat className={ICON} /> },
 ]
+/** The records a DNS check can ask for (pulse-backend database.UptimeDNSRecords). */
+const RECORDS = ['A', 'AAAA', 'CNAME', 'MX', 'TXT'].map((r) => ({ value: r, label: r }))
 /** The longest word and API text the server takes (pulse-backend internal/api/uptime_checks.go). */
 const MAX_WORD = 200
 const MAX_ANSWER = 500
@@ -52,7 +59,7 @@ const textOf = (config: UptimeMonitor['config'] | undefined, key: string) => {
   const v = config?.[key]
   return typeof v === 'string' ? v : ''
 }
-const NAME_HINT: Partial<Record<UptimeCheckKind, string>> = { page: 'Home page', keyword: 'Checkout', api: 'Shop API' }
+const NAME_HINT: Partial<Record<UptimeCheckKind, string>> = { page: 'Home page', keyword: 'Checkout', api: 'Shop API', port: 'Mail server', dns: 'DNS', heartbeat: 'Nightly backup' }
 
 const EVERY = [
   { value: '60', label: '1 minute' },
@@ -61,6 +68,17 @@ const EVERY = [
   { value: '3600', label: '1 hour' },
 ]
 const NUMBER_WORDS = ['no', 'one', 'two', 'three']
+/** A heartbeat's "Expect a ping" and "It may be late by", as round 6 drew them (the server takes these, migration 313). */
+const PINGS = [
+  { value: '300', label: 'Every 5 minutes' },
+  { value: '3600', label: 'Every hour' },
+  { value: '86400', label: 'Every day' },
+]
+const LATE = [
+  { value: '300', label: '5 minutes' },
+  { value: '900', label: '15 minutes' },
+  { value: '3600', label: '1 hour' },
+]
 
 /** Why the server refused the check, by the field it names ('' for the whole check, as a limit on how many). */
 type Refusal = { field: string; error: string; limit: boolean }
@@ -123,6 +141,61 @@ function KindTiles({ kind, onKind }: { kind: UptimeCheckKind; onKind: (k: Uptime
   )
 }
 
+/**
+ * A heartbeat's fields (round 6): how often its job calls, how late it may be, and the address it calls with Copy.
+ * "Copied" shows only once the clipboard took the address, and a refused copy says so (the app's CopyBlock rule).
+ */
+function HeartbeatFields({ ping, onPing, late, onLate, address, errors }: {
+  ping: string
+  onPing: (v: string) => void
+  late: string
+  onLate: (v: string) => void
+  address: string
+  errors: { ping: string | null; late: string | null; address: string | null }
+}) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+      await navigator.clipboard.writeText(address)
+    } catch {
+      toast.error("Couldn't copy. Select the address and copy it yourself.")
+      return
+    }
+    setCopied(true)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field id="check-ping" label="Expect a ping" error={errors.ping}>
+          <Select id="check-ping" variant="input" fullWidth value={ping} onChange={onPing} options={PINGS} />
+        </Field>
+        <Field id="check-late" label="It may be late by" error={errors.late}>
+          <Select id="check-late" variant="input" fullWidth value={late} onChange={onLate} options={LATE} />
+        </Field>
+      </div>
+      <div data-form-heartbeat="">
+        <p className={LABEL}>Your job calls this address each time it runs</p>
+        <div className="flex items-center gap-2">
+          <code className="flex h-10 min-w-0 flex-1 select-all items-center truncate border border-border px-3 font-mono text-[13px] text-neutral-300" data-form-heartbeat-address="">{address}</code>
+          <Button type="button" variant="secondary" className="shrink-0 gap-1.5" onClick={() => void copy()} aria-label="Copy the address" data-form-heartbeat-copy="">
+            {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+            {copied ? 'Copied' : 'Copy'}
+          </Button>
+        </div>
+        {errors.address
+          ? <p className={ERROR} data-form-heartbeat-error="">{errors.address}</p>
+          : <p className="mt-1.5 text-xs text-neutral-500">If no call comes in time, Pulse counts the job as down.</p>}
+        <span aria-live="polite" className="sr-only">{copied ? 'Address copied' : ''}</span>
+      </div>
+    </>
+  )
+}
+
 export interface CheckDialogProps {
   open: boolean
   onClose: () => void
@@ -144,6 +217,14 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
   // What a word on a page must say, and what an API's answer must contain.
   const [word, setWord] = useState('')
   const [contains, setContains] = useState('')
+  // A port check's port, and a DNS check's record and what it must point to.
+  const [port, setPort] = useState('')
+  const [record, setRecord] = useState('A')
+  const [pointsTo, setPointsTo] = useState('')
+  // A heartbeat's timing (round 6's two choices) and its token, made here so its address shows before the check is saved.
+  const [ping, setPing] = useState('86400')
+  const [late, setLate] = useState('900')
+  const [token, setToken] = useState('')
   const [every, setEvery] = useState('300')
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
@@ -157,44 +238,75 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     setUrl(editing?.url ?? '')
     setWord(textOf(editing?.config, 'word'))
     setContains(textOf(editing?.config, 'contains'))
-    setEvery(String(editing?.check_interval_seconds ?? planMinInterval ?? 300))
+    setPort(typeof editing?.config?.port === 'number' ? String(editing.config.port) : '')
+    setRecord(textOf(editing?.config, 'record') || 'A')
+    setPointsTo(textOf(editing?.config, 'points_to'))
+    setPing(editing?.kind === 'heartbeat' ? String(editing.check_interval_seconds) : '86400')
+    setLate(typeof editing?.config?.grace === 'number' ? String(editing.config.grace) : '900')
+    setToken(editing?.heartbeat_token || newHeartbeatToken())
+    setEvery(String(editing?.kind === 'heartbeat' ? (planMinInterval ?? 300) : (editing?.check_interval_seconds ?? planMinInterval ?? 300)))
     setRefusal(null)
     setSaving(false)
   }, [open, planMinInterval, editing])
 
   // The plan's interval, said before the server has to: the shortest interval it allows, as the server words it.
-  const tooOften = planMinInterval != null && Number(every) < planMinInterval
+  const beat = kind === 'heartbeat'
+  const tooOften = planMinInterval != null && !beat && Number(every) < planMinInterval
     ? `Your plan checks at most every ${planMinInterval / 60} minutes. Upgrade to check every minute.`
     : null
   const errorOf = (field: string) => (refusal && refusal.field === field ? refusal.error : null)
   const places: UptimePlace[] = editing?.places && editing.places.length > 0 ? (editing.places as UptimePlace[]) : ['gva']
   // The kind's own setting, as the server stores it; a page check has none.
-  const config = kind === 'keyword' ? { word: word.trim() } : kind === 'api' ? { contains: contains.trim() } : null
-  const settingMissing = config != null && Object.values(config).every((v) => v === '')
-  const ready = name.trim() !== '' && url.trim() !== '' && !settingMissing && !tooOften && !saving
+  const portNumber = Number(port.trim())
+  const config = kind === 'keyword' ? { word: word.trim() }
+    : kind === 'api' ? { contains: contains.trim() }
+      : kind === 'port' ? { port: portNumber }
+        : kind === 'dns' ? { record, points_to: pointsTo.trim() }
+          : beat ? { grace: Number(late) }
+            : null
+  const settingMissing = kind === 'keyword' ? word.trim() === ''
+    : kind === 'api' ? contains.trim() === ''
+      : kind === 'port' ? !(port.trim() !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535)
+        : kind === 'dns' ? pointsTo.trim() === ''
+          : false
+  // A heartbeat asks no address: its job calls Pulse.
+  const ready = name.trim() !== '' && (beat || url.trim() !== '') && !settingMissing && !tooOften && !saving
 
   const submit = async () => {
     if (!ready) return
     setSaving(true)
     setRefusal(null)
     try {
-      const input = { name: name.trim(), kind, url: url.trim(), ...(config ? { config } : {}), places, check_interval_seconds: Number(every) }
+      const input = {
+        name: name.trim(), kind, url: beat ? '' : url.trim(), ...(config ? { config } : {}), places,
+        check_interval_seconds: Number(beat ? ping : every), ...(beat ? { heartbeat_token: token } : {}),
+      }
       const m = editing
         ? await updateUptimeCheck(siteId, editing.id, { ...input, expected_status_code: editing.expected_status_code, timeout_seconds: editing.timeout_seconds, enabled: editing.enabled })
         : await createUptimeCheck(siteId, input)
       onSaved(m)
     } catch (e) {
-      setRefusal(refusalOf(e, !!editing))
+      const r = refusalOf(e, !!editing)
+      // The address's token refused (409 when another heartbeat holds it): a new address in its place, and a word to
+      // copy it again, so the job is never set up with an address that is not this check's.
+      if (r.field === 'heartbeat_token') {
+        setToken(newHeartbeatToken())
+        if (e instanceof ApiError && e.status === 409) r.error = 'That address was taken. Here is a new one: copy it again, then save.'
+      }
+      setRefusal(r)
       setSaving(false)
     }
   }
 
-  const named = refusal && !['name', 'url', 'word', 'contains', 'check_interval_seconds', 'places'].includes(refusal.field) ? refusal : null
+  const named = refusal && !['name', 'url', 'word', 'contains', 'port', 'record', 'points_to', 'check_interval_seconds', 'places', 'grace', 'heartbeat_token'].includes(refusal.field) ? refusal : null
   // The address: on the site's domain, as round 6 drew it for each kind (an API on a subdomain of the site).
   const root = domain.replace(/^www\./, '')
-  const addressHint = kind === 'keyword' ? `https://${domain}/checkout` : kind === 'api' ? `https://api.${root}/health` : `https://${domain}/`
+  const addressHint = kind === 'keyword' ? `https://${domain}/checkout` : kind === 'api' ? `https://api.${root}/health`
+    : kind === 'port' ? `mail.${root}` : kind === 'dns' ? root : `https://${domain}/`
+  // A port check asks a host, a DNS check a domain (round 6's labels); the other kinds an address.
+  const addressLabel = kind === 'port' ? 'Host' : kind === 'dns' ? 'Domain' : 'Address'
   const address = (
-    <Field id="check-address" label="Address" error={errorOf('url')}>
+    <Field id="check-address" label={addressLabel} error={errorOf('url')}>
       <Input id="check-address" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={addressHint} inputMode="url" autoComplete="off" spellCheck={false} icon={<Globe className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('url')} />
     </Field>
   )
@@ -233,35 +345,65 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
                       <Input id="check-answer" value={contains} onChange={(e) => setContains(e.target.value)} placeholder='"status":"ok"' maxLength={MAX_ANSWER} autoComplete="off" spellCheck={false} aria-invalid={!!errorOf('contains')} />
                     </Field>
                   </div>
+                ) : kind === 'port' ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
+                    {address}
+                    <Field id="check-port" label="Port" error={errorOf('port')}>
+                      <Input id="check-port" value={port} onChange={(e) => setPort(e.target.value)} placeholder="587" inputMode="numeric" autoComplete="off" maxLength={5} aria-invalid={!!errorOf('port')} />
+                    </Field>
+                  </div>
+                ) : kind === 'dns' ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_120px_1fr]">
+                    {address}
+                    <Field id="check-record" label="Record" error={errorOf('record')}>
+                      <Select id="check-record" variant="input" fullWidth value={record} onChange={setRecord} options={RECORDS} />
+                    </Field>
+                    <Field id="check-points" label="Must point to" error={errorOf('points_to')}>
+                      <Input id="check-points" value={pointsTo} onChange={(e) => setPointsTo(e.target.value)} placeholder="203.0.113.7" autoComplete="off" spellCheck={false} maxLength={255} aria-invalid={!!errorOf('points_to')} />
+                    </Field>
+                  </div>
+                ) : beat ? (
+                  <HeartbeatFields
+                    ping={ping}
+                    onPing={setPing}
+                    late={late}
+                    onLate={setLate}
+                    address={heartbeatAddress(token)}
+                    errors={{ ping: errorOf('check_interval_seconds'), late: errorOf('grace'), address: errorOf('heartbeat_token') }}
+                  />
                 ) : address}
               </div>
             </section>
             <section data-form-part="where">
-              <div className={`space-y-4 border bg-white/[0.02] p-4 ${LINE}`} data-form-card="where">
-                <div>
-                  <p className={HEAD}>How often</p>
-                  <Switcher size="sm" aria-label="How often" options={EVERY} value={every} onChange={setEvery} />
-                  {tooOften ? <LimitLine words={tooOften} /> : refusal?.field === 'check_interval_seconds' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
-                </div>
-                <div>
-                  <p className={HEAD}>From where</p>
-                  <div className="flex flex-wrap gap-2" data-form-places="">
-                    {PLACES.map((p) => (
-                      <span key={p.id} className="inline-flex h-9 items-center gap-2 border border-white/40 bg-white/[0.04] px-3 text-sm text-white" data-form-place={p.id}>
-                        <CountryFlag alpha3={p.alpha3} />
-                        {p.name}
-                        <Check weight="bold" className="h-3 w-3 text-brand-ink" aria-hidden="true" />
-                      </span>
-                    ))}
+              {beat ? (
+                <p className={`border bg-white/[0.02] p-4 text-sm text-neutral-400 ${LINE}`} data-form-card="where">A heartbeat comes to Pulse, so it is not checked from anywhere. Its timing is set above.</p>
+              ) : (
+                <div className={`space-y-4 border bg-white/[0.02] p-4 ${LINE}`} data-form-card="where">
+                  <div>
+                    <p className={HEAD}>How often</p>
+                    <Switcher size="sm" aria-label="How often" options={EVERY} value={every} onChange={setEvery} />
+                    {tooOften ? <LimitLine words={tooOften} /> : refusal?.field === 'check_interval_seconds' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
                   </div>
-                  <p className="mt-2 text-xs text-neutral-500">
-                    {places.length === 1 ? 'With one place, an outage counts when that place sees it.'
-                      : places.length === 2 ? 'An outage counts when both places see it.'
-                        : `An outage counts when at least two of the ${NUMBER_WORDS[places.length] ?? places.length} places see it.`}
-                  </p>
-                  {refusal?.field === 'places' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
+                  <div>
+                    <p className={HEAD}>From where</p>
+                    <div className="flex flex-wrap gap-2" data-form-places="">
+                      {PLACES.map((p) => (
+                        <span key={p.id} className="inline-flex h-9 items-center gap-2 border border-white/40 bg-white/[0.04] px-3 text-sm text-white" data-form-place={p.id}>
+                          <CountryFlag alpha3={p.alpha3} />
+                          {p.name}
+                          <Check weight="bold" className="h-3 w-3 text-brand-ink" aria-hidden="true" />
+                        </span>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-xs text-neutral-500">
+                      {places.length === 1 ? 'With one place, an outage counts when that place sees it.'
+                        : places.length === 2 ? 'An outage counts when both places see it.'
+                          : `An outage counts when at least two of the ${NUMBER_WORDS[places.length] ?? places.length} places see it.`}
+                    </p>
+                    {refusal?.field === 'places' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
           </div>
           <div className={`flex shrink-0 items-center gap-2 border-t px-6 py-3 ${LINE}`}>

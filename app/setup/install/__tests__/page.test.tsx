@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 const completeStep = vi.fn()
-let site: { id: string; name: string; domain: string } | null = { id: 's1', name: 'walltest.mubaig.com', domain: 'walltest.mubaig.com' }
+let site: { id: string; name: string; domain: string } | null = { id: 's1', name: 'walltest.example.com', domain: 'walltest.example.com' }
 let pendingPlan: { planId: string; interval: string; limit: number } | null = null
 vi.mock('@/lib/setup/context', () => ({
   useSetup: () => ({ site, pendingPlan, completeStep }),
@@ -77,7 +77,7 @@ beforeEach(() => {
   scriptBlockProps = {}
   installStateProps = {}
   search = new URLSearchParams()
-  site = { id: 's1', name: 'walltest.mubaig.com', domain: 'walltest.mubaig.com' }
+  site = { id: 's1', name: 'walltest.example.com', domain: 'walltest.example.com' }
   pendingPlan = null
   flowOn = 'off'
 })
@@ -107,7 +107,7 @@ describe('SetupInstallPage', () => {
     render(<SetupInstallPage />)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(SETUP_COPY.install.heading)
     expect(screen.getByText(SETUP_COPY.install.dek)).toBeTruthy()
-    expect(screen.getByTestId('site-chip').textContent).toContain('walltest.mubaig.com')
+    expect(screen.getByTestId('site-chip').textContent).toContain('walltest.example.com')
   })
 
   // 🔴 THE FIX. Step 4 used to be a pricing page; two of two external signups
