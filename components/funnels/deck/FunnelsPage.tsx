@@ -52,6 +52,8 @@ import { choicesFrom } from '@/lib/tracking-script'
 import { FigureCell, type Figure } from './DeckParts'
 import FunnelEditor from './FunnelEditor'
 import OpenedFunnel from './OpenedFunnel'
+import FunnelsEmpty from './FunnelsEmpty'
+import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { completed, conversion, conversionChange, entered, siteFiguresOf, stepName } from './model'
 
 const DASH = '—'
@@ -87,6 +89,8 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const refresh = useCallback(() => mutateAll((key) => Array.isArray(key) && FUNNEL_KEYS.has(key[0] as string)), [mutateAll])
 
   const { data: site } = useSite(siteId)
+  // The setup flow's beta: the page with no funnel is its skeleton with one note (look E1, components/ui/SkeletonNote).
+  const beta = useSetupFlowBeta()
   const { data: funnels, error: funnelsError, isLoading, mutate } = useFunnels(siteId)
   const dataWindow = useDataWindow(siteId, 'funnels')
   const { period, dateRange, periodReady, picker } = useUrlDateRange({
@@ -213,6 +217,12 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const firstReadFailed = list === undefined && Boolean(listError)
   const openCreate = () => { setEditing(null); setModalOpen(true) }
   const blockRange = { siteId, start: range.start, end: range.end, filters: filtersParam || undefined, period: apiPeriod }
+  // The page with no funnel says so in Pulse's one empty state, its words and its one action the same in either look.
+  const noFunnel = {
+    title: 'No funnels yet',
+    description: canManage ? 'Create a funnel to see how visitors move through your site and where they leave.' : 'Funnels show how visitors move through your site. Teammates with the analytics permission set them up.',
+    action: canManage ? { label: 'Create funnel', onClick: openCreate } : undefined,
+  }
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 px-4 pb-8 sm:px-6" data-funnels-page="">
@@ -229,14 +239,13 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
       {funnelsError ? (
         <ErrorCard title="Couldn't load funnels" description="The funnels request failed. Your funnels are safe; this is a loading problem." onRetry={() => { void mutate() }} />
       ) : lines.length === 0 ? (
-        <section className={`${FRAME_SURFACE} p-6`}>
-          <EmptyState
-            icon={<FunnelIcon />}
-            title="No funnels yet"
-            description={canManage ? 'Create a funnel to see how visitors move through your site and where they leave.' : 'Funnels show how visitors move through your site. Teammates with the analytics permission set them up.'}
-            action={canManage ? { label: 'Create funnel', onClick: openCreate } : undefined}
-          />
-        </section>
+        beta ? (
+          <FunnelsEmpty columns={COLUMNS} sort={sort} note={{ icon: <FunnelIcon />, ...noFunnel }} />
+        ) : (
+          <section className={`${FRAME_SURFACE} p-6`}>
+            <EmptyState icon={<FunnelIcon />} {...noFunnel} />
+          </section>
+        )
       ) : (
         <>
           <Strip list={list} prevList={prevList} before={before} funnels={funnels ?? []} failed={firstReadFailed} />

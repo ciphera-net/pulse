@@ -5,6 +5,8 @@ import { useCan } from '@/lib/auth/permissions'
 import { useFeature } from '@/lib/features'
 import { PageEmptyState } from '@/components/ui/PageEmptyState'
 import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
+import { ADD_THE_SCRIPT } from '@/components/setup-flow/first-visit'
+import type { Note } from '@/components/ui/SkeletonNote'
 
 /**
  * Where the tracking script is installed. The settings page reads which site from `pulse_active_site`, as the install
@@ -31,8 +33,12 @@ export function useInstallScriptAction(siteId: string): { label: string; href: s
  * The Uptime and Performance pages before the site's first event, in a team with the beta monitoring-on-by-default
  * (option B, picked 02-12-2026): Pulse's one empty state alone on the page, centred, saying the feature turns on by
  * itself when the first event arrives, and one way to bring that event closer: installing the script.
+ *
+ * `skeleton` draws the page's own skeleton with this state as its note (look E1, components/ui/SkeletonNote), which the
+ * pages pass with the setup flow's beta: the button is then "Add the script", as every such pointer is with the beta.
  */
-export function StartsAtFirstEvent({ siteId, icon, title, line }: { siteId: string; icon: ReactNode; title: string; line: string }) {
+export function StartsAtFirstEvent({ siteId, icon, title, line, skeleton }: { siteId: string; icon: ReactNode; title: string; line: string; skeleton?: (note: Note) => ReactNode }) {
   const action = useInstallScriptAction(siteId)
+  if (skeleton) return skeleton({ icon, title, description: line, action: action && { ...action, label: ADD_THE_SCRIPT } })
   return <PageEmptyState icon={icon} title={title} description={line} action={action} />
 }

@@ -93,6 +93,12 @@ export const LEFT_OUT = {
     'app/nonprofits/',
     'components/marketing/ProgrammeClaim.tsx',
     'components/support/',
+    // Cloud's sign-in through Tessera: the SDK's transport and the vault key it unlocks. They name the refused
+    // packages' types and no Community Edition file loads them (the rest of Cloud's sign-in code is left out of the
+    // tree by scripts/community-tree.mjs, which follows each file that loads a refused package).
+    'lib/auth/tessera/transport.ts',
+    'lib/auth/vault-key.ts',
+    'lib/crypto/vault-ops.ts',
   ],
 }
 

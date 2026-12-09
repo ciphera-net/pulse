@@ -12,6 +12,7 @@
  */
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
 import { setSessionAction } from '@/app/actions/auth'
+import { setupCodeHeaders } from '@/lib/ce/signup/setup-code'
 
 /** A refused call, in the server's own words (its `error` and `code`), or a network failure (status 0). */
 export interface AccountError {
@@ -45,13 +46,13 @@ function timezone(): string {
   }
 }
 
-async function post<T>(path: string, body: unknown): Promise<Outcome<T>> {
+async function post<T>(path: string, body: unknown, headers: Record<string, string> = {}): Promise<Outcome<T>> {
   let res: Response
   try {
     res = await fetch(`/api/v1/auth${path}`, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     })
   } catch {
@@ -71,22 +72,36 @@ async function post<T>(path: string, body: unknown): Promise<Outcome<T>> {
   return { ok: true, value: (data ?? {}) as T }
 }
 
-/** Whether the server still needs its first account (a new server opens on the first run). */
-export async function setupRequired(): Promise<Outcome<boolean>> {
+/** What the server says about its first account: whether it still needs one, and whether `code` creates it. */
+export interface SetupStatus {
+  /** The server has no account yet: a new server opens on the first run. */
+  required: boolean
+  /** The setup code the page was opened with is the server's (lib/ce/signup/setup-code.ts). False with no code. */
+  codeValid: boolean
+}
+
+/** Whether the server still needs its first account, and whether `code` is the setup code that creates it. */
+export async function setupStatus(code: string | null): Promise<Outcome<SetupStatus>> {
   let res: Response
   try {
-    res = await fetch('/api/v1/auth/setup/status', { credentials: 'include' })
+    res = await fetch('/api/v1/auth/setup/status', { credentials: 'include', headers: setupCodeHeaders(code) })
   } catch {
     return { ok: false, error: NETWORK }
   }
-  const data = (await res.json().catch(() => null)) as { setup_required?: unknown; error?: string; code?: string } | null
+  const data = (await res.json().catch(() => null)) as {
+    setup_required?: unknown
+    setup_code_valid?: unknown
+    error?: string
+    code?: string
+  } | null
   if (!res.ok || typeof data?.setup_required !== 'boolean') {
     return {
       ok: false,
       error: { code: data?.code ?? 'unknown', message: data?.error || 'Something went wrong. Try again.', status: res.status },
     }
   }
-  return { ok: true, value: data.setup_required }
+  // * Only a server that says yes in so many words has taken the code; one that says nothing has not.
+  return { ok: true, value: { required: data.setup_required, codeValid: data.setup_code_valid === true } }
 }
 
 /** Hands a token answer to the dashboard's own session cookies. */
@@ -142,9 +157,14 @@ export async function signInWithPasskey(): Promise<Outcome<{ kind: 'signed_in' }
   return keep(await post<Tokens>('/webauthn/login/finish', { sessionId: begun.value.sessionId, response }))
 }
 
-/** The first account on a new server, which becomes its admin. */
-export async function createFirstAccount(name: string, email: string, password: string): Promise<Outcome<{ kind: 'signed_in' }>> {
-  return keep(await post<Tokens>('/setup', { name, email, password }))
+/** The first account on a new server, which becomes its admin. It takes the setup code (lib/ce/signup/setup-code.ts). */
+export async function createFirstAccount(
+  name: string,
+  email: string,
+  password: string,
+  code: string | null,
+): Promise<Outcome<{ kind: 'signed_in' }>> {
+  return keep(await post<Tokens>('/setup', { name, email, password }, setupCodeHeaders(code)))
 }
 
 /** Joining by an invite link's code. */

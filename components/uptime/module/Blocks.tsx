@@ -4,9 +4,10 @@
 // from), and When it is slow (./SlowHeat.tsx). From the lab's round 4 (Pulse/docs/data/23-11-2026-uptime-page/lab/
 // round/v4/Options.tsx), each block its picked option, drawn for the picked check from its real reads.
 //
+// The Maintenance tab (phase 5) joins them when the page gives its planned work (./MaintenanceList.tsx's provider).
 // What waits for a later phase instead of drawing invented numbers (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md):
-// the Maintenance tab (phase 5), and every place but Geneva (phase 4: until then the checker runs in Geneva alone, so the
-// places list holds Geneva with the check's own figures).
+// every place but Geneva (phase 4: until then the checker runs in Geneva alone, so the places list holds Geneva with the
+// check's own figures).
 import { createContext, useContext, useMemo, useState } from 'react'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { RailDelta } from '@/components/funnels/FunnelRail'
@@ -17,8 +18,9 @@ import { guardedPctChange } from '@/lib/utils/pctChange'
 import { formatSiteTime, zoneParts } from '@/lib/utils/siteTime'
 import { Deck, type DeckChart, type DeckItem } from './Deck'
 import { Dot, ListCard, Message, type LRow } from './ListCard'
+import { MaintenanceList, useMaintenance } from './MaintenanceList'
 import { episodeSeconds, type CheckModel } from './model'
-import { INK } from './status'
+import { INK, checkCause, checkInk } from './status'
 
 /** The places the checker runs from today (phase 4 adds Frankfurt and Virginia), with what the page draws for each. */
 export const PLACES = [
@@ -80,11 +82,12 @@ export function ResponseBlock({ model, name }: { model: CheckModel; name: string
 
 // ─── Lists ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-type EventsTab = 'incidents' | 'checks'
+type EventsTab = 'incidents' | 'checks' | 'maintenance'
 const EVENT_TABS: { value: EventsTab; label: string }[] = [
   { value: 'incidents', label: 'Incidents' },
   { value: 'checks', label: 'Checks' },
 ]
+const WITH_MAINTENANCE: { value: EventsTab; label: string }[] = [...EVENT_TABS, { value: 'maintenance', label: 'Maintenance' }]
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const dayOf = (d: Date, zone: string) => { const p = zoneParts(d, zone); return `${pad(p.day)}/${pad(p.month)}` }
@@ -115,21 +118,23 @@ export function checkListRows(model: CheckModel, zone: string): LRow[] {
     return {
       key: c.id,
       name: fmtCheckTime(c.checked_at, zone),
-      icon: <Dot color={result === 'down' ? INK.down : result === 'inconclusive' ? INK.unseen : INK.up} />,
+      icon: <Dot color={checkInk(result)} />,
       bar: c.response_time_ms ?? 0,
       values: [c.status_code ?? 0, c.response_time_ms ?? -1],
       shown: [c.status_code ?? '—', c.response_time_ms != null ? fmtMs(c.response_time_ms) : '—'],
-      change: cause ?? undefined,
+      change: checkCause(result, cause),
     }
   })
 }
 
-/** Incidents and the newest checks in one block, on the dashboard's tabs. */
+/** Incidents, the newest checks and the check's planned work in one block, on the dashboard's tabs. */
 function EventsBlock({ model, zone }: { model: CheckModel; zone: string }) {
   const openIncident = useContext(IncidentOpen)
+  const maintenance = useMaintenance()
   const [tab, setTab] = useState<EventsTab>('incidents')
-  const head = <BlockTabs aria-label="What happened" tabs={EVENT_TABS} value={tab} onChange={setTab} />
-  const rows = useMemo(() => (tab === 'incidents' ? incidentRows(model, zone, openIncident) : checkListRows(model, zone)), [tab, model, zone, openIncident])
+  const head = <BlockTabs aria-label="What happened" tabs={maintenance ? WITH_MAINTENANCE : EVENT_TABS} value={tab} onChange={setTab} />
+  const rows = useMemo(() => (tab === 'incidents' ? incidentRows(model, zone, openIncident) : tab === 'checks' ? checkListRows(model, zone) : []), [tab, model, zone, openIncident])
+  if (tab === 'maintenance' && maintenance) return <MaintenanceList head={head} checkId={model.monitor.id} />
   if (tab === 'incidents') {
     return <ListCard key="incidents" id="events" name="Incidents" head={head} cols={[{ key: 'started', label: 'Started' }, { key: 'duration', label: 'Duration' }]} rows={rows} own label="incidents" state={rows.length ? null : <Message>No incidents in this period.</Message>} />
   }

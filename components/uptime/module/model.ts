@@ -75,6 +75,11 @@ export interface CheckDay {
   p95Ms: number | null
   /** The slowest answer of the day. */
   maxMs: number | null
+  /**
+   * Planned work on this day for this check, as its times ("01:00 to 02:00", "from 01:00" while it goes on): the day's
+   * label says so, and the day keeps its colour, as failed checks during the work count neither way (round 8, phase 5).
+   */
+  planned?: string
 }
 
 /** One check as the page names it. */
@@ -88,6 +93,8 @@ export interface CheckInfo {
   /** How often, in words: "every 5 minutes". */
   every: string
   places: string[]
+  /** How late a heartbeat's job may call, in words: "up to 15 minutes late". Absent for every other kind. */
+  late?: string
 }
 
 /** One check's row of tiles: its days, oldest first, its availability over them and its status now. */
@@ -207,7 +214,7 @@ export function statusOf(monitor: Pick<UptimeMonitor, 'enabled'>, episodes: read
   return now ? now.kind : 'operational'
 }
 
-const EVERY: Record<number, string> = { 60: 'every minute', 300: 'every 5 minutes', 900: 'every 15 minutes', 3600: 'every hour' }
+const EVERY: Record<number, string> = { 60: 'every minute', 300: 'every 5 minutes', 900: 'every 15 minutes', 3600: 'every hour', 86400: 'every day' }
 /** How often a check runs, in words. */
 export function everyWords(seconds: number): string {
   if (EVERY[seconds]) return EVERY[seconds]
@@ -216,14 +223,35 @@ export function everyWords(seconds: number): string {
   return `every ${seconds} seconds`
 }
 
+const LATE: Record<number, string> = { 300: '5 minutes', 900: '15 minutes', 3600: '1 hour' }
+/** How late a heartbeat's job may call, in round 6's words ("It may be late by" 5 minutes, 15 minutes, 1 hour). */
+export function lateWords(seconds: number): string {
+  if (LATE[seconds]) return LATE[seconds]
+  if (seconds % 3600 === 0) return `${seconds / 3600} hours`
+  if (seconds % 60 === 0) return `${seconds / 60} minutes`
+  return `${seconds} seconds`
+}
+
+/** What a check asks, as the page writes it: the address, or for a port check its name and port, for a DNS check its
+ * name and record. A heartbeat asks nothing (its job calls Pulse), and the address its job calls holds the heartbeat's
+ * secret, so the picker and the actions line say what it waits for; the address is in its popup (round 6). */
+export function targetOf(m: Pick<UptimeMonitor, 'kind' | 'url' | 'config'>): string {
+  const c = m.config ?? {}
+  if (m.kind === 'heartbeat') return 'a call from your job'
+  if (m.kind === 'port' && typeof c.port === 'number') return `${m.url}:${c.port}`
+  if (m.kind === 'dns' && typeof c.record === 'string') return `${m.url} (${c.record} record)`
+  return m.url
+}
+
 export function checkInfo(m: UptimeMonitor): CheckInfo {
   return {
     id: m.id,
     name: m.name,
     kind: m.kind || 'page',
-    target: m.url,
+    target: targetOf(m),
     every: everyWords(m.check_interval_seconds),
     places: m.places && m.places.length > 0 ? m.places : ['gva'],
+    ...(m.kind === 'heartbeat' && typeof m.config?.grace === 'number' ? { late: `up to ${lateWords(m.config.grace)} late` } : {}),
   }
 }
 
