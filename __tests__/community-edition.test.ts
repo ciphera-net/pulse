@@ -451,6 +451,14 @@ describe('LEFT_OUT, the paths the Community Edition leaves out', () => {
       expect(isLeftOut(rel), rel).toBe(false)
     }
   })
+
+  it('leaves out the public status page, its feed and its badge with the rest of Uptime monitoring', () => {
+    for (const rel of ['app/status/[name]/page.tsx', 'app/status/[name]/feed.xml/route.ts', 'app/status/[name]/badge.svg/route.ts', 'lib/api/statusPage.ts', 'lib/status-page/publicRead.ts']) {
+      expect(isLeftOut(rel), rel).toBe(true)
+    }
+    // The files that only name the route load nothing of the feature, and stay.
+    for (const rel of ['lib/auth/appRoutes.ts', 'middleware.ts', 'app/layout-content.tsx']) expect(isLeftOut(rel), rel).toBe(false)
+  })
 })
 
 describe('leftOutRouteStandIns', () => {
@@ -464,13 +472,14 @@ describe('leftOutRouteStandIns', () => {
     writeFileSync(join(dir, path), 'export {}\n')
   }
 
-  it("maps a left-out route's page, layout and error boundary to their stand-ins, and nothing else", () => {
+  it("maps a left-out route's page, layout, error boundary and route handler to their stand-ins, and nothing else", () => {
     dir = mkdtempSync(join(tmpdir(), 'ce-routes-'))
     file('app/switch/page.tsx')
     file('app/switch/layout.tsx')
     file('app/switch/helper.ts')
     file('app/demo/[[...page]]/page.tsx')
     file('app/demo/error.tsx')
+    file('app/status/[name]/feed.xml/route.ts')
     file('app/login/page.tsx')
     const map = leftOutRouteStandIns(dir)
     expect(Object.fromEntries([...map].map(([from, to]) => [from.slice(dir.length + 1), to.slice(dir.length + 1)]))).toEqual({
@@ -478,7 +487,15 @@ describe('leftOutRouteStandIns', () => {
       'app/switch/layout.tsx': ROUTE_STAND_INS.layout,
       'app/demo/[[...page]]/page.tsx': ROUTE_STAND_INS.page,
       'app/demo/error.tsx': ROUTE_STAND_INS.error,
+      'app/status/[name]/feed.xml/route.ts': ROUTE_STAND_INS.route,
     })
+  })
+
+  it("answers every method of a left-out route handler with 404", async () => {
+    const standIn = await import('../lib/ce/routes/not-found-route')
+    for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const) {
+      expect(standIn[method]().status, method).toBe(404)
+    }
   })
 
   it('refuses a kind of route file it has no stand-in for', () => {
@@ -497,6 +514,7 @@ describe('leftOutRouteStandIns', () => {
   it('on this repository, sends every left-out route file to a stand-in that exists', () => {
     const map = leftOutRouteStandIns(ROOT)
     expect(map.get(join(ROOT, 'app/switch/page.tsx'))).toBe(join(ROOT, ROUTE_STAND_INS.page))
+    expect(map.get(join(ROOT, 'app/status/[name]/badge.svg/route.ts'))).toBe(join(ROOT, ROUTE_STAND_INS.route))
     for (const [, to] of map) expect(existsSync(to), to).toBe(true)
   })
 })
