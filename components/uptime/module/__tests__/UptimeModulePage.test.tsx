@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { MonitorStatus, UptimeDomainFacts, UptimeMaintenanceWindow, UptimeMonitor, UptimeResponseTimesResponse } from '@/lib/api/uptime'
 import type { Site } from '@/lib/api/sites'
 import { formatSiteTime } from '@/lib/utils/siteTime'
@@ -9,6 +9,8 @@ import { formatSiteTime } from '@/lib/utils/siteTime'
 //   - R34: the actions line on top of the tiles gives every member the check's address, how often and from where, and
 //     Edit check, Pause and Delete only to one who may manage uptime; a paused check offers Resume;
 //   - Add check is offered only to one who may manage uptime;
+//   - a save that made a new webhook keeps the popup open as the new check's Edit check with the webhook's secret shown
+//     (owner ruling R52), and its next Save closes it; a save that made none closes the popup as before;
 //   - a heartbeat's line says the call it waits for, how often and how late it may be, never "from Geneva" (it comes to
 //     Pulse), and never its address (the address holds its secret: it is in the check's popup);
 //   - planned work (phase 5): Plan maintenance only to one who may manage uptime; work going on for the picked check
@@ -55,6 +57,18 @@ vi.mock('@/components/uptime/module/reads', () => ({
     return { data: undefined, error: undefined, mutate: vi.fn() }
   },
 }))
+// The add check popup's saves and its alerts' read (the real module otherwise), so no test here reaches the network.
+const created = vi.fn()
+const updated = vi.fn()
+const alertsRead = vi.fn()
+const alertsSaved = vi.fn()
+vi.mock('@/lib/api/uptime', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/uptime')>()),
+  createUptimeCheck: (...args: unknown[]) => created(...args),
+  updateUptimeCheck: (...args: unknown[]) => updated(...args),
+  getUptimeAlerts: (...args: unknown[]) => alertsRead(...args),
+  saveUptimeAlerts: (...args: unknown[]) => alertsSaved(...args),
+}))
 vi.mock('@/components/uptime/module/SlowHeat', () => ({ SlowHeat: () => <div data-testid="heat" /> }))
 vi.mock('@/components/uptime/module/Deck', () => ({ Deck: () => <div data-testid="deck" /> }))
 vi.mock('@/components/ui/DateRangePicker', () => ({ default: () => <div data-testid="range-picker" /> }))
@@ -89,7 +103,15 @@ function win(over: Partial<UptimeMaintenanceWindow>): UptimeMaintenanceWindow {
   }
 }
 
+const NO_ALERTS = { email: 'team', slack: null, discord: null, webhook: null }
+
 beforeEach(() => {
+  created.mockReset()
+  updated.mockReset()
+  alertsRead.mockReset()
+  alertsRead.mockResolvedValue(NO_ALERTS)
+  alertsSaved.mockReset()
+  alertsSaved.mockResolvedValue(NO_ALERTS)
   asked.value = new URLSearchParams()
   statusPageAsked.mockClear()
   incidentsRead.value = NO_INCIDENTS
@@ -317,5 +339,47 @@ describe('the places a check runs from (phase 4, owner ruling R40)', () => {
     expect(of('Virginia')).toContain('100%')
     expect(of('Virginia')).toContain('95 ms')
     expect(of('Frankfurt')).not.toMatch(/%|ms/)
+  })
+})
+
+describe('a new webhook keeps the popup open on its check (owner ruling R52)', () => {
+  const HOOK = { on: true, address: 'https://hooks.example.com/pulse', secret: 'pulse_whsec_new', off_reason: null, last_status: null, last_sent_at: null }
+  const addCheck = (withWebhook: boolean) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add check' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Status API' } })
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'https://example.com/status' } })
+    if (withWebhook) {
+      fireEvent.click(screen.getByRole('switch', { name: 'Webhook' }))
+      fireEvent.change(screen.getByLabelText('Webhook address'), { target: { value: 'https://hooks.example.com/pulse' } })
+    }
+    fireEvent.click(document.querySelector('[data-form-submit]') as HTMLElement)
+  }
+
+  it("turns Add check into the new check's Edit check with the secret shown, and its next Save closes it", async () => {
+    const made = monitor({ id: 'm3', name: 'Status API', url: 'https://example.com/status' })
+    created.mockResolvedValue(made)
+    alertsSaved.mockResolvedValue({ ...NO_ALERTS, webhook: HOOK })
+    alertsRead.mockResolvedValue({ ...NO_ALERTS, webhook: HOOK })
+    page(true)
+    addCheck(true)
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Edit check' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('pulse_whsec_new')).toBeTruthy())
+    expect(alertsRead).toHaveBeenCalledWith('site-1', 'm3')
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Status API')
+    updated.mockResolvedValue(made)
+    fireEvent.click(document.querySelector('[data-form-submit]') as HTMLElement)
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit check' })).toBeNull())
+    expect(updated).toHaveBeenCalledWith('site-1', 'm3', expect.objectContaining({ name: 'Status API' }))
+    expect(alertsSaved).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the popup after a save that made no new webhook', async () => {
+    created.mockResolvedValue(monitor({ id: 'm3', name: 'Status API', url: 'https://example.com/status' }))
+    page(true)
+    addCheck(false)
+    await waitFor(() => expect(created).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Add check' })).toBeNull())
+    expect(screen.queryByRole('heading', { name: 'Edit check' })).toBeNull()
+    expect(alertsSaved).not.toHaveBeenCalled()
   })
 })

@@ -14,7 +14,8 @@
 // domain's expiry (phase 3: "Domain" and "Warn me" 7, 14 or 30 days before; the registry is read once a day, so it has
 // no interval and no places). Its Alerts part (phase 7, AlertsCard: who gets the emails, and Slack, Discord and a
 // webhook) is saved after the check, through its own route; a domain's expiry has no outages, so it has no Alerts part
-// (its warning goes to the team).
+// (its warning goes to the team). A save that made a new webhook does not close the popup (owner ruling R52): the page
+// keeps it open as the check's edit, which reads the alerts again and shows the webhook's signing secret at once.
 //
 // The server is what enforces the plan (pulse-backend internal/api/uptime_checks.go): a limit it answers is shown as a
 // limit, in its own words, with the way to a bigger plan.
@@ -222,8 +223,12 @@ export interface CheckDialogProps {
   planPlaces?: readonly string[] | null
   /** How many places one check may name (1 on free, 3 otherwise); null while the plan loads. */
   planMaxPlaces?: number | null
-  /** Called with the check the server added or changed, once it is saved. */
-  onSaved: (m: UptimeMonitor) => void
+  /**
+   * Called with the check the server added or changed, once it is saved. `keepOpen` when the save made a new webhook:
+   * the page then keeps the popup open as that check's Edit check, so the webhook's signing secret shows at once (owner
+   * ruling R52); any other save closes it.
+   */
+  onSaved: (m: UptimeMonitor, opts?: { keepOpen?: boolean }) => void
   /** The check to change; none adds a new one. */
   editing?: UptimeMonitor | null
 }
@@ -376,6 +381,12 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, pl
         try {
           const saved = await saveUptimeAlerts(siteId, m.id, changes)
           setStoredAlerts(saved)
+          // A webhook secret the popup has not shown (a new webhook) keeps it open on the check (R52).
+          if (saved.webhook?.secret && saved.webhook.secret !== storedAlerts?.webhook?.secret) {
+            setSaving(false)
+            onSaved(m, { keepOpen: true })
+            return
+          }
         } catch (e) {
           // The check is saved; its alerts are not. The popup stays open on it, with the server's words, so a second
           // Save changes this check instead of adding another.

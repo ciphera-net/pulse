@@ -205,10 +205,12 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     () => mutate((key) => Array.isArray(key) && (key[0] === 'uptimeStatus' || key[0] === 'uptimeIncidents') && typeof key[1] === 'string' && key[1].includes(siteId)),
     [mutate, siteId],
   )
-  const saved = useCallback(async (m: UptimeMonitor) => {
+  const saved = useCallback(async (m: UptimeMonitor, opts?: { keepOpen?: boolean }) => {
     const added = !editing
     setFormOpen(false)
-    setEditing(null)
+    // A save that made a new webhook keeps the popup open, now as the check's Edit check, so the webhook's signing
+    // secret shows at once (owner ruling R52); its next Save or Cancel closes it. Any other save closes it.
+    setEditing(opts?.keepOpen ? m : null)
     toast.success(added ? `"${m.name}" added. Its first check runs within a minute.` : `"${m.name}" saved.`)
     await reread()
     pickCheck(m.id)
