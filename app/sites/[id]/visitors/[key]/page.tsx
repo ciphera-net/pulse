@@ -34,6 +34,8 @@ import { IDENTITY_COPY } from '@/lib/visitors/identityWindow'
 import { dimensionValueName } from '@/lib/dimensions/valueName'
 import type { VisitRow, VisitorRange } from '@/lib/api/visitors'
 import { SkeletonBar } from '@/components/skeletons'
+import { GeoCredit } from '@/components/dashboard/GeoCredit'
+import { GEO_CREDIT } from '@/lib/edition'
 
 // ─── The visitor page (approved design §9a, "The visitor page") ─────
 //
@@ -330,6 +332,11 @@ export default function VisitorDetailPage() {
               </ProfileCell>
             </div>
           </div>
+          {GEO_CREDIT && (
+            <div className="px-4 pb-2.5">
+              <GeoCredit />
+            </div>
+          )}
         </div>
       )}
 

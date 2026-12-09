@@ -13,7 +13,9 @@ import type { UptimeMonitor } from '@/lib/api/uptime'
 //     send nothing until it is filled in, show the server's refusal under it, and an edit holds it;
 //   - a heartbeat (phase 3, round 6) asks no address: it shows the address its job calls before it is saved, sends its
 //     token, interval and grace, says it is not checked from anywhere, makes a new address when the server says its
-//     token is taken, says "Copied" only once the clipboard took it, and an edit holds and sends back its own address.
+//     token is taken, says "Copied" only once the clipboard took it, and an edit holds and sends back its own address;
+//   - a domain's expiry (phase 3, round 6) asks a domain and "Warn me", sends its warning and a day's interval whatever
+//     the plan, says it is read once a day instead of how often and from where, and an edit holds its warning.
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
@@ -107,9 +109,9 @@ describe('the add check popup', () => {
 })
 
 describe('a word on a page and an API check', () => {
-  it('offers the six kinds the checker runs, and a page check has no text field', () => {
+  it('offers the seven kinds the checker runs, and a page check has no text field', () => {
     open()
-    expect([...document.querySelectorAll('[data-form-kind]')].map((r) => r.getAttribute('data-form-kind'))).toEqual(['page', 'keyword', 'api', 'port', 'dns', 'heartbeat'])
+    expect([...document.querySelectorAll('[data-form-kind]')].map((r) => r.getAttribute('data-form-kind'))).toEqual(['page', 'keyword', 'api', 'port', 'dns', 'heartbeat', 'expiry'])
     expect(screen.queryByLabelText('Must say')).toBeNull()
     expect(screen.queryByLabelText('The answer must contain')).toBeNull()
   })
@@ -298,5 +300,40 @@ describe('the edit', () => {
       name: 'Checkout page', kind: 'page', url: 'https://example.com/checkout', places: ['gva'], check_interval_seconds: 900,
       expected_status_code: 204, timeout_seconds: 10, enabled: false,
     })
+  })
+})
+
+describe("a domain's expiry", () => {
+  // MUST FAIL ON: a domain check sent without its warning, or with the plan's interval (the server reads it once a day);
+  // a free plan's interval limit shown for it; the how often and from where card offered for it.
+  it('asks a domain and when to warn, says it is read once a day, and sends its warning and a daily read', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new', kind: 'expiry', url: 'example.com', config: { warn: 30 }, check_interval_seconds: 86400 })
+    const onSaved = open({ planMinInterval: 300 })
+    fireEvent.click(screen.getByRole('radio', { name: /^Domain expiry/ }))
+    expect(screen.getByRole('radio', { name: /^Domain expiry/ }).textContent).toContain('Warns you before the domain lapses.')
+    expect(document.querySelector('[data-form-card="where"]')?.textContent).toBe("Pulse reads the domain's expiry date once a day.")
+    expect(screen.queryByText('How often')).toBeNull()
+    expect(screen.queryByText('From where')).toBeNull()
+    expect(document.getElementById('check-warn')?.textContent).toContain('14 days before')
+    expect((screen.getByLabelText('Domain') as HTMLInputElement).placeholder).toBe('example.com')
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Domain' } })
+    fireEvent.change(screen.getByLabelText('Domain'), { target: { value: 'example.com' } })
+    fireEvent.click(document.getElementById('check-warn') as HTMLElement)
+    fireEvent.click(screen.getByRole('option', { name: '30 days before' }))
+    expect(document.querySelector('[data-form-limit]')).toBeNull()
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenCalledWith('site-1', { name: 'Domain', kind: 'expiry', url: 'example.com', config: { warn: 30 }, places: ['gva'], check_interval_seconds: 86400 })
+  })
+
+  it("holds a domain check's warning on edit, and shows the server's refusal of the domain under it", async () => {
+    updated.mockRejectedValue(new ApiError('refused', 422, { error: 'Enter a registered domain, such as example.com.', field: 'url' }))
+    open({ editing: { ...MONITOR, kind: 'expiry', url: 'example.com', config: { warn: 7 }, check_interval_seconds: 86400 } })
+    expect(document.getElementById('check-warn')?.textContent).toContain('7 days before')
+    fireEvent.change(screen.getByLabelText('Domain'), { target: { value: 'co.uk' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByText('Enter a registered domain, such as example.com.')).toBeTruthy())
+    expect(updated).toHaveBeenCalledWith('site-1', 'm1', expect.objectContaining({ kind: 'expiry', url: 'co.uk', config: { warn: 7 }, check_interval_seconds: 86400 }))
+    expect(document.getElementById('check-address-error')).toBeTruthy()
   })
 })

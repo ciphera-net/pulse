@@ -70,6 +70,13 @@ export function featuresPayload(c: ScriptChoices): Record<string, unknown> {
 const SITE_KEY = /^[0-9a-f]{16}$/
 
 /**
+ * The two cuts every text that names the site goes through (the tag here, the file of lib/install-patch.ts): the
+ * domain keeps the hostname characters only, and the key is kept only when it IS a key. See trackingScript for why.
+ */
+export const tagDomain = (domain: string): string => domain.replace(/[^a-zA-Z0-9.-]/g, '')
+export const tagKey = (siteKey: string | null | undefined): string | null => (siteKey && SITE_KEY.test(siteKey) ? siteKey : null)
+
+/**
  * The script text: a platform's own wiring (next/script and the like) when the platform has one, otherwise the
  * universal tag. The same for every site on the same platform, whatever its settings (see the header), but for the
  * site's own address and key.
@@ -82,8 +89,8 @@ const SITE_KEY = /^[0-9a-f]{16}$/
  * key works; a tag with a wrong one would send it with every visit.
  */
 export function trackingScript(domain: string, platform: Integration | undefined, siteKey?: string | null): string {
-  const safeDomain = domain.replace(/[^a-zA-Z0-9.-]/g, '')
-  const key = siteKey && SITE_KEY.test(siteKey) ? siteKey : null
+  const safeDomain = tagDomain(domain)
+  const key = tagKey(siteKey)
   if (PLATFORM_SNIPPETS && platform?.snippet?.code) {
     // * No flags and no companion line: the registry's snippets still accept both for older callers. The registry
     // * writes the key in the snippet's own syntax (an attribute, or an object's entry), straight after the domain.

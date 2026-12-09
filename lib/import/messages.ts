@@ -110,6 +110,8 @@ export const GA4_CALLBACK_CODES = [
   'import_not_active',
   'property_not_found',
   'error',
+  // A new GA4 import for a site with no first visit yet (the setup flow's beta): refused before any code is exchanged.
+  'first_visit_required',
 ] as const
 
 /** Browser codes a sibling milestone adds to errors.ts (M7-p). */
@@ -144,6 +146,14 @@ export type KnownSkipReason = SkipReason | ServerSkipReason | AnticipatedSkipRea
 const INTERNAL =
   'The import stopped because of a fault in Pulse. Nothing more was saved. Try again, and if it happens again, send the code under Details to support.'
 const UNEXPECTED = "Pulse sent an answer this page can't read. Nothing more was saved. Try again."
+
+/**
+ * Before a site's first visit (R185, R186; the setup flow's beta): the line Settings, Data shows in place of the import
+ * sources, and the sentence for the server's refusal of a new import (409 `first_visit_required`), which uses the same
+ * words. Approved text: keep it word for word.
+ */
+export const FIRST_VISIT_LINE =
+  "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
 
 interface Vars {
   /** The source's id, as the server names it ("plausible"). */
@@ -221,6 +231,7 @@ const ERROR_SENTENCES: Record<
   // refusing one means the two disagree about a rule; the code goes in Details.
   invalid_event_map: () => "Pulse couldn't use one of the event names. Check the names under Events and try again.",
   row_outside_plan: () => INTERNAL,
+  first_visit_required: () => FIRST_VISIT_LINE,
 
   // runtime
   network: () => "Pulse can't be reached. The import is paused where it was and continues when you try again.",

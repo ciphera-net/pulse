@@ -38,6 +38,7 @@ const DIRECT_READS: Record<string, string> = {
 const MEMBER_READS: Record<string, string> = {
   getUptimeMaintenance: 'GET /sites/:id/uptime/maintenance, the Maintenance tab and the status line (phase 5)',
   getUptimeCheckSeen: 'GET /sites/:id/uptime/monitors/:monitorId/checks/:checkId/seen, what the checker saw (behind the beta)',
+  getUptimeDomain: 'GET /sites/:id/uptime/monitors/:monitorId/domain, a domain expiry check\'s registration (phase 3)',
 }
 
 /** Writes, each only behind `canManage`, which a public scope never has. */

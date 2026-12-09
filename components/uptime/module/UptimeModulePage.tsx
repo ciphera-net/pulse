@@ -9,6 +9,8 @@
 //   R34  a check's actions: the new Funnels page's actions line on top of its tiles (Edit check, Pause, Delete)
 //   R19 to R21  planned work (phase 5): Plan maintenance beside Add check, its popup, the Maintenance tab, the status
 //        line while work goes on, and a planned day's label on the tiles
+//   R32, R37, R38  a domain expiry check (phase 3): its actions line on top of ONE card (DomainCard), its word in the
+//        top bar (ExpiryNow), and no date picker: nothing on it follows the dates
 // The picked check is in the address (?check=<id>), so a reload or a shared link opens the same check.
 //
 // Shown only to a team with the beta (components/surfaces/UptimeSurface.tsx decides); a public page (the demo, a share
@@ -46,8 +48,10 @@ import { plannedDays, workOn } from './maintenance'
 import { MaintenanceDialog, type MaintenanceChange } from './MaintenanceDialog'
 import { StatusPageDialog } from './StatusPageDialog'
 import { Maintenance, type MaintenanceCtx } from './MaintenanceList'
-import { checkModel, checkRows, windowOf } from './model'
-import { useCheckChecks, useCheckHours, useUptimeMaintenance, useUptimeStatusPage } from './reads'
+import { checkModel, checkRows, windowOf, type CheckInfo } from './model'
+import { useCheckChecks, useCheckDomain, useCheckHours, useUptimeMaintenance, useUptimeStatusPage } from './reads'
+import { domainNow, domainView, warnDaysOf } from './domain'
+import { DomainCard, ExpiryNow } from './DomainCard'
 import { SlowHeat } from './SlowHeat'
 import { CouldntCheckNote, StatusNow, WorkNow } from './status'
 import { StatusTiles } from './StatusTiles'
@@ -123,8 +127,15 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
       ?? tileStatus.data?.monitors?.find((m) => m.monitor.id === picked.check.id)?.monitor
       ?? null
   }, [picked, status.data, tileStatus.data])
-  const hours = useCheckHours(siteId, monitor?.id, range.start, range.end, apiPeriod)
-  const checks = useCheckChecks(siteId, monitor?.id)
+  // A domain expiry check runs no checks (phase 3): its page reads the registry's facts instead of hours and checks.
+  const expiry = picked?.check.kind === 'expiry'
+  const hours = useCheckHours(siteId, expiry ? undefined : monitor?.id, range.start, range.end, apiPeriod)
+  const checks = useCheckChecks(siteId, expiry ? undefined : monitor?.id)
+  const domainRead = useCheckDomain(siteId, expiry ? picked?.check.id : undefined)
+  const domain = useMemo(() => {
+    if (!expiry || !picked || !monitor || domainRead.data === undefined) return null
+    return domainView(domainRead.data, { domain: picked.check.target, warn: warnDaysOf(monitor), tz, now })
+  }, [expiry, picked, monitor, domainRead.data, tz, now])
 
   const model = useMemo(() => {
     // The range's incidents mark its days and fill its list: until they answer (a first load, or a new range, which
@@ -238,14 +249,14 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     open: canManage ? openWindow : null,
     plan: canManage ? openPlan : null,
   }), [windows, maintenance.error, tz, canManage, openWindow, openPlan])
-  const checkInfos = useMemo(() => rows.map((r) => r.check), [rows])
+  // Planned work keeps checks from counting as down, and the status page shows each check's days: a domain expiry
+  // check runs no checks, so neither offers it.
+  const checkInfos = useMemo<CheckInfo[]>(() => rows.map((r) => r.check).filter((c) => c.kind !== 'expiry'), [rows])
 
   // ── The public status page (phase 6): its settings, read when its popup opens ──
   const [statusOpen, setStatusOpen] = useState(false)
   const statusPage = useUptimeStatusPage(siteId, canManage && statusOpen)
   const reloadStatusPage = statusPage.mutate
-  // A domain expiry check runs no checks, so it has no days to show on the page.
-  const statusChecks = useMemo(() => checkInfos.filter((c) => c.kind !== 'expiry'), [checkInfos])
   const statusSaved = useCallback((view: UptimeStatusPageView) => {
     toast.success(view.page.published ? 'Status page published.' : 'Status page saved.')
     void reloadStatusPage(view, { revalidate: false })
@@ -272,6 +283,28 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   const placeCount = picked?.check.places.filter((p) => PLACES.some((x) => x.id === p)).length || 1
   const onePlace = placeName(picked?.check.places.find((p) => PLACES.some((x) => x.id === p)) ?? 'gva')
 
+  // R34: the new Funnels page's actions line (OpenedFunnel's ActionsLine, its classes), on top of the check's first
+  // block. As there, its facts show to every member and its actions only to one who may change the check.
+  const actionsLine = (m: UptimeMonitor, facts: string[]) => (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border border-b-0 border-white/[0.08] bg-white/[0.02] px-4 py-2" data-uptime-actions="line">
+      <span className="flex min-w-0 flex-1 basis-[240px] flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-neutral-400">
+        {facts.map((f, i) => (
+          <span key={i} className="contents">
+            {i > 0 && <span aria-hidden="true">·</span>}
+            <span className={i === 0 ? 'min-w-0 truncate' : 'whitespace-nowrap'}>{f}</span>
+          </span>
+        ))}
+      </span>
+      {canManage && (
+        <span className="flex min-w-0 flex-wrap items-center gap-0.5">
+          <button type="button" className={cn(GHOST, 'text-neutral-300 [&_svg]:text-muted-foreground')} onClick={() => setEditing(m)} data-uptime-action="edit"><PencilSimple aria-hidden="true" />Edit check</button>
+          <button type="button" className={cn(GHOST, 'text-neutral-300 [&_svg]:text-muted-foreground')} onClick={() => void togglePause(m)} data-uptime-action="pause">{m.enabled ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{m.enabled ? 'Pause' : 'Resume'}</button>
+          <button type="button" className={cn(GHOST, 'text-red-400 hover:text-red-300 [&_svg]:text-red-400')} onClick={() => setDeleting(m)} data-uptime-action="delete"><Trash aria-hidden="true" />Delete</button>
+        </span>
+      )}
+    </div>
+  )
+
   let body: React.ReactNode
   if (failed) {
     body = (
@@ -285,6 +318,28 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     )
   } else if (noChecks) {
     body = <section className={`${FRAME_SURFACE} mt-6`}><EmptyState icon={<Heartbeat />} title="No checks yet" description={canManage ? 'Add a check to start watching this site.' : 'No check watches this site yet.'} /></section>
+  } else if (picked && expiry && monitor && domain) {
+    // R32: one card under the actions line; R38: the line says how often Pulse reads and when it warns.
+    body = (
+      <div className="mt-6 space-y-6" data-uptime-page="module" data-uptime-check={picked.check.id}>
+        <div>
+          {actionsLine(monitor, [picked.check.target, 'once a day', `warns ${warnDaysOf(monitor)} days before`])}
+          <DomainCard view={domain} />
+        </div>
+      </div>
+    )
+  } else if (picked && expiry && domainRead.error && domainRead.data === undefined) {
+    body = (
+      <div className="mt-6">
+        <ErrorCard
+          title="Couldn't load the registration"
+          description="The request failed. Your monitoring is unaffected: this is a loading problem."
+          onRetry={() => { void domainRead.mutate() }}
+        />
+      </div>
+    )
+  } else if (picked && expiry) {
+    body = <div className="mt-6" aria-hidden="true"><SkeletonCard className="h-[220px]" /></div>
   } else if (!ready || !model || !picked) {
     body = (
       <div className="mt-6 space-y-6" aria-hidden="true">
@@ -300,27 +355,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
         {picked.check.kind !== 'heartbeat' && <span className="hidden sm:inline"> · checked from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>}
       </>
     )
-    const m = model.monitor
-    // R34: the new Funnels page's actions line (OpenedFunnel's ActionsLine, its classes), on top of the tiles. As there,
-    // its facts show to every member and its actions only to one who may change the check.
-    const line = (
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border border-b-0 border-white/[0.08] bg-white/[0.02] px-4 py-2" data-uptime-actions="line">
-        <span className="flex min-w-0 flex-1 basis-[240px] flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-neutral-400">
-          <span className="min-w-0 truncate">{picked.check.target}</span>
-          <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap">{picked.check.every}</span>
-          <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap">{picked.check.late ?? `from ${placeCount === 1 ? onePlace : `${placeCount} places`}`}</span>
-        </span>
-        {canManage && (
-          <span className="flex min-w-0 flex-wrap items-center gap-0.5">
-            <button type="button" className={cn(GHOST, 'text-neutral-300 [&_svg]:text-muted-foreground')} onClick={() => setEditing(m)} data-uptime-action="edit"><PencilSimple aria-hidden="true" />Edit check</button>
-            <button type="button" className={cn(GHOST, 'text-neutral-300 [&_svg]:text-muted-foreground')} onClick={() => void togglePause(m)} data-uptime-action="pause">{m.enabled ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{m.enabled ? 'Pause' : 'Resume'}</button>
-            <button type="button" className={cn(GHOST, 'text-red-400 hover:text-red-300 [&_svg]:text-red-400')} onClick={() => setDeleting(m)} data-uptime-action="delete"><Trash aria-hidden="true" />Delete</button>
-          </span>
-        )}
-      </div>
-    )
+    const line = actionsLine(model.monitor, [picked.check.target, picked.check.every, picked.check.late ?? `from ${placeCount === 1 ? onePlace : `${placeCount} places`}`])
     body = (
       <div className="mt-6 space-y-6" data-uptime-page="module" data-uptime-check={picked.check.id}>
         <CouldntCheckNote model={model} />
@@ -351,7 +386,9 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
             ) : (
               <span className="h-5" />
             )}
-            {model && <span className="hidden min-w-0 md:flex">{work ? <WorkNow work={work} tz={tz} /> : <StatusNow model={model} />}</span>}
+            {expiry
+              ? domain && <span className="hidden min-w-0 md:flex"><ExpiryNow stage={domain.stage} {...domainNow(domain, domainRead.data ?? null, tz)} /></span>
+              : model && <span className="hidden min-w-0 md:flex">{work ? <WorkNow work={work} tz={tz} /> : <StatusNow model={model} />}</span>}
             <div className="hidden flex-1 sm:block" />
             {canManage && (
               <button type="button" className={BUTTON} data-uptime-add="" onClick={() => setFormOpen(true)}>
@@ -367,13 +404,14 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
               </button>
             )}
             {/* The public status page shows checks, so it is offered once there is one (round 10: the globe alone below xl). */}
-            {canManage && statusChecks.length > 0 && (
+            {canManage && checkInfos.length > 0 && (
               <button type="button" className={BUTTON} data-uptime-status-page="" aria-label="Status page" onClick={() => setStatusOpen(true)}>
                 <Globe weight="bold" aria-hidden="true" />
                 <span className="hidden min-w-0 truncate xl:inline">Status page</span>
               </button>
             )}
-            <DateRangePicker {...picker} />
+                        {/* Nothing on a domain's page follows the dates (its facts are the registry's last read), so it has no date picker. */}
+            {!expiry && <DateRangePicker {...picker} />}
           </FrameToolbar>
           {body}
         </div>
@@ -403,7 +441,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           today={tileRange.end}
           view={statusPage.data}
           failed={!!statusPage.error && !statusPage.data}
-          checks={statusChecks}
+          checks={checkInfos}
           monitors={tileStatus.data?.monitors ?? []}
           incidents={tileIncidents.data?.incidents ?? []}
           windows={windows ?? []}

@@ -8,7 +8,7 @@
 // answer would draw one check's hours and checks under another's name until the new read lands.
 import { dashboardSWRConfig } from '@/lib/swr/dashboard'
 import { useSiteSWR } from '@/lib/swr/site-read'
-import { getMonitorChecks, getMonitorChecksBetween, getUptimeCheckSeen, getUptimeMaintenance, getUptimeResponseTimes, type UptimeCheck, type UptimeCheckSeen, type UptimeMaintenanceList, type UptimePeriodToken, type UptimeResponseTimesResponse } from '@/lib/api/uptime'
+import { getMonitorChecks, getMonitorChecksBetween, getUptimeCheckSeen, getUptimeDomain, getUptimeMaintenance, getUptimeResponseTimes, type UptimeCheck, type UptimeCheckSeen, type UptimeDomainFacts, type UptimeMaintenanceList, type UptimePeriodToken, type UptimeResponseTimesResponse } from '@/lib/api/uptime'
 import { getUptimeStatusPage, type UptimeStatusPageView } from '@/lib/api/statusPage'
 
 /** The range by the hour (where the server keeps raw checks), with its exact summary: the heat map and Slowest 5%. */
@@ -51,6 +51,19 @@ export function useCheckSeen(siteId: string, monitorId: string | undefined, chec
     (siteKey) => (siteId && monitorId && checkId ? ['uptimeCheckSeen', siteKey, monitorId, checkId] : null),
     () => getUptimeCheckSeen(siteId, monitorId as string, checkId as string),
     { ...dashboardSWRConfig, refreshInterval: 0, revalidateOnFocus: false, dedupingInterval: 300_000, keepPreviousData: false },
+  )
+}
+
+/**
+ * A domain expiry check's registration (phase 3): null until the first read (within a minute of the check's creation),
+ * so it is read each minute until it has an answer, then each hour (the registry is read once a day).
+ */
+export function useCheckDomain(siteId: string, monitorId: string | undefined) {
+  return useSiteSWR<UptimeDomainFacts | null>(
+    siteId, 'member',
+    (siteKey) => (siteId && monitorId ? ['uptimeCheckDomain', siteKey, monitorId] : null),
+    () => getUptimeDomain(siteId, monitorId as string),
+    { ...dashboardSWRConfig, refreshInterval: (data) => (data ? 3_600_000 : 60_000), revalidateOnFocus: false, dedupingInterval: 30_000, keepPreviousData: false },
   )
 }
 

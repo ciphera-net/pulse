@@ -37,6 +37,11 @@ export const SERVER_ERROR_CODES = [
   'invalid_event_map',
   /** M12-b: a batch's `events` row names a source event the stored map doesn't (a client bug). */
   'row_outside_plan',
+  /**
+   * The setup flow's beta (R185): a request that would create or start a NEW import for a site Pulse has counted no
+   * visit from yet (409). Every source answers it on its create or start route.
+   */
+  'first_visit_required',
 ] as const
 
 /** Codes raised in the browser before anything is sent (§3.12b, §3.8). */
