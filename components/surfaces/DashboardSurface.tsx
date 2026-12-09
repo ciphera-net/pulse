@@ -214,7 +214,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // navigation to this page that entry is warm, so `dashboard` resolves
   // instantly to a 30-day range and every card below renders 30 days of data
   // for one render, under whatever label the picker settles on. That is the
-  // themodestyhouse.com report of 20-08-2026: Campaigns showing `reddit`
+  // report of 20-08-2026: Campaigns showing `reddit`
   // (9 days stale) and `copilot.com` (6 days stale) while the range said Today.
   // Suppressing the request is what stops the poisoned cache entry existing.
   const apiPeriod = !periodReady
