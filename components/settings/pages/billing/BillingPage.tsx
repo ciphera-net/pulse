@@ -18,10 +18,13 @@ import {
   getInvoices,
   getPaymentMethodUpdate,
   getSubscription,
+  payNow,
   resumeSubscription,
+  type OpenAmount,
   type SubscriptionDetails,
 } from '@/lib/api/billing'
 import { useCan } from '@/lib/auth/permissions'
+import { useFeature } from '@/lib/features'
 import { useTeamState } from '@/lib/hooks/useTeamState'
 import { usePendingKeys, whilePending } from '@/lib/hold/pending'
 import { trackPaymentMethodChanged, trackPlanCancelled, trackPlanResumed } from '@/lib/welcomeAnalytics'
@@ -34,6 +37,15 @@ import { InvoicesSection } from './InvoicesSection'
 import { agreedPriceFigure, OFFER_RETURN_WORDS, offerLine } from './offer'
 import { PaymentMethodDialog } from './PaymentMethodDialog'
 import { CHECK_TIMING, checkPaymentMethodUpdate, RETURN_WORDS } from './paymentMethodReturn'
+import {
+  afterPayNow,
+  afterPayNowError,
+  DECLINED_PAUSE_MS,
+  PAY_NOW_FLAG,
+  payNowView,
+  type PayNowNotice,
+  type PayNowStep,
+} from './payNow'
 import {
   calendarDay,
   formatCount,
@@ -81,6 +93,10 @@ export default function BillingPage() {
   const cancelWaiting = usePendingKeys().has(CANCEL_KEY)
   const [dialog, setDialog] = React.useState<'method' | 'cancel' | null>(null)
   const [resuming, setResuming] = React.useState(false)
+  // "Pay now" (beta, R164): off until /me says the team has it, so the page never shows it on a guess.
+  const payNowOn = useFeature(PAY_NOW_FLAG) === true
+  const [payNotice, setPayNotice] = React.useState<PayNowNotice | null>(null)
+  const [paying, setPaying] = React.useState(false)
 
   // Back from Mollie: its cancel address means the person cancelled. Its return address means only that they came
   // back, whatever happened there (copy deck §10.8.8), so the page asks the server and says only what it confirmed.
@@ -165,6 +181,11 @@ export default function BillingPage() {
   const status = planLine(sub, state, { manage, alone, now })
   const paid = isPaid(state)
   const pastDue = state === 'past_due'
+  // R231, R232: with the beta, the owner's past-due line says what is ahead and the payment method row carries the
+  // Pay button. Without it, or for anyone else, the page is as it was.
+  const pay = payNowOn && manage && pastDue ? payNowView(sub, { now, alone, notice: payNotice, paying }) : null
+  const line = pay?.line ?? status.line
+  const openAmount = sub.open_amount ?? null
   const cancelling = state === 'cancelling'
   const next = calendarDay(sub.next_charge_on, now)
   const endsOn = planEndsOn(sub, now)
@@ -270,6 +291,43 @@ export default function BillingPage() {
     }
   }
 
+  // R164: one press pays the open amount the page shows (the server charges nothing unless Mollie states the same
+  // amount). The button stays off until the answer is handled, and while Mollie's page opens.
+  const startPayNow = async (open: OpenAmount) => {
+    setPaying(true)
+    let step: PayNowStep
+    try {
+      step = afterPayNow(await payNow(open))
+    } catch (err) {
+      step = afterPayNowError(err)
+    }
+    if (step.kind === 'leave') {
+      // Mollie's checkout, opened as Update payment method opens it; it sends the person back here
+      // (payment_updated), where the return above asks what became of it.
+      const url = step.url
+      if (step.declined) {
+        setPayNotice('declined')
+        window.setTimeout(() => {
+          window.location.href = url
+        }, DECLINED_PAUSE_MS)
+      } else {
+        window.location.href = url
+      }
+      return
+    }
+    if (step.kind === 'notice') {
+      setPayNotice(step.notice)
+    } else {
+      if (step.kind === 'error') toast.error(step.words)
+      try {
+        await mutate()
+      } catch {
+        // A failed read keeps the plan as last read; the next read brings the answer.
+      }
+    }
+    setPaying(false)
+  }
+
   // Shown to the owner, and to anyone once a business name or address is on file. A free team with no billing row cannot keep
   // details yet (the server drops the address without one), so the owner of one is not offered the form.
   const showDetails = hasBillingDetails(sub) || (manage && state !== 'free')
@@ -295,7 +353,7 @@ export default function BillingPage() {
           <>
             <span data-billing-line="" className="block">
               <KitStatus tone={status.tone}>{status.word}</KitStatus>
-              {status.line ? <> · {status.line}</> : null}
+              {line ? <> · {line}</> : null}
             </span>
             {/* Past due already tells the admin and members to ask the owner. */}
             {!manage && !pastDue && (
@@ -355,9 +413,25 @@ export default function BillingPage() {
                 label="Payment method"
                 caption="Future charges use the method you add."
                 control={
-                  <Button variant="outline" size="sm" onClick={() => setDialog('method')} aria-haspopup="dialog">
-                    Update payment method
-                  </Button>
+                  <>
+                    {/* R232 (P2): both ways to pay in one row, Pay first, the same button 8 px apart (the row's gap). */}
+                    {pay?.button && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-billing-pay-now=""
+                        disabled={pay.button.disabled}
+                        onClick={() => {
+                          if (openAmount) void startPayNow(openAmount)
+                        }}
+                      >
+                        {pay.button.label}
+                      </Button>
+                    )}
+                    <Button variant="outline" size="sm" onClick={() => setDialog('method')} aria-haspopup="dialog">
+                      Update payment method
+                    </Button>
+                  </>
                 }
               />
             </div>
