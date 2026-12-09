@@ -7,11 +7,11 @@ import {
   afterPayNow,
   afterPayNowError,
   KEEP_PAGE,
-  MOLLIE_RETRYING_LINE,
   PAY_NOW_NOT_STARTED,
   PAY_NOW_UNCONFIRMED,
   PAY_NOW_WORDS,
   PROCESSING_AMOUNT_UNKNOWN_LINE,
+  noTryAheadAlone,
   openAmountWords,
   payNowView,
   type PayNowNotice,
@@ -50,11 +50,16 @@ describe("R231's words, verbatim", () => {
     expect(PAY_NOW_WORDS.declined).toBe('Your card was declined. Paying with another card opens next.')
   })
 
-  it('every word still waiting for a ruling says so, and cannot pass for a sentence', () => {
-    for (const pending of [MOLLIE_RETRYING_LINE, PROCESSING_AMOUNT_UNKNOWN_LINE, PAY_NOW_NOT_STARTED, PAY_NOW_UNCONFIRMED]) {
-      expect(pending).toMatch(/^PENDING OWNER WORDS \(.+\)$/)
+  it("R236's words, verbatim", () => {
+    expect(PROCESSING_AMOUNT_UNKNOWN_LINE).toBe('A payment is being processed.')
+    expect(PAY_NOW_NOT_STARTED).toBe("Pulse couldn't start the payment, and nothing was charged. Try again.")
+    expect(PAY_NOW_UNCONFIRMED).toBe("Pulse couldn't confirm the payment. Reload this page in a few minutes to see whether it went through.")
+    expect(noTryAheadAlone('8 Dec', '22 Dec')).toBe(
+      'Your payment on 8 Dec failed. Pay now to keep your plan. Without a payment, you move to the free plan on 22 Dec.',
+    )
+    for (const words of [PROCESSING_AMOUNT_UNKNOWN_LINE, PAY_NOW_NOT_STARTED, PAY_NOW_UNCONFIRMED]) {
+      expect(words).not.toMatch(/PENDING|[\u2013\u2014\u2018\u2019\u201c\u201d]/)
     }
-    expect(MOLLIE_RETRYING_LINE).toBe('PENDING OWNER WORDS (mollie_retrying)')
   })
 })
 
@@ -124,13 +129,6 @@ describe('payNowView: the line and the button', () => {
     })
   })
 
-  it('refused because Mollie still retries: the pending words and the button off', () => {
-    expect(view(pastDue, { notice: 'mollie_retrying' })).toEqual({
-      line: MOLLIE_RETRYING_LINE,
-      button: { label: 'Pay €15.00 now', disabled: true },
-    })
-  })
-
   it('while the press is being answered the button is off and the line stays', () => {
     expect(view(pastDue, { paying: true })).toEqual({
       line: PAY_NOW_WORDS.noTryAhead('8 Dec', '22 Dec'),
@@ -143,8 +141,6 @@ describe('payNowView: the line and the button', () => {
     expect(view({ ...pastDue, pay_now_available: undefined })).toEqual(KEEP_PAGE)
     expect(view({ ...pastDue, open_amount: null })).toEqual(KEEP_PAGE)
     expect(view({ ...pastDue, open_amount: undefined })).toEqual(KEEP_PAGE)
-    // A refusal the server no longer offers Pay now for is not shown as a disabled button either.
-    expect(view({ ...pastDue, pay_now_available: false }, { notice: 'mollie_retrying' })).toEqual(KEEP_PAGE)
   })
 
   it('a fact a line needs and the read lacks keeps the page\'s own line', () => {
@@ -200,8 +196,8 @@ describe('afterPayNowError: anything else', () => {
     expect(afterPayNowError(new ApiError('Conflict', 409, {}))).toEqual({ kind: 'reread' })
   })
 
-  it('mollie_retrying is said on the line', () => {
-    expect(afterPayNowError(refused('mollie_retrying'))).toEqual({ kind: 'notice', notice: 'mollie_retrying' })
+  it('mollie_retrying is said as not started (R239: the server overrides that retry once it is live)', () => {
+    expect(afterPayNowError(refused('mollie_retrying'))).toEqual({ kind: 'error', words: PAY_NOW_NOT_STARTED })
   })
 
   it('refused before anything was charged: not started', () => {

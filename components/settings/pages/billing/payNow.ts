@@ -29,32 +29,28 @@ export const PAY_NOW_WORDS = {
 
 /**
  * R231's no-try-ahead line for somebody alone, who is billed as themselves and never addressed as a team (PULSE-59):
- * "the team moves" becomes "you move", as the cancelling line words it. Not in R231 itself: it waits for its ruling
- * with the words below.
+ * "the team moves" becomes "you move", as the cancelling line words it (ruling R236).
  */
 export const noTryAheadAlone = (failedOn: string, movesOn: string) =>
   `Your payment on ${failedOn} failed. Pay now to keep your plan. Without a payment, you move to the free plan on ${movesOn}.`
 
 /*
- * Words not ruled yet. Each is one constant holding a placeholder until its words are ruled; nothing ships with one.
+ * Pay now's other words (ruling R236, verbatim).
  */
-
-/** The line after a Pay now refused because Mollie still retries the failed direct debit itself (409 mollie_retrying):
- *  paying now could pay twice, so the button stays off. */
-export const MOLLIE_RETRYING_LINE = 'PENDING OWNER WORDS (mollie_retrying)'
 
 /** The processing line when the open amount is not known yet (the read's open_amount is null while a payment of it is
  *  at Mollie): R231's sentence has no amount to name. */
-export const PROCESSING_AMOUNT_UNKNOWN_LINE = 'PENDING OWNER WORDS (processing, amount unknown)'
+export const PROCESSING_AMOUNT_UNKNOWN_LINE = 'A payment is being processed.'
 
 /** A Pay now the server refused before anything was charged: a 400, 401, 403, 404 (the beta closed meanwhile), 429,
- *  500, or 502 mollie_unavailable. */
-export const PAY_NOW_NOT_STARTED = 'PENDING OWNER WORDS (pay now not started)'
+ *  500, 502 mollie_unavailable, or a 409 mollie_retrying (Mollie still retried the direct debit itself; ruling R239 has
+ *  the server override that retry, so once it is live this answer does not come). */
+export const PAY_NOW_NOT_STARTED = "Pulse couldn't start the payment, and nothing was charged. Try again."
 
 /** A Pay now whose outcome the page cannot know: no answer at all (a dropped connection, the client's timeout), a 502
  *  mollie_unclear (Mollie may have created the payment), or a gateway's 502, 503 or 504. The payment may be on its way,
  *  so the page reads the plan again and says to check before trying again. */
-export const PAY_NOW_UNCONFIRMED = 'PENDING OWNER WORDS (pay now unconfirmed)'
+export const PAY_NOW_UNCONFIRMED = "Pulse couldn't confirm the payment. Reload this page in a few minutes to see whether it went through."
 
 /** How long the declined line shows before Mollie's page replaces it, so it can be read. */
 export const DECLINED_PAUSE_MS = 2_000
@@ -74,9 +70,8 @@ export function openAmountWords(open: OpenAmount | null | undefined): string | n
   }
 }
 
-/** What the page itself learned from a Pay now and keeps until it is left: declined (Mollie's page opens next), or
- *  refused because Mollie still retries the renewal itself. */
-export type PayNowNotice = 'declined' | 'mollie_retrying'
+/** What the page itself learned from a Pay now and keeps until it is left: declined (Mollie's page opens next). */
+export type PayNowNotice = 'declined'
 
 export interface PayNowView {
   /** The words after "Past due · ", or null to keep the page's own past-due line (planState.ts). */
@@ -92,7 +87,7 @@ export const KEEP_PAGE: PayNowView = { line: null, button: null }
  * The owner's past-due line and the Pay button, for a past-due team with the beta on (the page asks only then). In
  * order: just declined (the declined words, the button off while Mollie's page opens); a payment of the open amount at
  * Mollie (the processing words, no button); Pay now not offered by the server (the page's own line, no button: R231's
- * lines both ask to pay now); refused because Mollie still retries (its words, the button off); a try ahead; none ahead.
+ * lines both ask to pay now); a try ahead; none ahead.
  * A fact a line needs and the read lacks keeps the page's own line, so no line names a date or an amount it does not
  * have.
  */
@@ -108,7 +103,6 @@ export function payNowView(
     return { line: amount ? PAY_NOW_WORDS.processing(amount) : PROCESSING_AMOUNT_UNKNOWN_LINE, button: null }
   }
   if (sub.pay_now_available !== true || !amount) return KEEP_PAGE
-  if (notice === 'mollie_retrying') return { line: MOLLIE_RETRYING_LINE, button: button(true) }
 
   const failedOn = utcDay(sub.payment_failed_at, now)
   if (!failedOn) return KEEP_PAGE
@@ -129,8 +123,6 @@ export type PayNowStep =
   | { kind: 'reread' }
   /** Go to Mollie's checkout, as Update payment method does; after a decline, with the declined words first. */
   | { kind: 'leave'; url: string; declined: boolean }
-  /** Refused because Mollie still retries the renewal itself. */
-  | { kind: 'notice'; notice: 'mollie_retrying' }
   /** Say so, then read the plan again. */
   | { kind: 'error'; words: string }
 
@@ -155,13 +147,14 @@ export function afterPayNow(result: PayNowResult | null | undefined): PayNowStep
 }
 
 /**
- * Anything but a 200. A 409 charged nothing: the plan is read again, and only mollie_retrying is said. A gateway's or
- * Mollie's unclear answer and no answer at all may hide a payment on its way; anything else charged nothing.
+ * Anything but a 200. A 409 charged nothing: the plan is read again, and mollie_retrying is said as not started (R239:
+ * the server overrides Mollie's own retry once that change is live). A gateway's or Mollie's unclear answer and no
+ * answer at all may hide a payment on its way; anything else charged nothing.
  */
 export function afterPayNowError(err: unknown): PayNowStep {
   if (!(err instanceof ApiError)) return { kind: 'error', words: PAY_NOW_UNCONFIRMED }
   const code = typeof err.data?.code === 'string' ? err.data.code : null
-  if (err.status === 409) return code === 'mollie_retrying' ? { kind: 'notice', notice: 'mollie_retrying' } : { kind: 'reread' }
+  if (err.status === 409) return code === 'mollie_retrying' ? { kind: 'error', words: PAY_NOW_NOT_STARTED } : { kind: 'reread' }
   if (err.status === 0) return { kind: 'error', words: PAY_NOW_UNCONFIRMED }
   if (err.status >= 502 && err.status <= 504 && code !== 'mollie_unavailable') return { kind: 'error', words: PAY_NOW_UNCONFIRMED }
   return { kind: 'error', words: PAY_NOW_NOT_STARTED }

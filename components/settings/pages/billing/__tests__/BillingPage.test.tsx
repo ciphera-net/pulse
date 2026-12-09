@@ -112,7 +112,7 @@ import { MastheadSlotProvider, SaveSlotProvider } from '@/components/settings/sh
 import { toast } from '@ciphera-net/facet'
 import { deferred, resetDeferred, commitLast, undoLast } from '@/lib/hold/__tests__/facetHoldStandIn'
 import BillingPage from '../BillingPage'
-import { MOLLIE_RETRYING_LINE, PAY_NOW_NOT_STARTED, PAY_NOW_UNCONFIRMED, PROCESSING_AMOUNT_UNKNOWN_LINE } from '../payNow'
+import { PAY_NOW_NOT_STARTED, PAY_NOW_UNCONFIRMED, PROCESSING_AMOUNT_UNKNOWN_LINE } from '../payNow'
 
 const FREE = '10,000 events a month, 5 sites, and data kept for 6 months'
 
@@ -1190,14 +1190,14 @@ describe('Pay now (beta billing-pay-now; R164, R231, R232)', () => {
       expect(window.location.href).toBe(HERE)
     })
 
-    it('a 409 mollie_retrying: its words on the line and the button off, nothing read or said', async () => {
+    it('a 409 mollie_retrying: said as not started, the plan read again, the button back on (R239)', async () => {
       vi.mocked(billingApi.payNow).mockRejectedValue(new ApiError('Conflict', 409, { error: 'Retrying.', code: 'mollie_retrying' }))
       await press()
-      await waitFor(() => expect(line()).toBe(`Past due · ${MOLLIE_RETRYING_LINE}`))
-      expect(payButton()!.disabled).toBe(true)
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(PAY_NOW_NOT_STARTED))
+      await waitFor(() => expect(mockMutate).toHaveBeenCalled())
+      await waitFor(() => expect(payButton()!.disabled).toBe(false))
       expect(updateButton().disabled).toBe(false)
-      expect(mockMutate).not.toHaveBeenCalled()
-      expect(toast.error).not.toHaveBeenCalled()
+      expect(window.location.href).toBe(HERE)
     })
 
     it('refused before anything was charged: said, the plan read again, the button back on', async () => {

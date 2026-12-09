@@ -315,15 +315,11 @@ export default function BillingPage() {
       }
       return
     }
-    if (step.kind === 'notice') {
-      setPayNotice(step.notice)
-    } else {
-      if (step.kind === 'error') toast.error(step.words)
-      try {
-        await mutate()
-      } catch {
-        // A failed read keeps the plan as last read; the next read brings the answer.
-      }
+    if (step.kind === 'error') toast.error(step.words)
+    try {
+      await mutate()
+    } catch {
+      // A failed read keeps the plan as last read; the next read brings the answer.
     }
     setPaying(false)
   }
