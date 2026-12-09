@@ -17,8 +17,6 @@
     "/join/*",
     "/login",
     "/nonprofits/*",
-    "/notice.debug.js",
-    "/notice.js",
     "/notifications",
     "/open-source/*",
     "/r/*",
@@ -41,6 +39,8 @@
     "/build-id.json",
     "/favicon.ico",
     "/manifest.json",
+    "/notice.debug.js",
+    "/notice.js",
     "/sw.js",
     "/workers/*",
     "/_next/image"
