@@ -47,6 +47,11 @@ export type ClientEventName =
    * either way.
    */
   | 'heard_from_not_saved'
+  /**
+   * The dashboard's first answers were late, so its waiting face showed the plate (components/dashboard/DashboardConnecting.tsx).
+   * Detail = `waiting` (3 s), `stalled` (40 s), or `ended:<seconds>s` when the face went, counted from the page's start.
+   */
+  | 'dashboard_start_slow'
 
 export function reportClientEvent(name: ClientEventName, detail?: string): void {
   if (typeof window === 'undefined') return

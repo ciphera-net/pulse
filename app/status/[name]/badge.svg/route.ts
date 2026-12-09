@@ -1,0 +1,23 @@
+import { isStatusBadgeLook } from '@/lib/api/statusPage'
+import { statusModel } from '@/components/uptime/status/model'
+import { badgeSvg } from '@/components/uptime/status/badge'
+import { readPublicStatusPage, statusNameOf } from '@/lib/status-page/publicRead'
+
+// The status page's badge, /status/<name>/badge.svg?look=figure|words|days (owner ruling R26; the look the site chose
+// when none is asked). A site embeds it on its own pages, so it is cached five minutes (round 10: "Pulse updates it every
+// few minutes"), and it is an image only: no script runs in it if it is opened by itself.
+export async function GET(req: Request, { params }: { params: Promise<{ name: string }> }): Promise<Response> {
+  const name = statusNameOf((await params).name)
+  const page = name ? await readPublicStatusPage(name) : null
+  if (!name || !page) return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+  const asked = new URL(req.url).searchParams.get('look')
+  const look = isStatusBadgeLook(asked) ? asked : page.badge_look
+  return new Response(badgeSvg(statusModel(page, Date.parse(page.generated_at)), look), {
+    headers: {
+      'Content-Type': 'image/svg+xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=300',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+      'X-Content-Type-Options': 'nosniff',
+    },
+  })
+}

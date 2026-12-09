@@ -21,6 +21,7 @@ import { REALTIME_EMPTY_LINE, REALTIME_MODES, REALTIME_ROLLING_MINUTES } from '@
 import { fetchableRange, serverResolvedPeriod } from '@/lib/dashboard/resolveRange'
 import { parseFiltersFromURL, readEventNameAsEvent, serializeFilters, type DimensionFilter } from '@/lib/filters'
 import { useDataWindow, useSite, useVisitorsList, useVisitorsSummary } from '@/lib/swr/dashboard'
+import { useLastDefined } from '@/lib/hooks/useLastDefined'
 import { scopeHref, useSiteScope } from '@/lib/scope/SiteScope'
 import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { siteDaysCaption } from '@/lib/utils/timezones'
@@ -34,6 +35,8 @@ import VisitorStrip from './VisitorStrip'
 import VisitorsList, { FIRST_SORT, isKey, PER_PAGE, PHONE_OPTIONS, SERVER_SORT, type Key } from './VisitorsList'
 import type { VisitorLinks } from './OpenedVisitor'
 import { NAME_AN_EVENT_HREF } from './day'
+import VisitorsEmpty from './VisitorsEmpty'
+import { noVisitsNote, useFirstVisitGate } from '@/components/setup-flow/first-visit'
 
 // ---------------------------------------------------------------------------
 // The Visitors page (look C, rulings R98 to R116, 18 to 20-11-2026; every team's since 23-11-2026;
@@ -111,6 +114,9 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   const scope = useSiteScope()
   const asked = useSearchParams()
   const { data: site, mutate: refreshSite } = useSite(siteId)
+  // The setup flow's beta: before the site's first visit the page is its skeleton with one note (look E1,
+  // components/setup-flow/first-visit.tsx), in place of the room that turns visitor views on.
+  const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
     if (site?.domain) document.title = `Visitors · ${displayDomain(site)} | Pulse`
@@ -196,6 +202,9 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   }, [listTotal])
 
   const siteTimezone = list.data?.site_timezone || site?.timezone || SITE_TIMEZONE_FALLBACK
+  // Who is on the site right now is a property of now, not of the list's question (lib/api/visitors.ts): while a new
+  // list loads, the orb keeps the count it last had instead of saying nobody is here (08-12-2026).
+  const heldActiveNow = useLastDefined(list.data?.active_now, siteId)
 
   // The links an opened visitor offers: the same range, the page's own words left behind.
   const links = useMemo<VisitorLinks>(() => {
@@ -222,6 +231,28 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
     }
   }, [scope, siteId])
 
+  if (gate.pending) {
+    // Not known yet whether the site has had a visit: neither the room nor the list, which it may not show.
+    return (
+      <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" data-visitors-surface="list">
+        <div className="flex flex-col gap-3" aria-hidden="true" data-visitors-skeleton="">
+          <SkeletonCard className="h-[98px]" />
+          <SkeletonCard className="h-[560px]" />
+        </div>
+      </div>
+    )
+  }
+  // Before the site's first visit, where visitor views are off, the page draws no bar today and draws none here.
+  const beforeFirstVisit = gate.before && site
+    ? <VisitorsEmpty siteId={siteId} siteTimezone={site.timezone || SITE_TIMEZONE_FALLBACK} tabs={SHOW_OPTIONS} note={noVisitsNote('visitors', { siteId, domain: displayDomain(site), member: gate.member })} />
+    : null
+  if (beforeFirstVisit && site?.visitor_views_enabled === false) {
+    return (
+      <div className="mx-auto w-full max-w-7xl px-4 pb-8 pt-6 sm:px-6" data-visitors-surface="list">
+        {beforeFirstVisit}
+      </div>
+    )
+  }
   if (site && site.visitor_views_enabled === false) {
     return (
       <div className="mx-auto w-full max-w-7xl px-4 pb-8 pt-6 sm:px-6" data-visitors-surface="list">
@@ -239,7 +270,7 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   }
 
   const rows = list.data?.visitors ?? []
-  const activeNow = list.data?.active_now ?? 0
+  const activeNow = heldActiveNow ?? 0
   const visits = show === 'all' && summary.data ? summary.data.current.visits : null
 
   const toolbar = (
@@ -314,7 +345,7 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" data-visitors-surface="list">
       {toolbar}
-      {!periodReady ? (
+      {beforeFirstVisit ?? (!periodReady ? (
         <div className="flex flex-col gap-3" aria-hidden="true" data-visitors-skeleton="">
           <SkeletonCard className="h-[98px]" />
           <SkeletonCard className="h-[560px]" />
@@ -344,7 +375,7 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
             {listBody}
           </section>
         </div>
-      )}
+      ))}
     </div>
   )
 }

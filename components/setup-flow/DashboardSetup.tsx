@@ -16,7 +16,7 @@ import { SETUP_FLOW_FLAG } from './flag'
 import { FLOW_KEYFRAMES } from './motion'
 import { planSheetFor } from './plan'
 import { usePlanStep } from './plan-step'
-import { CheckRows, RouteBody, RouteLabel, Seen, useCheckView } from './routes'
+import { CheckRows, PHONE_TABS, RouteBody, RouteLabel, Seen, useCheckView } from './routes'
 import { LiveDot, SiteIcon } from './scene'
 import { useFlowSite, type FlowWiring } from './site-wiring'
 import { ROUTES, type Route } from './state'
@@ -230,18 +230,20 @@ function RouteBlock({ w }: { w: FlowWiring }) {
   const route: Route = flow.route ?? 'self'
   return (
     <section className={BLOCK} data-setup-route={route}>
-      <div className="mb-5 flex items-center justify-between gap-4">
+      {/* The head wraps: where the title and the three tabs do not fit on one line, the tabs go under the title. On a
+          phone they take the block's width with each icon above its word, as on the setup screen (R120); never a box
+          that scrolls with its scrollbar hidden, which cut the third tab and the icons (08-12-2026). */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3" data-setup-route-head="">
         <h2 className="text-sm font-medium text-white">Add the script</h2>
-        <div className="min-w-0 overflow-x-auto scrollbar-hide">
-          <Switcher
-            size="sm"
-            tone="solid"
-            aria-label="Who adds the script"
-            options={ROUTES.map((r) => ({ value: r, label: <RouteLabel route={r} platform={flow.platform} /> }))}
-            value={route}
-            onChange={(v) => flow.setRoute(v as Route)}
-          />
-        </div>
+        <Switcher
+          size="sm"
+          tone="solid"
+          aria-label="Who adds the script"
+          className={PHONE_TABS}
+          options={ROUTES.map((r) => ({ value: r, label: <RouteLabel route={r} platform={flow.platform} /> }))}
+          value={route}
+          onChange={(v) => flow.setRoute(v as Route)}
+        />
       </div>
       <RouteBody route={route} site={site} flow={flow} />
     </section>

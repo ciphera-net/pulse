@@ -29,6 +29,8 @@ import { siteDaysCaption } from '@/lib/utils/timezones'
 import { formatNumber } from '@/lib/utils/format'
 import type { PageValues } from '@/components/dashboard/filter/search/values'
 import FlowChart from './FlowChart'
+import JourneysEmpty from './JourneysEmpty'
+import { noVisitsNote, useFirstVisitGate } from '@/components/setup-flow/first-visit'
 import { entryOnlyTotal, sliceFlow } from './flowMath'
 
 // ---------------------------------------------------------------------------
@@ -67,6 +69,9 @@ export default function JourneysFlowPage({ siteId }: { siteId: string }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { data: site } = useSite(siteId)
+  // The setup flow's beta: before the site's first visit the page is its skeleton with one note (look E1,
+  // components/setup-flow/first-visit.tsx).
+  const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
     if (site?.domain) document.title = `Journeys · ${displayDomain(site)} | Pulse`
@@ -158,12 +163,15 @@ export default function JourneysFlowPage({ siteId }: { siteId: string }) {
   let body: React.ReactNode
   if (error) {
     body = <ErrorCard title="Could not load journeys" description="The request failed. This is usually temporary." onRetry={() => { void mutate() }} />
-  } else if (!periodReady || (isLoading && !deep)) {
+  } else if (!periodReady || gate.pending || (isLoading && !deep)) {
     // Until the site's timezone and data window are known there is no range to ask for (as on the Pages page).
     body = <SkeletonCard className="h-[560px]" />
   } else if (!deep) {
     // The read was switched on and there is no flow, no error and nothing in flight: the scope does not answer it.
     body = <EmptyState icon={<TreeStructure />} title="This page is not available" description="The site owner has not shared it." />
+  } else if (gate.before && site) {
+    // Before the site's first visit: the block as a skeleton, and the note on it.
+    body = <JourneysEmpty note={noVisitsNote('journeys', { siteId, domain: displayDomain(site), member: gate.member })} />
   } else if (!any) {
     body = entry ? (
       <EmptyState icon={<TreeStructure />} title={`No journeys start at ${entry}`} description="No visitor started on this page in this period. Try another entry page or a longer range." action={{ label: 'Remove the entry page filter', onClick: () => setFilters((p) => p.filter((f) => f.dimension !== ENTRY_DIMENSION)) }} />

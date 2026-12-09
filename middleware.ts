@@ -59,6 +59,10 @@ const PUBLIC_ROUTES = new Set([
   // * a fetch error. Same reason sw.js/workbox-*.js are excluded from the matcher below.
   '/script.note.js',
   '/script.note.debug.js',
+  // * The Uptime module's maintenance notice (R39), the second tag a site pastes while it plans work: built and served
+  // * beside the tracker, and as public as it is.
+  '/notice.js',
+  '/notice.debug.js',
   // * The history-import worker (PULSE-107, M2): a static script new Worker()
   // * loads from this origin, and public source in this public repo. Measured on
   // * staging 27-09-2026: without this entry a request with no session 307s to
@@ -80,6 +84,9 @@ const PUBLIC_PREFIXES = [
   // * and the page's own read is the anonymous /public/reports route. Covers
   // * /r/<token> and the PDF runner's /r/<token>/print.
   '/r/',
+  // * A site's public status page (the Uptime module's phase 6, R41): /status/<the site's domain>, its feed.xml and its
+  // * badge.svg (the matcher already skips .svg). Its readers are the site's visitors, who have no Pulse account.
+  '/status/',
 ]
 
 export function isPublicRoute(pathname: string): boolean {
@@ -115,6 +122,7 @@ export const APP_SECTIONS: ReadonlySet<string> = new Set([
   'sites',
   'start',
   'startups',
+  'status',
   'switch',
 ])
 

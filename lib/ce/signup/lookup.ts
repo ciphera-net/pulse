@@ -10,8 +10,13 @@
  * are three answers and no error: a site that was found, an address the server calls no address, and everything
  * else. "Everything else" is a site that did not answer, a limit, a paused or busy service, a timeout and a network
  * fault alike: the person is shown "Pulse could not open …" with "Use this address", and goes on.
+ *
+ * One more answer is the server's, not the site's: on a server that still needs its first account, the look-up takes
+ * the setup code (lib/ce/signup/setup-code.ts), and a page opened without it is refused (403, code `setup_code`). Then
+ * the first run says so in the ruled sentence: there is no going on without the code.
  */
 import { isSiteHost } from './site-host'
+import { setupCodeHeaders } from './setup-code'
 
 export const LOOKUP_URL = '/api/tools/site-lookup'
 
@@ -40,10 +45,14 @@ export type LookupAnswer =
     }
   | { status: 'unreachable'; host: string }
   | { status: 'invalid' }
+  /** The server refused the page's setup code: the first account cannot be made from this page. */
+  | { status: 'setup_code' }
 
 export interface LookupDeps {
   fetch: typeof fetch
   timeoutMs?: number
+  /** The setup code the page was opened with, sent in its header; none for a page without one. */
+  setupCode?: string | null
 }
 
 /** A line of text from the server, as the page will draw it: a string with something in it, cut to a sane length. */
@@ -60,7 +69,7 @@ export async function lookUpSite(host: string, deps: LookupDeps): Promise<Lookup
   try {
     const res = await deps.fetch(LOOKUP_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...setupCodeHeaders(deps.setupCode) },
       // The page shows the site's first screen once Pulse has drawn it (R55), so the look asks for one.
       body: JSON.stringify({ site: host, picture: true }),
       credentials: 'omit',
@@ -68,6 +77,10 @@ export async function lookUpSite(host: string, deps: LookupDeps): Promise<Lookup
     })
     // The one refusal the person can act on: the server does not take this for an address.
     if (res.status === 422) return { status: 'invalid' }
+    if (res.status === 403) {
+      const refused = (await res.json().catch(() => null)) as { code?: unknown } | null
+      if (refused?.code === 'setup_code') return { status: 'setup_code' }
+    }
     if (!res.ok) return unreachable
     const data = (await res.json()) as {
       status?: unknown

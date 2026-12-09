@@ -165,10 +165,11 @@ describe('a hook that is not available does not turn into one that is', () => {
 })
 
 describe('a read that stops being available', () => {
-  it('drops the data it had, even for a hook that keeps its previous data', async () => {
-    // usePerformanceLatest keeps previous data across key changes. Were that left to SWR, a hook whose scope
-    // stops allowing the read (here a full-fidelity scope giving way to a scoped one) would go on showing
-    // what it had loaded under the wider scope, on a page that may not read it.
+  it('drops the data it had', async () => {
+    // Until 08-12-2026 usePerformanceLatest kept its previous data across key changes, and a hook whose scope
+    // stopped allowing the read (here a full-fidelity scope giving way to a scoped one) could have gone on
+    // showing what it had loaded under the wider scope, on a page that may not read it. No site read keeps an
+    // old answer now (no-old-answer.test.tsx); this pins the scope's half of it.
     const id = nextId()
     function Latest() {
       const r = usePerformanceLatest(id)

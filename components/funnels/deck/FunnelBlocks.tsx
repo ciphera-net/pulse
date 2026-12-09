@@ -57,10 +57,13 @@ export function WhoBlock({ range, funnelId, stats, step, onFilter }: { range: Bl
   const at = step ?? last
   const read = useFunnelBreakdown(range.siteId, funnelId, at, dim, range.start, range.end, range.filters, 0, range.period)
   const before = useFunnelBreakdown(step != null && at > 0 ? range.siteId : '', funnelId, Math.max(0, at - 1), dim, range.start, range.end, range.filters, 0, range.period)
-  // F4: an answer is drawn only for the dimension and step it was asked for. The read keeps its previous answer while
-  // the next one loads, which drew one dimension's values under another's icons and presses.
+  // F4: an answer is drawn only for the dimension and step it was asked for. While the read kept its previous answer
+  // (until 08-12-2026), that drew one dimension's values under another's icons and presses; the guard stays.
   const data = read.data && read.data.dimension === dim && read.data.step === at ? read.data : undefined
   const prior = before.data && before.data.dimension === dim && before.data.step === Math.max(0, at - 1) ? before.data : undefined
+  // The step before on its way (it answers apart from this step's read): its column and Went on show the loading mark,
+  // never the dash that says nothing was measured. A failed read keeps the dash.
+  const priorLoading = step != null && at > 0 && !prior && !before.error
   // A row is what it reads (whoRows): stored values that read the same, `mobile` beside `Mobile`, are one row with their
   // counts added, and the step before is grouped the same way, so a row is compared with its own reading there.
   const rows = useMemo(() => {
@@ -115,9 +118,9 @@ export function WhoBlock({ range, funnelId, stats, step, onFilter }: { range: Bl
                     <span className="truncate">{r.name}</span>
                   </span>
                   <span className="relative ml-4 flex items-center gap-2">
-                    <span className="hidden w-16 text-right text-sm tabular-nums text-neutral-500 cq-[550px]:w-[84px]">{r.from == null ? DASH : formatCompactNumber(r.from)}</span>
+                    <span className="hidden w-16 text-right text-sm tabular-nums text-neutral-500 cq-[550px]:w-[84px]">{priorLoading ? <SkeletonLine className="ml-auto h-3.5 w-10" /> : r.from == null ? DASH : formatCompactNumber(r.from)}</span>
                     <span className="w-16 text-right text-sm tabular-nums text-neutral-400 cq-[550px]:w-[84px]">{formatCompactNumber(r.reached)}</span>
-                    <span className="w-16 text-right text-sm font-semibold tabular-nums text-white cq-[550px]:w-[84px]">{r.rate == null ? DASH : formatFunnelPct(r.rate)}</span>
+                    <span className="w-16 text-right text-sm font-semibold tabular-nums text-white cq-[550px]:w-[84px]">{priorLoading ? <SkeletonLine className="ml-auto h-4 w-12" /> : r.rate == null ? DASH : formatFunnelPct(r.rate)}</span>
                   </span>
                 </>
               )

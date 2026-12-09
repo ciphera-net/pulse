@@ -18,6 +18,7 @@ import { PERIOD_ENDS_NOW } from '@/lib/constants/periods'
 import { cn } from '@/lib/utils'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { TERMS, UPTIME_TERM } from '@/lib/dashboard/terms'
+import { SkeletonLine } from '@/components/skeletons'
 import type { UptimeIncident, UptimeMonitor, UptimePeriodToken } from '@/lib/api/uptime'
 import {
   UPTIME_METRIC_ORDER,
@@ -67,13 +68,15 @@ const UNSEEN = UPTIME_UNSEEN
 const INK = 'rgb(var(--instrument-ink))'
 const STRIP_H = 92
 const STRIP_MARGIN = { top: 8, right: 16, bottom: 6, left: 56 }
-const RAIL_W = 'w-40 sm:w-48'
+export const RAIL_W = 'w-40 sm:w-48'
 
 interface UptimePanelProps {
   siteId: string
   monitor: UptimeMonitor
   dateRange: { start: string; end: string }
   incidents: UptimeIncident[] | undefined
+  /** The incidents read is on its way: `incidents` undefined then means "not yet", never "failed" (08-12-2026). */
+  incidentsLoading?: boolean
   /** The SITE's IANA timezone — every bucket, label and clip window speaks it. */
   timezone: string | null
   /** Newest 'utc'-basis rollup date in range (pre-conversion days whose raw
@@ -271,7 +274,7 @@ function TLSNote({ monitor }: { monitor: UptimeMonitor }) {
 
 // ─── Panel ───────────────────────────────────────────────────────
 
-export default function UptimePanel({ siteId, monitor, dateRange, incidents, timezone, utcDaysBefore, period, apiPeriod, publicView = false }: UptimePanelProps) {
+export default function UptimePanel({ siteId, monitor, dateRange, incidents, incidentsLoading = false, timezone, utcDaysBefore, period, apiPeriod, publicView = false }: UptimePanelProps) {
   const searchParams = useSearchParams()
   const write = useQueryParamsWriter()
 
@@ -292,6 +295,9 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
     dateRange.end,
     apiPeriod,
   )
+  // The range's response times on their way (a first load, or a new range: no old answer is kept since 08-12-2026):
+  // every figure, line and strip they make shows its loading shape, never the dash that says nothing was measured.
+  const timesLoading = !data && !error
   const granularity = data?.granularity ?? 'day'
   const series = useMemo(() => toUptimeSeries(data?.buckets ?? []), [data])
   const summary = data?.summary ?? null
@@ -414,7 +420,7 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
               >
                 <span {...railProps} className={cn(RAIL_W, 'flex shrink-0 items-center justify-between gap-2 border-r border-border px-4')}>
                   <span className="truncate text-sm text-neutral-500">{UPTIME_METRIC_LABEL[key]}</span>
-                  <span className="text-xs tabular-nums text-neutral-500">{rail.text}</span>
+                  {timesLoading ? <SkeletonLine className="h-2.5 w-10" /> : <span className="text-xs tabular-nums text-neutral-500">{rail.text}</span>}
                 </span>
                 <span className="flex items-center px-4 text-xs text-neutral-600 transition-colors duration-fast ease-apple group-hover:text-neutral-400">
                   Show
@@ -441,7 +447,9 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
               >
                 <span aria-hidden="true" className="absolute bottom-0 left-0 top-0 w-[2px] bg-brand-orange" />
                 <span className="text-sm text-neutral-400">{UPTIME_METRIC_LABEL[key]}</span>
-                {key === 'availability' && uptimePct != null ? (
+                {timesLoading ? (
+                  <SkeletonLine className="mt-1.5 h-4 w-16" />
+                ) : key === 'availability' && uptimePct != null ? (
                   <AnimatedNumber
                     value={uptimePct}
                     format={(v) => fmtUptimePct(v)}
@@ -450,13 +458,17 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, tim
                 ) : (
                   <span className="mt-0.5 text-xl font-semibold tabular-nums text-white">{rail.text}</span>
                 )}
-                <span className="mt-0.5 truncate text-xs text-neutral-500">{rail.sub}</span>
+                {(key === 'availability' && (timesLoading || incidentsLoading)) || (key === 'response' && timesLoading)
+                  ? <SkeletonLine className="mt-1.5 h-2.5 w-24 max-w-full" />
+                  : <span className="mt-0.5 truncate text-xs text-neutral-500">{rail.sub}</span>}
                 <span id={`uptime-def-${key}`} className="sr-only">
                   {UPTIME_TERM[key] ? TERMS[UPTIME_TERM[key]]?.definition : null}
                 </span>
               </button>
 
-              <div className="relative min-w-0 flex-1">{series.length === 0 ? null : stripFor(key)}</div>
+              <div className="relative min-w-0 flex-1">
+                {timesLoading ? <div className="absolute inset-0 px-4 py-3" aria-hidden="true"><SkeletonLine className="h-full w-full" /></div> : series.length === 0 ? null : stripFor(key)}
+              </div>
             </div>
           )
         })}

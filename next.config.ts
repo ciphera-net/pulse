@@ -71,7 +71,9 @@ const withPWA = withPWAInit({
   // * workers/**: the analytics-import worker (scripts/build-worker.mjs). It is
   // * fetched by path when an import starts, and a precached copy would outlive
   // * the deploy that replaced it.
-  publicExcludes: ["!script.js", "!workers/**"],
+  // * notice.js (the Uptime module's maintenance notice) is for customer sites too, and its name is one a blocker of
+  // * cookie and consent notices may kill: one blocked precache fetch would leave the dashboard with no service worker.
+  publicExcludes: ["!script.js", "!notice.js", "!notice.debug.js", "!workers/**"],
   // * 🔴 ...AND out of the RUNTIME cache. next-pwa's default runtime caching
   // * answers every `*.js` request StaleWhileRevalidate ("static-js-assets", 24 h),
   // * and a dedicated worker's script fetch goes through the page's service
@@ -178,7 +180,30 @@ const ASSET_CDN = 'https://static.ciphera.net https://ciphera-app-static.b-cdn.n
 // * differs: who may frame the page. A second hand-written copy for /demo would drift from
 // * this one the first time a source is added to either, and the page that drifted would be
 // * the one inside the marketing page's frame.
+// *
+// * The Community Edition's build names no other host at all (communityCsp): its server serves
+// * the pages, their files, the API and the images (/assets) from one origin, and its dashboard
+// * frames nothing and runs no WebAssembly (the vault and its OPAQUE core are Cloud's).
+function communityCsp(): string {
+  const dev = process.env.NODE_ENV === 'development'
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    `connect-src 'self'${dev ? ' http://localhost:* ws://localhost:*' : ''}`,
+    "worker-src 'self' blob:",
+    "frame-src 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ')
+}
+
 function buildCsp(frameAncestors: "'none'" | "'self'"): string {
+  if (EDITION === 'community') return communityCsp()
   return [
     "default-src 'self'",
     // Next.js requires 'unsafe-inline' for its bootstrap scripts; 'unsafe-eval' only in dev (HMR).
@@ -253,6 +278,13 @@ const nextConfig: NextConfig = {
   // * in "Running TypeScript" right after the compile finished (.woodpecker/push.yml, next-build).
   typescript: { ignoreBuildErrors: true },
   experimental: {
+    // * The production build runs webpack's server, edge and client compilers in worker processes, each with its own
+    // * heap. Next turns that worker on by itself only for a config WITHOUT a custom `webpack` function, and this one
+    // * has one (below), so the three compilers shared one heap under push.yml's --max-old-space-size=1280. On
+    // * 09-12-2026 that heap ran out ("JavaScript heap out of memory", exit 134, pipeline 3362) right after "Compiling
+    // * for client (static)". The same tree, cold, under the same cap: out of heap with the shared heap, built in 41 s
+    // * with the worker (peak RSS of the whole build 1,747 MiB, inside the step's 3 GiB).
+    webpackBuildWorker: true,
     optimizePackageImports: ['@phosphor-icons/react'],
     // * See APP_HOST above.
     serverActions: { allowedOrigins: APP_HOST ? [APP_HOST] : [] },
@@ -316,7 +348,8 @@ const nextConfig: NextConfig = {
     return config
   },
   images: {
-    remotePatterns: [
+    // * The Community Edition's server fetches no image from another host: its images are its own (/assets).
+    remotePatterns: EDITION === 'community' ? [] : [
       // * `www.google.com/s2/favicons**` was removed 13-08-2026. It was the last
       // * standing permission for Google in this app: favicons have gone through
       // * the same-origin `/api/favicon` proxy (rendered `unoptimized`) for

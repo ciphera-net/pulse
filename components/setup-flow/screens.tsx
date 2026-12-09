@@ -15,7 +15,7 @@ import type { Integration } from '@/lib/integrations'
 import type { FlowSite } from './data'
 import { HorizonScene, type HorizonReach } from './horizon'
 import { fade, lift } from './motion'
-import { CheckRows, RouteBody, RouteIcon, RouteLabel, Seen, useCheckView } from './routes'
+import { CheckRows, PHONE_TABS, RouteBody, RouteIcon, RouteLabel, Seen, useCheckView } from './routes'
 import { ROUTES, type Route, type SetupFlow } from './state'
 import { DashboardPeek } from './peek'
 import { Device, FootScene, GLASS_PANEL, GLASS_SURFACE, Ground, LiveDot, PANE, PulseBrand, SHEET_SHADOW, SiteIcon, SiteTabs } from './scene'
@@ -30,10 +30,6 @@ export const SETUP_REACH: HorizonReach = { left: 4200, right: 3200, up: 6000, do
 /** A route card's icon tile: 40 px, its icon 20 px in the cards' grey. */
 export const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-neutral-300 [&_svg]:h-5 [&_svg]:w-5'
 const TITLE = 'text-balance font-display text-[2rem] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[2.25rem]'
-// On a phone the three route tabs share the sheet's width, each with its icon above its word (R120): Facet's Switcher
-// has no full-width mode, so its segments are reached through the class it passes to its track.
-const PHONE_TABS =
-  'max-sm:flex max-sm:w-full max-sm:[&>button]:h-auto max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-1 max-sm:[&>button]:py-2.5'
 // One size down on a phone (R120).
 const SHEET_TITLE = 'text-balance font-display text-[1.5rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[1.875rem]'
 // The question's answers on a phone: by their titles alone, so a step lower than the wide sheet's rows (R58).

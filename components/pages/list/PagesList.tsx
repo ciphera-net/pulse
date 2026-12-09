@@ -97,7 +97,7 @@ const ROW = 'w-[calc(100%+1rem)] text-left relative flex items-center justify-be
  * room allows). The room is the LIST's (see the head of this file). Written out whole, so the stylesheet holds
  * every class.
  */
-const COLUMNS: readonly { key: Key; label: string; on: string; off: string }[] = [
+export const COLUMNS: readonly { key: Key; label: string; on: string; off: string }[] = [
   { key: 'pageviews', label: 'Views', on: 'w-14 inline-flex', off: 'w-14 hidden cq-[380px]:inline-flex' },
   { key: 'change', label: 'Change', on: 'w-14 inline-flex', off: 'w-14 hidden cq-[380px]:inline-flex' },
   { key: 'visitors', label: 'Visitors', on: 'w-14 inline-flex cq-[380px]:hidden cq-[550px]:inline-flex', off: 'w-14 hidden cq-[550px]:inline-flex' },
@@ -106,7 +106,7 @@ const COLUMNS: readonly { key: Key; label: string; on: string; off: string }[] =
   { key: 'exit_rate', label: 'Exit rate', on: 'w-16 inline-flex cq-[380px]:hidden cq-[700px]:inline-flex', off: 'w-16 hidden cq-[700px]:inline-flex' },
   { key: 'avg_scroll_depth', label: 'Scroll', on: 'w-12 inline-flex', off: 'w-12 hidden cq-[380px]:inline-flex' },
 ]
-const PHONE_OPTIONS = COLUMNS.map((c) => ({ value: c.key as string, label: c.label }))
+export const PHONE_OPTIONS = COLUMNS.map((c) => ({ value: c.key as string, label: c.label }))
 const percent = (v: number | null | undefined): string => (v == null ? DASH : `${Math.round(v)}%`)
 /** The bars' column, and the room over it in the head: drawn where the list has room for them beside all seven columns. */
 const BARS = 'hidden w-[168px] shrink-0 cq-[880px]:block'
@@ -344,7 +344,7 @@ function OpenedPage({ row, before, beforeState, start, prevStart, live, host, sc
 /** The words this list keeps in the address. The dashboard's link leaves them behind. */
 export const LIST_PARAMS = ['q', 'sort', 'show', 'tab', 'col'] as const
 
-const FIRST_SORT: Sort<Key> = { key: 'pageviews', dir: 'desc' }
+export const FIRST_SORT: Sort<Key> = { key: 'pageviews', dir: 'desc' }
 /** The address's word for "the reader closed every page". No page's address is it: they all start with "/". */
 const NONE_SHOWN = 'none'
 const isKey = (word: string | null | undefined): word is Key => COLUMNS.some((c) => c.key === word)

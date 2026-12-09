@@ -64,6 +64,9 @@ steps:
       # LEFT_OUT; plan D12): a route each module calls is first found in the module (the control), then in no bundle.
       - "grep -qF '/uptime/incidents?' lib/api/uptime.ts"
       - "if grep -rqF '/uptime/incidents?' .next/static .next/server; then echo 'uptime monitoring in the community build' >&2; exit 1; fi"
+      # The public status page's server read: its routes (app/status/) load their stand-ins in the community build.
+      - "grep -qF '/api/v1/status-pages/' lib/status-page/publicRead.ts"
+      - "if grep -rqF '/api/v1/status-pages/' .next/static .next/server; then echo 'the public status page in the community build' >&2; exit 1; fi"
       - "grep -qF '/barry/conversations' lib/api/analyst.ts"
       - "if grep -rqF '/barry/conversations' .next/static .next/server; then echo 'the AI analyst in the community build' >&2; exit 1; fi"
       - "grep -qF '/report-schedules/summary' lib/api/reports.ts"
@@ -74,3 +77,15 @@ steps:
       - "if grep -rqF '/api/billing/subscription' .next/static .next/server; then echo 'billing in the community build' >&2; exit 1; fi"
       - "grep -qF '/api/audit?' lib/api/audit.ts"
       - "if grep -rqF '/api/audit?' .next/static .next/server; then echo 'the audit log in the community build' >&2; exit 1; fi"
+      # The Community Edition's CSP names no other host (next.config.ts communityCsp: one origin serves everything).
+      # Read from the built headers, the control first: a CSP is there at all. No backslash in this block: Woodpecker
+      # removed the escapes from a regex here before the shell saw it (08-12-2026), so the check uses includes().
+      - |
+        node -e '
+          const m = require("./.next/routes-manifest.json")
+          const csp = m.headers.flatMap((h) => h.headers).filter((h) => h.key === "Content-Security-Policy").map((h) => h.value)
+          if (!csp.length) { console.error("no Content-Security-Policy in the built headers"); process.exit(1) }
+          const named = csp.filter((v) => v.includes("http://") || v.includes("https://"))
+          if (named.length) { console.error("a host in the community CSP: " + named[0]); process.exit(1) }
+          console.log("community CSP: " + csp.length + " headers, no other host")
+        '

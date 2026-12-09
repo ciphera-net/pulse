@@ -20,6 +20,7 @@ function getFocusable(container: HTMLElement): HTMLElement[] {
 import { useCan } from '@/lib/auth/permissions'
 import { cn } from '@/lib/utils'
 import { SiteHeaderIdentity } from '@/components/settings/SiteHeaderIdentity'
+import LegalLinks from '@/components/settings/LegalLinks'
 import { pageFor, pagesVisibleTo, type SettingsPage } from '@/components/settings/nav'
 import {
   MastheadSlotProvider,
@@ -138,32 +139,6 @@ function RailList({ activeKey, children }: { activeKey: string; children: React.
         style={box ? { transform: `translateY(${box.top}px)`, height: box.height, opacity: 1 } : { opacity: 0 }}
       />
       <div className="divide-y divide-border">{children}</div>
-    </div>
-  )
-}
-
-function LegalLinks({ className }: { className?: string }) {
-  // The authenticated app's one path to the policies (owner pick F1,
-  // Tranche A). Quiet by design: nav utility, not content.
-  return (
-    <div className={cn('text-xs text-muted-foreground', className)}>
-      <a
-        href="https://ciphera.net/privacy"
-        target="_blank"
-        rel="noreferrer"
-        className="rounded-none transition-colors duration-fast ease-apple hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        Privacy Policy
-      </a>
-      <span aria-hidden="true" className="mx-2 opacity-50">·</span>
-      <a
-        href="https://ciphera.net/terms"
-        target="_blank"
-        rel="noreferrer"
-        className="rounded-none transition-colors duration-fast ease-apple hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        Terms of Service
-      </a>
     </div>
   )
 }

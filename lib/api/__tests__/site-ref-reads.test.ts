@@ -107,6 +107,8 @@ const READS: ReadCase[] = [
   { name: 'uptime.getUptimeIncidents', call: (s) => uptime.getUptimeIncidents(s, D1, D2), rest: `/uptime/incidents?${RANGE}&limit=200` },
   { name: 'uptime.getUptimeResponseTimes', call: (s) => uptime.getUptimeResponseTimes(s, 'm1', D1, D2), rest: `/uptime/monitors/m1/response-times?${RANGE}` },
   { name: 'uptime.getMonitorChecks', call: (s) => uptime.getMonitorChecks(s, 'm1', 50), rest: '/uptime/monitors/m1/checks?limit=50' },
+  // The new Uptime page's incident popup: the checks inside a window, on the same route.
+  { name: 'uptime.getMonitorChecksBetween', call: (s) => uptime.getMonitorChecksBetween(s, 'm1', '2026-10-01T00:00:00Z', '2026-10-01T01:00:00Z'), rest: '/uptime/monitors/m1/checks?from=2026-10-01T00%3A00%3A00Z&to=2026-10-01T01%3A00%3A00Z&limit=200' },
 
   { name: 'performance.getPerformanceConfig', call: (s) => performance.getPerformanceConfig(s), rest: '/performance/config' },
   { name: 'performance.getPerformanceLatest', call: (s) => performance.getPerformanceLatest(s), rest: '/performance/latest' },
@@ -155,6 +157,14 @@ const MEMBER_ONLY_READS: Array<{ name: string; call: (id: string) => Promise<unk
   { name: 'visitors.getVisitEvents', call: (id) => visitors.getVisitEvents(id, 'v1', 'k1', { startDate: D1, endDate: D2 }), rest: `/visitors/v1/visits/k1/events?${RANGE}` },
   // The new Visitors page's strip (beta, 20-11-2026): a member read like the roster's.
   { name: 'visitors.getVisitorsSummary', call: (id) => visitors.getVisitorsSummary(id, { startDate: D1, endDate: D2 }), rest: `/visitors/summary?${RANGE}` },
+  // The new Uptime page's incident popup (beta, phase 2): what the checker saw, a member read behind the beta.
+  { name: 'uptime.getUptimeCheckSeen', call: (id) => uptime.getUptimeCheckSeen(id, 'm1', 'c1'), rest: '/uptime/monitors/m1/checks/c1/seen' },
+  // The new Uptime page's planned work (beta, phase 5): a member read behind the beta.
+  { name: 'uptime.getUptimeMaintenance', call: (id) => uptime.getUptimeMaintenance(id), rest: '/uptime/maintenance' },
+  // The new Uptime page's domain expiry check (beta, phase 3): the registration Pulse read, a member read behind the beta.
+  { name: 'uptime.getUptimeDomain', call: (id) => uptime.getUptimeDomain(id, 'm1'), rest: '/uptime/monitors/m1/domain' },
+  // A check's alerts (beta, phase 7): its email choice and destinations, read by the add check popup behind canManage.
+  { name: 'uptime.getUptimeAlerts', call: (id) => uptime.getUptimeAlerts(id, 'm1'), rest: '/uptime/monitors/m1/alerts' },
 ]
 
 let fetchSpy: ReturnType<typeof vi.fn>
@@ -241,6 +251,14 @@ describe('a read with no public route refuses a public ref at compile time', () 
     void goals.createGoal(ref, { name: 'n', event_name: 'e' })
     // @ts-expect-error a write: a funnel is created by a member only
     void funnels.createFunnel(ref, { name: 'n', description: '', steps: [] })
+    // @ts-expect-error member-only: what the checker saw is not public
+    void uptime.getUptimeCheckSeen(ref, 'm1', 'c1')
+    // @ts-expect-error member-only: a domain's registration as Pulse read it is not public
+    void uptime.getUptimeDomain(ref, 'm1')
+    // @ts-expect-error member-only: a check's alerts (their addresses are credentials) are not public
+    void uptime.getUptimeAlerts(ref, 'm1')
+    // @ts-expect-error a write: a check is added by a member only
+    void uptime.createUptimeCheck(ref, { name: 'n', kind: 'page', url: 'https://x.test/', check_interval_seconds: 300 })
     // @ts-expect-error a write: a check is triggered by a member only
     void performance.triggerPerformanceCheck(ref)
     // @ts-expect-error a write: a connection is removed by a member only
@@ -271,6 +289,15 @@ describe('every function of the site API modules is classified', () => {
     'bunny.getBunnyPullZones', 'bunny.connectBunny', 'bunny.disconnectBunny',
     'gsc.getGSCAuthURL', 'gsc.disconnectGSC',
     'goals.createGoal', 'goals.updateGoal', 'goals.deleteGoal',
+    // The new Uptime page's writes (beta uptime-module), and the helper that turns a check into what an edit sends.
+    'uptime.createUptimeCheck', 'uptime.updateUptimeCheck', 'uptime.deleteUptimeCheck', 'uptime.checkInputOf',
+    // A heartbeat's token and the address its job calls: made in the browser, no request.
+    'uptime.newHeartbeatToken', 'uptime.heartbeatAddress',
+    // Planned work's writes (beta uptime-module, phase 5), behind canManage like the checks'.
+    'uptime.createUptimeMaintenance', 'uptime.updateUptimeMaintenance', 'uptime.deleteUptimeMaintenance', 'uptime.endUptimeMaintenance',
+    // A check's alerts (beta uptime-module, phase 7): the popup's save and its test, behind canManage, and three helpers
+    // that ask nothing of the server (an address's refusal, a test's line, the switched-off line).
+    'uptime.saveUptimeAlerts', 'uptime.testUptimeAlert', 'uptime.alertAddressRefusal', 'uptime.alertTestLine', 'uptime.alertsOffLine',
   ])
   const classified = new Set([
     ...READS.map((r) => r.name.split('#')[0]),

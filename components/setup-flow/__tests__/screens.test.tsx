@@ -330,7 +330,8 @@ describe('the setup screen (R41)', () => {
     const flow = flowOf()
     setup(flow)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Add Pulse to example.com')
-    expect(document.body.textContent).toContain(`data-site-key="${SITE.siteKey}"`)
+    // Next.js gets the file that adds the script (step 8), which carries the key as the tag's data-site-key.
+    expect(document.body.textContent).toContain(`script.dataset.siteKey = "${SITE.siteKey}"`)
     const group = screen.getByLabelText('Who adds the script')
     fireEvent.click(within(group).getByText('Someone else'))
     expect(flow.setRoute).toHaveBeenCalledWith('someone')

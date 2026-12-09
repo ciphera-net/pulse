@@ -10,6 +10,8 @@ import { memberScope, scopeHref, servesPage, useOptionalSiteScope, type SitePage
 import { useGSCDailyTotals, useGSCOverview, useGSCStatus } from '@/lib/swr/dashboard'
 import { formatCompactNumber } from '@/lib/utils/format'
 import { pctChange } from '@/lib/utils/pctChange'
+// The leaf module, not the skeletons index: these tiles' loading marks are built when the module loads.
+import { SkeletonLine } from '@/components/skeleton/primitives'
 
 // ---------------------------------------------------------------------------
 // HOW THE SITE IS DOING: three small overviews under the dashboard's blocks (the new frame's bottom, owner ruling
@@ -69,17 +71,23 @@ export function Tile({ page, siteId, icon: TileIcon, label, right, value, contex
 export const dash = <span className="text-neutral-600">—</span>
 /** A line that keeps its height while its text is on the way. */
 export const blank = ' '
+/** The figure on its way (a first load, or a new period or filter, 08-12-2026): the loading mark, never the dash. */
+export const loadingValue = <SkeletonLine className="mt-1.5 h-4 w-16" />
+/** The figure's line on its way. */
+export const loadingContext = <SkeletonLine className="mt-1 h-2.5 w-24 max-w-full" />
 
 export interface TileOwnProps { siteId: string; dateRange: { start: string; end: string }; period?: string }
 
 export function SearchTile({ siteId, dateRange }: TileOwnProps) {
-  const { data: status } = useGSCStatus(siteId)
+  const { data: status, error: statusError } = useGSCStatus(siteId)
   const connected = status?.connected === true
   // Nothing is asked of a site with no connection: the read would only refuse.
-  const { data: overview } = useGSCOverview(connected ? siteId : '', dateRange.start, dateRange.end)
+  const { data: overview, error: overviewError } = useGSCOverview(connected ? siteId : '', dateRange.start, dateRange.end)
   const { data: daily } = useGSCDailyTotals(connected ? siteId : '', dateRange.start, dateRange.end)
   const series = (daily?.daily_totals ?? []).map((day) => day.clicks)
   const off = status !== undefined && !connected
+  // On its way: the connection not known yet, or the range's figures not in, and nothing failed.
+  const loading = !overview && !off && !statusError && !overviewError
   return (
     <Tile
       page="search"
@@ -87,12 +95,12 @@ export function SearchTile({ siteId, dateRange }: TileOwnProps) {
       icon={SearchIcon}
       label="Search clicks"
       right={overview ? <RailDelta change={pctChange(overview.total_clicks, overview.prev_clicks)} /> : null}
-      value={overview ? formatCompactNumber(overview.total_clicks) : dash}
+      value={overview ? formatCompactNumber(overview.total_clicks) : loading ? loadingValue : dash}
       context={off
         ? 'Search Console is not connected.'
         : overview
           ? `${formatCompactNumber(overview.total_impressions)} impressions · position ${overview.avg_position.toFixed(1)}`
-          : blank}
+          : loading ? loadingContext : blank}
       floor={series.length > 1 ? (
         <Sparkline values={series} active={false} restHoverInk height={44} padBottom={2} className="absolute inset-x-0 bottom-0 z-0 h-12 w-full opacity-40 transition-opacity duration-base ease-apple group-hover:opacity-70" />
       ) : null}
