@@ -23,6 +23,7 @@ import useSWR, { useSWRConfig } from 'swr'
 import { getMe, type MeResponse } from '@/lib/api/me'
 import { completeOnboarding, completeSetup } from '@/lib/api/organization'
 import { useAuth } from '@/lib/auth/context'
+import { hasFeature } from '@/lib/edition'
 import { useIsOwner } from '@/lib/auth/permissions'
 import { useFeature } from '@/lib/features'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
@@ -111,6 +112,10 @@ export interface PlanStep extends TeamSetupState {
   due: boolean | null
 }
 
+/**
+ * A build without billing (the Community Edition) has no plan step: its plan page is not in the build, so the step is
+ * never due there, and the setup and the dashboard go straight on as for a team that has chosen.
+ */
 export function usePlanStep(): PlanStep {
   const isPublic = useOptionalSiteScope()?.mode === 'public'
   const beta = useFeature(SETUP_FLOW_FLAG)
@@ -118,6 +123,6 @@ export function usePlanStep(): PlanStep {
   // The team's plan as the dashboard's sidebar reads it (the same key): no request of its own.
   const { data: subscription } = useSubscription()
   const team = useTeamSetup()
-  const due = isPublic ? false : planStepDue({ beta, owner, pays: paysNow(subscription), setup: team.setup })
+  const due = isPublic || !hasFeature('billing') ? false : planStepDue({ beta, owner, pays: paysNow(subscription), setup: team.setup })
   return { ...team, due }
 }

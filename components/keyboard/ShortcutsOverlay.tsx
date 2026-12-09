@@ -34,7 +34,7 @@ const ALL_NAVIGATION: ShortcutRow[] = [
   { keys: ['g', 'c'], label: 'CDN', feature: 'cdn' },
   { keys: ['g', 'u'], label: 'Uptime', feature: 'uptime' },
   { keys: ['g', 'r'], label: 'Performance', feature: 'performance' },
-  { keys: ['g', 'i'], label: 'Integrations' },
+  { keys: ['g', 'i'], label: 'Integrations', feature: 'guides' },
 ]
 
 // * The rows of this edition: uptime, page speed and CDN only where it has them (lib/edition).
