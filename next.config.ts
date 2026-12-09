@@ -278,6 +278,13 @@ const nextConfig: NextConfig = {
   // * in "Running TypeScript" right after the compile finished (.woodpecker/push.yml, next-build).
   typescript: { ignoreBuildErrors: true },
   experimental: {
+    // * The production build runs webpack's server, edge and client compilers in worker processes, each with its own
+    // * heap. Next turns that worker on by itself only for a config WITHOUT a custom `webpack` function, and this one
+    // * has one (below), so the three compilers shared one heap under push.yml's --max-old-space-size=1280. On
+    // * 09-12-2026 that heap ran out ("JavaScript heap out of memory", exit 134, pipeline 3362) right after "Compiling
+    // * for client (static)". The same tree, cold, under the same cap: out of heap with the shared heap, built in 41 s
+    // * with the worker (peak RSS of the whole build 1,747 MiB, inside the step's 3 GiB).
+    webpackBuildWorker: true,
     optimizePackageImports: ['@phosphor-icons/react'],
     // * See APP_HOST above.
     serverActions: { allowedOrigins: APP_HOST ? [APP_HOST] : [] },
