@@ -8,8 +8,9 @@ import { readPublicStatusPage, statusNameOf } from '@/lib/status-page/publicRead
 // it carries only the site's own mark, and its HTML never depends on who is looking. An unknown name, an unpublished page
 // and a team without the beta are the same not-found page, as the server answers them the same 404.
 
-// The server's read is kept 30 seconds (lib/status-page/publicRead.ts); the page is rendered again at most as often.
-export const revalidate = 30
+// Rendered for every request, from a read Next does not keep (lib/status-page/publicRead.ts): an unpublished page is
+// gone within the server's own 30 seconds, never left on show from a cache.
+export const dynamic = 'force-dynamic'
 
 type Props = { params: Promise<{ name: string }> }
 

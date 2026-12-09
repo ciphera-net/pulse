@@ -14,7 +14,7 @@ const ctx = (name: string) => ({ params: Promise.resolve({ name }) })
 // The status page's badge and feed routes. MUST FAIL ON: a badge that is not an image with its own script-free policy
 // and five minutes of cache; the look asked ignored, or a look outside the three taken; a feed that is not RSS or links
 // elsewhere; an unknown page answered with anything but a 404 nobody keeps; a name that cannot be a domain sent to the
-// server at all.
+// server at all; the page rendered from a kept render (an unpublished page stayed on show).
 describe("the status page's routes", () => {
   beforeEach(() => {
     read.mockReset()
@@ -42,6 +42,12 @@ describe("the status page's routes", () => {
     const xml = await res.text()
     expect(xml).toContain('<link>https://pulse.ciphera.net/status/haldencycles.example</link>')
     expect(xml).toContain('<title>Checkout is down</title>')
+  })
+
+  it('renders the page on every request, never from a kept render', async () => {
+    const page = await import('../[name]/page')
+    expect(page.dynamic).toBe('force-dynamic')
+    expect('revalidate' in page).toBe(false)
   })
 
   it('answers 404, kept by nobody, for no page and for a name that cannot be a domain', async () => {
