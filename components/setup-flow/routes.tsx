@@ -33,7 +33,8 @@ function routeIcon(route: Route, platform: Integration | null): ReactNode {
   if (route === 'someone') return <PaperPlaneTilt weight="fill" />
   return platform?.icon ?? <Code weight="bold" />
 }
-const ICON_INK = '[&_svg]:shrink-0 [&_svg]:!fill-current'
+/** An icon in the route cards' ink: the tile's own grey, whatever weight the icon is drawn in. */
+export const ICON_INK = '[&_svg]:shrink-0 [&_svg]:!fill-current'
 
 // On a phone the three route tabs share the width they are given, each with its icon above its word (R120): Facet's
 // Switcher has no full-width mode, so its segments are reached through the class it passes to its track. Every switcher

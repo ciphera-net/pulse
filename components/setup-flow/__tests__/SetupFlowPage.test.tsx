@@ -64,18 +64,38 @@ vi.mock('@/lib/api/sites', () => ({
 }))
 const startInstallCheck = vi.fn()
 vi.mock('@/lib/api/install-check', () => ({ startInstallCheck: (...a: unknown[]) => startInstallCheck(...a) }))
-const tracked = { copied: vi.fn(), picked: vi.fn(), continued: vi.fn(), completed: vi.fn(), emailed: vi.fn() }
+const tracked = {
+  copied: vi.fn(),
+  picked: vi.fn(),
+  continued: vi.fn(),
+  completed: vi.fn(),
+  emailed: vi.fn(),
+  heardShown: vi.fn(),
+  heardAnswered: vi.fn(),
+  heardSkipped: vi.fn(),
+}
 vi.mock('@/lib/welcomeAnalytics', () => ({
   trackWelcomeScriptCopied: () => tracked.copied(),
   trackWelcomePlatformPicked: (p: string) => tracked.picked(p),
   trackWelcomeInstallContinued: (i: boolean) => tracked.continued(i),
   trackWelcomeCompleted: (a: boolean) => tracked.completed(a),
   trackWelcomeSetupLinkEmailed: () => tracked.emailed(),
+  // Each is counted with whatever it is handed, so a test can see that nothing is (R168: the answer is no event property).
+  trackWelcomeHeardFromShown: (...a: unknown[]) => tracked.heardShown(...a),
+  trackWelcomeHeardFromAnswered: (...a: unknown[]) => tracked.heardAnswered(...a),
+  trackWelcomeHeardFromSkipped: (...a: unknown[]) => tracked.heardSkipped(...a),
 }))
 let role = 'owner'
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role } }) }))
 const completeOnboarding = vi.fn()
-vi.mock('@/lib/api/organization', () => ({ completeOnboarding: (...a: unknown[]) => completeOnboarding(...a), completeSetup: vi.fn() }))
+const saveHeardFrom = vi.fn()
+vi.mock('@/lib/api/organization', () => ({
+  completeOnboarding: (...a: unknown[]) => completeOnboarding(...a),
+  completeSetup: vi.fn(),
+  saveHeardFrom: (...a: unknown[]) => saveHeardFrom(...a),
+}))
+const reported = vi.fn()
+vi.mock('@/lib/utils/clientEvents', () => ({ reportClientEvent: (...a: unknown[]) => reported(...a) }))
 vi.mock('@ciphera-net/facet', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // The two screens keep what they were given.
@@ -93,12 +113,27 @@ vi.mock('../screens', () => ({
     return <div data-testid="setup" />
   },
 }))
+// "How did you hear about Pulse?" keeps what it was given too; its own test draws it.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let heard: any = null
+vi.mock('../HeardFrom', () => ({
+  HeardFromScreen: (p: unknown) => {
+    heard = p
+    return <div data-testid="heard" />
+  },
+}))
 
+import { ApiError } from '@/lib/api/client'
 import { SetupFlowPage, useSetupFlowOn } from '../SetupFlowPage'
 
 // A fresh SWR cache for every render, so one test's detection answer is never another's.
 const fresh = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
 const draw = () => render(<SetupFlowPage />, { wrapper: fresh })
+// The setup as the app opens it: /me is in hand already (the beta came from it), so the page reads it at once.
+const withMe = ({ children }: { children: ReactNode }) => (
+  <SWRConfig value={{ provider: () => new Map(), fallback: { '/api/v1/me': { user_id: 'u1', teams: [meTeam], default_team_id: 'o1' } } }}>{children}</SWRConfig>
+)
+const openSetup = () => render(<SetupFlowPage />, { wrapper: withMe })
 
 beforeEach(() => {
   search = new URLSearchParams()
@@ -114,8 +149,10 @@ beforeEach(() => {
   status = { install_status: 'never_installed' }
   question = null
   setupScreen = null
-  for (const f of [push, prefetch, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, tracked.copied, tracked.picked, tracked.continued, tracked.completed, tracked.emailed]) f.mockReset()
+  heard = null
+  for (const f of [push, prefetch, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, saveHeardFrom, reported, ...Object.values(tracked)]) f.mockReset()
   completeOnboarding.mockResolvedValue(undefined)
+  saveHeardFrom.mockResolvedValue(undefined)
   detectFramework.mockResolvedValue({ framework: 'wordpress' })
   setSiteFramework.mockImplementation((_id: string, f: string) => Promise.resolve({ detected_framework: f }))
   verifySite.mockResolvedValue(undefined)
@@ -324,5 +361,132 @@ describe('SetupFlowPage', () => {
     expect(setSite).toHaveBeenCalledWith(changed)
     expect(statusMutate).toHaveBeenCalled()
     expect(previewMutate).toHaveBeenCalled()
+  })
+})
+
+// "How did you hear about Pulse?" (R166, R172 to R176): one screen before the setup's first, for the team's owner the
+// server says has not been asked; the answer is written once, counted with nothing about it, and never holds the setup.
+describe('SetupFlowPage: how did you hear about Pulse?', () => {
+  const notAsked = () => (meTeam = { id: 'o1', features: ['setup-flow'], heard_from_asked: false })
+
+  it('asks the team\'s owner first, once, and counts that it was shown', async () => {
+    notAsked()
+    const { getByTestId, queryByTestId, rerender } = openSetup()
+    expect(getByTestId('heard')).toBeTruthy()
+    expect(queryByTestId('question')).toBeNull()
+    expect(heard.site).toEqual({ id: 's1', domain: 'example.com', name: 'Example', siteKey: '0123456789abcdef' })
+    await waitFor(() => expect(tracked.heardShown).toHaveBeenCalledTimes(1))
+    rerender(<SetupFlowPage />)
+    expect(tracked.heardShown).toHaveBeenCalledTimes(1)
+    expect(tracked.heardShown).toHaveBeenCalledWith()
+    // Nothing is written by looking.
+    expect(saveHeardFrom).not.toHaveBeenCalled()
+  })
+  it('writes each answer for the team, counts it without the answer, and goes on to the setup\'s question', async () => {
+    for (const answer of ['google_search', 'google_ad', 'x', 'linkedin', 'friend', 'directory', 'ai_assistant']) {
+      notAsked()
+      saveHeardFrom.mockClear()
+      tracked.heardAnswered.mockClear()
+      const { getByTestId, unmount } = openSetup()
+      act(() => heard.onAnswer(answer))
+      expect(saveHeardFrom).toHaveBeenCalledTimes(1)
+      expect(saveHeardFrom).toHaveBeenCalledWith('o1', answer, undefined)
+      expect(tracked.heardAnswered).toHaveBeenCalledTimes(1)
+      expect(tracked.heardAnswered).toHaveBeenCalledWith()
+      // The thanks stands on the question's own screen; the setup goes on when it is done.
+      expect(getByTestId('heard')).toBeTruthy()
+      act(() => heard.onDone())
+      expect(getByTestId('question')).toBeTruthy()
+      unmount()
+    }
+  })
+  it('writes the words under Other, and never counts them', async () => {
+    notAsked()
+    const { getByTestId } = openSetup()
+    act(() => heard.onAnswer('other', 'a podcast'))
+    expect(saveHeardFrom).toHaveBeenCalledWith('o1', 'other', 'a podcast')
+    expect(tracked.heardAnswered).toHaveBeenCalledWith()
+    expect(JSON.stringify(Object.values(tracked).map((t) => t.mock.calls))).not.toContain('a podcast')
+    act(() => heard.onDone())
+    expect(getByTestId('question')).toBeTruthy()
+  })
+  it('Skip writes "skipped", counts it, and goes on at once', () => {
+    notAsked()
+    const { getByTestId } = openSetup()
+    act(() => heard.onSkip())
+    expect(saveHeardFrom).toHaveBeenCalledWith('o1', 'skipped', undefined)
+    expect(tracked.heardSkipped).toHaveBeenCalledTimes(1)
+    expect(tracked.heardSkipped).toHaveBeenCalledWith()
+    expect(tracked.heardAnswered).not.toHaveBeenCalled()
+    expect(getByTestId('question')).toBeTruthy()
+  })
+  it('goes on to the setup when the server refuses the write (409) or it fails, and reports it', async () => {
+    for (const [fault, detail] of [[new ApiError('Already answered', 409), '409'], [new ApiError('Network', 0), '0']] as const) {
+      notAsked()
+      reported.mockClear()
+      saveHeardFrom.mockRejectedValueOnce(fault)
+      const { getByTestId, unmount } = openSetup()
+      act(() => heard.onAnswer('x'))
+      act(() => heard.onDone())
+      expect(getByTestId('question')).toBeTruthy()
+      await waitFor(() => expect(reported).toHaveBeenCalledWith('heard_from_not_saved', detail))
+      unmount()
+    }
+    notAsked()
+    saveHeardFrom.mockRejectedValueOnce(new ApiError('Server', 500))
+    const { getByTestId } = openSetup()
+    act(() => heard.onSkip())
+    expect(getByTestId('question')).toBeTruthy()
+    await waitFor(() => expect(reported).toHaveBeenCalledWith('heard_from_not_saved', '500'))
+  })
+  it('never asks an admin or a member', () => {
+    for (const r of ['admin', 'member']) {
+      notAsked()
+      role = r
+      const { getByTestId, queryByTestId, unmount } = openSetup()
+      expect(queryByTestId('heard')).toBeNull()
+      expect(getByTestId('question')).toBeTruthy()
+      unmount()
+    }
+    expect(tracked.heardShown).not.toHaveBeenCalled()
+  })
+  it('never asks without the beta, or while the beta is not known', () => {
+    for (const f of [false, null]) {
+      notAsked()
+      flag = f
+      const { queryByTestId, unmount } = openSetup()
+      expect(queryByTestId('heard')).toBeNull()
+      unmount()
+    }
+    expect(tracked.heardShown).not.toHaveBeenCalled()
+  })
+  it('never asks a team that was asked, or when the server does not say (an older backend)', () => {
+    for (const team of [{ id: 'o1', features: ['setup-flow'], heard_from_asked: true }, { id: 'o1', features: ['setup-flow'] }]) {
+      meTeam = team
+      const { getByTestId, queryByTestId, unmount } = openSetup()
+      expect(queryByTestId('heard')).toBeNull()
+      expect(getByTestId('question')).toBeTruthy()
+      unmount()
+    }
+    expect(saveHeardFrom).not.toHaveBeenCalled()
+  })
+  it('never comes in front of the setup when /me says "not asked" only after the setup opened', async () => {
+    notAsked()
+    const { getByTestId, queryByTestId } = draw()
+    expect(getByTestId('question')).toBeTruthy()
+    // /me answers now (the fresh cache had none): the setup stays where the person is.
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    expect(queryByTestId('heard')).toBeNull()
+    expect(getByTestId('question')).toBeTruthy()
+    expect(tracked.heardShown).not.toHaveBeenCalled()
+  })
+  it('comes before the setup screen too when the address already names a route', () => {
+    notAsked()
+    search = new URLSearchParams('route=self')
+    const { getByTestId, queryByTestId } = openSetup()
+    expect(getByTestId('heard')).toBeTruthy()
+    expect(queryByTestId('setup')).toBeNull()
+    act(() => heard.onSkip())
+    expect(getByTestId('setup')).toBeTruthy()
   })
 })
