@@ -485,8 +485,6 @@ export function useRealtime(siteId: string, refreshInterval: number = 60_000) {
       revalidateOnFocus: true,
       // * Deduping interval to prevent duplicate requests
       dedupingInterval: 10_000,
-      // * Keep previous data while loading new data
-      keepPreviousData: true,
     }
   )
 }
@@ -573,9 +571,6 @@ export function useJourneyFlow(siteId: string, start: string, end: string, depth
     {
       ...dashboardSWRConfig,
       dedupingInterval: 10 * 1000,
-      // * Depth/entry/period changes keep the canvas rendered with the previous
-      // * data while the new key loads — no full-page skeleton after first load.
-      keepPreviousData: true,
     }
   )
 }
@@ -590,7 +585,6 @@ export function useJourneyEntryPoints(siteId: string, start: string, end: string
       ...dashboardSWRConfig,
       refreshInterval: 5 * 60 * 1000,
       dedupingInterval: 30 * 1000,
-      keepPreviousData: true,
     }
   )
 }
@@ -605,7 +599,6 @@ export function useFunnels(siteId: string) {
       ...dashboardSWRConfig,
       refreshInterval: 60 * 1000,
       dedupingInterval: 10 * 1000,
-      keepPreviousData: true,
     }
   )
 }
@@ -636,7 +629,6 @@ export function useFunnelListStats(siteId: string, startDate: string, endDate: s
       ...dashboardSWRConfig,
       refreshInterval: 60_000,
       dedupingInterval: 10_000,
-      keepPreviousData: true,
     }
   )
 }
@@ -651,7 +643,6 @@ export function useFunnelStats(siteId: string, funnelId: string, startDate: stri
       ...dashboardSWRConfig,
       refreshInterval: 60_000,
       dedupingInterval: 10_000,
-      keepPreviousData: true,
     }
   )
 }
@@ -669,7 +660,6 @@ export function useFunnelTrends(siteId: string, funnelId: string, startDate: str
       ...dashboardSWRConfig,
       refreshInterval: 60_000,
       dedupingInterval: 10_000,
-      keepPreviousData: true,
     }
   )
 }
@@ -696,7 +686,6 @@ export function useFunnelBreakdown(
     {
       ...dashboardSWRConfig,
       dedupingInterval: 30_000,
-      keepPreviousData: true,
     }
   )
 }
@@ -736,7 +725,7 @@ export function useGSCOverview(siteId: string, start: string, end: string) {
     siteId, 'demo',
     (siteKey) => siteId && start && end ? ['gscOverview', siteKey, start, end] : null,
     (ref) => fetchers.gscOverview(ref, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -746,7 +735,7 @@ export function useGSCTopQueries(siteId: string, start: string, end: string, lim
     siteId, 'demo',
     (siteKey) => siteId && start && end ? ['gscTopQueries', siteKey, start, end, limit, offset] : null,
     (ref) => fetchers.gscTopQueries(ref, start, end, limit, offset),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -756,7 +745,7 @@ export function useGSCTopPages(siteId: string, start: string, end: string, limit
     siteId, 'demo',
     (siteKey) => siteId && start && end ? ['gscTopPages', siteKey, start, end, limit, offset] : null,
     (ref) => fetchers.gscTopPages(ref, start, end, limit, offset),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -766,7 +755,7 @@ export function useGSCDailyTotals(siteId: string, start: string, end: string) {
     siteId, 'demo',
     (siteKey) => siteId && start && end ? ['gscDailyTotals', siteKey, start, end] : null,
     (ref) => fetchers.gscDailyTotals(ref, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -776,7 +765,7 @@ export function useGSCNewQueries(siteId: string, start: string, end: string) {
     siteId, 'demo',
     (siteKey) => siteId && start && end ? ['gscNewQueries', siteKey, start, end] : null,
     (ref) => fetchers.gscNewQueries(ref, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -787,7 +776,7 @@ export function useGSCTopCountries(siteId: string, start: string, end: string, l
     siteId, 'demo',
     (siteKey) => status?.connected ? [`gsc-top-countries`, siteKey, start, end, limit, offset] : null,
     (ref) => getGSCTopCountries(ref, start, end, limit, offset),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -798,7 +787,7 @@ export function useGSCTopDevices(siteId: string, start: string, end: string) {
     siteId, 'demo',
     (siteKey) => status?.connected ? [`gsc-top-devices`, siteKey, start, end] : null,
     (ref) => getGSCTopDevices(ref, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -809,21 +798,20 @@ export function useGSCOpportunities(siteId: string, start: string, end: string, 
     siteId, 'demo',
     (siteKey) => status?.connected ? [`gsc-opportunities`, siteKey, start, end, limit, offset] : null,
     (ref) => getGSCOpportunities(ref, start, end, limit, offset),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
 // * Drill-down: the pages contributing to a query (queries-view expansion). The
 // * key includes the query, so each expanded row owns its own cache entry — two
 // * quick expands can't cross-render (the old shared-state race). Null key while
-// * collapsed (query empty); keepPreviousData holds the prior pages across a
-// * range revalidation.
+// * collapsed (query empty).
 export function useGSCQueryPages(siteId: string, query: string, start: string, end: string) {
   return useSiteSWR<GSCPageResponse>(
     siteId, 'demo',
     (siteKey) => siteId && query && start && end ? ['gscQueryPages', siteKey, query, start, end] : null,
     (ref) => getGSCQueryPages(ref, query, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true },
+    { ...dashboardSWRConfig },
   )
 }
 
@@ -833,7 +821,7 @@ export function useGSCPageQueries(siteId: string, page: string, start: string, e
     siteId, 'demo',
     (siteKey) => siteId && page && start && end ? ['gscPageQueries', siteKey, page, start, end] : null,
     (ref) => getGSCPageQueries(ref, page, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true },
+    { ...dashboardSWRConfig },
   )
 }
 
@@ -844,7 +832,7 @@ export function useGSCQueryTrend(siteId: string, query: string, start: string, e
     siteId, 'demo',
     (siteKey) => siteId && query && start && end ? ['gscQueryTrend', siteKey, query, start, end] : null,
     (ref) => getGSCQueryTrend(ref, query, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true },
+    { ...dashboardSWRConfig },
   )
 }
 
@@ -894,7 +882,7 @@ export function useBingOverview(siteId: string, start: string, end: string) {
     // The dates too, as every Google read waits for them (03-12-2026, S-F5): they are '' until the period resolves.
     (siteKey) => status?.connected && start && end ? ['bing-overview', siteKey, start, end] : null,
     (ref) => getBingOverview(ref, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -905,7 +893,7 @@ export function useBingDailyTotals(siteId: string, start: string, end: string) {
     siteId, 'demo',
     (siteKey) => status?.connected && start && end ? ['bing-daily-totals', siteKey, start, end] : null,
     (ref) => getBingDailyTotals(ref, start, end),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -1078,7 +1066,7 @@ export function usePagePreview(siteId: string, member = true) {
     siteId, 'customer',
     (siteKey, ref) => siteId ? ['pagePreview', siteKey, isPublicSiteRef(ref) ? false : member] : null,
     (ref) => (isPublicSiteRef(ref) || member ? getPagePreview(ref) : getPublicPagePreview(siteId)),
-    { ...dashboardSWRConfig, refreshInterval: 0, dedupingInterval: 5 * 60 * 1000, keepPreviousData: true }
+    { ...dashboardSWRConfig, refreshInterval: 0, dedupingInterval: 5 * 60 * 1000 }
   )
 }
 
@@ -1124,9 +1112,6 @@ export function useVisitors(
       // Live windows refresh; historical ranges do not need to.
       refreshInterval: minutes != null ? 20 * 1000 : 60 * 1000,
       dedupingInterval: 10 * 1000,
-      // Paging and re-sorting keep the roster on screen instead of flashing a
-      // skeleton — the same reason journeys keeps its canvas.
-      keepPreviousData: true,
     },
   )
 }
@@ -1142,7 +1127,7 @@ export function useVisitorProfile(
     siteId, 'member',
     (siteKey) => ready ? ['visitorProfile', siteKey, key, startDate, endDate, minutes, period] : null,
     () => getVisitorProfile(siteId, key, range),
-    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true },
+    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000 },
   )
 }
 
@@ -1159,7 +1144,7 @@ export function useVisitorVisits(
     siteId, 'member',
     (siteKey) => ready ? ['visitorVisits', siteKey, key, startDate, endDate, minutes, period, page, pageSize] : null,
     () => getVisitorVisits(siteId, key, range, { page, pageSize }),
-    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true },
+    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000 },
   )
 }
 
@@ -1167,10 +1152,10 @@ export function useVisitorVisits(
 // * each row's day for the marks (include=day), paged by the server; the strip; and an opened visitor's visits with
 // * their campaign. Member reads, like the four above.
 /**
- * A page of the new Visitors list, with the query it answers. The list keeps the previous answer on screen while the
- * next loads (keepPreviousData), so the page tells which query its rows belong to from the answer itself, never from
- * the query it has just asked: its page flip and its opened visitor follow the rows shown (20-11-2026: the flip ran
- * twice, once on the old rows the moment Next was pressed and once when the new rows arrived).
+ * A page of the new Visitors list, with the query it answers. The page tells which query its rows belong to from the
+ * answer itself, never from the query it has just asked: its page flip and its opened visitor follow the rows shown
+ * (20-11-2026: the flip ran twice, once on the old rows the moment Next was pressed and once when the new rows arrived).
+ * No old answer stays on screen while a new one loads (08-12-2026; lib/swr/__tests__/no-old-answer.test.tsx).
  */
 export interface VisitorsListAnswer extends VisitorsResponse {
   /** The range, the filter and the tab: a new value is a new list, which starts afresh with nothing open. */
@@ -1202,7 +1187,7 @@ export function useVisitorsList(
       listOf: visitorsListOf(range, query.filters, query.only),
       pageOf: `${query.sort}.${query.order}.${query.page}`,
     })),
-    { ...dashboardSWRConfig, refreshInterval: minutes != null ? 20 * 1000 : 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true },
+    { ...dashboardSWRConfig, refreshInterval: minutes != null ? 20 * 1000 : 60 * 1000, dedupingInterval: 10 * 1000 },
   )
 }
 
@@ -1213,7 +1198,7 @@ export function useVisitorsSummary(siteId: string, range: VisitorRange, filters?
     siteId, 'member',
     (siteKey) => ready ? ['visitorsSummary', siteKey, startDate, endDate, minutes, period, filters ?? ''] : null,
     () => getVisitorsSummary(siteId, range, filters),
-    { ...dashboardSWRConfig, refreshInterval: minutes != null ? 20 * 1000 : 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true },
+    { ...dashboardSWRConfig, refreshInterval: minutes != null ? 20 * 1000 : 60 * 1000, dedupingInterval: 10 * 1000 },
   )
 }
 
@@ -1245,6 +1230,6 @@ export function useVisitEvents(
     siteId, 'member',
     (siteKey) => ready ? ['visitEvents', siteKey, key, visitKey, startDate, endDate, minutes, period, page] : null,
     () => getVisitEvents(siteId, key, visitKey as string, range, page),
-    { ...dashboardSWRConfig, refreshInterval: 0, dedupingInterval: 30 * 1000, keepPreviousData: true },
+    { ...dashboardSWRConfig, refreshInterval: 0, dedupingInterval: 30 * 1000 },
   )
 }

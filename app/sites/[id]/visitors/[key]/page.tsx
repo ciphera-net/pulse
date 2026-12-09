@@ -183,6 +183,10 @@ export default function VisitorDetailPage() {
             </p>
           )}
 
+          {!profile && isLoading && (
+            // This range's figures are on the way (08-12-2026): a loading shape, never the last range's.
+            <SkeletonBar aria-hidden="true" className="mt-3 h-5 w-72 max-w-full animate-pulse rounded-none bg-neutral-800/50" />
+          )}
           {profile && (
             <p className="mt-3 text-sm text-neutral-400">
               <Stat n={profile.visits} one="visit" many="visits" /> ·{' '}

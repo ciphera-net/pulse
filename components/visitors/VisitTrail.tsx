@@ -12,6 +12,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react'
 import { useVisitEvents } from '@/lib/swr/dashboard'
+import { useLastDefined } from '@/lib/hooks/useLastDefined'
 import { EM_DASH, formatDuration } from '@/lib/visitors/format'
 import {
   TRAIL_KINDS,
@@ -167,9 +168,11 @@ export function VisitTrail({ siteId, visitorKey, visitKey, range }: VisitTrailPr
   // every step of it. Writing under the page's own key is idempotent.
   //
   // 🔑 Keyed by `data.page` — the page the SERVER says it answered — never by
-  // the local `page` state. The hook sets `keepPreviousData: true`, so straight
-  // after a click `data` still holds the PREVIOUS page while `page` already
-  // reads the new one; keying on local state would file page 1's steps under 2.
+  // the local `page` state. Until 08-12-2026 the hook kept the previous answer,
+  // so straight after a click `data` still held the PREVIOUS page while `page`
+  // already read the new one; keying on local state filed page 1's steps under 2.
+  // It now answers nothing until the new page arrives, and the server's number
+  // stays the right key either way.
   const [pages, setPages] = useState<Record<number, VisitEvent[]>>({})
 
   // Which kinds are shown. All four, until somebody says otherwise.
@@ -206,7 +209,9 @@ export function VisitTrail({ siteId, visitorKey, visitKey, range }: VisitTrailPr
   )
   const counts = useMemo(() => countByKind(events), [events])
   const groups = useMemo(() => groupTrail(events, active), [events, active])
-  const total = data?.total ?? 0
+  // The visit's length is the visit's, not the page's: it stays while the next page loads, so "Load more" and the
+  // count stay put (they vanished for the wait once the read stopped keeping its last answer, 08-12-2026).
+  const total = useLastDefined(data?.total, subject) ?? 0
   // True by construction now, which also repairs TrailStep's `last` prop — it
   // used to end the rail at the end of every PAGE rather than of the trail.
   const shownThrough = events.length
@@ -314,9 +319,11 @@ export function VisitTrail({ siteId, visitorKey, visitKey, range }: VisitTrailPr
           <button
             type="button"
             onClick={() => setPage((p) => p + 1)}
-            className="border border-border px-3 py-1.5 text-xs text-neutral-300 transition-colors duration-fast ease-apple hover:border-neutral-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+            disabled={isLoading}
+            aria-busy={isLoading || undefined}
+            className="border border-border px-3 py-1.5 text-xs text-neutral-300 transition-colors duration-fast ease-apple hover:border-neutral-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:cursor-wait disabled:text-neutral-500 disabled:hover:border-border"
           >
-            Load more
+            {isLoading ? 'Loading…' : 'Load more'}
           </button>
           <span className="text-xs tabular-nums text-neutral-600">
             showing {shownThrough} of {total} steps

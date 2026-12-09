@@ -496,6 +496,10 @@ export function KeywordsByPage() {
           <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-neutral-500">
             {filtered ? `Google showed no keyword with ${these} on.` : s.type === 'discover' ? 'Discover has no keywords.' : s.type === 'news' ? 'No news results in this period.' : 'Google showed no keyword in this period.'}
           </p>
+        ) : !data ? (
+          // The answer for this range, type or press is on the way: the field's loading shape, as the headline above
+          // has its own, never the last answer's tiles (08-12-2026).
+          <div className="absolute inset-0 animate-pulse bg-white/[0.04]" aria-hidden="true" data-search-field-loading="" />
         ) : null}
       </div>
     </section>
