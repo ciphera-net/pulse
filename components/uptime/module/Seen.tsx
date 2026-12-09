@@ -3,8 +3,9 @@
 // the request's steps as the timeline round 9 picked (R24, "line": each step's bar starts where the one before ended,
 // on a time axis; the failed step in Pulse's down colour with what went wrong in its place), and, when an answer came
 // back, the raw answer behind "Show the raw answer" (R17: words first, never the raw answer). From the lab's round 9
-// (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v9/Timing.tsx) and round 7 (v7/IncidentView.tsx). The picture of
-// the page the checker got comes later in phase 2; until then the steps stand in its place.
+// (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v9/Timing.tsx) and round 7 (v7/IncidentView.tsx). When an answer
+// came back and the runner drew the page (pulse-backend performance.IncidentPictures, at most one an hour for a check),
+// round 7's picture stands where the steps were, and the steps join the raw answer behind its toggle.
 //
 // The steps are what pulse-backend internal/uptime/seen.go measures; the greys are the themed neutrals, so the failed
 // step's coral is the only colour.
@@ -130,15 +131,38 @@ function RawAnswer({ seen }: { seen: UptimeCheckSeen }) {
 }
 
 /**
- * Under the plain sentence: the steps, and for an answer the raw answer behind its toggle. When nothing came back the
- * steps are all there is to see.
+ * The page the checker got, as the runner drew it just after the check (round 7): a frame with the address and where
+ * and when, the top of the page inside (the picture is the desktop view, 1350 px wide, scaled to the frame).
  */
-export function SeenDetails({ seen, error, timeoutSeconds }: { seen: UptimeCheckSeen; error: string | null; timeoutSeconds: number }) {
+function Picture({ src, width, height, address, caption }: { src: string; width: number | null; height: number | null; address: string; caption: string }) {
+  return (
+    <figure className={`flex h-[240px] flex-col border ${LINE}`} data-seen-picture="">
+      <figcaption className={`flex items-center gap-3 border-b px-3 py-1.5 text-xs text-neutral-500 ${LINE}`}>
+        <span className="min-w-0 truncate font-mono">{address}</span>
+        <span className="ms-auto shrink-0">{caption}</span>
+      </figcaption>
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-white">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a data URL the server sends; next/image adds nothing here */}
+        <img src={src} alt="The page the checker got when the incident began" width={width ?? undefined} height={height ?? undefined} className="block h-auto w-full" />
+      </div>
+    </figure>
+  )
+}
+
+/**
+ * Under the plain sentence: the picture of the page the checker got when there is one, else the steps; for an answer,
+ * the raw answer behind its toggle (with the steps, when the picture stands in their place). When nothing came back the
+ * steps are all there is to see. `address` and `caption` (where and when: "Geneva, 14:02") frame the picture.
+ */
+export function SeenDetails({ seen, error, timeoutSeconds, address, caption }: { seen: UptimeCheckSeen; error: string | null; timeoutSeconds: number; address: string; caption: string }) {
   const [raw, setRaw] = useState(false)
   const answered = seen.status_line != null
+  // Round 7: the picture of the page it got; when nothing came back, the request's steps up to where it stopped.
+  const picture = answered && seen.picture ? seen.picture : null
+  const steps = <StepsTimeline seen={seen} error={error} timeoutSeconds={timeoutSeconds} />
   return (
     <div className="mt-3" data-seen-details="">
-      <StepsTimeline seen={seen} error={error} timeoutSeconds={timeoutSeconds} />
+      {picture ? <Picture src={picture} width={seen.picture_width ?? null} height={seen.picture_height ?? null} address={address} caption={caption} /> : steps}
       {answered && (
         <>
           <button
@@ -152,6 +176,7 @@ export function SeenDetails({ seen, error, timeoutSeconds }: { seen: UptimeCheck
             {raw ? 'Hide the raw answer' : 'Show the raw answer'}
           </button>
           {raw && <RawAnswer seen={seen} />}
+          {raw && picture && <div className={`mt-3 border-t pt-3 ${LINE}`} data-seen-steps="">{steps}</div>}
         </>
       )}
     </div>

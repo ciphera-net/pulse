@@ -1,0 +1,150 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import type { UptimeMaintenanceWindow } from '@/lib/api/uptime'
+import type { CheckInfo } from '../model'
+
+// Planning maintenance (beta uptime-module, phase 5; round 8, R19 to R21). What this pins:
+//   - a new window starts as the next night's quiet hour covering every check, and sends the name, the day and the
+//     times as the site reads them (the server resolves them in the site's zone), how it repeats, the checks it covers
+//     and the notice off (the notice ships with its script);
+//   - a time typed in the ways people write one is read as HH:MM, and anything else is said under its field;
+//   - a window always covers at least one check, and nothing is sent without a name;
+//   - the server's refusal shows under the field it names, or in the foot for the whole window;
+//   - an edit holds the window and saves it whole; while its work goes on it offers "End the work now", otherwise
+//     Delete; each says what it did to the page (planned, saved, ended, deleted) with the window's name.
+
+vi.mock('@/components/ui/dialog', () => ({
+  Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
+  DialogContent: ({ children }: { children: React.ReactNode }) => <div data-testid="dialog-content">{children}</div>,
+  DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+}))
+vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => <span /> }))
+
+const created = vi.fn()
+const updated = vi.fn()
+const deleted = vi.fn()
+const ended = vi.fn()
+vi.mock('@/lib/api/uptime', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/uptime')>()),
+  createUptimeMaintenance: (...args: unknown[]) => created(...args),
+  updateUptimeMaintenance: (...args: unknown[]) => updated(...args),
+  deleteUptimeMaintenance: (...args: unknown[]) => deleted(...args),
+  endUptimeMaintenance: (...args: unknown[]) => ended(...args),
+}))
+
+import { ApiError } from '@/lib/api/client'
+import { MaintenanceDialog } from '../MaintenanceDialog'
+
+const TZ = 'Europe/Brussels'
+const NOW = Date.parse('2026-12-08T12:00:00Z')
+const CHECKS = [
+  { id: 'm1', name: 'Home page', kind: 'page', target: 'https://example.com/' },
+  { id: 'm2', name: 'Checkout', kind: 'page', target: 'https://example.com/checkout' },
+] as CheckInfo[]
+function win(over: Partial<UptimeMaintenanceWindow>): UptimeMaintenanceWindow {
+  return {
+    id: 'w1', site_id: 'site-1', name: 'Database upgrade', starts_at: '2026-12-10T01:00:00Z', ends_at: '2026-12-10T02:00:00Z',
+    repeats: 'weekly', monitor_ids: ['m2'], notice_on: false, notice_look: 'top', notice_text: '', notice_link: false,
+    ended_occurrence: null, ended_early_at: null, created_at: '', updated_at: '',
+    now: null, next: { start: '2026-12-10T01:00:00Z', end: '2026-12-10T02:00:00Z' }, last: null, occurrences: [], ...over,
+  }
+}
+
+function open(editing: UptimeMaintenanceWindow | null = null) {
+  const onChanged = vi.fn()
+  const onClose = vi.fn()
+  render(<MaintenanceDialog open onClose={onClose} siteId="site-1" tz={TZ} now={NOW} checks={CHECKS} editing={editing} onChanged={onChanged} />)
+  return { onChanged, onClose }
+}
+const submit = () => screen.getByRole('button', { name: /Plan maintenance|Save/ })
+
+beforeEach(() => {
+  for (const f of [created, updated, deleted, ended]) f.mockReset()
+  created.mockResolvedValue({})
+  updated.mockResolvedValue({})
+  deleted.mockResolvedValue(undefined)
+  ended.mockResolvedValue({})
+})
+
+describe('planning maintenance', () => {
+  it('sends the name, the day and times as typed, how it repeats, the checks it covers and the notice off', async () => {
+    const { onChanged, onClose } = open()
+    expect(screen.getByRole('heading', { name: 'Plan maintenance' })).toBeTruthy()
+    // The next night's quiet hour, every check covered.
+    expect(document.querySelector('#maint-day')?.getAttribute('data-day')).toBe('2026-12-09')
+    expect((screen.getByLabelText('From') as HTMLInputElement).value).toBe('02:00')
+    expect((screen.getByLabelText('To') as HTMLInputElement).value).toBe('03:00')
+    expect([...document.querySelectorAll('[data-maint-check][aria-pressed="true"]')].map((b) => b.getAttribute('data-maint-check'))).toEqual(['m1', 'm2'])
+    expect((submit() as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '  Database upgrade ' } })
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '1.30' } })
+    fireEvent.blur(screen.getByLabelText('From'))
+    expect((screen.getByLabelText('From') as HTMLInputElement).value).toBe('01:30')
+    fireEvent.click(screen.getByRole('radio', { name: 'Every week' }))
+    fireEvent.click(document.querySelector('[data-maint-check="m2"]')!)
+    fireEvent.click(submit())
+
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(1))
+    expect(created).toHaveBeenCalledWith('site-1', {
+      name: 'Database upgrade', day: '2026-12-09', from: '01:30', to: '03:00', repeats: 'weekly', monitor_ids: ['m1'],
+      notice: { on: false, look: 'top', text: '', link: false },
+    })
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('planned', 'Database upgrade'))
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('keeps the last check covered, and says a time it cannot read under its field', () => {
+    open()
+    fireEvent.click(document.querySelector('[data-maint-check="m1"]')!)
+    fireEvent.click(document.querySelector('[data-maint-check="m2"]')!)
+    expect(document.querySelector('[data-maint-check="m2"]')?.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '25:00' } })
+    fireEvent.blur(screen.getByLabelText('To'))
+    expect(screen.getByText('Write a time like 02:00.')).toBeTruthy()
+  })
+
+  it('shows the server\'s refusal under the field it names, or in the foot for the whole window', async () => {
+    open()
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Database upgrade' } })
+    created.mockRejectedValueOnce(new ApiError('refused', 422, { error: 'End the work within 24 hours of its start.', field: 'to' }))
+    fireEvent.click(submit())
+    expect(await screen.findByText('End the work within 24 hours of its start.')).toBeTruthy()
+    expect(screen.getByLabelText('To').getAttribute('aria-invalid')).toBe('true')
+    created.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(submit())
+    expect(await screen.findByText("Couldn't plan the maintenance. Try again in a moment.")).toBeTruthy()
+  })
+})
+
+describe('a planned window', () => {
+  it('holds the window, saves it whole, and offers Delete while its work has not begun', async () => {
+    const { onChanged } = open(win({}))
+    expect(screen.getByRole('heading', { name: 'Edit maintenance' })).toBeTruthy()
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Database upgrade')
+    expect(document.querySelector('#maint-day')?.getAttribute('data-day')).toBe('2026-12-10')
+    expect((screen.getByLabelText('From') as HTMLInputElement).value).toBe('02:00')
+    expect(screen.queryByRole('button', { name: 'End the work now' })).toBeNull()
+    fireEvent.click(submit())
+    await waitFor(() => expect(updated).toHaveBeenCalledWith('site-1', 'w1', {
+      name: 'Database upgrade', day: '2026-12-10', from: '02:00', to: '03:00', repeats: 'weekly', monitor_ids: ['m2'],
+      notice: { on: false, look: 'top', text: '', link: false },
+    }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('saved', 'Database upgrade'))
+  })
+
+  it('deletes a window whose work has not begun', async () => {
+    const { onChanged } = open(win({}))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(deleted).toHaveBeenCalledWith('site-1', 'w1'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('deleted', 'Database upgrade'))
+  })
+
+  it('offers "End the work now" in place of Delete while its work goes on', async () => {
+    const { onChanged } = open(win({ now: { start: '2026-12-08T11:00:00Z', end: '2026-12-08T13:00:00Z' } }))
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'End the work now' }))
+    await waitFor(() => expect(ended).toHaveBeenCalledWith('site-1', 'w1'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith('ended', 'Database upgrade'))
+  })
+})

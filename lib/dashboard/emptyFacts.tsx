@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, type ReactNode } from 'react'
+import type { Note } from '@/components/ui/SkeletonNote'
 
 // ---------------------------------------------------------------------------
 // What the dashboard KNOWS that decides what an empty block says (14-11-2026).
@@ -38,7 +39,19 @@ export interface EmptyFacts {
    * zero was not.
    */
   nobodyLive: boolean
+  /**
+   * How an empty block is drawn (components/dashboard/CardEmptyState.tsx, BlockEmpty). `today` (and absent): Pulse's
+   * one empty state in the block. With the setup flow's beta (look E1): `note`, the block's ghost rows with its words on
+   * a small glass note; `ghost`, its ghost rows alone, while the whole dashboard has nothing to show and one note speaks
+   * for the page (a filter that matches nothing, nobody on the site in realtime).
+   */
+  look?: BlockLook
+  /** The page's one note while the look is `ghost` (components/dashboard/CardEmptyState.tsx, wholeDashboardNote). */
+  pageNote?: Note | null
 }
+
+/** See EmptyFacts.look. */
+export type BlockLook = 'today' | 'note' | 'ghost'
 
 /**
  * Outside the dashboard surface nothing is known: no filter, the site has visits, the range can be widened, and

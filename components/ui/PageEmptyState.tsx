@@ -29,7 +29,7 @@ export function PageEmptyState(props: ComponentProps<typeof EmptyState>) {
  * bounding box read mid-slide comes out short. Re-measured whenever <main> changes size (a window resize, a phone
  * turning).
  */
-function useRestOfMain(ref: RefObject<HTMLDivElement | null>): number | null {
+export function useRestOfMain(ref: RefObject<HTMLDivElement | null>): number | null {
   const [height, setHeight] = useState<number | null>(null)
   useLayoutEffect(() => {
     const main = document.getElementById('main-content')

@@ -269,6 +269,20 @@ describe('humanizeCause', () => {
     expect(humanizeCause('answer missing: ""status":"ok""', 200, 30)).toBe('The answer didn\'t contain "status":"ok"')
     expect(humanizeCause('check settings unreadable', null, 30)).toBe("Pulse couldn't read this check's settings")
   })
+  // A DNS and a port check (pulse-backend internal/uptime/netchecks.go). MUST FAIL ON: a TXT answer holding "refused"
+  // or "timeout" read as that failure; the guard's refusal shown verbatim.
+  it('words a DNS record that points elsewhere or is missing, and an address that is not public', () => {
+    expect(humanizeCause('record mismatch: A answered 192.0.2.1, 192.0.2.2 (expected 203.0.113.7)', null, 30)).toBe('The A record points to 192.0.2.1, 192.0.2.2')
+    expect(humanizeCause('record mismatch: TXT answered v=spf1 refused timeout (expected p=reject)', null, 30)).toBe('The TXT record points to v=spf1 refused timeout')
+    expect(humanizeCause('record missing: no MX record', null, 30)).toBe('No MX record found')
+    expect(humanizeCause("request refused: the site's domain does not point to a public address", null, 30)).toBe('Not a public address')
+    expect(humanizeCause("request refused: the site's domain does not point to a public address on port 80 or 443", null, 30)).toBe('Not a public address')
+  })
+  // A heartbeat (pulse-backend heartbeatOutcome). MUST FAIL ON: the checker's raw line shown as the cause.
+  it('words a heartbeat whose job did not call in time', () => {
+    expect(humanizeCause('no ping: expected every 3600 s, at most 900 s late', null, 30)).toBe('No call came in time')
+    expect(humanizeCause('no ping: expected every 86400 s, at most 300 s late', null, 30)).toBe('No call came in time')
+  })
   it('falls back honestly', () => {
     expect(humanizeCause('something novel went wrong', null, 30)).toBe('something novel went wrong')
     expect(humanizeCause(null, 503, 30)).toBe('Status 503')
