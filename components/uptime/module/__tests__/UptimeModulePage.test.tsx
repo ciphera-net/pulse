@@ -21,9 +21,11 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => asked.value }))
 vi.mock('swr', async (orig) => ({ ...(await orig<typeof import('swr')>()), useSWRConfig: () => ({ mutate: vi.fn() }) }))
 
 const monitors = { value: [] as MonitorStatus[] }
+const NO_INCIDENTS = { data: { incidents: [], start_date: '', end_date: '' }, error: undefined }
+const incidentsRead = { value: NO_INCIDENTS as { data: unknown; error: unknown } }
 vi.mock('@/lib/swr/dashboard', () => ({
   useUptimeStatus: () => ({ data: { monitors: monitors.value, overall_uptime: 100, status: 'operational', total_monitors: monitors.value.length, utc_days_before: null }, error: undefined, mutate: vi.fn() }),
-  useUptimeIncidents: () => ({ data: { incidents: [], start_date: '', end_date: '' }, error: undefined, mutate: vi.fn() }),
+  useUptimeIncidents: () => ({ ...incidentsRead.value, mutate: vi.fn() }),
   useSubscription: () => ({ data: { plan_id: 'business' } }),
 }))
 const windows = { value: [] as UptimeMaintenanceWindow[] }
@@ -69,6 +71,7 @@ function win(over: Partial<UptimeMaintenanceWindow>): UptimeMaintenanceWindow {
 
 beforeEach(() => {
   asked.value = new URLSearchParams()
+  incidentsRead.value = NO_INCIDENTS
   windows.value = []
   monitors.value = [
     { monitor: monitor({}), daily_stats: [], overall_uptime: 100 },
@@ -176,5 +179,22 @@ describe('planned work on the Uptime module\'s page', () => {
     fireEvent.click(document.querySelector('[data-row-open="w1"]')!)
     expect(screen.getByRole('heading', { name: 'Edit maintenance' })).toBeTruthy()
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Server move')
+  })
+})
+
+// 08-12-2026 (the loading shapes): a new range keeps no old answer, and the range's incidents mark its days and fill its
+// list. Until they answer, the page keeps its loading shapes: never a range drawn with "No incidents in this period."
+// for the wait.
+describe('the Uptime module\'s page while the range\'s incidents load', () => {
+  it('keeps its loading shapes until the incidents answer, then draws the page', () => {
+    incidentsRead.value = { data: undefined, error: undefined }
+    // A fresh element each time: React skips an identical element, and the page would never re-read its hooks.
+    const el = () => <UptimeModulePage site={SITE} range={{ start: '2026-12-01', end: '2026-12-07' }} apiPeriod={undefined} picker={PICKER} canManage={false} />
+    const view = render(el())
+    expect(screen.queryByText('No incidents in this period.')).toBeNull()
+    expect(document.querySelector('.skeleton')).not.toBeNull()
+    incidentsRead.value = NO_INCIDENTS
+    view.rerender(el())
+    expect(screen.getByText('No incidents in this period.')).toBeTruthy()
   })
 })

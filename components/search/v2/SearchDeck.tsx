@@ -16,6 +16,7 @@ import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
 import { guardedPctChange, guardedPointChange } from '@/lib/utils/pctChange'
 import { cn } from '@/lib/utils'
+import { SkeletonLine } from '@/components/skeletons'
 import { fillDays, type SearchDailyV2, type SearchOverviewV2 } from '@/lib/api/searchV2'
 
 export type DeckMetric = 'clicks' | 'impressions' | 'ctr' | 'position'
@@ -58,7 +59,13 @@ function LegendLine({ color, dash }: { color: string; dash?: string }) {
 
 const utc = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`)
 
-export function SearchDeck({ overview, daily, height = 420 }: { overview: SearchOverviewV2 | undefined; daily: SearchDailyV2 | undefined; height?: number }) {
+/**
+ * `figuresLoading` / `chartLoading`: that read is on its way (a first load, or a new period or filter, which keeps no
+ * old answer since 08-12-2026). The figures and the chart then show the loading marks the opened funnel shows (its rail
+ * and chart, components/funnels/deck/OpenedFunnel.tsx), never the dash, which says nothing was measured, or an empty
+ * chart. A failed read has neither flag and keeps its dash.
+ */
+export function SearchDeck({ overview, daily, figuresLoading = false, chartLoading = false, height = 420 }: { overview: SearchOverviewV2 | undefined; daily: SearchDailyV2 | undefined; figuresLoading?: boolean; chartLoading?: boolean; height?: number }) {
   const [metric, setMetric] = useState<DeckMetric>('clicks')
   const [showPrev, setShowPrev] = useState(true)
 
@@ -132,7 +139,9 @@ export function SearchDeck({ overview, daily, height = 420 }: { overview: Search
                     <span className={cn('truncate text-[13px]', selected ? 'text-brand-ink' : 'text-neutral-400')}>{LABEL[m.key]}</span>
                     {m.change}
                   </div>
-                  <span className={cn('mt-0.5 block text-xl font-semibold tabular-nums', m.value == null ? 'text-neutral-600' : 'text-white')}>{m.value ?? DASH}</span>
+                  <span className={cn('mt-0.5 block text-xl font-semibold tabular-nums', m.value == null ? 'text-neutral-600' : 'text-white')} data-search-deck-value="">
+                    {figuresLoading ? <SkeletonLine className="h-6 w-16" /> : m.value ?? DASH}
+                  </span>
                   <span className="mt-0.5 block truncate text-[11px] text-neutral-500">{CONTEXT[m.key]}</span>
                 </div>
               </button>
@@ -164,8 +173,9 @@ export function SearchDeck({ overview, daily, height = 420 }: { overview: Search
               </div>
             )}
           </div>
-          <div className="min-h-[288px] flex-1 px-2.5 pb-2 pt-1" data-search-deck-plot="">
-            {chartData.length >= 2 && (
+          <div className="min-h-[288px] flex-1 px-2.5 pb-2 pt-1" data-search-deck-plot="" aria-busy={chartLoading || undefined}>
+            {chartLoading && <SkeletonLine className="h-full min-h-[280px] w-full" />}
+            {!chartLoading && chartData.length >= 2 && (
               <AreaChart
                 data={chartData as unknown as Record<string, unknown>[]}
                 xDataKey="dateObj"

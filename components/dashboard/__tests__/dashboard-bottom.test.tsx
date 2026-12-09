@@ -662,6 +662,8 @@ describe('WeekHeat', () => {
 const tile = (page: string) => document.querySelector(`[data-overview-tile="${page}"]`) as HTMLElement
 const value = (page: string) => tile(page).querySelector('[data-tile-value]')?.textContent
 const context = (page: string) => tile(page).querySelector('[data-tile-context]')?.textContent
+/** The figure's loading mark (08-12-2026): while a read is on its way the tile draws it, never the dash. */
+const valueLoading = (page: string) => tile(page).querySelector('[data-tile-value] .skeleton') !== null
 
 describe('SearchTile', () => {
   const overview = { total_clicks: 1280, total_impressions: 45200, avg_ctr: 2.8, avg_position: 14.26, prev_clicks: 1000, prev_impressions: 40000, prev_avg_ctr: 2.5, prev_avg_position: 15 }
@@ -693,7 +695,9 @@ describe('SearchTile', () => {
   it('while the connection is not known yet, asks for nothing and says nothing', () => {
     inFrame(<SearchTile siteId={SITE} dateRange={dateRange} />)
     expect(h.useGSCOverview).toHaveBeenLastCalledWith('', dateRange.start, dateRange.end)
-    expect(value('search')).toBe('—')
+    // The connection on its way: the loading mark, never the dash that says nothing was measured (08-12-2026).
+    expect(value('search')).not.toContain('—')
+    expect(valueLoading('search')).toBe(true)
     expect(context('search')).not.toContain('not connected')
   })
 })
@@ -804,9 +808,17 @@ describe('UptimeTile', () => {
     expect(tile('uptime').querySelector('[data-candles]')).toBeNull()
   })
 
-  it('while it loads states no figure', () => {
+  it('while it loads states no figure: the loading mark, never the dash (08-12-2026)', () => {
+    inFrame(<UptimeTile siteId={SITE} dateRange={dateRange} />)
+    expect(value('uptime')).not.toContain('—')
+    expect(valueLoading('uptime')).toBe(true)
+  })
+
+  it('a failed read keeps the dash: nothing was measured', () => {
+    h.useUptimeStatus.mockReturnValue(failing())
     inFrame(<UptimeTile siteId={SITE} dateRange={dateRange} />)
     expect(value('uptime')).toBe('—')
+    expect(valueLoading('uptime')).toBe(false)
   })
 })
 

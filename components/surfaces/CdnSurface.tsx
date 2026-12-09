@@ -9,6 +9,7 @@ import { canWrite, servesPage, useSiteScope } from '@/lib/scope/SiteScope'
 import { NotShared } from '@/components/public/states'
 import { IntegrationOffState } from '@/components/integrations/IntegrationStates'
 import { useSite, useBunnyStatus, useBunnyOverview, useBunnyDailyStats, useBunnyRegions, useDataWindow } from '@/lib/swr/dashboard'
+import { useLastDefined } from '@/lib/hooks/useLastDefined'
 
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import { UpdatingChip } from '@/components/ui/UpdatingChip'
@@ -99,6 +100,9 @@ function CDNPage() {
   } = useBunnyRegions(connected ? siteId : '', effectiveRange.start, effectiveRange.end, allPeriod)
 
   const series = useMemo(() => toCdnSeries(dailyStats?.daily_stats ?? []), [dailyStats])
+  // The whole-page skeleton is for the first answer only: after it, a new range keeps the page and its picker, and the
+  // cards show their loading shapes until the range's numbers arrive (08-12-2026).
+  const overviewArrived = useLastDefined(overview, siteId) !== undefined
   const mix = useMemo(() => statusMix(series), [series])
 
   useEffect(() => {
@@ -132,7 +136,7 @@ function CDNPage() {
     )
   }
 
-  if (bunnyStatus === undefined || (connected && overview === undefined && overviewLoading)) {
+  if (bunnyStatus === undefined || (connected && overview === undefined && overviewLoading && !overviewArrived)) {
     return <CDNSkeleton />
   }
 
@@ -178,6 +182,7 @@ function CDNPage() {
     },
     mix,
     empty,
+    loading: connected && dailyStats === undefined && !dailyError,
   }
 
   return (
