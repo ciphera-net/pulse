@@ -21,8 +21,18 @@ export type UptimeResult = 'up' | 'down' | 'inconclusive' | 'degraded'
  */
 export type UptimeCheckKind = 'page' | 'keyword' | 'api' | 'port' | 'dns' | 'heartbeat' | 'expiry'
 
-/** Where a check runs from (owner ruling R33: Geneva on every plan, Frankfurt and Virginia on Business). */
-export type UptimePlace = 'gva' | 'fra' | 'iad'
+/** Where a check runs from (owner ruling R40: five places; Geneva on every plan, up to three of the five on Business). */
+export type UptimePlace = 'gva' | 'fra' | 'lon' | 'iad' | 'sin'
+
+/** One place's own view of a check over a range, from its raw checks (only where the server keeps them). */
+export interface UptimePlaceSummary {
+  place: string
+  checks: number
+  /** Its own results: up and failed; a check that could not see the site counts on neither side. */
+  up: number
+  failed: number
+  avg_response_ms: number | null
+}
 
 export interface UptimeMonitor {
   id: string
@@ -181,6 +191,8 @@ export interface UptimeResponseTimesResponse {
   granularity: 'hour' | 'day'
   buckets: UptimeResponseTimeBucket[]
   summary: UptimeResponseTimeSummary | null
+  /** Each place's own view, on the hourly path only (null on the daily one, and absent before phase 4's server). */
+  places?: UptimePlaceSummary[] | null
   start_date: string
   end_date: string
 }

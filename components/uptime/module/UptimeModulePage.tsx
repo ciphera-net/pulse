@@ -28,7 +28,7 @@ import { SkeletonCard } from '@/components/skeletons'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
 import { FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { useSubscription, useUptimeIncidents, useUptimeStatus } from '@/lib/swr/dashboard'
-import { uptimeMinIntervalSeconds } from '@/lib/plans'
+import { uptimeMaxPlaces, uptimeMinIntervalSeconds, uptimePlacesFor } from '@/lib/plans'
 import { previousDateRange } from '@/lib/hooks/periodUrl'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { alertsOffLine, checkInputOf, deleteUptimeCheck, heartbeatAddress, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
@@ -89,6 +89,9 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   // The team's shortest interval (owner ruling R33), said in the popup before the server has to; null while it loads.
   const { data: subscription } = useSubscription()
   const planMinInterval = subscription ? uptimeMinIntervalSeconds(subscription.plan_id) : null
+  // Its places (R40): which of the five a check may name and how many at once; null while it loads.
+  const planPlaces = subscription ? uptimePlacesFor(subscription.plan_id) : null
+  const planMaxPlaces = subscription ? uptimeMaxPlaces(subscription.plan_id) : null
   const asked = useSearchParams()
   const { mutate } = useSWRConfig()
   const [now] = useState(() => Date.now())
@@ -440,6 +443,8 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           siteId={siteId}
           domain={site.domain}
           planMinInterval={planMinInterval}
+          planPlaces={planPlaces}
+          planMaxPlaces={planMaxPlaces}
           onSaved={saved}
           editing={editing}
         />

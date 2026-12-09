@@ -16,6 +16,10 @@ import type { UptimeMonitor } from '@/lib/api/uptime'
 //     token is taken, says "Copied" only once the clipboard took it, and an edit holds and sends back its own address;
 //   - a domain's expiry (phase 3, round 6) asks a domain and "Warn me", sends its warning and a day's interval whatever
 //     the plan, says it is read once a day instead of how often and from where, and an edit holds its warning.
+//   - from where (phase 4, R40): round 6's five places as toggles; a new check starts from Geneva, Frankfurt and
+//     Virginia on Business; a press past the plan's places or its three says the server's own words at once (the plan's
+//     with the way to the plans, the three's without: no plan has more); the last place never goes off; the places go
+//     out in round 6's order, and an edit keeps the check's own.
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
@@ -461,5 +465,56 @@ describe('the alerts part', () => {
     fireEvent.click(submit())
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(alertsSaved).not.toHaveBeenCalled()
+  })
+})
+
+describe('from where (phase 4, owner ruling R40)', () => {
+  const BUSINESS = { planPlaces: ['gva', 'fra', 'lon', 'iad', 'sin'], planMaxPlaces: 3 }
+  const ALL = ['gva', 'fra', 'lon', 'iad', 'sin']
+  const place = (id: string) => document.querySelector(`[data-form-place="${id}"]`) as HTMLElement
+  const pressed = () => ALL.map((id) => place(id).getAttribute('aria-pressed'))
+
+  it('starts a new check from Geneva, Frankfurt and Virginia on Business, and sends the places in round 6\'s order', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new' })
+    const onSaved = open(BUSINESS)
+    expect(pressed()).toEqual(['true', 'true', 'false', 'true', 'false'])
+    expect(screen.getByText('An outage counts when at least two of the three places see it.')).toBeTruthy()
+    fireEvent.click(place('fra'))
+    fireEvent.click(place('lon'))
+    expect(pressed()).toEqual(['true', 'false', 'true', 'true', 'false'])
+    fill('Checkout', 'https://example.com/checkout')
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenCalledWith('site-1', expect.objectContaining({ places: ['gva', 'lon', 'iad'] }))
+  })
+
+  it('says a fourth place is past the limit, pointing at no plan, and never turns the last place off', () => {
+    open(BUSINESS)
+    fireEvent.click(place('sin'))
+    expect(screen.getByText('A check runs from three places at most.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'See plans' })).toBeNull()
+    expect(place('sin').getAttribute('aria-pressed')).toBe('false')
+    for (const id of ['fra', 'iad', 'gva']) fireEvent.click(place(id))
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false', 'false'])
+    expect(screen.queryByText('A check runs from three places at most.')).toBeNull()
+    expect(screen.getByText('With one place, an outage counts when that place sees it.')).toBeTruthy()
+  })
+
+  it('says a free plan checks from Geneva when another place is pressed, with the way to the plans', () => {
+    open({ planMinInterval: 300, planPlaces: ['gva'], planMaxPlaces: 1 })
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false', 'false'])
+    fireEvent.click(place('fra'))
+    expect(screen.getByText('Your plan checks from Geneva. Upgrade to check from up to three of five places.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe('/switch')
+    expect(place('fra').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('keeps an edited check\'s own places and sends them back', async () => {
+    updated.mockResolvedValue({ ...MONITOR, places: ['gva', 'sin'] })
+    const onSaved = open({ ...BUSINESS, editing: { ...MONITOR, places: ['gva', 'sin'] } })
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false', 'true'])
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(updated).toHaveBeenCalledWith('site-1', 'm1', expect.objectContaining({ places: ['gva', 'sin'] }))
   })
 })

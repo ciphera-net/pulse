@@ -7,13 +7,14 @@
 //
 // It offers what the checker runs today (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md): a page check (phase
 // 1), a word on a page and an API's answer (phase 2: the word or the text in a field beside the address, round 6's
-// "Must say" and "The answer must contain"), a port (Host and Port) and a DNS record (Domain, Record, Must point to), how often within the team's plan (owner ruling R33), from Geneva,
-// and a heartbeat (phase 3: "Expect a ping", "It may be late by", and the address its job calls, with Copy; the popup
+// "Must say" and "The answer must contain"), a port (Host and Port) and a DNS record (Domain, Record, Must point to), how
+// often within the team's plan (owner ruling R33), from where (phase 4, R40: round 6's five places as toggles, Geneva on
+// free and up to three of five otherwise, a new check starting from Geneva, Frankfurt and Virginia), and a heartbeat (phase 3: "Expect a ping", "It may be late by", and the address its job calls, with Copy; the popup
 // makes the address's token so it shows before the check is saved, and a heartbeat is not checked from anywhere), and a
 // domain's expiry (phase 3: "Domain" and "Warn me" 7, 14 or 30 days before; the registry is read once a day, so it has
-// no interval and no places). The other places come with phase 4. Its Alerts part (phase 7, AlertsCard: who gets the
-// emails, and Slack, Discord and a webhook) is saved after the check, through its own route; a domain's expiry has no
-// outages, so it has no Alerts part (its warning goes to the team).
+// no interval and no places). Its Alerts part (phase 7, AlertsCard: who gets the emails, and Slack, Discord and a
+// webhook) is saved after the check, through its own route; a domain's expiry has no outages, so it has no Alerts part
+// (its warning goes to the team).
 //
 // The server is what enforces the plan (pulse-backend internal/api/uptime_checks.go): a limit it answers is shown as a
 // limit, in its own words, with the way to a bigger plan.
@@ -115,11 +116,11 @@ function Field({ id, label, error, children, className }: { id: string; label: s
 }
 
 /** A limit, said as one: the server's words and the way to a bigger plan. */
-function LimitLine({ words }: { words: string }) {
+function LimitLine({ words, plans = true }: { words: string; plans?: boolean }) {
   return (
     <p className="mt-2 text-xs text-neutral-400" data-form-limit="">
-      {words}{' '}
-      <Link href="/switch" className="font-medium text-brand-ink underline-offset-2 hover:underline">See plans</Link>
+      {words}
+      {plans && <>{' '}<Link href="/switch" className="font-medium text-brand-ink underline-offset-2 hover:underline">See plans</Link></>}
     </p>
   )
 }
@@ -217,13 +218,29 @@ export interface CheckDialogProps {
   domain: string
   /** The team's plan, for its limits; null while it loads (the server still enforces them). */
   planMinInterval: number | null
+  /** The places the plan lets a check name (R40: Geneva on free, all five otherwise); null while it loads. */
+  planPlaces?: readonly string[] | null
+  /** How many places one check may name (1 on free, 3 otherwise); null while the plan loads. */
+  planMaxPlaces?: number | null
   /** Called with the check the server added or changed, once it is saved. */
   onSaved: (m: UptimeMonitor) => void
   /** The check to change; none adds a new one. */
   editing?: UptimeMonitor | null
 }
 
-export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, onSaved, editing = null }: CheckDialogProps) {
+/** A new check's places, round 6's three (Geneva, Frankfurt, Virginia) as far as the plan allows; Geneva while it loads. */
+function startingPlaces(planPlaces: readonly string[] | null | undefined, most: number | null | undefined): UptimePlace[] {
+  if (!planPlaces || !most) return ['gva']
+  const three: UptimePlace[] = ['gva', 'fra', 'iad']
+  const ok = three.filter((p) => planPlaces.includes(p)).slice(0, most)
+  return ok.length > 0 ? ok : ['gva']
+}
+
+/** The server's own limit words (pulse-backend internal/api/uptime_checks.go), said before it has to. */
+const PLACES_PLAN_WORDS = 'Your plan checks from Geneva. Upgrade to check from up to three of five places.'
+const PLACES_MOST_WORDS = 'A check runs from three places at most.'
+
+export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, planPlaces = null, planMaxPlaces = null, onSaved, editing = null }: CheckDialogProps) {
   const [kind, setKind] = useState<UptimeCheckKind>('page')
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
@@ -241,6 +258,9 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
   // A domain's "Warn me", in days.
   const [warn, setWarn] = useState('14')
   const [every, setEvery] = useState('300')
+  // Where the check runs from, and the limit a press on a place just met (said at once, as the interval's is).
+  const [places, setPlaces] = useState<UptimePlace[]>(['gva'])
+  const [placesLimit, setPlacesLimit] = useState<{ words: string; plans: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   // The Alerts part (phase 7): its state, what the server holds (undefined while it loads, null for a new check), and
@@ -268,6 +288,8 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     setToken(editing?.heartbeat_token || newHeartbeatToken())
     setWarn(typeof editing?.config?.warn === 'number' ? String(editing.config.warn) : '14')
     setEvery(String(editing?.kind === 'heartbeat' ? (planMinInterval ?? 300) : (editing?.check_interval_seconds ?? planMinInterval ?? 300)))
+    setPlaces(editing?.places && editing.places.length > 0 ? (editing.places as UptimePlace[]) : startingPlaces(planPlaces, planMaxPlaces))
+    setPlacesLimit(null)
     setRefusal(null)
     setSaving(false)
     setAlerts(alertsStateOf(null))
@@ -275,7 +297,7 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     setAlertsLoadFailed(false)
     setAdded(null)
     setStoredAlerts(editing ? undefined : null)
-  }, [open, planMinInterval, editing])
+  }, [open, planMinInterval, planPlaces, planMaxPlaces, editing])
 
   // An edited check's alerts, read each time the popup opens on it.
   useEffect(() => {
@@ -296,7 +318,20 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     ? `Your plan checks at most every ${planMinInterval / 60} minutes. Upgrade to check every minute.`
     : null
   const errorOf = (field: string) => (refusal && refusal.field === field ? refusal.error : null)
-  const places: UptimePlace[] = editing?.places && editing.places.length > 0 ? (editing.places as UptimePlace[]) : ['gva']
+  // A place is turned off unless it is the last one on, and turned on within the plan's places and its count; a press
+  // past either says the limit (the server holds the same rule). The places go out in round 6's order.
+  const togglePlace = (id: UptimePlace) => {
+    if (places.includes(id)) {
+      if (places.length > 1) setPlaces(places.filter((p) => p !== id))
+      setPlacesLimit(null)
+      return
+    }
+    // Geneva alone is the free plan's limit (a bigger plan has more); three is every plan's, so it points at no plan.
+    if (planPlaces && !planPlaces.includes(id)) { setPlacesLimit({ words: PLACES_PLAN_WORDS, plans: true }); return }
+    if (planMaxPlaces != null && places.length >= planMaxPlaces) { setPlacesLimit({ words: PLACES_MOST_WORDS, plans: false }); return }
+    setPlaces(PLACES.map((p) => p.id as UptimePlace).filter((p) => p === id || places.includes(p)))
+    setPlacesLimit(null)
+  }
   // The kind's own setting, as the server stores it; a page check has none.
   const portNumber = Number(port.trim())
   const config = kind === 'keyword' ? { word: word.trim() }
@@ -467,20 +502,33 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
                   <div>
                     <p className={HEAD}>From where</p>
                     <div className="flex flex-wrap gap-2" data-form-places="">
-                      {PLACES.map((p) => (
-                        <span key={p.id} className="inline-flex h-9 items-center gap-2 border border-white/40 bg-white/[0.04] px-3 text-sm text-white" data-form-place={p.id}>
-                          <CountryFlag alpha3={p.alpha3} />
-                          {p.name}
-                          <Check weight="bold" className="h-3 w-3 text-brand-ink" aria-hidden="true" />
-                        </span>
-                      ))}
+                      {PLACES.map((p) => {
+                        const on = places.includes(p.id)
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => togglePlace(p.id)}
+                            className={cn(
+                              'inline-flex h-9 items-center gap-2 border px-3 text-sm transition-colors duration-fast ease-apple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange',
+                              on ? 'border-white/40 bg-white/[0.04] text-white' : `${LINE} text-neutral-400 hover:border-white/20 hover:text-neutral-300`,
+                            )}
+                            data-form-place={p.id}
+                          >
+                            <CountryFlag alpha3={p.alpha3} />
+                            {p.name}
+                            {on && <Check weight="bold" className="h-3 w-3 text-brand-ink" aria-hidden="true" />}
+                          </button>
+                        )
+                      })}
                     </div>
                     <p className="mt-2 text-xs text-neutral-500">
                       {places.length === 1 ? 'With one place, an outage counts when that place sees it.'
                         : places.length === 2 ? 'An outage counts when both places see it.'
                           : `An outage counts when at least two of the ${NUMBER_WORDS[places.length] ?? places.length} places see it.`}
                     </p>
-                    {refusal?.field === 'places' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
+                    {placesLimit ? <LimitLine words={placesLimit.words} plans={placesLimit.plans} /> : refusal?.field === 'places' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
                   </div>
                 </div>
               )}
