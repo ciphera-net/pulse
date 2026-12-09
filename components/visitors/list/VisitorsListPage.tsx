@@ -34,6 +34,8 @@ import VisitorStrip from './VisitorStrip'
 import VisitorsList, { FIRST_SORT, isKey, PER_PAGE, PHONE_OPTIONS, SERVER_SORT, type Key } from './VisitorsList'
 import type { VisitorLinks } from './OpenedVisitor'
 import { NAME_AN_EVENT_HREF } from './day'
+import VisitorsEmpty from './VisitorsEmpty'
+import { noVisitsNote, useFirstVisitGate } from '@/components/setup-flow/first-visit'
 
 // ---------------------------------------------------------------------------
 // The Visitors page (look C, rulings R98 to R116, 18 to 20-11-2026; every team's since 23-11-2026;
@@ -111,6 +113,9 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   const scope = useSiteScope()
   const asked = useSearchParams()
   const { data: site, mutate: refreshSite } = useSite(siteId)
+  // The setup flow's beta: before the site's first visit the page is its skeleton with one note (look E1,
+  // components/setup-flow/first-visit.tsx), in place of the room that turns visitor views on.
+  const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
     if (site?.domain) document.title = `Visitors · ${displayDomain(site)} | Pulse`
@@ -222,6 +227,28 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
     }
   }, [scope, siteId])
 
+  if (gate.pending) {
+    // Not known yet whether the site has had a visit: neither the room nor the list, which it may not show.
+    return (
+      <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" data-visitors-surface="list">
+        <div className="flex flex-col gap-3" aria-hidden="true" data-visitors-skeleton="">
+          <SkeletonCard className="h-[98px]" />
+          <SkeletonCard className="h-[560px]" />
+        </div>
+      </div>
+    )
+  }
+  // Before the site's first visit, where visitor views are off, the page draws no bar today and draws none here.
+  const beforeFirstVisit = gate.before && site
+    ? <VisitorsEmpty siteId={siteId} siteTimezone={site.timezone || SITE_TIMEZONE_FALLBACK} tabs={SHOW_OPTIONS} note={noVisitsNote('visitors', { siteId, domain: displayDomain(site), member: gate.member })} />
+    : null
+  if (beforeFirstVisit && site?.visitor_views_enabled === false) {
+    return (
+      <div className="mx-auto w-full max-w-7xl px-4 pb-8 pt-6 sm:px-6" data-visitors-surface="list">
+        {beforeFirstVisit}
+      </div>
+    )
+  }
   if (site && site.visitor_views_enabled === false) {
     return (
       <div className="mx-auto w-full max-w-7xl px-4 pb-8 pt-6 sm:px-6" data-visitors-surface="list">
@@ -314,7 +341,7 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" data-visitors-surface="list">
       {toolbar}
-      {!periodReady ? (
+      {beforeFirstVisit ?? (!periodReady ? (
         <div className="flex flex-col gap-3" aria-hidden="true" data-visitors-skeleton="">
           <SkeletonCard className="h-[98px]" />
           <SkeletonCard className="h-[560px]" />
@@ -344,7 +371,7 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
             {listBody}
           </section>
         </div>
-      )}
+      ))}
     </div>
   )
 }

@@ -24,6 +24,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }))
 vi.mock('@/lib/swr/dashboard', () => ({
+  // The first-visit gate's live read (components/setup-flow/first-visit.tsx): asked with the setup flow's beta only.
+  useInstallStatus: () => ({ data: undefined }),
   useSite: (...a: unknown[]) => mockUseSite(...a),
   useDataWindow: (...a: unknown[]) => mockUseDataWindow(...a),
   useJourneyFlow: (...a: unknown[]) => mockUseJourneyFlow(...a),
@@ -152,5 +154,40 @@ describe('a scope that does not serve the page', () => {
     expect(screen.getByRole('heading', { name: "This page isn't shared." })).toBeInTheDocument()
     expect(mockUseJourneyFlow).not.toHaveBeenCalled()
     expect(mockUseSite).not.toHaveBeenCalled()
+  })
+})
+
+describe('before the site\'s first visit, with the setup flow\'s beta (look E1)', () => {
+  const never = () => mockUseSite.mockReturnValue({ data: { id: 'site-1', domain: 'status.example.com', timezone: 'Europe/Oslo', install_status: 'never_installed' } })
+  const card = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement | null
+
+  it('draws the Journeys block as a skeleton with one note on it, the board\'s words exactly', () => {
+    never()
+    mockUseFeature.mockImplementation((flag: string) => flag === 'setup-flow')
+    mockUseJourneyFlow.mockReturnValue(flowState({ total_sessions: 0 }))
+    renderUnder(member)
+    expect(card()?.querySelector('h3')?.textContent).toBe('No visits yet')
+    expect(card()?.querySelector('p')?.textContent).toBe('status.example.com has not sent its first visit. Journeys appear here as visitors move through your site.')
+    const actions = card()?.querySelectorAll('a, button') ?? []
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toHaveTextContent('Add the script')
+    expect(actions[0]).toHaveAttribute('href', '/sites/site-1')
+    const block = document.querySelector('[data-skeleton-note] [data-journeys-empty]') as HTMLElement
+    expect(block.textContent).toContain('Journeys')
+    for (const step of ['Entry', 'Step 2', 'Step 3', 'Step 4', 'Step 5']) expect(block.textContent).toContain(step)
+    expect(block.querySelector('[data-ghost-flow="5"]')).not.toBeNull()
+    expect(block.querySelector('[data-ghost-flow="2"]')).not.toBeNull()
+    expect(screen.queryByText('No journey data yet')).toBeNull()
+    // The filter and date bar stay, as the page draws them today.
+    expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
+  })
+
+  it.each([[false], [null]])('without the beta (flag %s) keeps today\'s empty state', (flag) => {
+    never()
+    mockUseFeature.mockReturnValue(flag)
+    mockUseJourneyFlow.mockReturnValue(flowState({ total_sessions: 0 }))
+    renderUnder(member)
+    expect(card()).toBeNull()
+    expect(screen.getByText('No journey data yet')).toBeInTheDocument()
   })
 })

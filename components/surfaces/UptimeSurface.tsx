@@ -38,6 +38,8 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { canWrite, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { NotShared } from '@/components/public/states'
 import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
+import UptimeEmpty from '@/components/uptime/UptimeEmpty'
+import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 import dynamic from 'next/dynamic'
 import { useFeature } from '@/lib/features'
@@ -271,6 +273,8 @@ function UptimePage({ scope }: { scope: SiteScope }) {
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
   // Before the site's first event, in a team with the beta, monitoring starts by itself: the off state says so.
   const startsAtFirstEvent = useStartsAtFirstEvent(site)
+  // The setup flow's beta: that state is drawn on the page's skeleton (look E1, components/ui/SkeletonNote).
+  const e1 = useSetupFlowBeta()
   const dataWindow = useDataWindow(siteId, 'uptime')
   const { period, dateRange, periodReady, picker } = useUrlDateRange({
     surface: 'uptime',
@@ -395,6 +399,7 @@ function UptimePage({ scope }: { scope: SiteScope }) {
             icon={<Heartbeat />}
             title="Uptime monitoring turns on by itself"
             line={`As soon as ${site.domain} sends its first event, Pulse starts checking https://${site.domain} every 5 minutes and emails you if it goes down.`}
+            skeleton={e1 ? (note) => <UptimeEmpty note={note} /> : undefined}
           />
         </div>
       )

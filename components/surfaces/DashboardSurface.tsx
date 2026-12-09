@@ -36,7 +36,9 @@ const CommandDeck = dynamic(() => import('@/components/dashboard/CommandDeck'), 
 import DashboardFrame from '@/components/surfaces/DashboardFrame'
 import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import CustomizeControls from '@/components/dashboard/widgets/CustomizeControls'
-import { useDashboardWidgets } from '@/components/dashboard/widgets/store'
+import { useDashboardWidgets, useWidgetsState } from '@/components/dashboard/widgets/store'
+import { DashboardEmptyNote, wholeDashboardNote } from '@/components/dashboard/CardEmptyState'
+import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { type DimensionFilter, type FilterMode, serializeFilters, parseFiltersFromURL, parseFilterMode, modeFor, canMatchAny, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import {
   useDashboard,
@@ -47,7 +49,7 @@ import {
   useDailyStats,
   useInstallStatus,
 } from '@/lib/swr/dashboard'
-import { EmptyFactsProvider, type EmptyFacts } from '@/lib/dashboard/emptyFacts'
+import { EmptyFactsProvider, type BlockLook, type EmptyFacts } from '@/lib/dashboard/emptyFacts'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import InstallBanner from '@/components/dashboard/InstallBanner'
 import { useLiveIndicator } from '@/lib/live-indicator-context'
@@ -496,9 +498,22 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // nothing is known, which suits a number on screen and not a claim: "Nobody on the site" is said on a known zero
   // only, and a block with none of its own kind says that instead (owner ruling R25, 14-11-2026).
   const nobodyLive = (realtimeData?.visitors ?? dashboard?.realtime_visitors) === 0
+  // The setup flow's beta (look E1, components/ui/SkeletonNote): an empty block is its skeleton with its own note, and
+  // when the whole page has nothing to show (a filter that matches nothing, nobody on the site in realtime) the page
+  // is drawn as a skeleton under one note. Never while the team's layout is being arranged: Customize moves the widgets
+  // themselves, and a skeleton takes no press. The beta is the setup module's to read (no-beta.test.ts).
+  const setupFlowBeta = useSetupFlowBeta()
+  const arranging = useWidgetsState().editing === siteId
+  const nothing = stats.visitors === 0 && stats.pageviews === 0
+  const answered = Boolean(dashboard)
+  const pageNote = useMemo(
+    () => (setupFlowBeta && !arranging && answered ? wholeDashboardNote({ filtered, nothing, live: isLive, nobodyLive, clearFilters }) : null),
+    [setupFlowBeta, arranging, answered, filtered, nothing, isLive, nobodyLive, clearFilters],
+  )
+  const look: BlockLook = !setupFlowBeta ? 'today' : pageNote ? 'ghost' : 'note'
   const emptyFacts = useMemo<EmptyFacts>(
-    () => ({ filtered, clearFilters, neverVisited, canWiden, nobodyLive }),
-    [filtered, clearFilters, neverVisited, canWiden, nobodyLive],
+    () => ({ filtered, clearFilters, neverVisited, canWiden, nobodyLive, look, pageNote }),
+    [filtered, clearFilters, neverVisited, canWiden, nobodyLive, look, pageNote],
   )
   const dailyStats: DailyStat[] = dashboard?.daily_stats ?? []
 
@@ -711,7 +726,8 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
       {caps.member && <InstallBanner siteId={siteId} />}
 
       {/* The command deck (provenance strip, KPI rail, full-height chart) and the blocks, arranged by
-          DashboardFrame. */}
+          DashboardFrame; as a skeleton under the page's one note when the whole page has nothing to show. */}
+      <DashboardEmptyNote>
       {resolvedDateRange && (
         <DashboardFrame
           deck={
@@ -750,6 +766,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
           outboundOff={outboundOff}
         />
       )}
+      </DashboardEmptyNote>
       </EmptyFactsProvider>
       </SetupInPlace>
     </div>

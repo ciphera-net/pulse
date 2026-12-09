@@ -5,6 +5,7 @@ import path from 'node:path'
 import CommandDeck from '@/components/dashboard/CommandDeck'
 import type { Stats, DailyStat } from '@/lib/api/stats'
 import { IDENTITY_COPY } from '@/lib/visitors/identityWindow'
+import { EmptyFactsProvider } from '@/lib/dashboard/emptyFacts'
 
 // The rail is what these tests pin. AnimatedNumber animates through framer
 // motion values (jsdom-hostile) — mock it to the formatted text; the visx chart
@@ -257,5 +258,38 @@ describe('CommandDeck large counts compact (owner ruling D11, PULSE-190)', () =>
     render(<CommandDeck {...baseProps} stats={{ ...stats, visitors: 4218903 }} metric="bounce_rate" />)
     const rateRows = capturedTooltip.rows as (p: Record<string, unknown>) => { value: string | number }[]
     expect(rateRows({ bounce_rate: 81 })[0].value).toBe('81%')
+  })
+})
+
+describe('the deck as a skeleton (look E1, the whole page with nothing to show)', () => {
+  const NOTHING: Stats = { pageviews: 0, visitors: 0, bounce_rate: null, avg_duration: null, avg_scroll_depth: null, avg_visible_duration: null }
+  const ghostDeck = () =>
+    render(
+      <EmptyFactsProvider value={{ filtered: true, neverVisited: false, canWiden: true, nobodyLive: false, look: 'ghost' }}>
+        <CommandDeck {...baseProps} stats={NOTHING} data={[]} />
+      </EmptyFactsProvider>,
+    )
+
+  it('draws each figure as a bar under its name and its line, with no change, and the chart as a neutral plot', () => {
+    const { container } = ghostDeck()
+    const rows = [...container.querySelectorAll('[data-deck-row]')]
+    expect(rows.length).toBe(5)
+    for (const row of rows) {
+      expect(row.querySelector('[data-ghost-bar]')).not.toBeNull()
+      expect(row.querySelector('[data-deck-row-label]')?.textContent).not.toBe('')
+      // What a reader sees of the row (its screen-reader sentence aside): a name and a line, no figure.
+      const seen = row.cloneNode(true) as HTMLElement
+      seen.querySelectorAll('.sr-only').forEach((n) => n.remove())
+      expect(seen.textContent).not.toMatch(/\d|\u2014/)
+    }
+    expect(container.querySelector('[data-deck-plot] [data-ghost-plot]')).not.toBeNull()
+    expect(container.querySelector('[data-deck-plot] [data-skeleton-note-card]')).toBeNull()
+    // The selected metric keeps its mark.
+    expect(container.querySelector('[data-deck-active-line]')).not.toBeNull()
+  })
+
+  it('without the look, draws the figures as today', () => {
+    const { container } = render(<CommandDeck {...baseProps} stats={NOTHING} data={[]} />)
+    expect(container.querySelector('[data-deck-rail] [data-ghost-bar]')).toBeNull()
   })
 })
