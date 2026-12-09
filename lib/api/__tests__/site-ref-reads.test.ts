@@ -161,6 +161,8 @@ const MEMBER_ONLY_READS: Array<{ name: string; call: (id: string) => Promise<unk
   { name: 'uptime.getUptimeCheckSeen', call: (id) => uptime.getUptimeCheckSeen(id, 'm1', 'c1'), rest: '/uptime/monitors/m1/checks/c1/seen' },
   // The new Uptime page's planned work (beta, phase 5): a member read behind the beta.
   { name: 'uptime.getUptimeMaintenance', call: (id) => uptime.getUptimeMaintenance(id), rest: '/uptime/maintenance' },
+  // The new Uptime page's domain expiry check (beta, phase 3): the registration Pulse read, a member read behind the beta.
+  { name: 'uptime.getUptimeDomain', call: (id) => uptime.getUptimeDomain(id, 'm1'), rest: '/uptime/monitors/m1/domain' },
 ]
 
 let fetchSpy: ReturnType<typeof vi.fn>
@@ -249,6 +251,8 @@ describe('a read with no public route refuses a public ref at compile time', () 
     void funnels.createFunnel(ref, { name: 'n', description: '', steps: [] })
     // @ts-expect-error member-only: what the checker saw is not public
     void uptime.getUptimeCheckSeen(ref, 'm1', 'c1')
+    // @ts-expect-error member-only: a domain's registration as Pulse read it is not public
+    void uptime.getUptimeDomain(ref, 'm1')
     // @ts-expect-error a write: a check is added by a member only
     void uptime.createUptimeCheck(ref, { name: 'n', kind: 'page', url: 'https://x.test/', check_interval_seconds: 300 })
     // @ts-expect-error a write: a check is triggered by a member only

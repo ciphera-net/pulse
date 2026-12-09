@@ -302,6 +302,41 @@ export async function getUptimeCheckSeen(siteId: string, monitorId: string, chec
   }
 }
 
+/**
+ * A domain expiry check's registration, as the registry last told Pulse (phase 3; pulse-backend migration 314, read
+ * once a day over RDAP). Every fact is null where the registry does not publish it.
+ */
+export interface UptimeDomainFacts {
+  monitor_id: string
+  /** The registered domain the facts are for. */
+  domain: string
+  /** The last read. */
+  read_at: string
+  /** Why the last read got no answer: 'no registry service', 'not found', or 'read failed: …'; null when it answered. */
+  read_error: string | null
+  /** The last read that answered; the facts are from it (kept through later failed reads). */
+  answered_at: string | null
+  expires_at: string | null
+  registered_at: string | null
+  registrar: string | null
+  registrar_url: string | null
+  name_servers: string[] | null
+  transfer_lock: boolean | null
+  dnssec: boolean | null
+  /** When Pulse emailed the warning for the expiry shown (pulse-backend migration 319); null before it did. */
+  warned_at: string | null
+}
+
+/** A domain expiry check's registration; null until Pulse has read it (404). A member read behind the beta. */
+export async function getUptimeDomain(siteId: string, monitorId: string): Promise<UptimeDomainFacts | null> {
+  try {
+    return await apiRequest<UptimeDomainFacts>(`/sites/${siteId}/uptime/monitors/${monitorId}/domain`)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
+}
+
 // ─── The Uptime module's writes (beta uptime-module; pulse-backend internal/api/uptime_checks.go) ──────────────────
 
 /** What the add check popup sends. Missing numbers take the server's page defaults (200 expected, a 30 s timeout). */

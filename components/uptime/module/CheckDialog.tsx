@@ -9,9 +9,10 @@
 // 1), a word on a page and an API's answer (phase 2: the word or the text in a field beside the address, round 6's
 // "Must say" and "The answer must contain"), a port (Host and Port) and a DNS record (Domain, Record, Must point to), how often within the team's plan (owner ruling R33), from Geneva,
 // and a heartbeat (phase 3: "Expect a ping", "It may be late by", and the address its job calls, with Copy; the popup
-// makes the address's token so it shows before the check is saved, and a heartbeat is not checked from anywhere). A
-// domain's expiry appears with the rest of phase 3, the other places with phase 4, and the alerts to Slack, Discord and
-// a webhook with phase 7; until then a check's alerts are the team's emails, as for the site's first check.
+// makes the address's token so it shows before the check is saved, and a heartbeat is not checked from anywhere), and a
+// domain's expiry (phase 3: "Domain" and "Warn me" 7, 14 or 30 days before; the registry is read once a day, so it has
+// no interval and no places). The other places come with phase 4, and the alerts to Slack, Discord and a webhook with
+// phase 7; until then a check's alerts are the team's emails, as for the site's first check.
 //
 // The server is what enforces the plan (pulse-backend internal/api/uptime_checks.go): a limit it answers is shown as a
 // limit, in its own words, with the way to a bigger plan.
@@ -23,7 +24,7 @@
 // and whether it runs are kept as they are.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { BracketsCurly, Browser, Check, Copy, Globe, Heartbeat, Plug, Plus, TextAa } from '@phosphor-icons/react'
+import { BracketsCurly, Browser, CalendarX, Check, Copy, Globe, Heartbeat, Plug, Plus, TextAa } from '@phosphor-icons/react'
 import { Button, Input, Switcher, toast } from '@ciphera-net/facet'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import Select from '@/components/ui/select'
@@ -47,6 +48,7 @@ const KINDS: { value: UptimeCheckKind; name: string; line: string; icon: ReactNo
   { value: 'port', name: 'Port', line: 'Checks that a server takes connections.', icon: <Plug className={ICON} /> },
   { value: 'dns', name: 'DNS', line: 'Checks where a name points.', icon: <Globe className={ICON} /> },
   { value: 'heartbeat', name: 'Heartbeat', line: 'Your job tells Pulse it ran.', icon: <Heartbeat className={ICON} /> },
+  { value: 'expiry', name: 'Domain expiry', line: 'Warns you before the domain lapses.', icon: <CalendarX className={ICON} /> },
 ]
 /** The records a DNS check can ask for (pulse-backend database.UptimeDNSRecords). */
 const RECORDS = ['A', 'AAAA', 'CNAME', 'MX', 'TXT'].map((r) => ({ value: r, label: r }))
@@ -59,7 +61,7 @@ const textOf = (config: UptimeMonitor['config'] | undefined, key: string) => {
   const v = config?.[key]
   return typeof v === 'string' ? v : ''
 }
-const NAME_HINT: Partial<Record<UptimeCheckKind, string>> = { page: 'Home page', keyword: 'Checkout', api: 'Shop API', port: 'Mail server', dns: 'DNS', heartbeat: 'Nightly backup' }
+const NAME_HINT: Partial<Record<UptimeCheckKind, string>> = { page: 'Home page', keyword: 'Checkout', api: 'Shop API', port: 'Mail server', dns: 'DNS', heartbeat: 'Nightly backup', expiry: 'Domain' }
 
 const EVERY = [
   { value: '60', label: '1 minute' },
@@ -78,6 +80,12 @@ const LATE = [
   { value: '300', label: '5 minutes' },
   { value: '900', label: '15 minutes' },
   { value: '3600', label: '1 hour' },
+]
+/** A domain's "Warn me", as round 6 drew it (the server takes 7, 14 or 30: migration 314). */
+const WARN = [
+  { value: '7', label: '7 days before' },
+  { value: '14', label: '14 days before' },
+  { value: '30', label: '30 days before' },
 ]
 
 /** Why the server refused the check, by the field it names ('' for the whole check, as a limit on how many). */
@@ -225,6 +233,8 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
   const [ping, setPing] = useState('86400')
   const [late, setLate] = useState('900')
   const [token, setToken] = useState('')
+  // A domain's "Warn me", in days.
+  const [warn, setWarn] = useState('14')
   const [every, setEvery] = useState('300')
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
@@ -244,6 +254,7 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     setPing(editing?.kind === 'heartbeat' ? String(editing.check_interval_seconds) : '86400')
     setLate(typeof editing?.config?.grace === 'number' ? String(editing.config.grace) : '900')
     setToken(editing?.heartbeat_token || newHeartbeatToken())
+    setWarn(typeof editing?.config?.warn === 'number' ? String(editing.config.warn) : '14')
     setEvery(String(editing?.kind === 'heartbeat' ? (planMinInterval ?? 300) : (editing?.check_interval_seconds ?? planMinInterval ?? 300)))
     setRefusal(null)
     setSaving(false)
@@ -251,7 +262,9 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
 
   // The plan's interval, said before the server has to: the shortest interval it allows, as the server words it.
   const beat = kind === 'heartbeat'
-  const tooOften = planMinInterval != null && !beat && Number(every) < planMinInterval
+  // A domain's registry is read once a day, whatever the plan (the server sets it).
+  const daily = kind === 'expiry'
+  const tooOften = planMinInterval != null && !beat && !daily && Number(every) < planMinInterval
     ? `Your plan checks at most every ${planMinInterval / 60} minutes. Upgrade to check every minute.`
     : null
   const errorOf = (field: string) => (refusal && refusal.field === field ? refusal.error : null)
@@ -263,7 +276,8 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
       : kind === 'port' ? { port: portNumber }
         : kind === 'dns' ? { record, points_to: pointsTo.trim() }
           : beat ? { grace: Number(late) }
-            : null
+            : daily ? { warn: Number(warn) }
+              : null
   const settingMissing = kind === 'keyword' ? word.trim() === ''
     : kind === 'api' ? contains.trim() === ''
       : kind === 'port' ? !(port.trim() !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535)
@@ -279,7 +293,7 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     try {
       const input = {
         name: name.trim(), kind, url: beat ? '' : url.trim(), ...(config ? { config } : {}), places,
-        check_interval_seconds: Number(beat ? ping : every), ...(beat ? { heartbeat_token: token } : {}),
+        check_interval_seconds: Number(beat ? ping : daily ? '86400' : every), ...(beat ? { heartbeat_token: token } : {}),
       }
       const m = editing
         ? await updateUptimeCheck(siteId, editing.id, { ...input, expected_status_code: editing.expected_status_code, timeout_seconds: editing.timeout_seconds, enabled: editing.enabled })
@@ -298,13 +312,13 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     }
   }
 
-  const named = refusal && !['name', 'url', 'word', 'contains', 'port', 'record', 'points_to', 'check_interval_seconds', 'places', 'grace', 'heartbeat_token'].includes(refusal.field) ? refusal : null
+  const named = refusal && !['name', 'url', 'word', 'contains', 'port', 'record', 'points_to', 'check_interval_seconds', 'places', 'grace', 'heartbeat_token', 'warn'].includes(refusal.field) ? refusal : null
   // The address: on the site's domain, as round 6 drew it for each kind (an API on a subdomain of the site).
   const root = domain.replace(/^www\./, '')
   const addressHint = kind === 'keyword' ? `https://${domain}/checkout` : kind === 'api' ? `https://api.${root}/health`
-    : kind === 'port' ? `mail.${root}` : kind === 'dns' ? root : `https://${domain}/`
-  // A port check asks a host, a DNS check a domain (round 6's labels); the other kinds an address.
-  const addressLabel = kind === 'port' ? 'Host' : kind === 'dns' ? 'Domain' : 'Address'
+    : kind === 'port' ? `mail.${root}` : kind === 'dns' || daily ? root : `https://${domain}/`
+  // A port check asks a host, a DNS check and a domain's expiry a domain (round 6's labels); the other kinds an address.
+  const addressLabel = kind === 'port' ? 'Host' : kind === 'dns' || daily ? 'Domain' : 'Address'
   const address = (
     <Field id="check-address" label={addressLabel} error={errorOf('url')}>
       <Input id="check-address" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={addressHint} inputMode="url" autoComplete="off" spellCheck={false} icon={<Globe className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('url')} />
@@ -362,6 +376,13 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
                       <Input id="check-points" value={pointsTo} onChange={(e) => setPointsTo(e.target.value)} placeholder="203.0.113.7" autoComplete="off" spellCheck={false} maxLength={255} aria-invalid={!!errorOf('points_to')} />
                     </Field>
                   </div>
+                ) : daily ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {address}
+                    <Field id="check-warn" label="Warn me" error={errorOf('warn')}>
+                      <Select id="check-warn" variant="input" fullWidth value={warn} onChange={setWarn} options={WARN} />
+                    </Field>
+                  </div>
                 ) : beat ? (
                   <HeartbeatFields
                     ping={ping}
@@ -377,6 +398,8 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
             <section data-form-part="where">
               {beat ? (
                 <p className={`border bg-white/[0.02] p-4 text-sm text-neutral-400 ${LINE}`} data-form-card="where">A heartbeat comes to Pulse, so it is not checked from anywhere. Its timing is set above.</p>
+              ) : daily ? (
+                <p className={`border bg-white/[0.02] p-4 text-sm text-neutral-400 ${LINE}`} data-form-card="where">Pulse reads the domain&apos;s expiry date once a day.</p>
               ) : (
                 <div className={`space-y-4 border bg-white/[0.02] p-4 ${LINE}`} data-form-card="where">
                   <div>
