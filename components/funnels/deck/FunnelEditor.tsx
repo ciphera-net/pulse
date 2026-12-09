@@ -34,7 +34,7 @@ import type { DimensionFilter } from '@/lib/filters'
 const LINE = 'border-white/[0.08]'
 const LABEL = 'mb-1 block text-xs font-medium text-neutral-400'
 // The control spec of today's popup: h-10, border-border, sharp, the brand-orange focus ring.
-const FIELD = 'h-10 w-full rounded-none border border-border bg-transparent px-3 text-sm text-white placeholder:text-neutral-600 transition-colors ease-apple focus:outline-none focus:ring-2 focus:ring-brand-orange'
+const FIELD = 'h-10 w-full rounded-none border border-border bg-transparent px-3 text-sm text-white placeholder:text-neutral-600 transition-colors ease-apple focus:outline-none focus:ring-2 focus:ring-brand-orange [--field-ink:rgb(var(--white))]'
 const ICON_BTN = 'flex h-10 w-9 shrink-0 items-center justify-center rounded-none text-neutral-500 transition-colors duration-fast ease-apple hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:pointer-events-none disabled:text-neutral-800'
 
 const KINDS: { value: Kind; label: string }[] = [
