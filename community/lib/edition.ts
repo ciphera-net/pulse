@@ -20,3 +20,12 @@ const ABSENT: ReadonlySet<Feature> = new Set<Feature>([
 export function hasFeature(feature: Feature): boolean {
   return !ABSENT.has(feature)
 }
+
+/**
+ * The credit the dashboard owes the source of the places it shows (components/dashboard/GeoCredit.tsx). The Community
+ * Edition's image carries DB-IP's IP to City Lite database (deploy/Dockerfile, CC BY 4.0), and DB-IP's terms ask a web
+ * application for a link back to DB-IP.com on pages that display or use its results, in the words of its own snippet.
+ * An install that points GEOIP_DB_PATH at another database owes that database's credit instead.
+ */
+export type GeoCredit = { label: string; href: string }
+export const GEO_CREDIT: GeoCredit | null = { label: 'IP Geolocation by DB-IP', href: 'https://db-ip.com' }
