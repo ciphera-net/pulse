@@ -10,6 +10,10 @@
  * open can be kept (owner ruling R9). The account step makes the account at once: the server's first account
  * (POST /api/v1/auth/setup, which makes it the admin) or an invited person's (POST /api/v1/auth/signup with the code),
  * with no email code, recovery phrase or security check. Then lib/ce/signup/land.ts opens Pulse where Cloud would.
+ *
+ * The first account takes the setup code (lib/ce/signup/setup-code.ts): the hook sends the code it was handed with the
+ * look-up, the picture and the setup, and when the page was opened without the right code (`codeRefused`, from the
+ * setup status), or the server refuses the code later, both steps say so in the ruled sentence.
  */
 
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
@@ -47,13 +51,25 @@ const chosenFrom = (site: StoredSite): ChosenSite => ({ ...site, icon: site.reac
 function refusal(error: AccountError): { field?: 'email' | 'password'; message: string } {
   if (error.status === 0) return { message: WORDS.offline }
   if (error.status >= 500) return { message: WORDS.ourSide }
+  if (error.code === 'setup_code') return { message: WORDS.setupCode }
   if (error.code === 'invalid_email' || error.code === 'email_taken') return { field: 'email', message: error.message }
   if (error.code === 'invalid_password') return { field: 'password', message: error.message }
   return { message: error.message }
 }
 
-export function useFirstRun({ invite }: { invite: string | null }): FirstRunFlow {
+export function useFirstRun({
+  invite,
+  setupCode = null,
+  codeRefused: refusedAtOpen = false,
+}: {
+  invite: string | null
+  /** The setup code from the page's address; none for an invited person. */
+  setupCode?: string | null
+  /** The setup status said the page's code is not the server's (or there is none). */
+  codeRefused?: boolean
+}): FirstRunFlow {
   const [stage, setStage] = useState<Stage>(invite ? 'account' : 'site')
+  const [codeRefused, setCodeRefused] = useState(refusedAtOpen)
   const [team, setTeam] = useState<string | null>(null)
   const [site, setSite] = useState('')
   const [lookup, setLookup] = useState<Lookup>({ state: 'idle' })
@@ -132,7 +148,7 @@ export function useFirstRun({ invite }: { invite: string | null }): FirstRunFlow
       const started = Date.now()
       let answer: LookupAnswer
       try {
-        answer = await lookUpSite(host, { fetch: (input, init) => window.fetch(input, init) })
+        answer = await lookUpSite(host, { fetch: (input, init) => window.fetch(input, init), setupCode })
       } catch {
         // The look-up reports its own faults as an address that did not open. This is the belt to those braces.
         answer = { status: 'unreachable', host }
@@ -152,11 +168,15 @@ export function useFirstRun({ invite }: { invite: string | null }): FirstRunFlow
         })
       } else if (answer.status === 'invalid') {
         setLookup({ state: 'invalid' })
+      } else if (answer.status === 'setup_code') {
+        // The server will not make the first account for this page: the site step says why (LookupNote).
+        setCodeRefused(true)
+        setLookup({ state: 'idle' })
       } else {
         setLookup({ state: 'unreachable', host: answer.host })
       }
     },
-    [goOnWith],
+    [goOnWith, setupCode],
   )
 
   const createAccount = useCallback(
@@ -175,8 +195,9 @@ export function useFirstRun({ invite }: { invite: string | null }): FirstRunFlow
       void (async () => {
         const made = invite
           ? await joinByInvite(invite, name.trim(), address, password)
-          : await createFirstAccount(name.trim(), address, password)
+          : await createFirstAccount(name.trim(), address, password, setupCode)
         if (!made.ok) {
+          if (made.error.code === 'setup_code') setCodeRefused(true)
           const why = refusal(made.error)
           if (why.field) setErrors({ [why.field]: why.message })
           else setFormError(why.message)
@@ -193,7 +214,7 @@ export function useFirstRun({ invite }: { invite: string | null }): FirstRunFlow
         window.location.assign(target)
       })()
     },
-    [chosen, email, invite, name, password],
+    [chosen, email, invite, name, password, setupCode],
   )
 
   const bindSite = useCallback((el: HTMLInputElement | null) => {
@@ -207,12 +228,15 @@ export function useFirstRun({ invite }: { invite: string | null }): FirstRunFlow
   }, [])
 
   const invited = invite !== null
+  const refused = !invited && codeRefused
   return {
     stage,
     step: invited ? 0 : stage === 'site' ? 0 : 1,
     steps: invited ? 1 : 2,
     invited,
     team,
+    setupCode: invited ? null : setupCode,
+    codeRefused: refused,
 
     site,
     lookup,
@@ -269,7 +293,8 @@ export function useFirstRun({ invite }: { invite: string | null }): FirstRunFlow
     showPassword,
     setShowPassword,
     errors,
-    formError,
+    // * A page without the right setup code says so on the account step too, whatever else was refused.
+    formError: refused ? WORDS.setupCode : formError,
     busy,
     bindName,
     bindEmail,
