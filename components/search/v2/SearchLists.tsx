@@ -23,6 +23,7 @@ import { usePagesTable } from '@/lib/swr/dashboard'
 import { useSearchGroupV2, useSearchKeywordsV2 } from '@/lib/swr/searchV2'
 import type { KeywordTab, SearchRowV2, SearchType } from '@/lib/api/searchV2'
 import { KEYWORD, useSearchState } from './state'
+import { SkeletonCard } from '@/components/skeletons'
 
 /** The dashboard blocks' seven rows (components/dashboard/Sources.tsx and Locations.tsx: LIMIT). */
 export const LIMIT = 7
@@ -131,7 +132,7 @@ function stateOf(data: unknown, error: unknown, retry: () => void, rows: number,
       </div>
     )
   }
-  if (!data) return <div className="space-y-2" aria-hidden="true">{Array.from({ length: LIMIT }).map((_, i) => <div key={i} className="h-9 animate-pulse bg-white/[0.03]" />)}</div>
+  if (!data) return <div className="space-y-2" aria-hidden="true">{Array.from({ length: LIMIT }).map((_, i) => <SkeletonCard key={i} className="h-9" />)}</div>
   return rows ? null : <Message>{empty}</Message>
 }
 

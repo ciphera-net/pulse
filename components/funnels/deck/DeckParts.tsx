@@ -89,8 +89,10 @@ export interface Figure {
   key: string
   icon: ReactNode
   label: string
-  /** null draws a dash. */
+  /** null draws a dash: nothing measured. */
   value: string | null
+  /** The figure's read is on its way: the loading mark in the value's place, never the dash (08-12-2026). */
+  loading?: boolean
   change: PctChangeResult
   invert?: boolean
   /** null while it loads: the loading mark is drawn in its place. */
@@ -116,7 +118,9 @@ export function FigureCell({ figure: f, className, fit = 'strip' }: { figure: Fi
         <span className={cell ? 'hidden' : 'shrink-0 cqmax-[479.98px]:hidden'}><RailDelta change={f.change} invert={f.invert} /></span>
       </div>
       <div className={cell ? 'mt-0.5 flex flex-wrap items-baseline gap-x-2' : 'mt-0.5 flex items-baseline gap-2'}>
-        <span className="text-xl font-semibold tabular-nums text-white">{f.value ?? <span className="text-neutral-600">{DASH}</span>}</span>
+        <span className="text-xl font-semibold tabular-nums text-white">
+          {f.loading ? <SkeletonLine className="mt-1.5 h-4 w-16" /> : f.value ?? <span className="text-neutral-600">{DASH}</span>}
+        </span>
         <span className={cell ? 'shrink-0' : 'hidden shrink-0 cqmax-[479.98px]:inline'}><RailDelta change={f.change} invert={f.invert} /></span>
       </div>
       <div className="mt-0.5 min-h-4 text-[11px] text-neutral-500">{f.context ?? <SkeletonLine className="mt-1 h-2.5 w-24 max-w-full" />}</div>

@@ -392,13 +392,16 @@ function Strip({ list, prevList, before, funnels, failed }: { list?: Record<stri
   // The line under a figure: the period before when in hand, the loading mark while it loads (null), the failure in
   // words, and the figure's own words where there is no period before.
   const said = (v: number, none: string) => (before === 'ready' ? `${formatNumber(v)} the period before` : before === 'failed' ? BEFORE_DID_NOT_LOAD : before === 'loading' ? null : none)
+  // While the range's counts load (a new filter or period after the first load), each figure shows the loading mark:
+  // the dash would say nothing was measured (08-12-2026). A failed read keeps its dash and says so below it.
+  const loading = !s && !failed
   const pIn = prevList ? Object.values(prevList).reduce((n, x) => n + (entered(x) ?? 0), 0) : 0
   const pOut = prevList ? Object.values(prevList).reduce((n, x) => n + (completed(x) ?? 0), 0) : 0
   const figures: Figure[] = [
-    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, change: s?.enteredChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
-    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, change: s?.completedChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pOut, 'the funnels completed') : null },
-    { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), change: s?.conversionChange ?? null, context: failed ? COULD_NOT_LOAD : s ? 'of every visitor who entered a funnel' : null },
-    { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, change: null, context: failed ? COULD_NOT_LOAD : s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
+    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, loading, change: s?.enteredChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
+    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, loading, change: s?.completedChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pOut, 'the funnels completed') : null },
+    { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), loading, change: s?.conversionChange ?? null, context: failed ? COULD_NOT_LOAD : s ? 'of every visitor who entered a funnel' : null },
+    { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, loading, change: null, context: failed ? COULD_NOT_LOAD : s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
   ]
   return (
     <div className="[container-type:inline-size]">

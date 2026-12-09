@@ -92,6 +92,24 @@ describe('the Funnels page on arrival', () => {
     expect(document.querySelectorAll('[data-funnel-line]')).toHaveLength(2)
   })
 
+  // 08-12-2026 (the loading shapes): another range's or filter's counts keep no old answer. While they load, the
+  // strip's four figures show the loading mark, never the dash that says nothing was measured; the rows and the open
+  // funnel stay (the held counts order them, drawn nowhere).
+  it("while another question's counts load: the strip's figures show the loading mark, never a dash", () => {
+    counts = { ...idle, data: LIST }
+    const view = render(page())
+    expect(opened()).toEqual(['f2'])
+    counts = idle
+    view.rerender(page())
+    const strip = document.querySelector<HTMLElement>('[data-funnels-strip]')!
+    const cells = [...strip.querySelectorAll<HTMLElement>('[data-funnel-figure]')]
+    expect(cells).toHaveLength(4)
+    for (const c of cells) expect(c.querySelector('.text-xl .skeleton'), c.textContent ?? '').not.toBeNull()
+    expect(strip.textContent).not.toContain('—')
+    expect(document.querySelectorAll('[data-funnel-line]')).toHaveLength(2)
+    expect(opened()).toEqual(['f2'])
+  })
+
   // R161 (03-12-2026): a first read that failed says so, never a loading mark that waits forever: every row in F6's
   // words with its Try again, and the strip's figures in the same words.
   it('a failed first read: "Couldn\'t load" with Try again in every row, and the strip says it too', () => {
