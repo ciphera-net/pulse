@@ -30,6 +30,8 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * a name, or deletes such a set (16-11-2026, saved filters): `site_id`, `saved_filter_id` and `name`.
  * `admin_offer_made` and `admin_offer_withdrawn` are one row each time Ciphera makes the team an offer (a price agreed
  * with it, accepted at checkout) or withdraws one, from Warden (02-12-2026, PUL-105).
+ * `billing_pay_now_started` is one row per press of Pay now on Billing that charged the saved payment method or
+ * opened Mollie's checkout for the open amount (beta `billing-pay-now`, R164).
  * `AuditAction` is derived from this list, and `ACTION_LABELS` below closes
  * with `satisfies Record<AuditAction, string>`, so a future action added to
  * either without a label fails to build.
@@ -49,6 +51,7 @@ export const AUDIT_ACTIONS = [
   'admin_refund_issued',
   'admin_verdict_revoked',
   'billing_checkout_started',
+  'billing_pay_now_started',
   'billing_payment_method_update_started',
   'billing_refund_failed',
   'bunny_connected',
@@ -132,6 +135,9 @@ export const ACTION_LABELS = {
   admin_refund_issued: 'Issued refund (by Ciphera)',
   admin_verdict_revoked: 'Reversed traffic verdict (by Ciphera)',
   billing_checkout_started: 'Started checkout',
+  // One row per press of Pay now that charged the saved payment method or opened Mollie's checkout (the open amount
+  // and what came of it, never a card detail).
+  billing_pay_now_started: 'Started payment of open amount',
   billing_payment_method_update_started: 'Started payment method update',
   billing_refund_failed: 'Refund failed',
   bunny_connected: 'Connected Bunny CDN',

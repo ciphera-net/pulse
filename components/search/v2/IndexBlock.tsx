@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { useSearchIndexV2 } from '@/lib/swr/searchV2'
 import type { IndexState, SearchIndexPageV2 } from '@/lib/api/searchV2'
 import { useSearchState } from './state'
+import { SkeletonCard } from '@/components/skeletons'
 
 const DAYS = 30
 /** The phone's share of the days: the last two weeks. */
@@ -162,7 +163,7 @@ export function IndexBlock() {
       </div>
     )
   } else if (!data) {
-    body = <div className="space-y-2" aria-hidden="true">{Array.from({ length: LIMIT }).map((_, i) => <div key={i} className="h-9 animate-pulse bg-white/[0.03]" />)}</div>
+    body = <div className="space-y-2" aria-hidden="true">{Array.from({ length: LIMIT }).map((_, i) => <SkeletonCard key={i} className="h-9" />)}</div>
   } else if (!checkedOn || pages.length === 0) {
     body = <p className="py-10 text-center text-sm text-neutral-500">Pulse asks Google about your 30 most visited pages once a day. The first answers come within a day.</p>
   } else {

@@ -21,6 +21,7 @@ import { REALTIME_EMPTY_LINE, REALTIME_MODES, REALTIME_ROLLING_MINUTES } from '@
 import { fetchableRange, serverResolvedPeriod } from '@/lib/dashboard/resolveRange'
 import { parseFiltersFromURL, readEventNameAsEvent, serializeFilters, type DimensionFilter } from '@/lib/filters'
 import { useDataWindow, useSite, useVisitorsList, useVisitorsSummary } from '@/lib/swr/dashboard'
+import { useLastDefined } from '@/lib/hooks/useLastDefined'
 import { scopeHref, useSiteScope } from '@/lib/scope/SiteScope'
 import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { siteDaysCaption } from '@/lib/utils/timezones'
@@ -201,6 +202,9 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   }, [listTotal])
 
   const siteTimezone = list.data?.site_timezone || site?.timezone || SITE_TIMEZONE_FALLBACK
+  // Who is on the site right now is a property of now, not of the list's question (lib/api/visitors.ts): while a new
+  // list loads, the orb keeps the count it last had instead of saying nobody is here (08-12-2026).
+  const heldActiveNow = useLastDefined(list.data?.active_now, siteId)
 
   // The links an opened visitor offers: the same range, the page's own words left behind.
   const links = useMemo<VisitorLinks>(() => {
@@ -266,7 +270,7 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   }
 
   const rows = list.data?.visitors ?? []
-  const activeNow = list.data?.active_now ?? 0
+  const activeNow = heldActiveNow ?? 0
   const visits = show === 'all' && summary.data ? summary.data.current.visits : null
 
   const toolbar = (

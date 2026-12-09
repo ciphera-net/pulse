@@ -160,7 +160,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const [toggling, setToggling] = useState(false)
   const [frequency, setFrequency] = useState<string>('weekly')
 
-  const { data: historyChecks, error: historyError, mutate: mutateHistory } = usePerformanceHistory(siteId, strategy)
+  const { data: historyChecks, error: historyError, isLoading: historyLoading, mutate: mutateHistory } = usePerformanceHistory(siteId, strategy)
 
   const [selectedCheckId, setSelectedCheckId] = useState<string | null>(null)
   const [selectedCheckData, setSelectedCheckData] = useState<PerformanceCheck | null>(null)
@@ -184,11 +184,11 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   // * successful checks, so this navigates between checks that HAVE numbers.
   const checkTimeline = useMemo(() => {
     if (!historyChecks?.length) return [] as { id: string; checked_at: string }[]
-    // * ⚠️ keepPreviousData means historyChecks is briefly the OTHER strategy's
-    // * data straight after a tab switch. Navigating that timeline would fetch a
-    // * mobile check and render it under the Desktop tab, and then wedge at
-    // * selectedIndex === -1 once the real data arrived and the id was no longer
-    // * in the list. Only navigate a timeline that belongs to the visible tab.
+    // * Until 08-12-2026 the history read kept the OTHER strategy's answer for a
+    // * moment after a tab switch. Navigating that timeline fetched a mobile check
+    // * and rendered it under the Desktop tab, then wedged at selectedIndex === -1
+    // * once the real data arrived. The read keeps no old answer now; this guard
+    // * stays so a timeline is only ever navigated on the tab it belongs to.
     if (historyChecks[0]?.strategy !== strategy) return [] as { id: string; checked_at: string }[]
     return [...historyChecks]
       .sort((a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime())
@@ -872,6 +872,12 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
               title="Couldn't load the score history"
               description="The trend request failed. The latest check above is unaffected."
             />
+          ) : historyChecks === undefined && historyLoading ? (
+            // * The other tab's history is on the way: the card keeps its place with a loading shape (08-12-2026).
+            <div className={`${CARD} p-6 sm:p-8`} aria-busy="true">
+              <h3 className={`${SECTION_LABEL} mb-4`}>Performance score trend</h3>
+              <SkeletonBar aria-hidden="true" className="h-80 w-full bg-neutral-800" />
+            </div>
           ) : (
             // * Gate on SCORED checks, not on rows. PerformanceTrend filters to
             // * performance_score !== null and renders nothing below two points,

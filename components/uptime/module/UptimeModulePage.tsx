@@ -136,14 +136,17 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   }, [expiry, picked, monitor, domainRead.data, tz, now])
 
   const model = useMemo(() => {
-    if (!monitor || !range.start || !range.end || !status.data) return null
+    // The range's incidents mark its days and fill its list: until they answer (a first load, or a new range, which
+    // keeps no old answer since 08-12-2026) the page keeps its loading shapes, never a range drawn with no incident
+    // and "No incidents in this period." for the wait. A failed read draws as before.
+    if (!monitor || !range.start || !range.end || !status.data || (!incidents.data && !incidents.error)) return null
     const stats = status.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? []
     let before: Parameters<typeof checkModel>[0]['before']
     if (!prevRange) before = null
     else if (prevStatus.data) before = { stats: prevStatus.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? [], incidents: prevIncidents.data?.incidents, range: prevRange }
     else before = prevStatus.error ? null : undefined
     return checkModel({ monitor, stats, incidents: incidents.data?.incidents, times: hours.data, checks: checks.data, range, before, tz, now })
-  }, [monitor, range, status.data, incidents.data, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, tz, now])
+  }, [monitor, range, status.data, incidents.data, incidents.error, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, tz, now])
 
   const pickCheck = useCallback((id: string) => {
     setPickedId(id)

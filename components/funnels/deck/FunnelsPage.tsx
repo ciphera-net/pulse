@@ -44,6 +44,7 @@ import { useUrlDateRange } from '@/lib/hooks/useUrlDateRange'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { canWrite, scopeHref, type SiteScope } from '@/lib/scope/SiteScope'
 import { useDataWindow, useFunnelListStats, useFunnels, useSite } from '@/lib/swr/dashboard'
+import { useLastDefined } from '@/lib/hooks/useLastDefined'
 import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { siteDaysCaption } from '@/lib/utils/timezones'
@@ -74,7 +75,7 @@ const COLUMNS: SortColumn<Key>[] = [
 ]
 const cls = (k: Key) => COLUMNS.find((c) => c.key === k)!.className
 
-interface Line { funnel: Funnel; stats?: FunnelStats; change: PctChangeResult }
+interface Line { funnel: Funnel; stats?: FunnelStats; change: PctChangeResult; /** The counts the row is ordered by: this range's, or while they load the last ones. */ rank?: FunnelStats }
 
 export default function FunnelsPage({ scope, prefill: initialPrefill, createOnArrival }: { scope: SiteScope; prefill: FunnelPrefill | null; createOnArrival: boolean }) {
   const searchParams = useSearchParams()
@@ -127,6 +128,11 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const fetchSuggestions = useFilterSuggestions(siteId, range.start && range.end ? range : null, filtersParam || undefined, apiPeriod)
 
   const { data: list, error: listError, mutate: retryList } = useFunnelListStats(siteId, range.start, range.end, filtersParam || undefined, apiPeriod)
+  // The counts read keeps no old answer (08-12-2026): while a new range's counts load, each row shows loading shapes.
+  // The last counts are held for two things only, never drawn: the rows keep their order and the open funnel stays,
+  // instead of falling back to the list's own order for the wait and opening another funnel (the flicker measured on
+  // production 02-12-2026, below). They also say the page has loaded once, so its skeleton is for the first load only.
+  const heldList = useLastDefined(list, siteId)
   const { data: prevListRead, error: prevListError } = useFunnelListStats(siteId, prevRange?.start ?? '', prevRange?.end ?? '', filtersParam || undefined)
   // What the page knows of the period before, as the Pages page keeps it (components/pages/list/before.ts): while it
   // loads, what depends on it shows the loading mark, never the dash that says there is nothing to compare; a failed
@@ -151,13 +157,14 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
     funnel,
     stats: list?.[funnel.id],
     change: conversionChange(list?.[funnel.id], prevList?.[funnel.id]),
-  })), [funnels, list, prevList, pendingKeys])
+    rank: (list ?? heldList)?.[funnel.id],
+  })), [funnels, list, heldList, prevList, pendingKeys])
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort<Key>>({ key: 'entered', dir: 'desc' })
   const q = query.trim().toLowerCase()
   const shown = useMemo(() => {
     const hit = q ? lines.filter((l) => l.funnel.name.toLowerCase().includes(q) || l.funnel.steps.some((st) => stepName(st).toLowerCase().includes(q))) : lines
-    return sortRows(hit, sort, (l, k) => (k === 'entered' ? entered(l.stats) ?? -1 : k === 'completed' ? completed(l.stats) ?? -1 : k === 'conversion' ? conversion(l.stats) ?? -1 : l.change && l.change.type !== 'new' ? l.change.value : -999))
+    return sortRows(hit, sort, (l, k) => (k === 'entered' ? entered(l.rank) ?? -1 : k === 'completed' ? completed(l.rank) ?? -1 : k === 'conversion' ? conversion(l.rank) ?? -1 : l.change && l.change.type !== 'new' ? l.change.value : -999))
   }, [lines, sort, q])
   const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE))
   const [page, setPage] = useCardPage(`funnels-list:${siteId}:${q}:${sort.key}:${sort.dir}`, pages)
@@ -167,7 +174,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
     const v = searchParams.get('open')
     return v === 'none' ? null : v ?? undefined
   })
-  const first = useMemo(() => [...lines].sort((a, b) => (entered(b.stats) ?? -1) - (entered(a.stats) ?? -1))[0]?.funnel.id, [lines])
+  const first = useMemo(() => [...lines].sort((a, b) => (entered(b.rank) ?? -1) - (entered(a.rank) ?? -1))[0]?.funnel.id, [lines])
   const open = openId === undefined ? first : openId
   const setOpen = useCallback((next: string | null) => {
     setOpenId(next)
@@ -209,9 +216,9 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
 
   // The busiest funnel opens on arrival, and the busiest is known only once the counts answer: until then the page keeps
   // its loading state. Drawn earlier, it opened the first funnel of the list (its stats, days and breakdown were read)
-  // and closed it for the busiest when the counts came (measured on production 02-12-2026). The counts keep their last
-  // answer while another range loads, so this waits on arrival only; a failed read does not hold the page.
-  if ((isLoading && !funnels) || (funnels?.length && !list && !listError)) return <FunnelsListSkeleton />
+  // and closed it for the busiest when the counts came (measured on production 02-12-2026). The last counts are held
+  // while another range loads (heldList, above), so this waits on arrival only; a failed read does not hold the page.
+  if ((isLoading && !funnels) || (funnels?.length && !list && !listError && !heldList)) return <FunnelsListSkeleton />
   // R161 (03-12-2026): a first read of the numbers that failed (none ever loaded) says so in every row, in F6's words
   // with its Try again, and on the strip; before, both kept their loading marks for good.
   const firstReadFailed = list === undefined && Boolean(listError)
@@ -311,12 +318,25 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
                           </span>
                         ) : (
                           <div className="pointer-events-none relative ml-4 flex shrink-0 items-center gap-3">
-                            <CompactNumber value={entered(l.stats)} className={cn(cls('entered'), ROW_NUMBER, 'justify-end')} />
-                            <CompactNumber value={completed(l.stats)} className={cn(cls('completed'), ROW_NUMBER, 'justify-end')} />
-                            <span className={`${cls('conversion')} justify-end text-sm font-semibold tabular-nums text-white`}>{conversion(l.stats) == null ? DASH : formatFunnelPct(conversion(l.stats)!)}</span>
-                            <span className={`${cls('change')} items-center justify-end`} data-funnel-change={l.funnel.id}>
-                              {before === 'loading' ? <SkeletonLine className="h-2.5 w-8" /> : l.change == null ? <span className="text-sm text-neutral-600">{DASH}</span> : <RailDelta change={l.change} />}
-                            </span>
+                            {!l.stats ? (
+                              // This range's counts are on the way (08-12-2026): shapes where the numbers go, never the last range's
+                              // numbers and never the dash that says there is nothing.
+                              <>
+                                <span className={cn(cls('entered'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-3.5 w-10" /></span>
+                                <span className={cn(cls('completed'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-3.5 w-10" /></span>
+                                <span className={cn(cls('conversion'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-4 w-12" /></span>
+                                <span className={cn(cls('change'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-2.5 w-8" /></span>
+                              </>
+                            ) : (
+                              <>
+                                <CompactNumber value={entered(l.stats)} className={cn(cls('entered'), ROW_NUMBER, 'justify-end')} />
+                                <CompactNumber value={completed(l.stats)} className={cn(cls('completed'), ROW_NUMBER, 'justify-end')} />
+                                <span className={`${cls('conversion')} justify-end text-sm font-semibold tabular-nums text-white`}>{conversion(l.stats) == null ? DASH : formatFunnelPct(conversion(l.stats)!)}</span>
+                                <span className={`${cls('change')} items-center justify-end`} data-funnel-change={l.funnel.id}>
+                                  {before === 'loading' ? <SkeletonLine className="h-2.5 w-8" /> : l.change == null ? <span className="text-sm text-neutral-600">{DASH}</span> : <RailDelta change={l.change} />}
+                                </span>
+                              </>
+                            )}
                           </div>
                         )}
                       </div>
@@ -372,13 +392,16 @@ function Strip({ list, prevList, before, funnels, failed }: { list?: Record<stri
   // The line under a figure: the period before when in hand, the loading mark while it loads (null), the failure in
   // words, and the figure's own words where there is no period before.
   const said = (v: number, none: string) => (before === 'ready' ? `${formatNumber(v)} the period before` : before === 'failed' ? BEFORE_DID_NOT_LOAD : before === 'loading' ? null : none)
+  // While the range's counts load (a new filter or period after the first load), each figure shows the loading mark:
+  // the dash would say nothing was measured (08-12-2026). A failed read keeps its dash and says so below it.
+  const loading = !s && !failed
   const pIn = prevList ? Object.values(prevList).reduce((n, x) => n + (entered(x) ?? 0), 0) : 0
   const pOut = prevList ? Object.values(prevList).reduce((n, x) => n + (completed(x) ?? 0), 0) : 0
   const figures: Figure[] = [
-    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, change: s?.enteredChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
-    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, change: s?.completedChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pOut, 'the funnels completed') : null },
-    { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), change: s?.conversionChange ?? null, context: failed ? COULD_NOT_LOAD : s ? 'of every visitor who entered a funnel' : null },
-    { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, change: null, context: failed ? COULD_NOT_LOAD : s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
+    { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, loading, change: s?.enteredChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
+    { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, loading, change: s?.completedChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pOut, 'the funnels completed') : null },
+    { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), loading, change: s?.conversionChange ?? null, context: failed ? COULD_NOT_LOAD : s ? 'of every visitor who entered a funnel' : null },
+    { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, loading, change: null, context: failed ? COULD_NOT_LOAD : s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
   ]
   return (
     <div className="[container-type:inline-size]">
