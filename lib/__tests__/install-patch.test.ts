@@ -232,6 +232,9 @@ describe('the tag each file adds', () => {
 
   it('docusaurus: renders it in a Head inside Root, attribute by attribute', () => {
     const line = installPatch('docusaurus', DOMAIN, KEY)!.text.split('\n').find((l) => l.trim().startsWith('<script '))!
+    // An empty defer: the browser's copy then equals the minified server tag, so react-helmet-async keeps it and the
+    // script runs once (a bare defer ran it twice on Docusaurus 3.10.2, measured by the harness).
+    expect(line.trim().startsWith('<script defer="" ')).toBe(true)
     const got = [...line.matchAll(/ ([a-z-]+)(?:=("[^"]*"))?/g)].map((m) => [m[1], m[2] ? JSON.parse(m[2]) : ''])
     expect(got).toEqual(want)
   })

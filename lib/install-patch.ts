@@ -263,6 +263,9 @@ function fileFor(template: PatchTemplate, domain: string, key: string | null, an
           ].join('\n') + '\n',
       }
     case 'docusaurus':
+      // 🔴 `defer=""`, never a bare `defer`: Docusaurus 3.10's HTML minifier writes the server's tag with an empty
+      // defer, react-helmet-async builds the same tag on the browser with `defer="true"`, finds the two unequal, and
+      // swaps them, so the script ran a second time (the harness, 09-12-2026). With "" the two are equal.
       return {
         path: 'src/theme/Root.js',
         text:
@@ -276,7 +279,7 @@ function fileFor(template: PatchTemplate, domain: string, key: string | null, an
             '    <>',
             '      {process.env.NODE_ENV === "production" && (',
             '        <Head>',
-            `          <script defer ${[...attributes(domain, key), ['src', SCRIPT_SRC] as [string, string]].map(([n, v]) => jsx(n, v)).join(' ')} />`,
+            `          <script defer="" ${[...attributes(domain, key), ['src', SCRIPT_SRC] as [string, string]].map(([n, v]) => jsx(n, v)).join(' ')} />`,
             '        </Head>',
             '      )}',
             '      {children}',
