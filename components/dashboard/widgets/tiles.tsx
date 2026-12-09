@@ -15,6 +15,8 @@ import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade
 import { DIMENSION_ROW, MetricRowStat } from '@/components/dashboard/MetricRowStat'
 import { formatCompactNumber } from '@/lib/utils/format'
 import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
+// The leaf module, not the skeletons index: these tiles' loading marks are built when the module loads.
+import { SkeletonLine } from '@/components/skeleton/primitives'
 
 type Icon = ComponentType<{ className?: string }>
 
@@ -54,6 +56,10 @@ export function Tile({ page, siteId, icon: TileIcon, label, right, value, contex
 
 export const dash = <span className="text-neutral-600">—</span>
 export const blank = ' '
+/** The figure on its way (a first load, or a new period or filter, 08-12-2026): the loading mark, never the dash. */
+export const loadingValue = <SkeletonLine className="mt-1.5 h-4 w-16" />
+/** The figure's line on its way. */
+export const loadingContext = <SkeletonLine className="mt-1 h-2.5 w-24 max-w-full" />
 /** The rows a one-row tile holds under its name. */
 const ROWS = 3
 
@@ -61,8 +67,10 @@ export interface Own { siteId: string; dateRange: { start: string; end: string }
 
 /** Funnels: the funnel most visitors enter, its rate from the first step to the last, and its steps along the floor. */
 export function FunnelsTile({ siteId, dateRange, period, filters, funnelId }: Own & { funnelId?: string }) {
-  const { data: funnels } = useFunnels(siteId)
-  const { data: stats } = useFunnelListStats(siteId, dateRange.start, dateRange.end, filters, period)
+  const { data: funnels, error: funnelsError } = useFunnels(siteId)
+  const { data: stats, error: statsError } = useFunnelListStats(siteId, dateRange.start, dateRange.end, filters, period)
+  // On its way: the funnels or the range's counts not in, and nothing failed.
+  const loading = (!funnels && !funnelsError) || (!stats && !statsError)
   const ranked = funnels && stats
     ? funnels
       .map((funnel) => ({ funnel, steps: stats[funnel.id]?.steps ?? [] }))
@@ -83,7 +91,7 @@ export function FunnelsTile({ siteId, dateRange, period, filters, funnelId }: Ow
       icon={FunnelIcon}
       label="Funnels"
       right={top ? <span className="min-w-0 truncate text-[11px] text-neutral-500">{top.funnel.name}</span> : null}
-      value={rate === null ? dash : formatFunnelPct(rate)}
+      value={rate !== null ? formatFunnelPct(rate) : loading ? loadingValue : dash}
       context={none ? 'This site has no funnel yet.' : undefined}
       floor={top && entered > 0 ? (
         <div className="relative z-10 mt-3" data-funnel-steps="">

@@ -182,6 +182,9 @@ export default function VisitorDetailPage() {
               First seen {formatShortDate(profile.first_seen, siteTimezone)}
             </p>
           )}
+          {!profile && isLoading && (
+            <SkeletonBar aria-hidden="true" className="mt-1.5 h-3 w-32 animate-pulse rounded-none bg-neutral-800/50" />
+          )}
 
           {!profile && isLoading && (
             // This range's figures are on the way (08-12-2026): a loading shape, never the last range's.
@@ -253,6 +256,17 @@ export default function VisitorDetailPage() {
       </div>
 
       {/* ─── Profile ─── */}
+      {!profile && isLoading && (
+        // This range's profile on its way (08-12-2026): the card keeps its place and shows its cells' loading shapes.
+        <div className="mt-6 rounded-none border border-border bg-card" aria-busy="true" data-visitor-profile-loading="">
+          <div className="flex h-12 items-center justify-between border-b border-border px-4">
+            <h2 className="text-sm font-medium text-white">Profile</h2>
+          </div>
+          <div className="grid grid-cols-1 gap-x-8 gap-y-3 p-4 md:grid-cols-2">
+            {Array.from({ length: 8 }, (_, i) => <SkeletonBar key={i} aria-hidden="true" className="h-6 animate-pulse rounded-none bg-neutral-800/50" />)}
+          </div>
+        </div>
+      )}
       {profile && (
         <div className="mt-6 rounded-none border border-border bg-card">
           <div className="flex h-12 items-center justify-between border-b border-border px-4">
