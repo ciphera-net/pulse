@@ -37,7 +37,7 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
     const writtenToday = [
       'admin_offer_made', 'admin_offer_withdrawn',
       'admin_plan_granted', 'admin_refund_failed', 'admin_refund_issued', 'admin_verdict_revoked',
-      'billing_checkout_started', 'billing_payment_method_update_started', 'billing_refund_failed',
+      'billing_checkout_started', 'billing_pay_now_started', 'billing_payment_method_update_started', 'billing_refund_failed',
       'bunny_connected', 'bunny_disconnected',
       'funnel_created', 'funnel_updated', 'funnel_deleted',
       'goal_created', 'goal_updated', 'goal_deleted',
@@ -58,8 +58,9 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
       'subscription_resumed',
     ]
     // 60 since 02-12-2026: the two offer actions (admin_offer_made, admin_offer_withdrawn). 59 since 05-12-2026:
-    // site_privacy_signals_changed moved to history when the Do Not Track / GPC toggles were removed.
-    expect(writtenToday).toHaveLength(59)
+    // site_privacy_signals_changed moved to history when the Do Not Track / GPC toggles were removed. 60 again with
+    // billing_pay_now_started (Pay now on Billing, beta billing-pay-now).
+    expect(writtenToday).toHaveLength(60)
     // History only (10): no code writes these any more, but production still
     // holds rows carrying them.
     const historyOnly = [
@@ -108,6 +109,14 @@ describe('actionLabelFor', () => {
   it('the alone override applies to nothing else', () => {
     expect(actionLabelFor('site_created', true)).toBe('Created site')
     expect(actionLabelFor('invite_link_created', true)).toBe('Created invite link')
+  })
+
+  // Pay now on Billing (beta billing-pay-now): one row per press that charged the saved payment method or opened
+  // Mollie's checkout. Neutral: paying is not a removal.
+  it('billing_pay_now_started: "Started payment of open amount", beside its billing neighbours, and neutral', () => {
+    expect(actionLabelFor('billing_pay_now_started', false)).toBe('Started payment of open amount')
+    expect(actionLabelFor('billing_pay_now_started', true)).toBe('Started payment of open amount')
+    expect(actionTone('billing_pay_now_started')).toBe('neutral')
   })
 
   // PULSE-132: one row per download from Settings → Export. The same words
