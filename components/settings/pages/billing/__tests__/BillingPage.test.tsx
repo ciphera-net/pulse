@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ReactNode } from 'react'
 import { SWRConfig } from 'swr'
-import type { Invoice, SubscriptionDetails } from '@/lib/api/billing'
+import type { Invoice, PayNowResult, SubscriptionDetails } from '@/lib/api/billing'
 import * as billingApi from '@/lib/api/billing'
 import { ApiError } from '@/lib/api/client'
 
@@ -28,12 +28,17 @@ vi.mock('@/lib/auth/permissions', () => ({
 let mockTeamState: 'alone' | 'team' | null = 'team'
 vi.mock('@/lib/hooks/useTeamState', () => ({ useTeamState: () => mockTeamState }))
 
+// The team's betas come from /me (useFeature); here only Pay now's, off unless a test turns it on.
+let mockPayNowBeta = false
+vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'billing-pay-now' ? mockPayNowBeta : false) }))
+
 vi.mock('@/lib/api/billing', () => ({
   // No offer unless a test sets one (PUL-105).
   getBillingOffer: vi.fn().mockResolvedValue(null),
   getSubscription: vi.fn(),
   updatePaymentMethod: vi.fn(),
   getPaymentMethodUpdate: vi.fn(),
+  payNow: vi.fn(),
   cancelSubscription: vi.fn(),
   resumeSubscription: vi.fn(),
   getInvoices: vi.fn(),
@@ -46,6 +51,12 @@ vi.mock('@/lib/api/billing', () => ({
 vi.mock('../paymentMethodReturn', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../paymentMethodReturn')>()),
   CHECK_TIMING: { intervalMs: 5, slowAfterMs: 30, giveUpAfterMs: 5_000 },
+}))
+
+// The declined words stay up for a moment before Mollie's page; here 200 ms instead of 2 s.
+vi.mock('../payNow', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../payNow')>()),
+  DECLINED_PAUSE_MS: 200,
 }))
 
 vi.mock('@ciphera-net/facet-hold', async () =>
@@ -63,7 +74,10 @@ vi.mock('@/lib/welcomeAnalytics', () => ({
 }))
 
 vi.mock('@ciphera-net/facet', () => ({
-  Button: ({ children, ...props }: { children: ReactNode } & Record<string, unknown>) => <button {...props}>{children}</button>,
+  // Facet's look props kept as data attributes (React drops a `size` that is not a number from a <button>).
+  Button: ({ children, variant, size, ...props }: { children: ReactNode; variant?: string; size?: string } & Record<string, unknown>) => (
+    <button data-variant={variant} data-size={size} {...props}>{children}</button>
+  ),
   Input: (props: Record<string, unknown>) => <input {...props} />,
   // Facet 0.25.3 draws any title in the dialog's h3 and names the dialog by it.
   Modal: ({ isOpen, children, title }: { isOpen: boolean; children: ReactNode; title: ReactNode }) =>
@@ -98,6 +112,7 @@ import { MastheadSlotProvider, SaveSlotProvider } from '@/components/settings/sh
 import { toast } from '@ciphera-net/facet'
 import { deferred, resetDeferred, commitLast, undoLast } from '@/lib/hold/__tests__/facetHoldStandIn'
 import BillingPage from '../BillingPage'
+import { MOLLIE_RETRYING_LINE, PAY_NOW_NOT_STARTED, PAY_NOW_UNCONFIRMED, PROCESSING_AMOUNT_UNKNOWN_LINE } from '../payNow'
 
 const FREE = '10,000 events a month, 5 sites, and data kept for 6 months'
 
@@ -168,6 +183,7 @@ beforeEach(() => {
   mockSubscriptionError = undefined
   mockCanManage = true
   mockTeamState = 'team'
+  mockPayNowBeta = false
   lastOnSave = undefined
   mockPush.mockClear()
   mockMutate.mockReset().mockResolvedValue(undefined)
@@ -180,6 +196,7 @@ beforeEach(() => {
   vi.mocked(billingApi.resumeSubscription).mockReset()
   vi.mocked(billingApi.updatePaymentMethod).mockReset()
   vi.mocked(billingApi.getPaymentMethodUpdate).mockReset()
+  vi.mocked(billingApi.payNow).mockReset()
   vi.mocked(billingApi.updateBillingSettings).mockReset()
   vi.mocked(billingApi.downloadInvoicePDF).mockReset()
   vi.mocked(billingApi.getBillingOffer).mockReset().mockResolvedValue(null)
@@ -790,7 +807,7 @@ describe('Invoices (R24 rows)', () => {
 
 describe('the words in the source', () => {
   it('carry no em or en dash and no three-dot ellipsis outside comments', () => {
-    for (const file of ['BillingPage.tsx', 'BillingDetailsSection.tsx', 'InvoicesSection.tsx', 'PaymentMethodDialog.tsx', 'CancelPlanDialog.tsx', 'planState.ts', 'offer.ts']) {
+    for (const file of ['BillingPage.tsx', 'BillingDetailsSection.tsx', 'InvoicesSection.tsx', 'PaymentMethodDialog.tsx', 'CancelPlanDialog.tsx', 'planState.ts', 'offer.ts', 'payNow.ts']) {
       const stripped = readFileSync(join(__dirname, '..', file), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
       expect(stripped, file).not.toMatch(/[—–]/)
       expect(stripped.replace(/\.\.\.(?=[A-Za-z_$[(])/g, ''), file).not.toMatch(/\.\.\./)
@@ -909,5 +926,324 @@ describe('an offer (PUL-105: A3 while it is open, C1 once paid)', () => {
     renderPage()
     await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Nothing was charged, and the offer is still open.'))
     expect(window.location.search).toBe('')
+  })
+})
+
+describe('Pay now (beta billing-pay-now; R164, R231, R232)', () => {
+  const MOLLIE = 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS'
+  const HERE = 'https://pulse.ciphera.net/settings/organization/billing'
+  const realLocation = window.location
+  // A team whose renewal was declined on 8 Dec at 04:35 UTC, €15.00 open, day 14 on 22 Dec: the board's case.
+  const pastDue: SubscriptionDetails = {
+    ...business,
+    subscription_status: 'past_due',
+    next_charge_on: null,
+    payment_failed_at: '2026-12-08T04:35:28Z',
+    open_amount: { amount_cents: 1500, currency: 'EUR' },
+    dunning_ends_at: '2026-12-22T04:35:28Z',
+    payment_processing: false,
+    pay_now_available: true,
+  }
+  const NO_TRY_AHEAD = 'Past due · Your payment on 8 Dec failed. Pay now to keep your plan. Without a payment, the team moves to the free plan on 22 Dec.'
+  const MAIN_OWNER_LINE = 'Past due · Your payment on 8 Dec failed. Update your payment method to pay the open amount and keep your plan.'
+  const payButton = () => document.querySelector('[data-billing-pay-now]') as HTMLButtonElement | null
+  const updateButton = () => within(row('payment')!).getByRole('button', { name: 'Update payment method' }) as HTMLButtonElement
+  // No request leaves these tests: every API call is mocked, and a real one would fail the test.
+  const realRequest = vi.fn(() => Promise.reject(new Error('a real request in a Pay now test')))
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date('2026-12-09T03:00:00Z'))
+    mockPayNowBeta = true
+    mockSubscription = { ...pastDue }
+    realRequest.mockClear()
+    vi.stubGlobal('fetch', realRequest)
+    // The browser's address, as the tests of other Mollie redirects stand it in: jsdom does not navigate.
+    Object.defineProperty(window, 'location', {
+      value: { href: HERE, search: '', pathname: '/settings/organization/billing' },
+      writable: true,
+      configurable: true,
+    })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', { value: realLocation, writable: true, configurable: true })
+    vi.unstubAllGlobals()
+    expect(realRequest).not.toHaveBeenCalled()
+  })
+
+  const settled = async () => {
+    const plan = await planSection()
+    await waitFor(() => expect(within(plan).getByText('Price')).toBeInTheDocument())
+    await waitFor(() => expect(document.querySelectorAll('[data-billing-invoice]').length).toBe(1))
+    return plan
+  }
+
+  describe('the beta off', () => {
+    it('the page is exactly as before, whatever the read carries', async () => {
+      mockPayNowBeta = false
+      const before = renderPage()
+      const planBefore = (await settled()).outerHTML
+      const sectionsBefore = [...document.querySelectorAll('[data-kit-section]')].map((s) => s.getAttribute('data-kit-section'))
+      before.unmount()
+
+      // The same team, read by a server without Pay now's fields: the page main draws.
+      mockSubscription = { ...business, subscription_status: 'past_due', next_charge_on: null, payment_failed_at: '2026-12-08T04:35:28Z' }
+      renderPage()
+      const planMain = (await settled()).outerHTML
+      expect(planBefore).toBe(planMain)
+      expect([...document.querySelectorAll('[data-kit-section]')].map((s) => s.getAttribute('data-kit-section'))).toEqual(sectionsBefore)
+      expect(line()).toBe(MAIN_OWNER_LINE)
+      expect(payButton()).toBeNull()
+      expect(within(row('payment')!).getAllByRole('button').map((b) => b.textContent)).toEqual(['Update payment method'])
+    })
+
+    it('a payment being processed changes nothing either', async () => {
+      mockPayNowBeta = false
+      mockSubscription = { ...pastDue, payment_processing: true, pay_now_available: false, next_try_at: '2026-12-10T04:35:28Z' }
+      renderPage()
+      await settled()
+      expect(line()).toBe(MAIN_OWNER_LINE)
+      expect(payButton()).toBeNull()
+    })
+  })
+
+  describe('the beta on: the line and the button (R231, R232 P2)', () => {
+    it('no try ahead (the board case): the line, and "Pay €15.00 now" right before Update payment method, the same button', async () => {
+      renderPage()
+      await settled()
+      expect(line()).toBe(NO_TRY_AHEAD)
+      // The status word stays "Past due", with its dot.
+      expect(document.querySelector('[data-billing-line] [data-kit-status="broken"]')!.textContent).toBe('Past due')
+      const pay = payButton()!
+      expect(pay.textContent).toBe('Pay €15.00 now')
+      expect(pay.disabled).toBe(false)
+      // In the payment method row's own control box (the kit's gap-2: 8 px), before Update payment method.
+      expect(row('payment')!.contains(pay)).toBe(true)
+      expect(pay.nextElementSibling).toBe(updateButton())
+      expect(pay.parentElement).toBe(updateButton().parentElement)
+      expect(pay.parentElement!.className.split(' ')).toContain('gap-2')
+      // The same Facet button as Update payment method: outline, small.
+      for (const attr of ['data-variant', 'data-size']) expect(pay.getAttribute(attr)).toBe(updateButton().getAttribute(attr))
+      expect(pay.getAttribute('data-variant')).toBe('outline')
+      expect(pay.getAttribute('data-size')).toBe('sm')
+      // The rest of the row and the page as before: the row's words, no main button while past due, no Danger zone.
+      expect(row('payment')!.textContent).toBe('Payment methodFuture charges use the method you add.Pay €15.00 nowUpdate payment method')
+      expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull()
+      expect(section('Danger zone')).toBeNull()
+    })
+
+    it('a try ahead: Pulse tries again on the day, or you can pay now', async () => {
+      mockSubscription = { ...pastDue, next_try_at: '2026-12-10T04:35:28Z' }
+      renderPage()
+      await settled()
+      expect(line()).toBe('Past due · Your payment on 8 Dec failed. Pulse tries again on 10 Dec, or you can pay now.')
+      expect(payButton()!.textContent).toBe('Pay €15.00 now')
+    })
+
+    it('a payment being processed: the amount on the line, and no button', async () => {
+      mockSubscription = { ...pastDue, payment_processing: true, pay_now_available: false }
+      renderPage()
+      await settled()
+      expect(line()).toBe('Past due · A payment of €15.00 is being processed.')
+      expect(payButton()).toBeNull()
+      expect(within(row('payment')!).getAllByRole('button').map((b) => b.textContent)).toEqual(['Update payment method'])
+    })
+
+    it('a payment being processed with no amount known yet: the pending words', async () => {
+      mockSubscription = { ...pastDue, payment_processing: true, pay_now_available: false, open_amount: null }
+      renderPage()
+      await settled()
+      expect(line()).toBe(`Past due · ${PROCESSING_AMOUNT_UNKNOWN_LINE}`)
+      expect(payButton()).toBeNull()
+    })
+
+    it('somebody alone moves to the free plan themselves', async () => {
+      mockTeamState = 'alone'
+      renderPage()
+      await settled()
+      expect(line()).toBe('Past due · Your payment on 8 Dec failed. Pay now to keep your plan. Without a payment, you move to the free plan on 22 Dec.')
+    })
+
+    it('Pay now not offered, or its amount not known: the page\'s own line and no button', async () => {
+      for (const sub of [{ ...pastDue, pay_now_available: false }, { ...pastDue, open_amount: null }, { ...pastDue, open_amount: undefined }]) {
+        mockSubscription = sub
+        const view = renderPage()
+        await settled()
+        expect(line()).toBe(MAIN_OWNER_LINE)
+        expect(payButton()).toBeNull()
+        view.unmount()
+      }
+    })
+
+    it('the admin and members see no button and their own line, processing or not', async () => {
+      mockCanManage = false
+      for (const sub of [pastDue, { ...pastDue, payment_processing: true, pay_now_available: false }]) {
+        mockSubscription = sub
+        const view = renderPage()
+        await settled()
+        expect(line()).toBe('Past due · Your payment on 8 Dec failed. Ask the owner to update the payment method.')
+        expect(payButton()).toBeNull()
+        expect(row('payment')).toBeNull()
+        view.unmount()
+      }
+    })
+
+    it('a team that is not past due shows no button, whatever the read carries', async () => {
+      mockSubscription = { ...pastDue, subscription_status: 'active', next_charge_on: '2026-12-08' }
+      renderPage()
+      await settled()
+      expect(line()).toBe('Active · Renews on 8 Dec.')
+      expect(payButton()).toBeNull()
+    })
+  })
+
+  describe('the press and its answers', () => {
+    const press = async () => {
+      renderPage()
+      await settled()
+      fireEvent.click(payButton()!)
+    }
+
+    it('sends the amount the page shows, once, and keeps the button off until the answer is handled', async () => {
+      let answer!: (r: PayNowResult) => void
+      vi.mocked(billingApi.payNow).mockReturnValue(new Promise((resolve) => { answer = resolve }))
+      await press()
+      expect(billingApi.payNow).toHaveBeenCalledWith({ amount_cents: 1500, currency: 'EUR' })
+      await waitFor(() => expect(payButton()!.disabled).toBe(true))
+      // A second press while the first is answered sends nothing; the line stays; Update payment method stays on.
+      fireEvent.click(payButton()!)
+      expect(billingApi.payNow).toHaveBeenCalledTimes(1)
+      expect(line()).toBe(NO_TRY_AHEAD)
+      expect(updateButton().disabled).toBe(false)
+
+      await act(async () => { answer({ state: 'processing' }) })
+      await waitFor(() => expect(payButton()!.disabled).toBe(false))
+      expect(mockMutate).toHaveBeenCalledTimes(1)
+    })
+
+    it('paid: the plan is read again (it is restored), and nothing else', async () => {
+      vi.mocked(billingApi.payNow).mockResolvedValue({ state: 'paid' })
+      await press()
+      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1))
+      expect(mockMutate).toHaveBeenCalledWith()
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(window.location.href).toBe(HERE)
+    })
+
+    it('processing: the plan is read again (its line says so)', async () => {
+      vi.mocked(billingApi.payNow).mockResolvedValue({ state: 'processing' })
+      await press()
+      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1))
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(window.location.href).toBe(HERE)
+    })
+
+    it('declined: the declined words, the button off, Update payment method on, then Mollie\'s page', async () => {
+      vi.mocked(billingApi.payNow).mockResolvedValue({ state: 'failed', checkout_url: MOLLIE })
+      await press()
+      await waitFor(() => expect(line()).toBe('Past due · Your card was declined. Paying with another card opens next.'))
+      expect(payButton()!.disabled).toBe(true)
+      expect(payButton()!.textContent).toBe('Pay €15.00 now')
+      expect(updateButton().disabled).toBe(false)
+      // The words come first, Mollie's page after a moment.
+      expect(window.location.href).toBe(HERE)
+      await waitFor(() => expect(window.location.href).toBe(MOLLIE))
+      expect(line()).toBe('Past due · Your card was declined. Paying with another card opens next.')
+      expect(mockMutate).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('declined with no checkout: the plan is read again, and no words say Mollie opens', async () => {
+      vi.mocked(billingApi.payNow).mockResolvedValue({ state: 'failed' })
+      await press()
+      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1))
+      expect(line()).toBe(NO_TRY_AHEAD)
+      await waitFor(() => expect(payButton()!.disabled).toBe(false))
+      expect(window.location.href).toBe(HERE)
+    })
+
+    it('no saved payment method to charge: straight to Mollie\'s page, with no words', async () => {
+      vi.mocked(billingApi.payNow).mockResolvedValue({ state: 'checkout', checkout_url: MOLLIE })
+      await press()
+      await waitFor(() => expect(window.location.href).toBe(MOLLIE))
+      expect(line()).toBe(NO_TRY_AHEAD)
+      expect(payButton()!.disabled).toBe(true)
+      expect(mockMutate).not.toHaveBeenCalled()
+    })
+
+    it('a 409 charged nothing: the plan is read again, and nothing is said', async () => {
+      for (const code of ['payment_in_progress', 'amount_changed', 'not_past_due', 'cancelling', 'no_open_amount']) {
+        mockMutate.mockClear()
+        const extra = code === 'amount_changed' ? { open_amount: { amount_cents: 1900, currency: 'EUR' } } : {}
+        vi.mocked(billingApi.payNow).mockRejectedValue(new ApiError('Conflict', 409, { error: 'Refused.', code, ...extra }))
+        const view = renderPage()
+        await settled()
+        fireEvent.click(payButton()!)
+        await waitFor(() => expect(mockMutate, code).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(payButton()!.disabled, code).toBe(false))
+        expect(line(), code).toBe(NO_TRY_AHEAD)
+        view.unmount()
+      }
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(toast.info).not.toHaveBeenCalled()
+      expect(window.location.href).toBe(HERE)
+    })
+
+    it('a 409 mollie_retrying: its words on the line and the button off, nothing read or said', async () => {
+      vi.mocked(billingApi.payNow).mockRejectedValue(new ApiError('Conflict', 409, { error: 'Retrying.', code: 'mollie_retrying' }))
+      await press()
+      await waitFor(() => expect(line()).toBe(`Past due · ${MOLLIE_RETRYING_LINE}`))
+      expect(payButton()!.disabled).toBe(true)
+      expect(updateButton().disabled).toBe(false)
+      expect(mockMutate).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+    })
+
+    it('refused before anything was charged: said, the plan read again, the button back on', async () => {
+      const refusals = [
+        new ApiError('Bad request', 400, { error: 'Invalid request body' }),
+        new ApiError('Forbidden', 403, { error: 'Forbidden' }),
+        new ApiError('Internal server error', 500, { error: "We couldn't start the payment." }),
+        new ApiError('Bad gateway', 502, { error: 'x', code: 'mollie_unavailable' }),
+      ]
+      for (const err of refusals) {
+        vi.mocked(toast.error).mockClear()
+        mockMutate.mockClear()
+        vi.mocked(billingApi.payNow).mockRejectedValue(err)
+        const view = renderPage()
+        await settled()
+        fireEvent.click(payButton()!)
+        await waitFor(() => expect(toast.error, String(err.status)).toHaveBeenCalledWith(PAY_NOW_NOT_STARTED))
+        await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(payButton()!.disabled).toBe(false))
+        view.unmount()
+      }
+    })
+
+    it('an outcome the page cannot know (no answer, Mollie unclear): said, and the plan read again', async () => {
+      for (const err of [new ApiError('Network error', 0), new ApiError('Bad gateway', 502, { error: 'x', code: 'mollie_unclear' })]) {
+        vi.mocked(toast.error).mockClear()
+        mockMutate.mockClear()
+        vi.mocked(billingApi.payNow).mockRejectedValue(err)
+        const view = renderPage()
+        await settled()
+        fireEvent.click(payButton()!)
+        await waitFor(() => expect(toast.error, String(err.status)).toHaveBeenCalledWith(PAY_NOW_UNCONFIRMED))
+        await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1))
+        view.unmount()
+      }
+      expect(window.location.href).toBe(HERE)
+    })
+
+    it('back from Mollie\'s page, the card change\'s return says what became of it, as before', async () => {
+      vi.mocked(billingApi.getPaymentMethodUpdate).mockResolvedValue({ state: 'updated' })
+      window.location.search = '?payment_updated=true'
+      renderPage()
+      await settled()
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Payment method updated'))
+      expect(mockMutate).toHaveBeenCalled()
+      expect(billingApi.payNow).not.toHaveBeenCalled()
+    })
   })
 })
