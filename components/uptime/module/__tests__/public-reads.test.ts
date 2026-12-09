@@ -67,6 +67,21 @@ const STATUS_PAGE_CALLS: Record<string, string> = {
 const HELPERS: Record<string, string> = {
   newHeartbeatToken: 'the add check popup: 128 random bits from the browser, no request',
   heartbeatAddress: 'the address a heartbeat\'s job calls, written from the API root, no request',
+  UPTIME_ALERT_KINDS: 'the destinations a check\'s alerts post to, in the popup\'s order (phase 7), no request',
+  UPTIME_ALERT_NAMES: 'each destination\'s name as the popup words it, no request',
+  alertAddressRefusal: 'an address\'s refusal in R47\'s words, said before the save, no request',
+  alertTestLine: 'a test\'s answer as R47 words it, no request',
+  alertsOffLine: 'R47\'s switched-off line on the actions line, from the status read\'s alerts_off, no request',
+}
+
+/**
+ * A check's alerts (phase 7): read when the add check popup opens on a check, saved from it, and tested from it. The popup
+ * is mounted behind canManage, which a public scope never has, so none of these is ever asked on /demo.
+ */
+const ALERTS_CALLS: Record<string, string> = {
+  getUptimeAlerts: 'GET /sites/:id/uptime/monitors/:monitorId/alerts, when the popup opens on a check (behind canManage)',
+  saveUptimeAlerts: 'PUT /sites/:id/uptime/monitors/:monitorId/alerts, from the popup\'s save',
+  testUptimeAlert: 'POST /sites/:id/uptime/monitors/:monitorId/alerts/test, the popup\'s Send a test',
 }
 
 /** The names a file imports as VALUES (not `import type`, not `type X`) from modules matching `from`. */
@@ -91,7 +106,7 @@ describe('the Uptime module\'s page: what it reads', () => {
   })
 
   it('calls the API only for reads with a public route and for the writes behind canManage', () => {
-    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(MEMBER_READS), ...Object.keys(WRITES), ...Object.keys(HELPERS)].sort())
+    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(MEMBER_READS), ...Object.keys(WRITES), ...Object.keys(HELPERS), ...Object.keys(ALERTS_CALLS)].sort())
     // Nothing else of lib/api but the client's error, which reads no site.
     const others = SOURCES.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from\s*['"](@\/lib\/api\/[^'"]+)['"]/g)].map((m) => m[1]))
     expect([...new Set(others)].filter((m) => m !== '@/lib/api/uptime' && m !== '@/lib/api/sites').sort()).toEqual(['@/lib/api/client', '@/lib/api/statusPage'])

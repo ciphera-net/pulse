@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { MonitorStatus, UptimeDailyStat, UptimeIncident, UptimeMonitor, UptimeResponseTimesResponse } from '@/lib/api/uptime'
-import { uptimeChecksPerSite, uptimeMinIntervalSeconds, uptimePlacesFor } from '@/lib/plans'
+import { uptimeChecksPerSite, uptimeMaxPlaces, uptimeMinIntervalSeconds, uptimePlacesFor } from '@/lib/plans'
 import {
   availabilityOver, averageOver, checkDays, checkInfo, checkModel, checkRows, downtimeIn, episodesOf, everyWords, hoursOf,
-  lateWords, statusOf, targetOf, windowOf, HOURS_KEPT,
+  lateWords, placesOf, statusOf, targetOf, windowOf, HOURS_KEPT,
 } from '../model'
 import { hostOf } from '../CheckIcon'
 import { minutesAround, plainOf } from '../IncidentDialog'
@@ -226,13 +226,38 @@ describe('what a check asks, as the page writes it', () => {
   })
 })
 
-describe('uptime\'s plan limits (owner ruling R33), as the server holds them', () => {
+describe('uptime\'s plan limits (owner rulings R33 and R40), as the server holds them', () => {
   it('gives free, solo and no plan free\'s limits, and every other plan Business\'s', () => {
     for (const id of [null, undefined, '', 'free', 'solo']) {
-      expect([uptimeChecksPerSite(id), uptimeMinIntervalSeconds(id), uptimePlacesFor(id)]).toEqual([3, 300, ['gva']])
+      expect([uptimeChecksPerSite(id), uptimeMinIntervalSeconds(id), uptimePlacesFor(id), uptimeMaxPlaces(id)]).toEqual([3, 300, ['gva'], 1])
     }
     for (const id of ['business', 'team', 'pioneer', 'opensource', 'startups', 'nonprofit', 'price_123', 'something-new']) {
-      expect([uptimeChecksPerSite(id), uptimeMinIntervalSeconds(id), uptimePlacesFor(id)]).toEqual([10, 60, ['gva', 'fra', 'iad']])
+      expect([uptimeChecksPerSite(id), uptimeMinIntervalSeconds(id), uptimePlacesFor(id), uptimeMaxPlaces(id)])
+        .toEqual([10, 60, ['gva', 'fra', 'lon', 'iad', 'sin'], 3])
     }
+  })
+})
+
+// Phase 4 (R40): each place's own figures, from the hourly read's summaries. MUST FAIL ON: a place's uptime counting
+// "couldn't check" on either side; figures drawn from the daily path (no raw checks there) or before the read answers.
+describe('each place\'s own figures', () => {
+  const hourly = (places: UptimeResponseTimesResponse['places']): UptimeResponseTimesResponse =>
+    ({ granularity: 'hour', buckets: [], summary: null, places, start_date: '2026-12-01', end_date: '2026-12-07' })
+  it('takes uptime from the place\'s own up and failed checks, and its average answer', () => {
+    expect(placesOf(hourly([
+      { place: 'gva', checks: 100, up: 99, failed: 1, avg_response_ms: 210 },
+      { place: 'sin', checks: 100, up: 90, failed: 0, avg_response_ms: null },
+      { place: 'fra', checks: 4, up: 0, failed: 0, avg_response_ms: null },
+    ]))).toEqual([
+      { place: 'gva', checks: 100, availability: 99, avgMs: 210 },
+      { place: 'sin', checks: 100, availability: 100, avgMs: null },
+      { place: 'fra', checks: 4, availability: null, avgMs: null },
+    ])
+  })
+  it('has none on the daily path, before the read answers, or from a server without places', () => {
+    expect(placesOf(undefined)).toBeNull()
+    expect(placesOf({ ...hourly([]), granularity: 'day' })).toBeNull()
+    expect(placesOf({ ...hourly([]), places: undefined })).toBeNull()
+    expect(placesOf(hourly([]))).toEqual([])
   })
 })

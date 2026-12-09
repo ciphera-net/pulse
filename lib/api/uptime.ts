@@ -21,8 +21,18 @@ export type UptimeResult = 'up' | 'down' | 'inconclusive' | 'degraded'
  */
 export type UptimeCheckKind = 'page' | 'keyword' | 'api' | 'port' | 'dns' | 'heartbeat' | 'expiry'
 
-/** Where a check runs from (owner ruling R33: Geneva on every plan, Frankfurt and Virginia on Business). */
-export type UptimePlace = 'gva' | 'fra' | 'iad'
+/** Where a check runs from (owner ruling R40: five places; Geneva on every plan, up to three of the five on Business). */
+export type UptimePlace = 'gva' | 'fra' | 'lon' | 'iad' | 'sin'
+
+/** One place's own view of a check over a range, from its raw checks (only where the server keeps them). */
+export interface UptimePlaceSummary {
+  place: string
+  checks: number
+  /** Its own results: up and failed; a check that could not see the site counts on neither side. */
+  up: number
+  failed: number
+  avg_response_ms: number | null
+}
 
 export interface UptimeMonitor {
   id: string
@@ -114,6 +124,8 @@ export interface MonitorStatus {
   monitor: UptimeMonitor
   daily_stats: UptimeDailyStat[] | null
   overall_uptime: number
+  /** The check's destinations Pulse switched off after 20 failed sends in a row (phase 7); absent when none. */
+  alerts_off?: UptimeAlertKind[]
 }
 
 export interface UptimeStatusResponse {
@@ -179,6 +191,8 @@ export interface UptimeResponseTimesResponse {
   granularity: 'hour' | 'day'
   buckets: UptimeResponseTimeBucket[]
   summary: UptimeResponseTimeSummary | null
+  /** Each place's own view, on the hourly path only (null on the daily one, and absent before phase 4's server). */
+  places?: UptimePlaceSummary[] | null
   start_date: string
   end_date: string
 }
@@ -399,6 +413,122 @@ export function checkInputOf(m: UptimeMonitor): UptimeCheckInput {
     timeout_seconds: m.timeout_seconds,
     enabled: m.enabled,
   }
+}
+
+// ─── A check's alerts (beta uptime-module, phase 7; pulse-backend internal/api/uptime_alerts.go, migration 325) ─────
+
+/** Where a check's alerts can post, in the popup's order (round 6). */
+export type UptimeAlertKind = 'slack' | 'discord' | 'webhook'
+export const UPTIME_ALERT_KINDS: UptimeAlertKind[] = ['slack', 'discord', 'webhook']
+/** Each destination's name as the popup and its lines say it (R47). */
+export const UPTIME_ALERT_NAMES: Record<UptimeAlertKind, string> = { slack: 'Slack', discord: 'Discord', webhook: 'Webhook' }
+
+/**
+ * Who gets a check's outage emails: the whole team, its admins, the reader ("me"), another member who chose "Only me"
+ * ("member": owner ruling R48, a choice the reader keeps but cannot make) or nobody.
+ */
+export type UptimeAlertEmail = 'team' | 'admins' | 'me' | 'member' | 'off'
+
+/** One destination as the server holds it. Its address is the credential to post there, shown to who may manage uptime. */
+export interface UptimeAlertDestination {
+  on: boolean
+  address: string
+  /** A webhook's signing secret; absent for Slack and Discord. */
+  secret?: string
+  /** 'failed' when Pulse switched it off after 20 failed sends in a row; an edit that turns it on clears it. */
+  off_reason: 'failed' | null
+  last_status: number | null
+  last_sent_at: string | null
+}
+
+export interface UptimeAlerts {
+  email: UptimeAlertEmail
+  slack: UptimeAlertDestination | null
+  discord: UptimeAlertDestination | null
+  webhook: UptimeAlertDestination | null
+}
+
+/** One destination as the popup saves it: on or off, and its address when new or changed (absent keeps the stored one). */
+export interface UptimeAlertDestinationInput {
+  on: boolean
+  address?: string
+}
+
+/** What the popup saves: a destination left out is unchanged, null removes it. */
+export interface UptimeAlertsInput {
+  email?: UptimeAlertEmail
+  slack?: UptimeAlertDestinationInput | null
+  discord?: UptimeAlertDestinationInput | null
+  webhook?: UptimeAlertDestinationInput | null
+}
+
+/** What a test came to: whether anything answered, whether it took the message, and its status. */
+export interface UptimeAlertTestResult {
+  reached: boolean
+  sent: boolean
+  status: number | null
+}
+
+export async function getUptimeAlerts(siteId: string, monitorId: string): Promise<UptimeAlerts> {
+  return apiRequest<UptimeAlerts>(`/sites/${siteId}/uptime/monitors/${monitorId}/alerts`)
+}
+
+export async function saveUptimeAlerts(siteId: string, monitorId: string, input: UptimeAlertsInput): Promise<UptimeAlerts> {
+  return apiRequest<UptimeAlerts>(`/sites/${siteId}/uptime/monitors/${monitorId}/alerts`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+/** "Send a test": one message to the typed address, or the stored one when none is given. */
+export async function testUptimeAlert(siteId: string, monitorId: string, kind: UptimeAlertKind, address?: string): Promise<UptimeAlertTestResult> {
+  return apiRequest<UptimeAlertTestResult>(`/sites/${siteId}/uptime/monitors/${monitorId}/alerts/test`, {
+    method: 'POST',
+    body: JSON.stringify(address ? { kind, address } : { kind }),
+  })
+}
+
+/**
+ * Why an address is not one a destination of `kind` takes, in R47's words, or null when it is: the server's own rules
+ * (pulse-backend uptime.ValidateAlertAddress), said before the save so a refusal is rare. The server still decides.
+ */
+export function alertAddressRefusal(kind: UptimeAlertKind, raw: string): string | null {
+  const words: Record<UptimeAlertKind, string> = {
+    slack: 'Use a Slack webhook address. It starts with https://hooks.slack.com/.',
+    discord: 'Use a Discord webhook address. It starts with https://discord.com/api/webhooks/.',
+    webhook: 'Use an https address.',
+  }
+  const value = raw.trim()
+  let u: URL
+  try {
+    u = new URL(value)
+  } catch {
+    return words[kind]
+  }
+  if (value.length > 2048 || /\s/.test(value) || u.protocol !== 'https:' || (u.port !== '' && u.port !== '443') || u.username || u.password || u.hash) {
+    return words[kind]
+  }
+  const host = u.hostname.toLowerCase()
+  if (kind === 'slack' && (host !== 'hooks.slack.com' || u.pathname.replace(/\//g, '') === '')) return words.slack
+  if (kind === 'discord' && (!['discord.com', 'discordapp.com', 'ptb.discord.com', 'canary.discord.com'].includes(host) || !u.pathname.startsWith('/api/') || !u.pathname.includes('/webhooks/'))) return words.discord
+  if (kind === 'webhook' && (host === 'localhost' || host.endsWith('.localhost'))) return words.webhook
+  return null
+}
+
+/** A test's result as the popup's line says it (R47). */
+export function alertTestLine(kind: UptimeAlertKind, r: UptimeAlertTestResult): string {
+  const name = UPTIME_ALERT_NAMES[kind]
+  if (!r.reached || r.status == null) return 'Pulse could not reach this address.'
+  if (r.sent) return `Pulse sent it. ${name} answered ${r.status}.`
+  return `${name} did not take it: it answered ${r.status}.`
+}
+
+/** R47's line on the check's actions line for destinations Pulse switched off: "Slack alerts are off: …". */
+export function alertsOffLine(kinds: UptimeAlertKind[]): string | null {
+  const names = UPTIME_ALERT_KINDS.filter((k) => kinds.includes(k)).map((k) => UPTIME_ALERT_NAMES[k])
+  if (names.length === 0) return null
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return `${who} alerts are off: the last 20 sends failed. Edit the check to turn them on again.`
 }
 
 // ─── Planned work (beta uptime-module, phase 5; pulse-backend internal/api/uptime_maintenance.go, migration 315) ─────

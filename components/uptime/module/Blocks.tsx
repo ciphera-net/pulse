@@ -5,9 +5,8 @@
 // round/v4/Options.tsx), each block its picked option, drawn for the picked check from its real reads.
 //
 // The Maintenance tab (phase 5) joins them when the page gives its planned work (./MaintenanceList.tsx's provider).
-// What waits for a later phase instead of drawing invented numbers (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md):
-// every place but Geneva (phase 4: until then the checker runs in Geneva alone, so the places list holds Geneva with the
-// check's own figures).
+// The places (phase 4, owner ruling R40): a check names one to three of five, and the Places list draws each named place
+// from its own raw checks (the hourly read's summaries); a check from one place shows the check's own figures there.
 import { createContext, useContext, useMemo, useState } from 'react'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { RailDelta } from '@/components/funnels/FunnelRail'
@@ -22,9 +21,13 @@ import { MaintenanceList, useMaintenance } from './MaintenanceList'
 import { episodeSeconds, type CheckModel } from './model'
 import { INK, checkCause, checkInk } from './status'
 
-/** The places the checker runs from today (phase 4 adds Frankfurt and Virginia), with what the page draws for each. */
+/** The five places a check runs from (owner ruling R40; round 6's order and flags), with what the page draws for each. */
 export const PLACES = [
   { id: 'gva', name: 'Geneva', alpha3: 'CHE' },
+  { id: 'fra', name: 'Frankfurt', alpha3: 'DEU' },
+  { id: 'lon', name: 'London', alpha3: 'GBR' },
+  { id: 'iad', name: 'Virginia', alpha3: 'USA' },
+  { id: 'sin', name: 'Singapore', alpha3: 'SGP' },
 ] as const
 export const placeName = (id: string) => PLACES.find((p) => p.id === id)?.name ?? null
 
@@ -144,17 +147,27 @@ function EventsBlock({ model, zone }: { model: CheckModel; zone: string }) {
   return <ListCard key="checks" id="events" name="Checks" head={head} cols={[{ key: 'code', label: 'Code' }, { key: 'response', label: 'Response' }]} rows={rows} own label="checks" state={state} />
 }
 
-/** The places the check runs from: each place's uptime and response time over the range. */
+/**
+ * The places the check runs from: each place's uptime and response time over the range, from its own checks. A check
+ * from one place shows the check's own figures (that place is all it sees, over any range); with more, each place's
+ * row is its own summary, "—" where it has none (no raw checks kept for the range, or the place made no check in it).
+ */
 function PlacesBlock({ model }: { model: CheckModel }) {
   const names = model.monitor.places && model.monitor.places.length > 0 ? model.monitor.places : ['gva']
-  const rows: LRow[] = PLACES.filter((p) => names.includes(p.id)).map((p) => ({
-    key: p.id,
-    name: p.name,
-    icon: <CountryFlag alpha3={p.alpha3} />,
-    bar: model.avgMs ?? 0,
-    values: [model.availability ?? 0, model.avgMs ?? -1],
-    shown: [model.availability != null ? fmtUptimePct(model.availability) : '—', model.avgMs != null ? fmtMs(model.avgMs) : '—'],
-  }))
+  const own = (id: string) => (names.length === 1
+    ? { availability: model.availability, avgMs: model.avgMs }
+    : model.places?.find((f) => f.place === id && f.checks > 0) ?? { availability: null, avgMs: null })
+  const rows: LRow[] = PLACES.filter((p) => names.includes(p.id)).map((p) => {
+    const f = own(p.id)
+    return {
+      key: p.id,
+      name: p.name,
+      icon: <CountryFlag alpha3={p.alpha3} />,
+      bar: f.avgMs ?? 0,
+      values: [f.availability ?? 0, f.avgMs ?? -1],
+      shown: [f.availability != null ? fmtUptimePct(f.availability) : '—', f.avgMs != null ? fmtMs(f.avgMs) : '—'],
+    }
+  })
   return <ListCard key={`places-${model.monitor.id}`} id="places" name="Places" cols={[{ key: 'uptime', label: 'Uptime' }, { key: 'answer', label: 'Response' }]} rows={rows} label="places" state={null} />
 }
 

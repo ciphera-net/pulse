@@ -111,6 +111,14 @@ export interface Before {
   days: CheckDay[]
 }
 
+/** One place's own view of the check over the range: its own results, not the check's agreed status. */
+export interface PlaceFigures {
+  place: string
+  checks: number
+  availability: number | null
+  avgMs: number | null
+}
+
 /** Everything the page's blocks draw for the picked check over the page's range. */
 export interface CheckModel {
   monitor: UptimeMonitor
@@ -130,6 +138,8 @@ export interface CheckModel {
   avgMs: number | null
   /** The range's slowest 5%, exact over the raw checks; null where the server has no raw checks or has not answered. */
   p95Ms: number | null
+  /** Each place's own figures over the range (phase 4); null where the server keeps no raw checks or has not answered. */
+  places: PlaceFigures[] | null
   outages: number
   downtimeSeconds: number
   /** undefined: on its way; null: nothing to compare with. */
@@ -372,6 +382,20 @@ export function checkRows(monitors: readonly MonitorStatus[] | null | undefined,
 export const HOURS_KEPT = 'Pulse keeps hours for 90 days, and this range starts before that.'
 
 /** The range's hours, from the response-times read asked by the hour; null while it loads. */
+/**
+ * Each place's figures from the hourly read's summaries (phase 4: one per place that checked in the range). Null on the
+ * daily path, where the server keeps no raw checks, and while the read is on its way: the Places list then says "—".
+ */
+export function placesOf(times: UptimeResponseTimesResponse | undefined): PlaceFigures[] | null {
+  if (!times || times.granularity !== 'hour' || !Array.isArray(times.places)) return null
+  return times.places.map((p) => ({
+    place: p.place,
+    checks: p.checks,
+    availability: availabilityOf(p.up, p.failed),
+    avgMs: typeof p.avg_response_ms === 'number' ? p.avg_response_ms : null,
+  }))
+}
+
 export function hoursOf(times: UptimeResponseTimesResponse | undefined): { hours: Bucket[] | null; missing: string | null } {
   if (!times) return { hours: null, missing: null }
   if (times.granularity !== 'hour') return { hours: [], missing: HOURS_KEPT }
@@ -423,6 +447,7 @@ export function checkModel(input: ModelInput): CheckModel {
     availability: availabilityOver(stats),
     avgMs: averageOver(stats),
     p95Ms: times?.summary?.p95_response_time_ms ?? null,
+    places: placesOf(times),
     outages: days.reduce((n, d) => n + d.outages, 0),
     downtimeSeconds: downtimeIn(episodes, windowMs, now),
     before: prev,

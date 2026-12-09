@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import type { MonitorStatus, UptimeDomainFacts, UptimeMaintenanceWindow, UptimeMonitor } from '@/lib/api/uptime'
+import type { MonitorStatus, UptimeDomainFacts, UptimeMaintenanceWindow, UptimeMonitor, UptimeResponseTimesResponse } from '@/lib/api/uptime'
 import type { Site } from '@/lib/api/sites'
 import { formatSiteTime } from '@/lib/utils/siteTime'
 
@@ -16,7 +16,9 @@ import { formatSiteTime } from '@/lib/utils/siteTime'
 //     windows are on the Maintenance tab, and a coming one opens its popup for one who may change it;
 //   - a domain's expiry (phase 3): its line says the domain, once a day and when it warns (R38), then ONE card (R32) and
 //     no tiles, blocks or date picker; the top bar says where the domain stands; before the first read the card says
-//     Pulse is reading it (R37).
+//     Pulse is reading it (R37);
+//   - the places (phase 4, R40): the line says how many places, and the Places list draws each named place from its
+//     own checks, a dash where a place made none in the range.
 // The blocks under the tiles are stood in for: their figures are model.test.ts's, their looks the lab's.
 
 const asked = { value: new URLSearchParams() }
@@ -37,12 +39,14 @@ const statusPageAsked = vi.fn()
 // A domain check's registration: undefined while it loads, null before the first read.
 const domainFacts = { value: null as UptimeDomainFacts | null | undefined }
 const domainAsked = vi.fn()
+// The range by the hour, with each place's summary (phase 4); undefined while it loads.
+const hoursRead = { value: undefined as UptimeResponseTimesResponse | undefined }
 vi.mock('@/components/uptime/module/reads', () => ({
   useCheckDomain: (_site: string, id: string | undefined) => {
     domainAsked(id)
     return { data: id ? domainFacts.value : undefined, error: undefined, mutate: vi.fn() }
   },
-  useCheckHours: () => ({ data: undefined }),
+  useCheckHours: () => ({ data: hoursRead.value }),
   useCheckChecks: () => ({ data: [] }),
   useChecksBetween: () => ({ data: undefined }),
   useUptimeMaintenance: () => ({ data: { windows: windows.value, timezone: 'Europe/Brussels' }, error: undefined, mutate: vi.fn() }),
@@ -92,6 +96,7 @@ beforeEach(() => {
   windows.value = []
   domainFacts.value = null
   domainAsked.mockClear()
+  hoursRead.value = undefined
   monitors.value = [
     { monitor: monitor({}), daily_stats: [], overall_uptime: 100 },
     { monitor: monitor({ id: 'm2', name: 'Checkout', url: 'https://example.com/checkout', check_interval_seconds: 60 }), daily_stats: [], overall_uptime: 100 },
@@ -120,6 +125,12 @@ describe('the Uptime module\'s page', () => {
     page(true)
     expect([...document.querySelectorAll('[data-uptime-action]')].map((b) => b.textContent)).toEqual(['Edit check', 'Pause', 'Delete'])
     expect(document.querySelector('[data-uptime-add]')).toBeTruthy()
+  })
+
+  it('says on the actions line which destinations Pulse switched off, to every member (R47)', () => {
+    monitors.value = [{ monitor: monitor({}), daily_stats: [], overall_uptime: 100, alerts_off: ['discord', 'slack'] }]
+    page(false)
+    expect(document.querySelector('[data-uptime-alerts-off]')?.textContent).toBe('Slack and Discord alerts are off: the last 20 sends failed. Edit the check to turn them on again.')
   })
 
   it('says a heartbeat waits for a call, every day, up to its lateness, and is checked from nowhere', () => {
@@ -281,5 +292,30 @@ describe("the Uptime module's status page button", () => {
     fireEvent.click(button)
     expect(statusPageAsked).toHaveBeenCalledWith(true)
     expect(screen.getByText('Status page', { selector: 'h2' })).toBeTruthy()
+  })
+})
+
+describe('the places a check runs from (phase 4, owner ruling R40)', () => {
+  it('says how many places, and draws each from its own checks, a dash for one with none in the range', () => {
+    monitors.value = [{ monitor: monitor({ places: ['gva', 'fra', 'iad'] }), daily_stats: [], overall_uptime: 100 }]
+    hoursRead.value = {
+      granularity: 'hour', buckets: [], summary: null, start_date: '2026-12-01', end_date: '2026-12-07',
+      places: [
+        { place: 'gva', checks: 100, up: 99, failed: 1, avg_response_ms: 210 },
+        { place: 'iad', checks: 100, up: 100, failed: 0, avg_response_ms: 95 },
+      ],
+    }
+    page(false)
+    expect(screen.getAllByText('from 3 places').length).toBeGreaterThan(0)
+    const rows = [...document.querySelectorAll('[data-uptime-block="places"] [data-uptime-row]')].map((r) => r.textContent)
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.stringContaining('Geneva'), expect.stringContaining('Frankfurt'), expect.stringContaining('Virginia'),
+    ]))
+    const of = (name: string) => rows.find((r) => r?.includes(name)) ?? ''
+    expect(of('Geneva')).toContain('99.00%')
+    expect(of('Geneva')).toContain('210 ms')
+    expect(of('Virginia')).toContain('100%')
+    expect(of('Virginia')).toContain('95 ms')
+    expect(of('Frankfurt')).not.toMatch(/%|ms/)
   })
 })

@@ -28,10 +28,11 @@ import { SkeletonCard } from '@/components/skeletons'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
 import { FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { useSubscription, useUptimeIncidents, useUptimeStatus } from '@/lib/swr/dashboard'
-import { uptimeMinIntervalSeconds } from '@/lib/plans'
+import { uptimeMaxPlaces, uptimeMinIntervalSeconds, uptimePlacesFor } from '@/lib/plans'
 import { previousDateRange } from '@/lib/hooks/periodUrl'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
-import { checkInputOf, deleteUptimeCheck, heartbeatAddress, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
+import { alertsOffLine, checkInputOf, deleteUptimeCheck, heartbeatAddress, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
+import { UPTIME_NEG } from '@/lib/ui/state-colors'
 import type { UptimeStatusPageView } from '@/lib/api/statusPage'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { usePendingKeys } from '@/lib/hold/pending'
@@ -88,6 +89,9 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   // The team's shortest interval (owner ruling R33), said in the popup before the server has to; null while it loads.
   const { data: subscription } = useSubscription()
   const planMinInterval = subscription ? uptimeMinIntervalSeconds(subscription.plan_id) : null
+  // Its places (R40): which of the five a check may name and how many at once; null while it loads.
+  const planPlaces = subscription ? uptimePlacesFor(subscription.plan_id) : null
+  const planMaxPlaces = subscription ? uptimeMaxPlaces(subscription.plan_id) : null
   const asked = useSearchParams()
   const { mutate } = useSWRConfig()
   const [now] = useState(() => Date.now())
@@ -126,6 +130,13 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     return status.data?.monitors?.find((m) => m.monitor.id === picked.check.id)?.monitor
       ?? tileStatus.data?.monitors?.find((m) => m.monitor.id === picked.check.id)?.monitor
       ?? null
+  }, [picked, status.data, tileStatus.data])
+  // R47: the picked check's destinations Pulse switched off after 20 failed sends, said on its actions line.
+  const alertsOff = useMemo(() => {
+    if (!picked) return null
+    const entry = status.data?.monitors?.find((m) => m.monitor.id === picked.check.id)
+      ?? tileStatus.data?.monitors?.find((m) => m.monitor.id === picked.check.id)
+    return alertsOffLine(entry?.alerts_off ?? [])
   }, [picked, status.data, tileStatus.data])
   // A domain expiry check runs no checks (phase 3): its page reads the registry's facts instead of hours and checks.
   const expiry = picked?.check.kind === 'expiry'
@@ -302,6 +313,13 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           <button type="button" className={cn(GHOST, 'text-red-400 hover:text-red-300 [&_svg]:text-red-400')} onClick={() => setDeleting(m)} data-uptime-action="delete"><Trash aria-hidden="true" />Delete</button>
         </span>
       )}
+      {alertsOff && (
+        // R47: the line's own device, no new card: a coral dot and the sentence, on a row of its own.
+        <span className="flex basis-full items-center gap-1.5 text-[13px] text-neutral-400" data-uptime-alerts-off="">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: UPTIME_NEG }} aria-hidden="true" />
+          {alertsOff}
+        </span>
+      )}
     </div>
   )
 
@@ -425,6 +443,8 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           siteId={siteId}
           domain={site.domain}
           planMinInterval={planMinInterval}
+          planPlaces={planPlaces}
+          planMaxPlaces={planMaxPlaces}
           onSaved={saved}
           editing={editing}
         />

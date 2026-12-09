@@ -16,6 +16,10 @@ import type { UptimeMonitor } from '@/lib/api/uptime'
 //     token is taken, says "Copied" only once the clipboard took it, and an edit holds and sends back its own address;
 //   - a domain's expiry (phase 3, round 6) asks a domain and "Warn me", sends its warning and a day's interval whatever
 //     the plan, says it is read once a day instead of how often and from where, and an edit holds its warning.
+//   - from where (phase 4, R40): round 6's five places as toggles; a new check starts from Geneva, Frankfurt and
+//     Virginia on Business; a press past the plan's places or its three says the server's own words at once (the plan's
+//     with the way to the plans, the three's without: no plan has more); the last place never goes off; the places go
+//     out in round 6's order, and an edit keeps the check's own.
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
@@ -32,11 +36,19 @@ const updated = vi.fn()
 // Each new heartbeat token in turn: 000…001, 000…002 (the real one is lib/api/__tests__/uptime-heartbeat.test.ts's).
 let made = 0
 const token = (n: number) => n.toString(16).padStart(32, '0')
-vi.mock('@/lib/api/uptime', () => ({
+// The check's alerts (phase 7): its read, its save and a test, over the real module (its address rules and lines).
+const alertsRead = vi.fn()
+const alertsSaved = vi.fn()
+const alertTested = vi.fn()
+vi.mock('@/lib/api/uptime', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/uptime')>()),
   createUptimeCheck: (...args: unknown[]) => created(...args),
   updateUptimeCheck: (...args: unknown[]) => updated(...args),
   newHeartbeatToken: () => token(++made),
   heartbeatAddress: (t: string) => `https://pulse-api.test/heartbeat/${t}`,
+  getUptimeAlerts: (...args: unknown[]) => alertsRead(...args),
+  saveUptimeAlerts: (...args: unknown[]) => alertsSaved(...args),
+  testUptimeAlert: (...args: unknown[]) => alertTested(...args),
 }))
 
 import { ApiError } from '@/lib/api/client'
@@ -60,9 +72,16 @@ const fill = (name: string, url: string) => {
 }
 const submit = () => screen.getByRole('button', { name: /Add check|Save/ })
 
+const NO_ALERTS = { email: 'team', slack: null, discord: null, webhook: null }
+
 beforeEach(() => {
   created.mockReset()
   updated.mockReset()
+  alertsRead.mockReset()
+  alertsRead.mockResolvedValue(NO_ALERTS)
+  alertsSaved.mockReset()
+  alertsSaved.mockResolvedValue(NO_ALERTS)
+  alertTested.mockReset()
   made = 0
 })
 
@@ -77,6 +96,8 @@ describe('the add check popup', () => {
     fireEvent.click(submit())
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(created).toHaveBeenCalledWith('site-1', { name: 'Checkout', kind: 'page', url: 'https://example.com/checkout', places: ['gva'], check_interval_seconds: 60 })
+    // Its alerts as round 6 opens them (the team's emails, no destination): nothing to save.
+    expect(alertsSaved).not.toHaveBeenCalled()
   })
 
   it('says a free plan checks at most every 5 minutes, before the server has to, and opens on 5 minutes', () => {
@@ -335,5 +356,165 @@ describe("a domain's expiry", () => {
     await waitFor(() => expect(screen.getByText('Enter a registered domain, such as example.com.')).toBeTruthy())
     expect(updated).toHaveBeenCalledWith('site-1', 'm1', expect.objectContaining({ kind: 'expiry', url: 'co.uk', config: { warn: 7 }, check_interval_seconds: 86400 }))
     expect(document.getElementById('check-address-error')).toBeTruthy()
+  })
+})
+
+// The Alerts part (phase 7; round 6's card, R47's lines, R48). What this pins:
+//   - it opens as round 6 drew it (email to the team, no destination) and saves nothing when nothing changed;
+//   - a destination switched on needs an address it takes, said in R47's words under its field before anything is
+//     saved; a good one is saved after the check, with the email choice;
+//   - an edit reads the check's alerts, holds them, keeps another member's "Only me" as "Another member" (R48), shows a
+//     saved webhook's secret, and tests a saved destination with R47's answer lines;
+//   - alerts refused after a new check was added keep the popup open on that check, so a second Save changes it;
+//   - a domain's expiry has no Alerts part, and alerts that could not be read are said and left alone.
+const toggle = (name: string) => fireEvent.click(screen.getByRole('switch', { name }))
+const alertsLine = () => document.querySelector('[data-form-card="alerts"] > p:last-child')?.textContent
+
+describe('the alerts part', () => {
+  it('opens with the team emailed and no destination, then saves a Slack destination after the check', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new' })
+    const onSaved = open()
+    expect(screen.getByRole('switch', { name: 'Email' }).getAttribute('aria-checked')).toBe('true')
+    expect(document.getElementById('alert-email-who')?.textContent).toContain('Everyone on the team')
+    for (const n of ['Slack', 'Discord', 'Webhook']) expect(screen.getByRole('switch', { name: n }).getAttribute('aria-checked')).toBe('false')
+    expect(alertsLine()).toBe('Pulse alerts once when a check goes down and once when it comes back up.')
+    fill('Checkout', 'https://example.com/checkout')
+    toggle('Slack')
+    fireEvent.change(screen.getByLabelText('Slack webhook address'), { target: { value: 'https://evil.example/hook' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(screen.getByText('Use a Slack webhook address. It starts with https://hooks.slack.com/.')).toBeTruthy())
+    expect(created).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Slack webhook address'), { target: { value: ' https://hooks.slack.com/services/T/B/x ' } })
+    toggle('Email')
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(alertsSaved).toHaveBeenCalledWith('site-1', 'new', { email: 'off', slack: { on: true, address: 'https://hooks.slack.com/services/T/B/x' } })
+    // A new check has nothing saved to test.
+    expect(screen.queryByRole('button', { name: 'Send a test' })).toBeNull()
+  })
+
+  it("holds an edited check's alerts, keeps another member's Only me, shows the webhook's secret and tests a destination", async () => {
+    alertsRead.mockResolvedValue({
+      email: 'member',
+      slack: { on: true, address: 'https://hooks.slack.com/services/T/B/x', off_reason: null, last_status: 200, last_sent_at: null },
+      discord: null,
+      webhook: { on: true, address: 'https://hooks.example.com/pulse', secret: 'pulse_whsec_abc', off_reason: null, last_status: null, last_sent_at: null },
+    })
+    updated.mockResolvedValue(MONITOR)
+    const onSaved = open({ editing: MONITOR })
+    await waitFor(() => expect((screen.getByLabelText('Slack webhook address') as HTMLInputElement).value).toBe('https://hooks.slack.com/services/T/B/x'))
+    expect(alertsRead).toHaveBeenCalledWith('site-1', 'm1')
+    expect(document.getElementById('alert-email-who')?.textContent).toContain('Another member')
+    expect(screen.getByText('Pulse signs every call with this secret.')).toBeTruthy()
+    expect(screen.getByText('pulse_whsec_abc')).toBeTruthy()
+
+    alertTested.mockResolvedValueOnce({ reached: true, sent: true, status: 200 })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Send a test' })[0])
+    await waitFor(() => expect(screen.getByText('Pulse sent it. Slack answered 200.')).toBeTruthy())
+    expect(alertTested).toHaveBeenCalledWith('site-1', 'm1', 'slack', undefined)
+    alertTested.mockResolvedValueOnce({ reached: true, sent: false, status: 404 })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Send a test' })[1])
+    await waitFor(() => expect(screen.getByText('Webhook did not take it: it answered 404.')).toBeTruthy())
+
+    // Nothing changed: the check is saved, its alerts are not sent again.
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(alertsSaved).not.toHaveBeenCalled()
+  })
+
+  it('says an address Pulse could not reach', async () => {
+    alertsRead.mockResolvedValue({ ...NO_ALERTS, discord: { on: true, address: 'https://discord.com/api/webhooks/1/a', off_reason: null, last_status: null, last_sent_at: null } })
+    alertTested.mockResolvedValue({ reached: false, sent: false, status: null })
+    open({ editing: MONITOR })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send a test' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test' }))
+    await waitFor(() => expect(screen.getByText('Pulse could not reach this address.')).toBeTruthy())
+  })
+
+  it('keeps the popup open on the added check when its alerts are refused, and a second Save changes that check', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new' })
+    updated.mockResolvedValue({ ...MONITOR, id: 'new' })
+    alertsSaved.mockRejectedValueOnce(new ApiError('refused', 400, { field: 'webhook', error: 'Use an https address.' }))
+    const onSaved = open()
+    fill('Checkout', 'https://example.com/checkout')
+    toggle('Webhook')
+    fireEvent.change(screen.getByLabelText('Webhook address'), { target: { value: 'https://hooks.example.com/pulse' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(screen.getByText('Use an https address.')).toBeTruthy())
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(submit().textContent).toBe('Save')
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenCalledTimes(1)
+    expect(updated).toHaveBeenCalledWith('site-1', 'new', expect.objectContaining({ name: 'Checkout' }))
+    expect(alertsSaved).toHaveBeenCalledTimes(2)
+  })
+
+  it("has no alerts part for a domain's expiry", () => {
+    open()
+    fireEvent.click(screen.getByRole('radio', { name: /^Domain expiry/ }))
+    expect(document.querySelector('[data-form-part="alerts"]')).toBeNull()
+  })
+
+  it('says when the alerts could not be read, and saves the check without them', async () => {
+    alertsRead.mockRejectedValue(new Error('down'))
+    updated.mockResolvedValue(MONITOR)
+    const onSaved = open({ editing: MONITOR })
+    await waitFor(() => expect(alertsLine()).toBe("Couldn't load the alerts. Try again in a moment."))
+    expect(screen.getByRole('switch', { name: 'Slack' })).toHaveProperty('disabled', true)
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(alertsSaved).not.toHaveBeenCalled()
+  })
+})
+
+describe('from where (phase 4, owner ruling R40)', () => {
+  const BUSINESS = { planPlaces: ['gva', 'fra', 'lon', 'iad', 'sin'], planMaxPlaces: 3 }
+  const ALL = ['gva', 'fra', 'lon', 'iad', 'sin']
+  const place = (id: string) => document.querySelector(`[data-form-place="${id}"]`) as HTMLElement
+  const pressed = () => ALL.map((id) => place(id).getAttribute('aria-pressed'))
+
+  it('starts a new check from Geneva, Frankfurt and Virginia on Business, and sends the places in round 6\'s order', async () => {
+    created.mockResolvedValue({ ...MONITOR, id: 'new' })
+    const onSaved = open(BUSINESS)
+    expect(pressed()).toEqual(['true', 'true', 'false', 'true', 'false'])
+    expect(screen.getByText('An outage counts when at least two of the three places see it.')).toBeTruthy()
+    fireEvent.click(place('fra'))
+    fireEvent.click(place('lon'))
+    expect(pressed()).toEqual(['true', 'false', 'true', 'true', 'false'])
+    fill('Checkout', 'https://example.com/checkout')
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(created).toHaveBeenCalledWith('site-1', expect.objectContaining({ places: ['gva', 'lon', 'iad'] }))
+  })
+
+  it('says a fourth place is past the limit, pointing at no plan, and never turns the last place off', () => {
+    open(BUSINESS)
+    fireEvent.click(place('sin'))
+    expect(screen.getByText('A check runs from three places at most.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'See plans' })).toBeNull()
+    expect(place('sin').getAttribute('aria-pressed')).toBe('false')
+    for (const id of ['fra', 'iad', 'gva']) fireEvent.click(place(id))
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false', 'false'])
+    expect(screen.queryByText('A check runs from three places at most.')).toBeNull()
+    expect(screen.getByText('With one place, an outage counts when that place sees it.')).toBeTruthy()
+  })
+
+  it('says a free plan checks from Geneva when another place is pressed, with the way to the plans', () => {
+    open({ planMinInterval: 300, planPlaces: ['gva'], planMaxPlaces: 1 })
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false', 'false'])
+    fireEvent.click(place('fra'))
+    expect(screen.getByText('Your plan checks from Geneva. Upgrade to check from up to three of five places.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe('/switch')
+    expect(place('fra').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('keeps an edited check\'s own places and sends them back', async () => {
+    updated.mockResolvedValue({ ...MONITOR, places: ['gva', 'sin'] })
+    const onSaved = open({ ...BUSINESS, editing: { ...MONITOR, places: ['gva', 'sin'] } })
+    expect(pressed()).toEqual(['true', 'false', 'false', 'false', 'true'])
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(updated).toHaveBeenCalledWith('site-1', 'm1', expect.objectContaining({ places: ['gva', 'sin'] }))
   })
 })
