@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { UptimeMonitor } from '@/lib/api/uptime'
 
 // The Uptime module's add check popup and its edit (beta uptime-module; R15, round 14). What this pins:
@@ -366,6 +366,8 @@ describe("a domain's expiry", () => {
 //   - an edit reads the check's alerts, holds them, keeps another member's "Only me" as "Another member" (R48), shows a
 //     saved webhook's secret, and tests a saved destination with R47's answer lines;
 //   - alerts refused after a new check was added keep the popup open on that check, so a second Save changes it;
+//   - a save that made a new webhook (a secret the popup has not shown) asks the page to keep the popup open on the
+//     check (R52), on an add and on an edit; any other save closes it, a webhook whose secret stayed the same included;
 //   - a domain's expiry has no Alerts part, and alerts that could not be read are said and left alone.
 const toggle = (name: string) => fireEvent.click(screen.getByRole('switch', { name }))
 const alertsLine = () => document.querySelector('[data-form-card="alerts"] > p:last-child')?.textContent
@@ -389,6 +391,8 @@ describe('the alerts part', () => {
     fireEvent.click(submit())
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(alertsSaved).toHaveBeenCalledWith('site-1', 'new', { email: 'off', slack: { on: true, address: 'https://hooks.slack.com/services/T/B/x' } })
+    // No new webhook: the popup closes as before.
+    expect(onSaved.mock.calls[0]).toHaveLength(1)
     // A new check has nothing saved to test.
     expect(screen.queryByRole('button', { name: 'Send a test' })).toBeNull()
   })
@@ -416,10 +420,50 @@ describe('the alerts part', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Send a test' })[1])
     await waitFor(() => expect(screen.getByText('Webhook did not take it: it answered 404.')).toBeTruthy())
 
-    // Nothing changed: the check is saved, its alerts are not sent again.
+    // Nothing changed: the check is saved, its alerts are not sent again, and the popup closes.
     fireEvent.click(submit())
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(alertsSaved).not.toHaveBeenCalled()
+    expect(onSaved.mock.calls[0]).toHaveLength(1)
+  })
+
+  it('asks the page to keep the popup open after a save that made a new webhook, so its secret shows (R52)', async () => {
+    const hook = { on: true, address: 'https://hooks.example.com/pulse', secret: 'pulse_whsec_new', off_reason: null, last_status: null, last_sent_at: null }
+    created.mockResolvedValue({ ...MONITOR, id: 'new' })
+    alertsSaved.mockResolvedValue({ ...NO_ALERTS, webhook: hook })
+    const onSaved = open()
+    fill('Checkout', 'https://example.com/checkout')
+    toggle('Webhook')
+    fireEvent.change(screen.getByLabelText('Webhook address'), { target: { value: 'https://hooks.example.com/pulse' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'new' }), { keepOpen: true })
+  })
+
+  it('keeps the popup open when an edit adds a webhook, and closes it when a webhook keeps its secret (R52)', async () => {
+    const hook = { on: true, address: 'https://hooks.example.com/pulse', secret: 'pulse_whsec_new', off_reason: null, last_status: null, last_sent_at: null }
+    updated.mockResolvedValue(MONITOR)
+    alertsSaved.mockResolvedValue({ ...NO_ALERTS, webhook: hook })
+    const added = open({ editing: MONITOR })
+    await waitFor(() => expect(alertsRead).toHaveBeenCalledWith('site-1', 'm1'))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Webhook' })).toHaveProperty('disabled', false))
+    toggle('Webhook')
+    fireEvent.change(screen.getByLabelText('Webhook address'), { target: { value: 'https://hooks.example.com/pulse' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(added).toHaveBeenCalled())
+    expect(added).toHaveBeenCalledWith(MONITOR, { keepOpen: true })
+    cleanup()
+
+    // A new address for a webhook that keeps its secret: nothing new to show, so the popup closes.
+    alertsRead.mockResolvedValue({ ...NO_ALERTS, webhook: hook })
+    alertsSaved.mockResolvedValue({ ...NO_ALERTS, webhook: { ...hook, address: 'https://hooks.example.com/pulse-2' } })
+    const moved = open({ editing: MONITOR })
+    await waitFor(() => expect((screen.getByLabelText('Webhook address') as HTMLInputElement).value).toBe('https://hooks.example.com/pulse'))
+    fireEvent.change(screen.getByLabelText('Webhook address'), { target: { value: 'https://hooks.example.com/pulse-2' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(moved).toHaveBeenCalled())
+    expect(alertsSaved).toHaveBeenLastCalledWith('site-1', 'm1', { webhook: { on: true, address: 'https://hooks.example.com/pulse-2' } })
+    expect(moved.mock.calls[0]).toHaveLength(1)
   })
 
   it('says an address Pulse could not reach', async () => {
