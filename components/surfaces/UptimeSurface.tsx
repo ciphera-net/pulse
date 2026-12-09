@@ -481,6 +481,7 @@ function UptimePage({ scope }: { scope: SiteScope }) {
               period={period}
               apiPeriod={allPeriod}
               incidents={incidentsError ? undefined : incidentsData?.incidents}
+              incidentsLoading={!incidentsData && !incidentsError}
               timezone={site?.timezone ?? null}
               utcDaysBefore={uptimeData?.utc_days_before}
               publicView={publicView}
