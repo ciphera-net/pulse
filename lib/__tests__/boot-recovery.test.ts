@@ -13,7 +13,9 @@ import {
   BOOT_RELOAD_KEY,
   BOOT_RELOAD_LIMIT,
   BOOT_RELOAD_WINDOW_MS,
+  bootMessageHtml,
   bootMessageLight,
+  bootMessagePalette,
   bootMessageWords,
   bootRecoveryScript,
   drawBootMessage,
@@ -370,7 +372,7 @@ describe('the message (option A, 01-12-2026)', () => {
   })
 
   it('offers Reload alone where the edition has no status page (the Community Edition)', () => {
-    const el = drawBootMessage('trying', bootMessageWords('trying', 'example.org'), false, false, '/f.woff2', '/l.png', '', () => {})
+    const el = drawBootMessage('trying', bootMessageWords('trying', 'example.org'), false, false, '/f.woff2', '/l.png', '', () => {}, bootMessageHtml, bootMessagePalette)
     const plate = el.querySelector('[role="alert"]')!
     expect(plate.querySelector('a')).toBeNull()
     expect(plate.querySelector('button')!.textContent).toBe('Reload')

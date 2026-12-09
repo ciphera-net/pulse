@@ -26,7 +26,7 @@ import { ErrorCard } from '@/components/ui/ErrorCard'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { NotShared } from '@/components/public/states'
 import { UpdatingChip } from '@/components/ui/UpdatingChip'
-import { FunnelDetailSkeleton } from '@/components/skeletons'
+import { FunnelDetailSkeleton, SkeletonLine } from '@/components/skeletons'
 import FunnelModal from '@/components/funnels/FunnelModal'
 import { FunnelColumns, formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { FunnelStatusLine } from '@/components/funnels/FunnelStatusLine'
@@ -385,7 +385,7 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
               <div className="flex min-w-0 items-baseline gap-2">
                 <span className="shrink-0 text-sm font-medium text-white">Conversion</span>
                 <span className="text-xl font-semibold tabular-nums text-white">
-                  {conversion != null ? formatFunnelPct(conversion) : <span className="text-neutral-600">—</span>}
+                  {conversion != null ? formatFunnelPct(conversion) : stats ? <span className="text-neutral-600">—</span> : <SkeletonLine className="inline-block h-6 w-14 align-middle" />}
                 </span>
                 {stats && entered != null && (
                   <span className="truncate text-xs tabular-nums text-neutral-500">

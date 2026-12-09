@@ -14,6 +14,7 @@ import { isPageShortcut, somethingIsOpen } from '@/lib/keyboard/shortcuts'
 import { formatLastSeen } from '@/lib/visitors/format'
 import { formatNumber } from '@/lib/utils/format'
 import { cn } from '@/lib/utils'
+import { GhostBar, NAME_SHARES } from '@/components/ui/ghost'
 import type { DimensionFilter } from '@/lib/filters'
 import type { VisitorRange, VisitorRow } from '@/lib/api/visitors'
 import { DayMarks } from './DayMarks'
@@ -179,9 +180,14 @@ export interface VisitorsListProps {
   siteTimezone: string
   links: VisitorLinks
   onFilter: (filters: DimensionFilter[]) => void
+  /**
+   * The list as a skeleton (look E1, VisitorsEmpty): its heads as the list draws them at this width, seven rows of bars
+   * under them, and no pager or panel. Given no rows.
+   */
+  ghost?: boolean
 }
 
-export default function VisitorsList({ siteId, rows, total, page, arrival, onPage, sort, onSort, phone, range, siteTimezone, links, onFilter }: VisitorsListProps) {
+export default function VisitorsList({ siteId, rows, total, page, arrival, onPage, sort, onSort, phone, range, siteTimezone, links, onFilter, ghost = false }: VisitorsListProps) {
   const zone = useDisplayZone(siteTimezone).zone
   const pageCount = Math.max(1, Math.ceil(total / PER_PAGE))
   // Whether the block has room for the visitor beside the list (R120), measured before the first paint: null until it
@@ -246,7 +252,7 @@ export default function VisitorsList({ siteId, rows, total, page, arrival, onPag
   return (
     <div
       ref={root}
-      className={cn(split && 'grid', split && (shut ? 'grid-cols-[minmax(0,1fr)_44px] gap-4' : 'grid-cols-[minmax(0,1fr)_380px] gap-6'))}
+      className={cn(split && !ghost && 'grid', split && !ghost && (shut ? 'grid-cols-[minmax(0,1fr)_44px] gap-4' : 'grid-cols-[minmax(0,1fr)_380px] gap-6'))}
       data-visitors-list=""
       data-visitors-split={split ? '' : undefined}
       data-split-fold={split ? (shut ? 'shut' : 'open') : undefined}
@@ -325,12 +331,37 @@ export default function VisitorsList({ siteId, rows, total, page, arrival, onPag
             )
           })}
         </CascadeGroup>
-        <div data-visitors-pager="cards">
-          <CardFooter>
-            <CardPager page={page} pageCount={pageCount} onPageChange={onPage} label="visitors" />
-            <GeoCredit />
-          </CardFooter>
-        </div>
+        {ghost ? (
+          // The skeleton's rows: a bar in each column, where the column's head stands.
+          <div className="space-y-2" data-ghost-rows="">
+            {NAME_SHARES.map((share, i) => (
+              <div key={i} className={ROW} data-ghost-row="">
+                <span className={cn('flex min-w-0 items-center gap-2', L.name)}>
+                  <GhostBar className="h-4 w-4" />
+                  <GhostBar className="h-2.5" style={{ width: `${share}%` }} />
+                </span>
+                <span className={L.place}><GhostBar className="h-2.5 w-20" /></span>
+                <span className={L.device}><GhostBar className="h-2.5 w-8" /></span>
+                <span className={L.source}><GhostBar className="h-2.5 w-16" /></span>
+                <span className={L.way}><GhostBar className="h-2.5 w-full" /></span>
+                <span className="ml-4 flex shrink-0 items-center gap-3">
+                  {columns.map((c) => (
+                    <span key={c.key} className={cn(c.className, 'justify-end')} data-ghost-cell="">
+                      <GhostBar className="h-2.5 w-[70%]" />
+                    </span>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div data-visitors-pager="cards">
+            <CardFooter>
+              <CardPager page={page} pageCount={pageCount} onPageChange={onPage} label="visitors" />
+              <GeoCredit />
+            </CardFooter>
+          </div>
+        )}
       </div>
       {shown && (
         <div ref={panel} className={PANEL} data-split-panel={shown.visitor_key}>

@@ -1,6 +1,5 @@
 import { AppLink } from '@/components/AppLink'
 import { Button } from '@ciphera-net/facet'
-import { cdnUrl } from '@/lib/cdn'
 
 export default function NotFound() {
   return (
@@ -15,13 +14,6 @@ export default function NotFound() {
       </div>
 
       <div className="text-center px-4 z-10">
-        <img
-          src={cdnUrl('/illustrations/page-not-found.png')}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="w-full max-w-xs md:w-96 md:max-w-none h-auto mx-auto mb-8"
-        />
         <h2 className="text-2xl font-bold text-white mb-6">
           Page not found
         </h2>

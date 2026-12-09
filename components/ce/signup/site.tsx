@@ -7,6 +7,7 @@ import { ArrowRight, Check, CircleNotch, Globe } from '@phosphor-icons/react'
 import { Button } from '@ciphera-net/facet'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ce/ui/input-group'
 import { SkeletonCard } from '@/components/skeleton/primitives'
+import { WORDS } from '@/lib/ce/signup/words'
 import type { FirstRunFlow } from './flow'
 import { rise } from './motion'
 
@@ -84,9 +85,20 @@ export function SiteField({
   )
 }
 
-/** What the look-up says while the person is still on the site step: a hint, the wait, or a site that did not open. */
+/**
+ * What the look-up says while the person is still on the site step: a hint, the wait, or a site that did not open.
+ * Before all of them, a page opened without the right setup code says that the first account is made from the address
+ * setup.sh printed (the ruled sentence, in the line the field's own refusal uses).
+ */
 export function LookupNote({ flow, surface = 'border border-border bg-card' }: { flow: FirstRunFlow; surface?: string }) {
   const { lookup } = flow
+  if (flow.codeRefused) {
+    return (
+      <p role="alert" className="text-sm text-red-400" style={rise(200)}>
+        {WORDS.setupCode}
+      </p>
+    )
+  }
   if (lookup.state === 'idle') return null
   if (lookup.state === 'invalid') {
     return (

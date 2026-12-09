@@ -157,6 +157,10 @@ const MEMBER_ONLY_READS: Array<{ name: string; call: (id: string) => Promise<unk
   { name: 'visitors.getVisitEvents', call: (id) => visitors.getVisitEvents(id, 'v1', 'k1', { startDate: D1, endDate: D2 }), rest: `/visitors/v1/visits/k1/events?${RANGE}` },
   // The new Visitors page's strip (beta, 20-11-2026): a member read like the roster's.
   { name: 'visitors.getVisitorsSummary', call: (id) => visitors.getVisitorsSummary(id, { startDate: D1, endDate: D2 }), rest: `/visitors/summary?${RANGE}` },
+  // The new Uptime page's incident popup (beta, phase 2): what the checker saw, a member read behind the beta.
+  { name: 'uptime.getUptimeCheckSeen', call: (id) => uptime.getUptimeCheckSeen(id, 'm1', 'c1'), rest: '/uptime/monitors/m1/checks/c1/seen' },
+  // The new Uptime page's planned work (beta, phase 5): a member read behind the beta.
+  { name: 'uptime.getUptimeMaintenance', call: (id) => uptime.getUptimeMaintenance(id), rest: '/uptime/maintenance' },
 ]
 
 let fetchSpy: ReturnType<typeof vi.fn>
@@ -243,6 +247,8 @@ describe('a read with no public route refuses a public ref at compile time', () 
     void goals.createGoal(ref, { name: 'n', event_name: 'e' })
     // @ts-expect-error a write: a funnel is created by a member only
     void funnels.createFunnel(ref, { name: 'n', description: '', steps: [] })
+    // @ts-expect-error member-only: what the checker saw is not public
+    void uptime.getUptimeCheckSeen(ref, 'm1', 'c1')
     // @ts-expect-error a write: a check is added by a member only
     void uptime.createUptimeCheck(ref, { name: 'n', kind: 'page', url: 'https://x.test/', check_interval_seconds: 300 })
     // @ts-expect-error a write: a check is triggered by a member only
@@ -277,6 +283,10 @@ describe('every function of the site API modules is classified', () => {
     'goals.createGoal', 'goals.updateGoal', 'goals.deleteGoal',
     // The new Uptime page's writes (beta uptime-module), and the helper that turns a check into what an edit sends.
     'uptime.createUptimeCheck', 'uptime.updateUptimeCheck', 'uptime.deleteUptimeCheck', 'uptime.checkInputOf',
+    // A heartbeat's token and the address its job calls: made in the browser, no request.
+    'uptime.newHeartbeatToken', 'uptime.heartbeatAddress',
+    // Planned work's writes (beta uptime-module, phase 5), behind canManage like the checks'.
+    'uptime.createUptimeMaintenance', 'uptime.updateUptimeMaintenance', 'uptime.deleteUptimeMaintenance', 'uptime.endUptimeMaintenance',
   ])
   const classified = new Set([
     ...READS.map((r) => r.name.split('#')[0]),

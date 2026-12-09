@@ -8,7 +8,7 @@
 // answer would draw one check's hours and checks under another's name until the new read lands.
 import { dashboardSWRConfig } from '@/lib/swr/dashboard'
 import { useSiteSWR } from '@/lib/swr/site-read'
-import { getMonitorChecks, getMonitorChecksBetween, getUptimeResponseTimes, type UptimeCheck, type UptimePeriodToken, type UptimeResponseTimesResponse } from '@/lib/api/uptime'
+import { getMonitorChecks, getMonitorChecksBetween, getUptimeCheckSeen, getUptimeMaintenance, getUptimeResponseTimes, type UptimeCheck, type UptimeCheckSeen, type UptimeMaintenanceList, type UptimePeriodToken, type UptimeResponseTimesResponse } from '@/lib/api/uptime'
 
 /** The range by the hour (where the server keeps raw checks), with its exact summary: the heat map and Slowest 5%. */
 export function useCheckHours(siteId: string, monitorId: string | undefined, start: string, end: string, period?: UptimePeriodToken) {
@@ -37,5 +37,32 @@ export function useChecksBetween(siteId: string, monitorId: string | undefined, 
     (siteKey) => (siteId && monitorId && from && to ? ['uptimeChecksBetween', siteKey, monitorId, from, to] : null),
     (ref) => getMonitorChecksBetween(ref, monitorId as string, from as string, to as string),
     { ...dashboardSWRConfig, dedupingInterval: 30_000, keepPreviousData: false },
+  )
+}
+
+/**
+ * What the checker saw on the check that opened an incident (phase 2), null when nothing was kept for it. A member read
+ * ('member': never made under a public scope, where it has no route); what was kept never changes, so it is read once.
+ */
+export function useCheckSeen(siteId: string, monitorId: string | undefined, checkId: string | null) {
+  return useSiteSWR<UptimeCheckSeen | null>(
+    siteId, 'member',
+    (siteKey) => (siteId && monitorId && checkId ? ['uptimeCheckSeen', siteKey, monitorId, checkId] : null),
+    () => getUptimeCheckSeen(siteId, monitorId as string, checkId as string),
+    { ...dashboardSWRConfig, refreshInterval: 0, revalidateOnFocus: false, dedupingInterval: 300_000, keepPreviousData: false },
+  )
+}
+
+/**
+ * The site's planned work (phase 5): every window with its occurrences, worked out by the server in the site's time
+ * zone. A member read ('member': never made under a public scope, where it has no route), read again each minute so a
+ * window that starts or ends shows without a reload.
+ */
+export function useUptimeMaintenance(siteId: string, enabled = true) {
+  return useSiteSWR<UptimeMaintenanceList>(
+    siteId, 'member',
+    (siteKey) => (siteId && enabled ? ['uptimeMaintenance', siteKey] : null),
+    () => getUptimeMaintenance(siteId),
+    { ...dashboardSWRConfig, refreshInterval: 60_000, dedupingInterval: 10_000, keepPreviousData: false },
   )
 }

@@ -109,7 +109,8 @@ function GoogleBlocks() {
   const daily = useSearchDailyV2(s.siteId, s.query)
   return (
     <div className="mt-6 space-y-6" data-search-type={s.type}>
-      <SearchDeck overview={overview.data} daily={daily.data} />
+      {/* On its way, never failed: the deck draws its loading marks instead of dashes and an empty chart. */}
+      <SearchDeck overview={overview.data} daily={daily.data} figuresLoading={!overview.data && !overview.error} chartLoading={!daily.data && !daily.error} />
       <KeywordsByPage />
       <SearchLists />
       <IndexBlock />

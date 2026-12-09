@@ -31,12 +31,31 @@ const DIRECT_READS: Record<string, string> = {
   getMonitorChecksBetween: 'GET /public/sites/:id/uptime/monitors/:monitorId/checks (with from and to)',
 }
 
+/**
+ * Member reads, each asked through useSiteSWR's 'member' class, which is never available under a public scope: the page
+ * never asks them on /demo, where they have no route.
+ */
+const MEMBER_READS: Record<string, string> = {
+  getUptimeMaintenance: 'GET /sites/:id/uptime/maintenance, the Maintenance tab and the status line (phase 5)',
+  getUptimeCheckSeen: 'GET /sites/:id/uptime/monitors/:monitorId/checks/:checkId/seen, what the checker saw (behind the beta)',
+}
+
 /** Writes, each only behind `canManage`, which a public scope never has. */
 const WRITES: Record<string, string> = {
   createUptimeCheck: 'POST /sites/:id/uptime/monitors, from the add check popup',
   updateUptimeCheck: 'PATCH /sites/:id/uptime/monitors/:monitorId, from the edit and Pause',
   deleteUptimeCheck: 'DELETE /sites/:id/uptime/monitors/:monitorId, from the hold to delete',
   checkInputOf: 'a pure helper building a PATCH body',
+  createUptimeMaintenance: 'POST /sites/:id/uptime/maintenance, from the maintenance popup',
+  updateUptimeMaintenance: 'PATCH /sites/:id/uptime/maintenance/:windowId, from the maintenance popup',
+  deleteUptimeMaintenance: 'DELETE /sites/:id/uptime/maintenance/:windowId, from the maintenance popup',
+  endUptimeMaintenance: 'POST /sites/:id/uptime/maintenance/:windowId/end, "End the work now"',
+}
+
+/** Helpers that ask nothing of the server: a heartbeat's token, made in the browser, and the address its job calls. */
+const HELPERS: Record<string, string> = {
+  newHeartbeatToken: 'the add check popup: 128 random bits from the browser, no request',
+  heartbeatAddress: 'the address a heartbeat\'s job calls, written from the API root, no request',
 }
 
 /** The names a file imports as VALUES (not `import type`, not `type X`) from modules matching `from`. */
@@ -61,10 +80,20 @@ describe('the Uptime module\'s page: what it reads', () => {
   })
 
   it('calls the API only for reads with a public route and for the writes behind canManage', () => {
-    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(WRITES)].sort())
+    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(MEMBER_READS), ...Object.keys(WRITES), ...Object.keys(HELPERS)].sort())
     // Nothing else of lib/api but the client's error, which reads no site.
     const others = SOURCES.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from\s*['"](@\/lib\/api\/[^'"]+)['"]/g)].map((m) => m[1]))
     expect([...new Set(others)].filter((m) => m !== '@/lib/api/uptime' && m !== '@/lib/api/sites').sort()).toEqual(['@/lib/api/client'])
+  })
+
+  it('asks each member read through the member class, so a public scope never asks it', () => {
+    const reads = readFileSync(join(DIR, 'reads.ts'), 'utf8')
+    for (const fn of Object.keys(MEMBER_READS)) {
+      const at = reads.indexOf(`${fn}(`)
+      expect(at, fn).toBeGreaterThan(-1)
+      const hook = reads.slice(reads.lastIndexOf('useSiteSWR', at), at)
+      expect(hook, `${fn} is asked through useSiteSWR(siteId, 'member', …)`).toMatch(/siteId, 'member',/)
+    }
   })
 
   it('every write is behind canManage on the page', () => {

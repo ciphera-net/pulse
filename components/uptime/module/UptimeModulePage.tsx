@@ -7,6 +7,8 @@
 //   R12  Response time (the deck's figures), the lists (Incidents and Checks on tabs, beside the places), When it is slow
 //   R15  the add check popup;  R16 to R18  an incident opens in a popup over the check
 //   R34  a check's actions: the new Funnels page's actions line on top of its tiles (Edit check, Pause, Delete)
+//   R19 to R21  planned work (phase 5): Plan maintenance beside Add check, its popup, the Maintenance tab, the status
+//        line while work goes on, and a planned day's label on the tiles
 // The picked check is in the address (?check=<id>), so a reload or a shared link opens the same check.
 //
 // Shown only to a team with the beta (components/surfaces/UptimeSurface.tsx decides); a public page (the demo, a share
@@ -14,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useSWRConfig } from 'swr'
-import { Heartbeat, Pause, PencilSimple, Play, Plus, Trash } from '@phosphor-icons/react'
+import { Heartbeat, Pause, PencilSimple, Play, Plus, Trash, Wrench } from '@phosphor-icons/react'
 import { EntityPicker, buttonVariants, toast } from '@ciphera-net/facet'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import FrameToolbar from '@/components/dashboard/FrameToolbar'
@@ -27,7 +29,7 @@ import { useSubscription, useUptimeIncidents, useUptimeStatus } from '@/lib/swr/
 import { uptimeMinIntervalSeconds } from '@/lib/plans'
 import { previousDateRange } from '@/lib/hooks/periodUrl'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
-import { checkInputOf, deleteUptimeCheck, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
+import { checkInputOf, deleteUptimeCheck, heartbeatAddress, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { usePendingKeys } from '@/lib/hold/pending'
 import type { Site } from '@/lib/api/sites'
@@ -39,10 +41,13 @@ import { DeleteCheckDialog } from './DeleteCheckDialog'
 import { IncidentOpen, ListsBlock, PLACES, ResponseBlock, placeName } from './Blocks'
 import { CheckIcon } from './CheckIcon'
 import { IncidentDialog, type IncidentOf } from './IncidentDialog'
+import { plannedDays, workOn } from './maintenance'
+import { MaintenanceDialog, type MaintenanceChange } from './MaintenanceDialog'
+import { Maintenance, type MaintenanceCtx } from './MaintenanceList'
 import { checkModel, checkRows, windowOf } from './model'
-import { useCheckChecks, useCheckHours } from './reads'
+import { useCheckChecks, useCheckHours, useUptimeMaintenance } from './reads'
 import { SlowHeat } from './SlowHeat'
-import { CouldntCheckNote, StatusNow } from './status'
+import { CouldntCheckNote, StatusNow, WorkNow } from './status'
 import { StatusTiles } from './StatusTiles'
 
 /** The tiles always show the last 90 site days, as status.ciphera.net's do (round 4); the blocks keep the page's range. */
@@ -120,14 +125,17 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   const checks = useCheckChecks(siteId, monitor?.id)
 
   const model = useMemo(() => {
-    if (!monitor || !range.start || !range.end || !status.data) return null
+    // The range's incidents mark its days and fill its list: until they answer (a first load, or a new range, which
+    // keeps no old answer since 08-12-2026) the page keeps its loading shapes, never a range drawn with no incident
+    // and "No incidents in this period." for the wait. A failed read draws as before.
+    if (!monitor || !range.start || !range.end || !status.data || (!incidents.data && !incidents.error)) return null
     const stats = status.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? []
     let before: Parameters<typeof checkModel>[0]['before']
     if (!prevRange) before = null
     else if (prevStatus.data) before = { stats: prevStatus.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? [], incidents: prevIncidents.data?.incidents, range: prevRange }
     else before = prevStatus.error ? null : undefined
     return checkModel({ monitor, stats, incidents: incidents.data?.incidents, times: hours.data, checks: checks.data, range, before, tz, now })
-  }, [monitor, range, status.data, incidents.data, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, tz, now])
+  }, [monitor, range, status.data, incidents.data, incidents.error, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, tz, now])
 
   const pickCheck = useCallback((id: string) => {
     setPickedId(id)
@@ -152,7 +160,15 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     if (!incidentId || !model || !picked) return null
     const episode = model.episodes.find((e) => e.id === incidentId)
     if (!episode) return null
-    return { episode, checkName: picked.check.name, checkKind: picked.check.kind, monitorId: model.monitor.id, timeoutSeconds: model.monitor.timeout_seconds }
+    const m = model.monitor
+    const grace = m.config?.grace
+    return {
+      episode, checkName: picked.check.name, checkKind: picked.check.kind, monitorId: m.id, timeoutSeconds: m.timeout_seconds,
+      target: picked.check.target,
+      ...(m.kind === 'heartbeat' && typeof grace === 'number'
+        ? { heartbeat: { every: m.check_interval_seconds, grace, address: m.heartbeat_token ? heartbeatAddress(m.heartbeat_token) : null } }
+        : {}),
+    }
   }, [incidentId, model, picked])
 
   // ── Adding, changing, pausing and deleting a check ──
@@ -199,6 +215,38 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     if (next) pickCheck(next)
   }, [deleting, rows, removeLater, siteId, reread, pickCheck])
 
+  // ── Planned work (phase 5): the site's windows, worked out by the server, read again each minute ──
+  const maintenance = useUptimeMaintenance(siteId)
+  const windows = maintenance.data?.windows
+  const reloadMaintenance = maintenance.mutate
+  const [planOpen, setPlanOpen] = useState(false)
+  const [windowId, setWindowId] = useState<string | null>(null)
+  const windowEditing = useMemo(() => (windowId && windows ? windows.find((w) => w.id === windowId) ?? null : null), [windowId, windows])
+  const openPlan = useCallback(() => { setWindowId(null); setPlanOpen(true) }, [])
+  const openWindow = useCallback((id: string) => { setPlanOpen(false); setWindowId(id) }, [])
+  const closeMaintenance = useCallback(() => { setPlanOpen(false); setWindowId(null) }, [])
+  const maintenanceChanged = useCallback((change: MaintenanceChange, name: string) => {
+    toast.success(`"${name}" ${change}.`)
+    void reloadMaintenance()
+  }, [reloadMaintenance])
+  const maintenanceCtx = useMemo<MaintenanceCtx>(() => ({
+    windows,
+    failed: !!maintenance.error && !windows,
+    tz,
+    open: canManage ? openWindow : null,
+    plan: canManage ? openPlan : null,
+  }), [windows, maintenance.error, tz, canManage, openWindow, openPlan])
+  const checkInfos = useMemo(() => rows.map((r) => r.check), [rows])
+  // A day with planned work says so in its label (round 8); the strip is redrawn only when it has such a day.
+  const tilesRow = useMemo(() => {
+    if (!picked || !windows) return picked
+    const planned = plannedDays(windows, picked.check.id, now, tz)
+    if (!planned.size) return picked
+    return { ...picked, days: picked.days.map((d) => (planned.has(d.key) ? { ...d, planned: planned.get(d.key) } : d)) }
+  }, [picked, windows, now, tz])
+  // Work going on for the picked check takes the status line's place; a paused check is not checked, so it says Paused.
+  const work = picked && windows && model?.status !== 'paused' ? workOn(windows, picked.check.id) : null
+
   useEffect(() => {
     if (!site.domain) return
     document.title = picked ? `${picked.check.name} · Uptime · ${site.domain} | Pulse` : `Uptime · ${site.domain} | Pulse`
@@ -235,7 +283,8 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     const head = (
       <>
         {picked.availability != null ? fmtUptimePct(picked.availability) : 'No checks'} in the last {TILE_DAYS} days
-        <span className="hidden sm:inline"> · checked from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>
+        {/* A heartbeat comes to Pulse, so it is not checked from anywhere (round 6). */}
+        {picked.check.kind !== 'heartbeat' && <span className="hidden sm:inline"> · checked from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>}
       </>
     )
     const m = model.monitor
@@ -248,7 +297,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           <span aria-hidden="true">·</span>
           <span className="whitespace-nowrap">{picked.check.every}</span>
           <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap">from {placeCount === 1 ? onePlace : `${placeCount} places`}</span>
+          <span className="whitespace-nowrap">{picked.check.late ?? `from ${placeCount === 1 ? onePlace : `${placeCount} places`}`}</span>
         </span>
         {canManage && (
           <span className="flex min-w-0 flex-wrap items-center gap-0.5">
@@ -262,7 +311,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     body = (
       <div className="mt-6 space-y-6" data-uptime-page="module" data-uptime-check={picked.check.id}>
         <CouldntCheckNote model={model} />
-        <div>{line}<StatusTiles row={picked} head={head} /></div>
+        <div>{line}<StatusTiles row={tilesRow ?? picked} head={head} /></div>
         <ResponseBlock model={model} name={picked.check.name} />
         <ListsBlock model={model} zone={zone} />
         <SlowHeat model={model} />
@@ -273,6 +322,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   return (
     <DashboardFrameProvider>
       <IncidentOpen.Provider value={openIncident}>
+      <Maintenance.Provider value={maintenanceCtx}>
         <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" data-uptime-module="">
           <FrameToolbar>
             {picked ? (
@@ -288,7 +338,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
             ) : (
               <span className="h-5" />
             )}
-            {model && <span className="hidden min-w-0 md:flex"><StatusNow model={model} /></span>}
+            {model && <span className="hidden min-w-0 md:flex">{work ? <WorkNow work={work} tz={tz} /> : <StatusNow model={model} />}</span>}
             <div className="hidden flex-1 sm:block" />
             {canManage && (
               <button type="button" className={BUTTON} data-uptime-add="" onClick={() => setFormOpen(true)}>
@@ -296,10 +346,18 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
                 <span className="min-w-0 truncate">Add check</span>
               </button>
             )}
+            {/* Planned work covers checks, so it is offered once there is one to cover (round 8). */}
+            {canManage && rows.length > 0 && (
+              <button type="button" className={BUTTON} data-uptime-plan="" aria-label="Plan maintenance" onClick={openPlan}>
+                <Wrench weight="bold" aria-hidden="true" />
+                <span className="hidden min-w-0 truncate sm:inline">Plan maintenance</span>
+              </button>
+            )}
             <DateRangePicker {...picker} />
           </FrameToolbar>
           {body}
         </div>
+      </Maintenance.Provider>
       </IncidentOpen.Provider>
       <IncidentDialog siteId={siteId} of={incidentOf} zone={zone} now={now} icon={picked ? <CheckIcon check={picked.check} /> : undefined} onClose={closeIncident} />
       {canManage && (
@@ -314,6 +372,18 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
         />
       )}
       {canManage && <DeleteCheckDialog open={!!deleting} name={deleting?.name ?? ''} onCancel={() => setDeleting(null)} onConfirm={removeCheck} />}
+      {canManage && (
+        <MaintenanceDialog
+          open={planOpen || !!windowEditing}
+          onClose={closeMaintenance}
+          siteId={siteId}
+          tz={tz}
+          now={now}
+          checks={checkInfos}
+          editing={windowEditing}
+          onChanged={maintenanceChanged}
+        />
+      )}
     </DashboardFrameProvider>
   )
 }

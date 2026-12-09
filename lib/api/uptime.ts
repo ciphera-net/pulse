@@ -1,4 +1,4 @@
-import apiRequest, { type SendOptions } from './client'
+import apiRequest, { API_URL, ApiError, type SendOptions } from './client'
 import { rangeQuery } from './rangeQuery'
 import { sitePath, type SiteRef } from '@/lib/scope/site-ref'
 
@@ -49,13 +49,42 @@ export interface UptimeMonitor {
   config?: Record<string, unknown> | null
   /** Where the check runs from. Absent from a server before migration 306, where every check runs from Geneva. */
   places?: string[] | null
+  /**
+   * A heartbeat's token (migration 313): the secret in the address its job calls, `<API host>/heartbeat/<token>`
+   * (heartbeatAddress). Absent for every other kind.
+   */
+  heartbeat_token?: string | null
+  /** When a heartbeat's job last called; absent until it first does, and for every other kind. */
+  last_ping_at?: string | null
 }
+
+/**
+ * A new heartbeat token: 128 random bits from the browser's own generator, as the 32 lower-case hex characters the
+ * server takes (pulse-backend internal/api/uptime_checks.go). The popup makes it so the address shows before the check
+ * is saved (round 6).
+ */
+export function newHeartbeatToken(): string {
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** The address a heartbeat's job calls each time it runs: the API host's root, not its /api/v1 (the ping route). */
+export function heartbeatAddress(token: string): string {
+  return `${API_URL.replace(/\/+$/, '')}/heartbeat/${token}`
+}
+
+/**
+ * What a check counted as. Beside the raw results, 'maintenance': a check that was not up inside planned work, kept with
+ * its raw status and counted neither way (phase 5; pulse-backend migration 315).
+ */
+export type UptimeEffectiveResult = UptimeResult | 'maintenance'
 
 export interface UptimeCheck {
   id: string
   monitor_id: string
   status: UptimeResult
-  effective_status?: UptimeResult | null
+  effective_status?: UptimeEffectiveResult | null
   response_time_ms: number | null
   status_code: number | null
   error_message: string | null
@@ -225,6 +254,54 @@ export async function getMonitorChecksBetween(site: SiteRef, monitorId: string, 
   return { checks, more: res?.more === true }
 }
 
+// ─── What the checker saw (beta uptime-module, phase 2; pulse-backend internal/uptime/seen.go) ─────────────────────
+
+/** A step of a check's request, in the order they run: the DNS lookup, connecting, the TLS handshake, the wait for the
+ * first byte, the download. */
+export type UptimeStepName = 'dns' | 'connect' | 'tls' | 'wait' | 'download'
+
+/** One step: how long it took, or, where the request failed, how long it ran until it did. */
+export interface UptimeCheckStep {
+  step: UptimeStepName
+  ms: number
+  failed?: boolean
+}
+
+/**
+ * What the checker saw on the check that opened an incident: the request's steps as far as they went and, when an
+ * answer came back, its status line, its headers (names in lower case) and the first 2 KB of its body.
+ */
+export interface UptimeCheckSeen {
+  check_id: string
+  steps: UptimeCheckStep[]
+  status_line: string | null
+  headers: [string, string][] | null
+  body: string | null
+  body_cut: boolean
+  /**
+   * A picture of the page the checker got, as a data URL (WebP), drawn by the Lighthouse runner on the desktop view
+   * just after the check (migration 312): at most one an hour for a check, none when the render failed. Absent from a
+   * server before it.
+   */
+  picture?: string | null
+  picture_width?: number | null
+  picture_height?: number | null
+}
+
+/**
+ * What the checker saw on one check, or null when nothing was kept for it (a check that opened no incident, or one
+ * made before the checker kept them). A member read behind the beta with no public route, so it takes a plain site id
+ * and the page never asks it under a public scope.
+ */
+export async function getUptimeCheckSeen(siteId: string, monitorId: string, checkId: string): Promise<UptimeCheckSeen | null> {
+  try {
+    return await apiRequest<UptimeCheckSeen>(`/sites/${siteId}/uptime/monitors/${monitorId}/checks/${checkId}/seen`)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
+}
+
 // ─── The Uptime module's writes (beta uptime-module; pulse-backend internal/api/uptime_checks.go) ──────────────────
 
 /** What the add check popup sends. Missing numbers take the server's page defaults (200 expected, a 30 s timeout). */
@@ -239,6 +316,8 @@ export interface UptimeCheckInput {
   timeout_seconds?: number
   /** The edit only: false stops the check without deleting it. A new check always runs. */
   enabled?: boolean
+  /** A heartbeat's token (newHeartbeatToken). An edit that sends none keeps the heartbeat's address. */
+  heartbeat_token?: string
 }
 
 /**
@@ -285,4 +364,86 @@ export function checkInputOf(m: UptimeMonitor): UptimeCheckInput {
     timeout_seconds: m.timeout_seconds,
     enabled: m.enabled,
   }
+}
+
+// ─── Planned work (beta uptime-module, phase 5; pulse-backend internal/api/uptime_maintenance.go, migration 315) ─────
+
+/** One occurrence of planned work, as the server worked it out in the site's time zone. */
+export interface UptimeOccurrence {
+  start: string
+  end: string
+}
+
+export type UptimeRepeat = 'once' | 'weekly' | 'monthly'
+export type UptimeNoticeLook = 'top' | 'bottom' | 'corner'
+
+/**
+ * A maintenance window as the page reads it: as kept (its first occurrence, how it repeats, the checks it covers, the
+ * notice), with the occurrence going on now, the next, the last that ended, and those inside the read's range.
+ */
+export interface UptimeMaintenanceWindow {
+  id: string
+  site_id: string
+  name: string
+  starts_at: string
+  ends_at: string
+  repeats: UptimeRepeat
+  monitor_ids: string[]
+  notice_on: boolean
+  notice_look: UptimeNoticeLook
+  notice_text: string
+  notice_link: boolean
+  ended_occurrence: string | null
+  ended_early_at: string | null
+  created_at: string
+  updated_at: string
+  now: UptimeOccurrence | null
+  next: UptimeOccurrence | null
+  last: UptimeOccurrence | null
+  occurrences: UptimeOccurrence[]
+}
+
+export interface UptimeMaintenanceList {
+  windows: UptimeMaintenanceWindow[]
+  /** The site's time zone the occurrences were read in. */
+  timezone: string
+}
+
+/** What the maintenance popup sends: the day and the times as the site reads them; the server resolves them. */
+export interface UptimeMaintenanceInput {
+  name: string
+  day: string
+  from: string
+  to: string
+  repeats: UptimeRepeat
+  monitor_ids: string[]
+  notice: { on: boolean; look: UptimeNoticeLook; text: string; link: boolean }
+}
+
+/**
+ * The site's planned work: a member read behind the beta with no public route, so it takes a plain site id and the page
+ * never asks it under a public scope.
+ */
+export async function getUptimeMaintenance(siteId: string): Promise<UptimeMaintenanceList> {
+  return apiRequest<UptimeMaintenanceList>(`/sites/${siteId}/uptime/maintenance`)
+}
+
+/** Plans a window (422 a refused field; 403 without uptime.manage). */
+export async function createUptimeMaintenance(siteId: string, input: UptimeMaintenanceInput): Promise<UptimeMaintenanceWindow> {
+  return apiRequest<UptimeMaintenanceWindow>(`/sites/${siteId}/uptime/maintenance`, { method: 'POST', body: JSON.stringify(input) })
+}
+
+/** Changes a window: the whole window, as the popup holds it. */
+export async function updateUptimeMaintenance(siteId: string, windowId: string, input: UptimeMaintenanceInput): Promise<UptimeMaintenanceWindow> {
+  return apiRequest<UptimeMaintenanceWindow>(`/sites/${siteId}/uptime/maintenance/${windowId}`, { method: 'PATCH', body: JSON.stringify(input) })
+}
+
+/** Deletes a window. */
+export async function deleteUptimeMaintenance(siteId: string, windowId: string): Promise<void> {
+  await apiRequest(`/sites/${siteId}/uptime/maintenance/${windowId}`, { method: 'DELETE' })
+}
+
+/** "End the work now": ends the occurrence going on (409 when none is). */
+export async function endUptimeMaintenance(siteId: string, windowId: string): Promise<UptimeMaintenanceWindow> {
+  return apiRequest<UptimeMaintenanceWindow>(`/sites/${siteId}/uptime/maintenance/${windowId}/end`, { method: 'POST' })
 }

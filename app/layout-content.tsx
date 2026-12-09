@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth/context'
 import { useOnlineStatus } from '@/lib/hooks/useOnlineStatus'
 import { usePathname } from 'next/navigation'
 import DashboardChrome from '@/components/dashboard/DashboardChrome'
+import DashboardConnecting from '@/components/dashboard/DashboardConnecting'
 import { ErrorBoundary } from '@/components/error-boundary'
 import VersionToast from '@/components/VersionToast'
 import SessionTakeover from '@/components/auth/SessionTakeover'
@@ -74,10 +75,14 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <SessionTakeover state="signed-out" />
   }
 
-  // While auth is loading on an authed-only chrome page, render nothing to
-  // prevent a flash of the public header.
+  // * While auth is loading on an authed-only chrome page: the dashboard's quiet
+  // * outline, never the public header and never a blank page. This branch used
+  // * to render nothing, and when the API's first answers were late (10 s, then
+  // * 30 s more on the retry) every signed-in load stayed black for that long
+  // * (08-12-2026: 08-12-2026-sites-blank-page.md). After 3 s it says it is still
+  // * connecting (PUL-110).
   if (auth.loading && (isSitePage || isCheckoutPage || isDashboardPage)) {
-    return null
+    return <DashboardConnecting />
   }
 
   // Authenticated dashboard pages (site pages, home, settings):

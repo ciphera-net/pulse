@@ -41,6 +41,11 @@ export type ClientEventName =
    * `post:error`. Nothing is shown; the next ceremony tries again.
    */
   | 'vault_proof_register_failed'
+  /**
+   * The dashboard's first answers were late, so its waiting face showed the plate (components/dashboard/DashboardConnecting.tsx).
+   * Detail = `waiting` (3 s), `stalled` (40 s), or `ended:<seconds>s` when the face went, counted from the page's start.
+   */
+  | 'dashboard_start_slow'
 
 export function reportClientEvent(name: ClientEventName, detail?: string): void {
   if (typeof window === 'undefined') return

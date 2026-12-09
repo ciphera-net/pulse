@@ -9,6 +9,7 @@ import { canWrite, servesPage, useSiteScope } from '@/lib/scope/SiteScope'
 import { NotShared } from '@/components/public/states'
 import { IntegrationOffState } from '@/components/integrations/IntegrationStates'
 import { useSite, useBunnyStatus, useBunnyOverview, useBunnyDailyStats, useBunnyRegions, useDataWindow } from '@/lib/swr/dashboard'
+import { useLastDefined } from '@/lib/hooks/useLastDefined'
 
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import { UpdatingChip } from '@/components/ui/UpdatingChip'
@@ -19,6 +20,8 @@ import { EdgeCard, OriginCard } from '@/components/cdn/CdnSplitInstrument'
 import { CdnLiveCard } from '@/components/cdn/CdnLiveCard'
 import { toCdnSeries, statusMix, cdnDayLabel } from '@/components/cdn/cdnMetrics'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
+import { CdnConnectNote } from '@/components/cdn/CdnEmpty'
+import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 
 // ---------------------------------------------------------------------------
 // SCOPE (PUL-34 Phase 2). The page reads its site from the SiteScope, never from the
@@ -30,6 +33,15 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 // share link on any other site is public-scoped and is not served this page at all
 // (servesPage), so it says so and reads nothing.
 // ---------------------------------------------------------------------------
+
+/** What a member's not-connected page says, and its one action: the same in either look. */
+const CONNECT = {
+  heading: 'Connect Bunny CDN',
+  body: 'See bandwidth, cache performance and errors. Read-only · uses a Bunny API key with account-wide scope · synced every 3 hours.',
+  actionLabel: 'Connect in Settings',
+  href: '/settings/site/integrations',
+  fallback: 'An owner or admin can connect it.',
+}
 
 export default function CdnSurface() {
   const scope = useSiteScope()
@@ -47,6 +59,9 @@ function CDNPage() {
   const settingsHref = mayWrite ? '/settings/site/integrations' : undefined
 
   const { data: site } = useSite(siteId)
+  // The setup flow's beta: a member's not-connected page is its skeleton with one note (look E1,
+  // components/ui/SkeletonNote).
+  const e1 = useSetupFlowBeta()
   // * bunny_data days are UTC days (Bunny's chart convention, verified live), so this
   // * page's view runs on the UTC WALL CLOCK: every row resolves in UTC days, the data
   // * window is in UTC days (pulse-backend), and the calendar offers UTC days, as the
@@ -85,6 +100,9 @@ function CDNPage() {
   } = useBunnyRegions(connected ? siteId : '', effectiveRange.start, effectiveRange.end, allPeriod)
 
   const series = useMemo(() => toCdnSeries(dailyStats?.daily_stats ?? []), [dailyStats])
+  // The whole-page skeleton is for the first answer only: after it, a new range keeps the page and its picker, and the
+  // cards show their loading shapes until the range's numbers arrive (08-12-2026).
+  const overviewArrived = useLastDefined(overview, siteId) !== undefined
   const mix = useMemo(() => statusMix(series), [series])
 
   useEffect(() => {
@@ -118,7 +136,7 @@ function CDNPage() {
     )
   }
 
-  if (bunnyStatus === undefined || (connected && overview === undefined && overviewLoading)) {
+  if (bunnyStatus === undefined || (connected && overview === undefined && overviewLoading && !overviewArrived)) {
     return <CDNSkeleton />
   }
 
@@ -132,21 +150,19 @@ function CDNPage() {
           <h1 className="text-lg font-semibold text-white">CDN</h1>
           <p className="mt-1 text-sm text-neutral-400">Bunny bandwidth, requests, cache performance and errors</p>
         </div>
-        <IntegrationOffState
-          rails={['Served from cache', 'Cache hit rate', 'Origin traffic', 'Origin latency', 'Errors']}
-          icon={<CloudArrowUp size={40} />}
-          connect={{
-            heading: 'Connect Bunny CDN',
-            body: 'See bandwidth, cache performance and errors. Read-only · uses a Bunny API key with account-wide scope · synced every 3 hours.',
-            actionLabel: 'Connect in Settings',
-            href: '/settings/site/integrations',
-            fallback: 'An owner or admin can connect it.',
-          }}
-          absent={{
-            heading: 'Bunny CDN is not connected',
-            body: 'The CDN page shows bandwidth, cache performance and errors for a Bunny pull zone.',
-          }}
-        />
+        {e1 && mayWrite ? (
+          <CdnConnectNote connect={CONNECT} />
+        ) : (
+          <IntegrationOffState
+            rails={['Served from cache', 'Cache hit rate', 'Origin traffic', 'Origin latency', 'Errors']}
+            icon={<CloudArrowUp size={40} />}
+            connect={CONNECT}
+            absent={{
+              heading: 'Bunny CDN is not connected',
+              body: 'The CDN page shows bandwidth, cache performance and errors for a Bunny pull zone.',
+            }}
+          />
+        )}
       </div>
     )
   }
@@ -166,6 +182,7 @@ function CDNPage() {
     },
     mix,
     empty,
+    loading: connected && dailyStats === undefined && !dailyError,
   }
 
   return (
