@@ -163,6 +163,8 @@ const MEMBER_ONLY_READS: Array<{ name: string; call: (id: string) => Promise<unk
   { name: 'uptime.getUptimeMaintenance', call: (id) => uptime.getUptimeMaintenance(id), rest: '/uptime/maintenance' },
   // The new Uptime page's domain expiry check (beta, phase 3): the registration Pulse read, a member read behind the beta.
   { name: 'uptime.getUptimeDomain', call: (id) => uptime.getUptimeDomain(id, 'm1'), rest: '/uptime/monitors/m1/domain' },
+  // A check's alerts (beta, phase 7): its email choice and destinations, read by the add check popup behind canManage.
+  { name: 'uptime.getUptimeAlerts', call: (id) => uptime.getUptimeAlerts(id, 'm1'), rest: '/uptime/monitors/m1/alerts' },
 ]
 
 let fetchSpy: ReturnType<typeof vi.fn>
@@ -253,6 +255,8 @@ describe('a read with no public route refuses a public ref at compile time', () 
     void uptime.getUptimeCheckSeen(ref, 'm1', 'c1')
     // @ts-expect-error member-only: a domain's registration as Pulse read it is not public
     void uptime.getUptimeDomain(ref, 'm1')
+    // @ts-expect-error member-only: a check's alerts (their addresses are credentials) are not public
+    void uptime.getUptimeAlerts(ref, 'm1')
     // @ts-expect-error a write: a check is added by a member only
     void uptime.createUptimeCheck(ref, { name: 'n', kind: 'page', url: 'https://x.test/', check_interval_seconds: 300 })
     // @ts-expect-error a write: a check is triggered by a member only
@@ -291,6 +295,9 @@ describe('every function of the site API modules is classified', () => {
     'uptime.newHeartbeatToken', 'uptime.heartbeatAddress',
     // Planned work's writes (beta uptime-module, phase 5), behind canManage like the checks'.
     'uptime.createUptimeMaintenance', 'uptime.updateUptimeMaintenance', 'uptime.deleteUptimeMaintenance', 'uptime.endUptimeMaintenance',
+    // A check's alerts (beta uptime-module, phase 7): the popup's save and its test, behind canManage, and three helpers
+    // that ask nothing of the server (an address's refusal, a test's line, the switched-off line).
+    'uptime.saveUptimeAlerts', 'uptime.testUptimeAlert', 'uptime.alertAddressRefusal', 'uptime.alertTestLine', 'uptime.alertsOffLine',
   ])
   const classified = new Set([
     ...READS.map((r) => r.name.split('#')[0]),
