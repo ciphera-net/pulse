@@ -29,11 +29,17 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useSubscription: () => ({ data: { plan_id: 'business' } }),
 }))
 const windows = { value: [] as UptimeMaintenanceWindow[] }
+// Whether the status page's settings were asked (only while its popup is open).
+const statusPageAsked = vi.fn()
 vi.mock('@/components/uptime/module/reads', () => ({
   useCheckHours: () => ({ data: undefined }),
   useCheckChecks: () => ({ data: [] }),
   useChecksBetween: () => ({ data: undefined }),
   useUptimeMaintenance: () => ({ data: { windows: windows.value, timezone: 'Europe/Brussels' }, error: undefined, mutate: vi.fn() }),
+  useUptimeStatusPage: (_site: string, enabled: boolean) => {
+    statusPageAsked(enabled)
+    return { data: undefined, error: undefined, mutate: vi.fn() }
+  },
 }))
 vi.mock('@/components/uptime/module/SlowHeat', () => ({ SlowHeat: () => <div data-testid="heat" /> }))
 vi.mock('@/components/uptime/module/Deck', () => ({ Deck: () => <div data-testid="deck" /> }))
@@ -71,6 +77,7 @@ function win(over: Partial<UptimeMaintenanceWindow>): UptimeMaintenanceWindow {
 
 beforeEach(() => {
   asked.value = new URLSearchParams()
+  statusPageAsked.mockClear()
   incidentsRead.value = NO_INCIDENTS
   windows.value = []
   monitors.value = [
@@ -196,5 +203,26 @@ describe('the Uptime module\'s page while the range\'s incidents load', () => {
     incidentsRead.value = NO_INCIDENTS
     view.rerender(el())
     expect(screen.getByText('No incidents in this period.')).toBeTruthy()
+  })
+})
+
+// Phase 6: the public status page is set up from the top bar, by one who may manage uptime, once there is a check to
+// show; its settings are read only when its popup opens.
+describe("the Uptime module's status page button", () => {
+  // MUST FAIL ON: the button offered to a member who may not manage uptime; the settings read before the popup opens;
+  // the popup not opening from the button.
+  it('is offered to a manager, and its popup reads the settings only once opened', () => {
+    page(false)
+    expect(document.querySelector('[data-uptime-status-page]')).toBeNull()
+  })
+
+  it('opens the popup and asks for the settings', () => {
+    page(true)
+    const button = document.querySelector('[data-uptime-status-page]') as HTMLButtonElement
+    expect(button).toBeTruthy()
+    expect(statusPageAsked).not.toHaveBeenCalledWith(true)
+    fireEvent.click(button)
+    expect(statusPageAsked).toHaveBeenCalledWith(true)
+    expect(screen.getByText('Status page', { selector: 'h2' })).toBeTruthy()
   })
 })

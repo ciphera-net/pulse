@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useSWRConfig } from 'swr'
-import { Heartbeat, Pause, PencilSimple, Play, Plus, Trash, Wrench } from '@phosphor-icons/react'
+import { Globe, Heartbeat, Pause, PencilSimple, Play, Plus, Trash, Wrench } from '@phosphor-icons/react'
 import { EntityPicker, buttonVariants, toast } from '@ciphera-net/facet'
 import DateRangePicker from '@/components/ui/DateRangePicker'
 import FrameToolbar from '@/components/dashboard/FrameToolbar'
@@ -30,6 +30,7 @@ import { uptimeMinIntervalSeconds } from '@/lib/plans'
 import { previousDateRange } from '@/lib/hooks/periodUrl'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { checkInputOf, deleteUptimeCheck, heartbeatAddress, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
+import type { UptimeStatusPageView } from '@/lib/api/statusPage'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { usePendingKeys } from '@/lib/hold/pending'
 import type { Site } from '@/lib/api/sites'
@@ -43,9 +44,10 @@ import { CheckIcon } from './CheckIcon'
 import { IncidentDialog, type IncidentOf } from './IncidentDialog'
 import { plannedDays, workOn } from './maintenance'
 import { MaintenanceDialog, type MaintenanceChange } from './MaintenanceDialog'
+import { StatusPageDialog } from './StatusPageDialog'
 import { Maintenance, type MaintenanceCtx } from './MaintenanceList'
 import { checkModel, checkRows, windowOf } from './model'
-import { useCheckChecks, useCheckHours, useUptimeMaintenance } from './reads'
+import { useCheckChecks, useCheckHours, useUptimeMaintenance, useUptimeStatusPage } from './reads'
 import { SlowHeat } from './SlowHeat'
 import { CouldntCheckNote, StatusNow, WorkNow } from './status'
 import { StatusTiles } from './StatusTiles'
@@ -237,6 +239,17 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     plan: canManage ? openPlan : null,
   }), [windows, maintenance.error, tz, canManage, openWindow, openPlan])
   const checkInfos = useMemo(() => rows.map((r) => r.check), [rows])
+
+  // ── The public status page (phase 6): its settings, read when its popup opens ──
+  const [statusOpen, setStatusOpen] = useState(false)
+  const statusPage = useUptimeStatusPage(siteId, canManage && statusOpen)
+  const reloadStatusPage = statusPage.mutate
+  // A domain expiry check runs no checks, so it has no days to show on the page.
+  const statusChecks = useMemo(() => checkInfos.filter((c) => c.kind !== 'expiry'), [checkInfos])
+  const statusSaved = useCallback((view: UptimeStatusPageView) => {
+    toast.success(view.page.published ? 'Status page published.' : 'Status page saved.')
+    void reloadStatusPage(view, { revalidate: false })
+  }, [reloadStatusPage])
   // A day with planned work says so in its label (round 8); the strip is redrawn only when it has such a day.
   const tilesRow = useMemo(() => {
     if (!picked || !windows) return picked
@@ -353,6 +366,13 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
                 <span className="hidden min-w-0 truncate sm:inline">Plan maintenance</span>
               </button>
             )}
+            {/* The public status page shows checks, so it is offered once there is one (round 10: the globe alone below xl). */}
+            {canManage && statusChecks.length > 0 && (
+              <button type="button" className={BUTTON} data-uptime-status-page="" aria-label="Status page" onClick={() => setStatusOpen(true)}>
+                <Globe weight="bold" aria-hidden="true" />
+                <span className="hidden min-w-0 truncate xl:inline">Status page</span>
+              </button>
+            )}
             <DateRangePicker {...picker} />
           </FrameToolbar>
           {body}
@@ -373,11 +393,30 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
       )}
       {canManage && <DeleteCheckDialog open={!!deleting} name={deleting?.name ?? ''} onCancel={() => setDeleting(null)} onConfirm={removeCheck} />}
       {canManage && (
+        <StatusPageDialog
+          open={statusOpen}
+          onClose={() => setStatusOpen(false)}
+          siteId={siteId}
+          site={{ name: site.name, domain: site.domain }}
+          tz={tz}
+          now={now}
+          today={tileRange.end}
+          view={statusPage.data}
+          failed={!!statusPage.error && !statusPage.data}
+          checks={statusChecks}
+          monitors={tileStatus.data?.monitors ?? []}
+          incidents={tileIncidents.data?.incidents ?? []}
+          windows={windows ?? []}
+          onSaved={statusSaved}
+        />
+      )}
+      {canManage && (
         <MaintenanceDialog
           open={planOpen || !!windowEditing}
           onClose={closeMaintenance}
           siteId={siteId}
           tz={tz}
+          domain={site.domain}
           now={now}
           checks={checkInfos}
           editing={windowEditing}

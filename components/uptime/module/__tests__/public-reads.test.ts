@@ -52,6 +52,16 @@ const WRITES: Record<string, string> = {
   endUptimeMaintenance: 'POST /sites/:id/uptime/maintenance/:windowId/end, "End the work now"',
 }
 
+/**
+ * The public status page's settings (phase 6, lib/api/statusPage.ts): a member read asked through useSiteSWR's 'member'
+ * class when its popup opens, and the popup's save, which only one who may manage uptime has (the popup is mounted behind
+ * canManage). Its public page is a route of its own (app/status/[name]), never this page's.
+ */
+const STATUS_PAGE_CALLS: Record<string, string> = {
+  getUptimeStatusPage: 'GET /sites/:id/uptime/status-page, member class, when the popup opens',
+  saveUptimeStatusPage: 'PUT /sites/:id/uptime/status-page, from the popup behind canManage',
+}
+
 /** Helpers that ask nothing of the server: a heartbeat's token, made in the browser, and the address its job calls. */
 const HELPERS: Record<string, string> = {
   newHeartbeatToken: 'the add check popup: 128 random bits from the browser, no request',
@@ -83,7 +93,11 @@ describe('the Uptime module\'s page: what it reads', () => {
     expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(MEMBER_READS), ...Object.keys(WRITES), ...Object.keys(HELPERS)].sort())
     // Nothing else of lib/api but the client's error, which reads no site.
     const others = SOURCES.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from\s*['"](@\/lib\/api\/[^'"]+)['"]/g)].map((m) => m[1]))
-    expect([...new Set(others)].filter((m) => m !== '@/lib/api/uptime' && m !== '@/lib/api/sites').sort()).toEqual(['@/lib/api/client'])
+    expect([...new Set(others)].filter((m) => m !== '@/lib/api/uptime' && m !== '@/lib/api/sites').sort()).toEqual(['@/lib/api/client', '@/lib/api/statusPage'])
+    expect(allImports(/^@\/lib\/api\/statusPage$/)).toEqual(Object.keys(STATUS_PAGE_CALLS).sort())
+    const reads = readFileSync(join(DIR, 'reads.ts'), 'utf8')
+    const at = reads.indexOf('getUptimeStatusPage(')
+    expect(reads.slice(reads.lastIndexOf('useSiteSWR', at), at), 'the status page settings are a member read').toMatch(/siteId, 'member',/)
   })
 
   it('asks each member read through the member class, so a public scope never asks it', () => {
@@ -98,7 +112,7 @@ describe('the Uptime module\'s page: what it reads', () => {
 
   it('every write is behind canManage on the page', () => {
     const page = readFileSync(join(DIR, 'UptimeModulePage.tsx'), 'utf8')
-    for (const mount of ['<CheckDialog', '<DeleteCheckDialog']) {
+    for (const mount of ['<CheckDialog', '<DeleteCheckDialog', '<StatusPageDialog']) {
       const at = page.indexOf(mount)
       expect(at, mount).toBeGreaterThan(-1)
       expect(page.slice(Math.max(0, at - 40), at), `${mount} is behind canManage`).toMatch(/canManage &&/)

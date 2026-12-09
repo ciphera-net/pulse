@@ -10,7 +10,7 @@ import DashboardConnecting from '@/components/dashboard/DashboardConnecting'
 import { ErrorBoundary } from '@/components/error-boundary'
 import VersionToast from '@/components/VersionToast'
 import SessionTakeover from '@/components/auth/SessionTakeover'
-import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute } from '@/lib/auth/appRoutes'
+import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute, isStatusPageRoute } from '@/lib/auth/appRoutes'
 import { ActiveSiteProvider } from '@/components/settings/active-site'
 import ThemeSync from '@/components/theme/ThemeSync'
 import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
@@ -59,6 +59,12 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
   // * decided by the path alone, never by the session: the edge caches /demo* for 300 s
   // * under a key that ignores cookies, so the HTML must not depend on who is looking.
   if (isPublicSiteRoute(pathname)) {
+    return <>{children}</>
+  }
+
+  // * A site's public status page (the Uptime module's phase 6): its own whole page for every visitor, decided by the
+  // * path alone like the public site views above, so its HTML is the same whoever looks.
+  if (isStatusPageRoute(pathname)) {
     return <>{children}</>
   }
 
