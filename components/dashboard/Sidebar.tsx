@@ -430,7 +430,9 @@ function SidebarContent({
               </div>
             )}
             <div className="space-y-0.5">
-              <HomeNavLink href="/integrations" icon={PlugsIcon} label="Integrations" collapsed={c} onClick={isMobile ? onMobileClose : undefined} />
+              {hasFeature('guides') && (
+                <HomeNavLink href="/integrations" icon={PlugsIcon} label="Integrations" collapsed={c} onClick={isMobile ? onMobileClose : undefined} />
+              )}
               {hasFeature('billing') && (
                 <HomeNavLink
                   href={canBillingView ? '/settings/organization/billing' : '/pricing'}
