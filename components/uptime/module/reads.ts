@@ -9,6 +9,7 @@
 import { dashboardSWRConfig } from '@/lib/swr/dashboard'
 import { useSiteSWR } from '@/lib/swr/site-read'
 import { getMonitorChecks, getMonitorChecksBetween, getUptimeCheckSeen, getUptimeDomain, getUptimeMaintenance, getUptimeResponseTimes, type UptimeCheck, type UptimeCheckSeen, type UptimeDomainFacts, type UptimeMaintenanceList, type UptimePeriodToken, type UptimeResponseTimesResponse } from '@/lib/api/uptime'
+import { getUptimeStatusPage, type UptimeStatusPageView } from '@/lib/api/statusPage'
 
 /** The range by the hour (where the server keeps raw checks), with its exact summary: the heat map and Slowest 5%. */
 export function useCheckHours(siteId: string, monitorId: string | undefined, start: string, end: string, period?: UptimePeriodToken) {
@@ -77,5 +78,19 @@ export function useUptimeMaintenance(siteId: string, enabled = true) {
     (siteKey) => (siteId && enabled ? ['uptimeMaintenance', siteKey] : null),
     () => getUptimeMaintenance(siteId),
     { ...dashboardSWRConfig, refreshInterval: 60_000, dedupingInterval: 10_000, keepPreviousData: false },
+  )
+}
+
+/**
+ * The site's status page settings (phase 6): a member read ('member': never made under a public scope, where it has no
+ * route), asked when the popup opens and not again while it stays open, so the popup's form is never reset under the
+ * person typing in it.
+ */
+export function useUptimeStatusPage(siteId: string, enabled: boolean) {
+  return useSiteSWR<UptimeStatusPageView>(
+    siteId, 'member',
+    (siteKey) => (siteId && enabled ? ['uptimeStatusPage', siteKey] : null),
+    () => getUptimeStatusPage(siteId),
+    { ...dashboardSWRConfig, refreshInterval: 0, revalidateOnFocus: false, dedupingInterval: 5_000, keepPreviousData: false },
   )
 }

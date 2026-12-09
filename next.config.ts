@@ -71,7 +71,9 @@ const withPWA = withPWAInit({
   // * workers/**: the analytics-import worker (scripts/build-worker.mjs). It is
   // * fetched by path when an import starts, and a precached copy would outlive
   // * the deploy that replaced it.
-  publicExcludes: ["!script.js", "!workers/**"],
+  // * notice.js (the Uptime module's maintenance notice) is for customer sites too, and its name is one a blocker of
+  // * cookie and consent notices may kill: one blocked precache fetch would leave the dashboard with no service worker.
+  publicExcludes: ["!script.js", "!notice.js", "!notice.debug.js", "!workers/**"],
   // * 🔴 ...AND out of the RUNTIME cache. next-pwa's default runtime caching
   // * answers every `*.js` request StaleWhileRevalidate ("static-js-assets", 24 h),
   // * and a dedicated worker's script fetch goes through the page's service

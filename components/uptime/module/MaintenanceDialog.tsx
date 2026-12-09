@@ -2,17 +2,19 @@
 // Planning maintenance (beta uptime-module, phase 5; round 8, owner rulings R19 to R21), in the popup the add check form
 // is (R15: the funnel editor's popup): the app's Dialog at 768 px, the titled head, a name, then each part under its
 // head in a light card: when (a day on Pulse's own calendar and two times typed as text, R19; how it repeats on the
-// orange tabs, R20) and the checks it covers. The same popup edits a window (R21): Delete, or "End the work now" while
-// it goes on. From the lab's Pulse/docs/data/23-11-2026-uptime-page/lab/round/v8/MaintenanceForm.tsx.
+// orange tabs, R20), the checks it covers, and "On your site" (R4, R22, R39, R43): the notice a site shows, where it
+// shows, its preview, then the line the site pastes beside the Pulse script (round 15's B, the line last). The same
+// popup edits a window (R21): Delete, or "End the work now" while it goes on. From the lab's
+// Pulse/docs/data/23-11-2026-uptime-page/lab/round/v8/MaintenanceForm.tsx.
 //
-// Not here yet, by stage (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md, phase 5): the card "On your site"
-// (R4, R22: the notice and where it shows) comes with the notice script the site loads, so a notice is never promised
-// before it can show; its status page link comes with the status page (phase 6).
+// Not here yet, by stage (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md): the notice's status page link
+// (round 8's "Link to your status page") comes once the status page is released; the server refuses it until then.
 //
 // The day and the times go to the server as the site reads them; the server resolves them in the site's time zone.
 import { useEffect, useRef, useState } from 'react'
 import { CalendarBlank, CaretLeft, CaretRight, Check, Clock, TextAa, Trash, Wrench } from '@phosphor-icons/react'
 import { Button, Input } from '@ciphera-net/facet'
+import { NOTICE_LEAD_MS, type NoticeLook } from '@/tracker/noticeDraw'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ApiError } from '@/lib/api/client'
@@ -21,10 +23,12 @@ import {
   type UptimeMaintenanceWindow, type UptimeRepeat,
 } from '@/lib/api/uptime'
 import { panelSurface } from '@/lib/dashboard/frame'
-import { shiftDayKey, zoneDayKey } from '@/lib/utils/siteTime'
+import { shiftDayKey, zoneDayKey, zoneDayStartMs } from '@/lib/utils/siteTime'
 import { cn } from '@/lib/utils'
 import { CheckIcon } from './CheckIcon'
-import { fieldsOf, readTime } from './maintenance'
+import { CopyBox, ToggleRow } from './FormParts'
+import { NOTICE_LIMIT, fieldsOf, readTime } from './maintenance'
+import { NoticePreview } from './NoticePreview'
 import type { CheckInfo } from './model'
 
 const LINE = 'border-white/[0.08]'
@@ -32,6 +36,31 @@ const LABEL = 'mb-1 block text-xs font-medium text-neutral-400'
 const HEAD = 'mb-2 text-sm font-medium text-neutral-300'
 const CARD = `border bg-white/[0.02] p-4 ${LINE}`
 const ERROR = 'ml-1 mt-1 text-xs font-medium text-destructive'
+
+/** Where the notice shows (R22), each with the line that says what it does to the site's page (round 8). */
+const LOOKS: { value: NoticeLook; label: string; line: string }[] = [
+  { value: 'top', label: 'Top bar', line: "A bar above your site's header. It moves the page down by its height when it shows." },
+  { value: 'bottom', label: 'Bottom bar', line: 'A bar fixed to the bottom of the window. It can cover a chat button or a cookie banner.' },
+  { value: 'corner', label: 'Corner card', line: 'A small card at the bottom right. The page under it never moves.' },
+]
+/** The second tag a site pastes beside the Pulse script (R39), naming the site as the tracker's tag does. */
+const noticeTag = (domain: string) => `<script defer data-domain="${domain}" src="https://js.ciphera.net/notice.js"></script>`
+
+/**
+ * The work's first occurrence as instants, from the popup's fields in the site's time zone (an end at or before the
+ * start is the next day's), for the preview only: the server works out the window itself.
+ */
+function previewSpan(day: string, from: string, to: string, tz: string | null): { startMs: number; endMs: number } | null {
+  const a = readTime(from)
+  const b = readTime(to)
+  if (!a || !b) return null
+  const base = zoneDayStartMs(day, tz)
+  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+  const startMs = base + mins(a) * 60_000
+  let endMs = base + mins(b) * 60_000
+  if (endMs <= startMs) endMs += 86_400_000
+  return { startMs, endMs }
+}
 
 const REPEATS: { value: UptimeRepeat; label: string }[] = [
   { value: 'once', label: 'Once' },
@@ -181,6 +210,8 @@ export interface MaintenanceDialogProps {
   siteId: string
   /** The site's time zone: the popup's day and times are read in it. */
   tz: string | null
+  /** The site's domain: the notice's tag names it. */
+  domain: string
   /** Now, as the page reads it. */
   now: number
   /** The site's checks, in the page's order. */
@@ -191,12 +222,20 @@ export interface MaintenanceDialogProps {
   onChanged: (change: MaintenanceChange, name: string) => void
 }
 
-export function MaintenanceDialog({ open, onClose, siteId, tz, now, checks, editing, onChanged }: MaintenanceDialogProps) {
+export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, checks, editing, onChanged }: MaintenanceDialogProps) {
   const today = zoneDayKey(new Date(now), tz)
   const fresh = () => {
-    if (editing) return { name: editing.name, ...fieldsOf(editing, tz), repeats: editing.repeats, ids: editing.monitor_ids }
-    // A new window starts as the next night's quiet hour, covering every check.
-    return { name: '', day: shiftDayKey(today, 1), from: '02:00', to: '03:00', repeats: 'once' as UptimeRepeat, ids: checks.map((c) => c.id) }
+    if (editing) {
+      return {
+        name: editing.name, ...fieldsOf(editing, tz), repeats: editing.repeats, ids: editing.monitor_ids,
+        notice: { on: editing.notice_on, look: editing.notice_look as NoticeLook, text: editing.notice_text },
+      }
+    }
+    // A new window starts as the next night's quiet hour, covering every check, with the notice off (R4).
+    return {
+      name: '', day: shiftDayKey(today, 1), from: '02:00', to: '03:00', repeats: 'once' as UptimeRepeat, ids: checks.map((c) => c.id),
+      notice: { on: false, look: 'top' as NoticeLook, text: '' },
+    }
   }
   const [f, setF] = useState(fresh)
   const [dayOpen, setDayOpen] = useState(false)
@@ -210,10 +249,14 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, now, checks, edit
     setRefusal(null)
   }, [open, editing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (patch: Partial<typeof f>) => setF((was) => ({ ...was, ...patch }))
+  const setNotice = (patch: Partial<typeof f.notice>) => setF((was) => ({ ...was, notice: { ...was.notice, ...patch } }))
   const toggleCheck = (id: string) => setF((was) => ({ ...was, ids: was.ids.includes(id) ? (was.ids.length > 1 ? was.ids.filter((x) => x !== id) : was.ids) : [...was.ids, id] }))
   const errorOf = (field: string) => (refusal && refusal.field === field ? refusal.error : null)
   const inProgress = !!editing?.now
-  const ready = f.name.trim() !== '' && f.ids.length > 0 && !busy
+  const ready = f.name.trim() !== '' && f.ids.length > 0 && (!f.notice.on || f.notice.text.trim() !== '') && !busy
+  // The preview shows the work as a visitor sees it the evening before (round 15).
+  const span = previewSpan(f.day, f.from, f.to, tz)
+  const look = LOOKS.find((l) => l.value === f.notice.look) ?? LOOKS[0]
 
   const run = async (act: () => Promise<unknown>, fallback: string, change: MaintenanceChange, name: string) => {
     setBusy(true)
@@ -229,7 +272,8 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, now, checks, edit
   }
   const input = () => ({
     name: f.name.trim(), day: f.day, from: f.from, to: f.to, repeats: f.repeats, monitor_ids: f.ids,
-    notice: { on: false, look: 'top' as const, text: '', link: false },
+    // The status page link waits for the status page's release (the server refuses it until then), so an edit keeps none.
+    notice: { on: f.notice.on, look: f.notice.look, text: f.notice.text.trim(), link: false },
   })
   const save = () => run(
     () => (editing ? updateUptimeMaintenance(siteId, editing.id, input()) : createUptimeMaintenance(siteId, input())),
@@ -237,7 +281,7 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, now, checks, edit
     editing ? 'saved' : 'planned',
     f.name.trim(),
   )
-  const named = refusal && !['name', 'day', 'from', 'to', 'repeats', 'monitor_ids'].includes(refusal.field) ? refusal : null
+  const named = refusal && !['name', 'day', 'from', 'to', 'repeats', 'monitor_ids', 'notice_text', 'notice_look'].includes(refusal.field) ? refusal : null
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
@@ -306,6 +350,41 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, now, checks, edit
                 </div>
                 <p className="mt-3 text-xs text-neutral-500">Pulse keeps checking during the work. Failed checks don&apos;t count as downtime and send no alerts. A check that still fails when the work ends counts from then.</p>
                 {errorOf('monitor_ids') && <p className={ERROR}>{errorOf('monitor_ids')}</p>}
+              </div>
+            </section>
+
+            <section data-maint-part="site">
+              <p className={HEAD}>On your site</p>
+              <div className={cn(CARD, 'space-y-4')} data-maint-card="site">
+                <ToggleRow id="notice" name="Show a notice on your site" line="It shows from 24 hours before the work until it ends." on={f.notice.on} onChange={() => setNotice({ on: !f.notice.on })} />
+                {f.notice.on && (
+                  <>
+                    <div>
+                      <label htmlFor="maint-text" className={LABEL}>What visitors read</label>
+                      <Input id="maint-text" value={f.notice.text} onChange={(e) => setNotice({ text: e.target.value.slice(0, NOTICE_LIMIT) })} placeholder="Checkout may be unavailable for a few minutes." maxLength={NOTICE_LIMIT} aria-invalid={!!errorOf('notice_text')} />
+                      <p className="mt-1.5 text-xs tabular-nums text-neutral-500" data-maint-count="">{f.notice.text.length} of {NOTICE_LIMIT} characters, plain text.</p>
+                      {errorOf('notice_text') && <p className={ERROR}>{errorOf('notice_text')}</p>}
+                    </div>
+                    <div data-maint-look="">
+                      <p className={LABEL}>Where it shows</p>
+                      <BlockTabs aria-label="Where it shows" tabs={LOOKS} value={f.notice.look} onChange={(v) => setNotice({ look: v })} />
+                      <p className="mt-1.5 text-xs text-neutral-500" data-maint-look-line="">{look.line}</p>
+                      {errorOf('notice_look') && <p className={ERROR}>{errorOf('notice_look')}</p>}
+                    </div>
+                    {span && (
+                      <div>
+                        <p className={LABEL}>Preview</p>
+                        <NoticePreview startMs={span.startMs} endMs={span.endMs} text={f.notice.text} look={f.notice.look} now={span.startMs - NOTICE_LEAD_MS / 4} />
+                        <p className="mt-2 text-xs text-neutral-500">Visitors see the day and times in their own time zone. Closing the notice hides it on that page only, as Pulse stores nothing on their device.</p>
+                      </div>
+                    )}
+                    <div data-maint-install="">
+                      <p className={LABEL}>Add it to your site</p>
+                      <CopyBox id="maint-notice-tag" value={noticeTag(domain)} lines={2} />
+                      <p className="mt-1.5 text-xs text-neutral-500">Paste this line beside the Pulse script on your site, once. It shows nothing until work is planned.</p>
+                    </div>
+                  </>
+                )}
               </div>
             </section>
           </div>

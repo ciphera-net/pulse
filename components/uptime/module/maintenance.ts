@@ -14,11 +14,17 @@ export const NOTICE_LIMIT = 120
  */
 export const MAINT_INK = { now: 'rgb(var(--neutral-300))', planned: 'rgb(var(--neutral-400))', done: 'rgb(var(--neutral-600))' } as const
 
+/**
+ * What the day and status helpers read of a window. The dashboard's window has it, and so does the public status page's
+ * view of planned work (lib/api/statusPage.ts, PublicStatusWork), which carries no notice settings.
+ */
+export type WindowView = Pick<UptimeMaintenanceWindow, 'monitor_ids' | 'now' | 'next' | 'last' | 'occurrences'>
+
 /** The windows covering a check. */
-export const windowsFor = (windows: UptimeMaintenanceWindow[], checkId: string) => windows.filter((w) => w.monitor_ids.includes(checkId))
+export const windowsFor = <W extends WindowView>(windows: W[], checkId: string): W[] => windows.filter((w) => w.monitor_ids.includes(checkId))
 
 /** The window whose work goes on now for a check, if any: the status line's "Maintenance  <name>, until <time>". */
-export function workOn(windows: UptimeMaintenanceWindow[], checkId: string): UptimeMaintenanceWindow | null {
+export function workOn<W extends WindowView>(windows: W[], checkId: string): W | null {
   return windowsFor(windows, checkId).find((w) => w.now != null) ?? null
 }
 
@@ -43,7 +49,7 @@ export function repeatWords(w: Pick<UptimeMaintenanceWindow, 'repeats' | 'starts
  * colour (round 8: no new colour). The work going on is the server's (`now`), so work that started after the page
  * opened is on today's tile from the next read, whatever the page's own clock says.
  */
-export function plannedDays(windows: UptimeMaintenanceWindow[], checkId: string, now: number, tz: string | null): Map<string, string> {
+export function plannedDays(windows: WindowView[], checkId: string, now: number, tz: string | null): Map<string, string> {
   const spans = new Map<string, { at: number; words: string }[]>()
   for (const w of windowsFor(windows, checkId)) {
     const goingAt = w.now ? Date.parse(w.now.start) : null
@@ -59,7 +65,7 @@ export function plannedDays(windows: UptimeMaintenanceWindow[], checkId: string,
 }
 
 /** Where a window stands: its work going on (0), coming (1), or done for good (2). */
-export const phaseOf = (w: UptimeMaintenanceWindow): 0 | 1 | 2 => (w.now ? 0 : w.next ? 1 : 2)
+export const phaseOf = (w: Pick<WindowView, 'now' | 'next'>): 0 | 1 | 2 => (w.now ? 0 : w.next ? 1 : 2)
 
 /**
  * The windows covering a check in the Maintenance tab's order (round 8): work going on first, then what is planned,
@@ -75,7 +81,7 @@ export function orderedWindows(windows: UptimeMaintenanceWindow[], checkId: stri
 }
 
 /** The occurrence a window's row talks about: the one going on, else the next, else the last. */
-export const occurrenceOf = (w: UptimeMaintenanceWindow): UptimeOccurrence | null => w.now ?? w.next ?? w.last
+export const occurrenceOf = (w: Pick<WindowView, 'now' | 'next' | 'last'>): UptimeOccurrence | null => w.now ?? w.next ?? w.last
 
 /** The popup's fields for a window: its first occurrence's day key and two "HH:MM", in the site's time. */
 export function fieldsOf(w: Pick<UptimeMaintenanceWindow, 'starts_at' | 'ends_at'>, tz: string | null): { day: string; from: string; to: string } {
