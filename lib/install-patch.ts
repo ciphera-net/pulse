@@ -73,7 +73,7 @@ const YES_NO: readonly [PatchChoice, PatchChoice] = [
  */
 export const FLOORS = {
   nextjs: 'Next.js 15.3',
-  nuxt: 'Nuxt 3.0',
+  nuxt: 'Nuxt 3.7',
   svelte: 'SvelteKit 1.0',
   gatsby: 'Gatsby 2.0',
   docusaurus: 'Docusaurus 2.0',

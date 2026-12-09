@@ -105,7 +105,7 @@ describe('a framework with a file (R199, R201)', () => {
     draw('nuxt')
     expect(screen.getByRole('radiogroup', { name: 'Does your project have an app folder?' })).toBeTruthy()
     expect(chosen()).toBe('Yes')
-    expect(floor()).toBe('This file needs Nuxt 3.0 or newer. It adds the script only in a production build.')
+    expect(floor()).toBe('This file needs Nuxt 3.7 or newer. It adds the script only in a production build.')
     expect(label()).toBe('app/plugins/pulse-analytics.js')
     // Pulse names the plugin itself, so no project has it before: the line says where to run it, and no more.
     expect(apply()).toBe("Apply the patch or paste the command in your site's folder.")
