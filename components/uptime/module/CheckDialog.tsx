@@ -11,8 +11,9 @@
 // and a heartbeat (phase 3: "Expect a ping", "It may be late by", and the address its job calls, with Copy; the popup
 // makes the address's token so it shows before the check is saved, and a heartbeat is not checked from anywhere), and a
 // domain's expiry (phase 3: "Domain" and "Warn me" 7, 14 or 30 days before; the registry is read once a day, so it has
-// no interval and no places). The other places come with phase 4, and the alerts to Slack, Discord and a webhook with
-// phase 7; until then a check's alerts are the team's emails, as for the site's first check.
+// no interval and no places). The other places come with phase 4. Its Alerts part (phase 7, AlertsCard: who gets the
+// emails, and Slack, Discord and a webhook) is saved after the check, through its own route; a domain's expiry has no
+// outages, so it has no Alerts part (its warning goes to the team).
 //
 // The server is what enforces the plan (pulse-backend internal/api/uptime_checks.go): a limit it answers is shown as a
 // limit, in its own words, with the way to a bigger plan.
@@ -30,8 +31,12 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import Select from '@/components/ui/select'
 import { CountryFlag } from '@/components/search/rowPrimitives'
 import { ApiError } from '@/lib/api/client'
-import { createUptimeCheck, heartbeatAddress, newHeartbeatToken, updateUptimeCheck, type UptimeCheckKind, type UptimeMonitor, type UptimePlace } from '@/lib/api/uptime'
+import {
+  createUptimeCheck, getUptimeAlerts, heartbeatAddress, newHeartbeatToken, saveUptimeAlerts, updateUptimeCheck,
+  type UptimeAlertKind, type UptimeAlerts, type UptimeCheckKind, type UptimeMonitor, type UptimePlace,
+} from '@/lib/api/uptime'
 import { cn } from '@/lib/utils'
+import { AlertsCard, alertsInputOf, alertsRefusal, alertsStateOf, type AlertsState } from './AlertsCard'
 import { PLACES } from './Blocks'
 
 const LINE = 'border-white/[0.08]'
@@ -238,6 +243,13 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
   const [every, setEvery] = useState('300')
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
+  // The Alerts part (phase 7): its state, what the server holds (undefined while it loads, null for a new check), and
+  // the check this popup already added when its alerts were refused after it (a second Save changes that check).
+  const [alerts, setAlerts] = useState<AlertsState>(() => alertsStateOf(null))
+  const [storedAlerts, setStoredAlerts] = useState<UptimeAlerts | null | undefined>(null)
+  const [alertsLoadFailed, setAlertsLoadFailed] = useState(false)
+  const [alertErrors, setAlertErrors] = useState<Partial<Record<UptimeAlertKind | 'email', string>>>({})
+  const [added, setAdded] = useState<UptimeMonitor | null>(null)
 
   // Each time it opens: the check it changes, or an empty form at the plan's shortest interval (every minute on
   // Business, as the round drew it).
@@ -258,7 +270,23 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
     setEvery(String(editing?.kind === 'heartbeat' ? (planMinInterval ?? 300) : (editing?.check_interval_seconds ?? planMinInterval ?? 300)))
     setRefusal(null)
     setSaving(false)
+    setAlerts(alertsStateOf(null))
+    setAlertErrors({})
+    setAlertsLoadFailed(false)
+    setAdded(null)
+    setStoredAlerts(editing ? undefined : null)
   }, [open, planMinInterval, editing])
+
+  // An edited check's alerts, read each time the popup opens on it.
+  useEffect(() => {
+    if (!open || !editing) return
+    let live = true
+    getUptimeAlerts(siteId, editing.id).then(
+      (a) => { if (live) { setStoredAlerts(a); setAlerts(alertsStateOf(a)) } },
+      () => { if (live) setAlertsLoadFailed(true) },
+    )
+    return () => { live = false }
+  }, [open, editing, siteId])
 
   // The plan's interval, said before the server has to: the shortest interval it allows, as the server words it.
   const beat = kind === 'heartbeat'
@@ -288,16 +316,45 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
 
   const submit = async () => {
     if (!ready) return
+    // A destination switched on needs an address it takes: said under its field before anything is saved.
+    const wrong = daily ? null : alertsRefusal(alerts)
+    if (wrong) {
+      setAlertErrors({ [wrong.kind]: wrong.error })
+      return
+    }
     setSaving(true)
     setRefusal(null)
+    setAlertErrors({})
+    // The check this save changes: the one opened, or the one this popup added before its alerts were refused.
+    const target = editing ?? added
     try {
       const input = {
         name: name.trim(), kind, url: beat ? '' : url.trim(), ...(config ? { config } : {}), places,
         check_interval_seconds: Number(beat ? ping : daily ? '86400' : every), ...(beat ? { heartbeat_token: token } : {}),
       }
-      const m = editing
-        ? await updateUptimeCheck(siteId, editing.id, { ...input, expected_status_code: editing.expected_status_code, timeout_seconds: editing.timeout_seconds, enabled: editing.enabled })
+      const m = target
+        ? await updateUptimeCheck(siteId, target.id, { ...input, expected_status_code: target.expected_status_code, timeout_seconds: target.timeout_seconds, enabled: target.enabled })
         : await createUptimeCheck(siteId, input)
+      // Then its alerts, unless they could not be read (nothing in the part could change) or nothing changed.
+      const changes = daily || alertsLoadFailed ? null : alertsInputOf(alerts, storedAlerts ?? null)
+      if (changes) {
+        try {
+          const saved = await saveUptimeAlerts(siteId, m.id, changes)
+          setStoredAlerts(saved)
+        } catch (e) {
+          // The check is saved; its alerts are not. The popup stays open on it, with the server's words, so a second
+          // Save changes this check instead of adding another.
+          if (!target) setAdded(m)
+          const r = refusalOf(e, true)
+          if (r.field === 'email' || r.field === 'slack' || r.field === 'discord' || r.field === 'webhook') {
+            setAlertErrors({ [r.field]: r.error })
+          } else {
+            setRefusal({ field: '', error: "Couldn't save the alerts. Try again in a moment.", limit: false })
+          }
+          setSaving(false)
+          return
+        }
+      }
       onSaved(m)
     } catch (e) {
       const r = refusalOf(e, !!editing)
@@ -428,13 +485,27 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, on
                 </div>
               )}
             </section>
+            {!daily && (
+              <section data-form-part="alerts">
+                <p className={HEAD}>Alerts</p>
+                <AlertsCard
+                  state={alerts}
+                  onChange={(s) => { setAlerts(s); setAlertErrors({}) }}
+                  stored={storedAlerts}
+                  siteId={siteId}
+                  monitorId={(editing ?? added)?.id}
+                  errors={alertErrors}
+                  loadFailed={alertsLoadFailed}
+                />
+              </section>
+            )}
           </div>
           <div className={`flex shrink-0 items-center gap-2 border-t px-6 py-3 ${LINE}`}>
             <div className="min-w-0 flex-1" aria-live="polite">
               {named && (named.limit ? <LimitLine words={named.error} /> : <p className="text-xs text-red-400">{named.error}</p>)}
             </div>
             <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="default" disabled={!ready} isLoading={saving} data-form-submit="">{editing ? 'Save' : <><Plus className="h-4 w-4" aria-hidden="true" />Add check</>}</Button>
+            <Button type="submit" variant="default" disabled={!ready} isLoading={saving} data-form-submit="">{editing || added ? 'Save' : <><Plus className="h-4 w-4" aria-hidden="true" />Add check</>}</Button>
           </div>
         </form>
       </DialogContent>

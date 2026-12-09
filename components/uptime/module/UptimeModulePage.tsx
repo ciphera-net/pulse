@@ -31,7 +31,8 @@ import { useSubscription, useUptimeIncidents, useUptimeStatus } from '@/lib/swr/
 import { uptimeMinIntervalSeconds } from '@/lib/plans'
 import { previousDateRange } from '@/lib/hooks/periodUrl'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
-import { checkInputOf, deleteUptimeCheck, heartbeatAddress, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
+import { alertsOffLine, checkInputOf, deleteUptimeCheck, heartbeatAddress, updateUptimeCheck, type UptimeMonitor, type UptimePeriodToken } from '@/lib/api/uptime'
+import { UPTIME_NEG } from '@/lib/ui/state-colors'
 import type { UptimeStatusPageView } from '@/lib/api/statusPage'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { usePendingKeys } from '@/lib/hold/pending'
@@ -126,6 +127,13 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     return status.data?.monitors?.find((m) => m.monitor.id === picked.check.id)?.monitor
       ?? tileStatus.data?.monitors?.find((m) => m.monitor.id === picked.check.id)?.monitor
       ?? null
+  }, [picked, status.data, tileStatus.data])
+  // R47: the picked check's destinations Pulse switched off after 20 failed sends, said on its actions line.
+  const alertsOff = useMemo(() => {
+    if (!picked) return null
+    const entry = status.data?.monitors?.find((m) => m.monitor.id === picked.check.id)
+      ?? tileStatus.data?.monitors?.find((m) => m.monitor.id === picked.check.id)
+    return alertsOffLine(entry?.alerts_off ?? [])
   }, [picked, status.data, tileStatus.data])
   // A domain expiry check runs no checks (phase 3): its page reads the registry's facts instead of hours and checks.
   const expiry = picked?.check.kind === 'expiry'
@@ -300,6 +308,13 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           <button type="button" className={cn(GHOST, 'text-neutral-300 [&_svg]:text-muted-foreground')} onClick={() => setEditing(m)} data-uptime-action="edit"><PencilSimple aria-hidden="true" />Edit check</button>
           <button type="button" className={cn(GHOST, 'text-neutral-300 [&_svg]:text-muted-foreground')} onClick={() => void togglePause(m)} data-uptime-action="pause">{m.enabled ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}{m.enabled ? 'Pause' : 'Resume'}</button>
           <button type="button" className={cn(GHOST, 'text-red-400 hover:text-red-300 [&_svg]:text-red-400')} onClick={() => setDeleting(m)} data-uptime-action="delete"><Trash aria-hidden="true" />Delete</button>
+        </span>
+      )}
+      {alertsOff && (
+        // R47: the line's own device, no new card: a coral dot and the sentence, on a row of its own.
+        <span className="flex basis-full items-center gap-1.5 text-[13px] text-neutral-400" data-uptime-alerts-off="">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: UPTIME_NEG }} aria-hidden="true" />
+          {alertsOff}
         </span>
       )}
     </div>

@@ -122,6 +122,13 @@ describe('the Uptime module\'s page', () => {
     expect(document.querySelector('[data-uptime-add]')).toBeTruthy()
   })
 
+  it('says on the actions line which destinations Pulse switched off, to every member (R47)', () => {
+    monitors.value = [{ monitor: monitor(), daily_stats: [], overall_uptime: 100, alerts_off: ['discord', 'slack'] }]
+    page(false)
+    expect(document.querySelector('[data-uptime-alerts-off]')?.textContent).toBe('Slack and Discord alerts are off: the last 20 sends failed. Edit the check to turn them on again.')
+    monitors.value = [{ monitor: monitor(), daily_stats: [], overall_uptime: 100 }]
+  })
+
   it('says a heartbeat waits for a call, every day, up to its lateness, and is checked from nowhere', () => {
     monitors.value = [{ monitor: monitor({ id: 'hb', name: 'Nightly backup', kind: 'heartbeat', url: '', check_interval_seconds: 86400, config: { grace: 900 }, heartbeat_token: '0123456789abcdef0123456789abcdef' }), daily_stats: [], overall_uptime: 100 }]
     page(false)
