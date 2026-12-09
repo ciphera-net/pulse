@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import type { MonitorStatus, UptimeMaintenanceWindow, UptimeMonitor } from '@/lib/api/uptime'
+import type { MonitorStatus, UptimeDomainFacts, UptimeMaintenanceWindow, UptimeMonitor } from '@/lib/api/uptime'
 import type { Site } from '@/lib/api/sites'
 import { formatSiteTime } from '@/lib/utils/siteTime'
 
@@ -13,7 +13,10 @@ import { formatSiteTime } from '@/lib/utils/siteTime'
 //     Pulse), and never its address (the address holds its secret: it is in the check's popup);
 //   - planned work (phase 5): Plan maintenance only to one who may manage uptime; work going on for the picked check
 //     takes its status line (Paused still says Paused); a day of planned work says so in its tile's label; the check's
-//     windows are on the Maintenance tab, and a coming one opens its popup for one who may change it.
+//     windows are on the Maintenance tab, and a coming one opens its popup for one who may change it;
+//   - a domain's expiry (phase 3): its line says the domain, once a day and when it warns (R38), then ONE card (R32) and
+//     no tiles, blocks or date picker; the top bar says where the domain stands; before the first read the card says
+//     Pulse is reading it (R37).
 // The blocks under the tiles are stood in for: their figures are model.test.ts's, their looks the lab's.
 
 const asked = { value: new URLSearchParams() }
@@ -27,7 +30,14 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useSubscription: () => ({ data: { plan_id: 'business' } }),
 }))
 const windows = { value: [] as UptimeMaintenanceWindow[] }
+// A domain check's registration: undefined while it loads, null before the first read.
+const domainFacts = { value: null as UptimeDomainFacts | null | undefined }
+const domainAsked = vi.fn()
 vi.mock('@/components/uptime/module/reads', () => ({
+  useCheckDomain: (_site: string, id: string | undefined) => {
+    domainAsked(id)
+    return { data: id ? domainFacts.value : undefined, error: undefined, mutate: vi.fn() }
+  },
   useCheckHours: () => ({ data: undefined }),
   useCheckChecks: () => ({ data: [] }),
   useChecksBetween: () => ({ data: undefined }),
@@ -70,6 +80,8 @@ function win(over: Partial<UptimeMaintenanceWindow>): UptimeMaintenanceWindow {
 beforeEach(() => {
   asked.value = new URLSearchParams()
   windows.value = []
+  domainFacts.value = null
+  domainAsked.mockClear()
   monitors.value = [
     { monitor: monitor({}), daily_stats: [], overall_uptime: 100 },
     { monitor: monitor({ id: 'm2', name: 'Checkout', url: 'https://example.com/checkout', check_interval_seconds: 60 }), daily_stats: [], overall_uptime: 100 },
@@ -176,5 +188,50 @@ describe('planned work on the Uptime module\'s page', () => {
     fireEvent.click(document.querySelector('[data-row-open="w1"]')!)
     expect(screen.getByRole('heading', { name: 'Edit maintenance' })).toBeTruthy()
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Server move')
+  })
+})
+
+describe("a domain expiry check's page", () => {
+  const expiryCheck = () => monitor({ id: 'dx', name: 'Domain', kind: 'expiry', url: 'example.com', check_interval_seconds: 86400, config: { warn: 30 } })
+  const read = (over: Partial<UptimeDomainFacts> = {}): UptimeDomainFacts => ({
+    monitor_id: 'dx', domain: 'example.com', read_at: new Date().toISOString(), read_error: null, answered_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 95 * 86_400_000).toISOString(), registered_at: '2014-03-14T10:20:31Z', registrar: 'Gandi SAS',
+    registrar_url: 'https://www.gandi.net', name_servers: ['ns1.gandi.net'], transfer_lock: true, dnssec: true, warned_at: null, ...over,
+  })
+
+  // MUST FAIL ON: tiles, blocks or a date picker on a domain's page (nothing on it follows the dates); the line saying
+  // "every day" or "from Geneva"; the domain's facts not read, or a page check's hours read for it.
+  it('draws its line and one card, and no tiles, blocks or date picker', () => {
+    monitors.value = [{ monitor: expiryCheck(), daily_stats: [], overall_uptime: 100 }]
+    domainFacts.value = read()
+    page(true)
+    expect(domainAsked).toHaveBeenCalledWith('dx')
+    const line = document.querySelector('[data-uptime-actions="line"]')?.textContent ?? ''
+    expect(line).toContain('example.com')
+    expect(line).toContain('once a day')
+    expect(line).toContain('warns 30 days before')
+    expect(line).not.toContain('every day')
+    expect(line).not.toContain('Geneva')
+    expect([...document.querySelectorAll('[data-uptime-action]')].map((b) => b.textContent)).toEqual(['Edit check', 'Pause', 'Delete'])
+    expect(document.querySelector('[data-uptime-block="domain-page"]')?.getAttribute('data-domain-stage')).toBe('fine')
+    expect(screen.getByText(/^Expires in 9[45] days$/)).toBeTruthy()
+    expect(document.querySelector('[data-uptime-block="tiles"]')).toBeNull()
+    expect(screen.queryByTestId('heat')).toBeNull()
+    expect(screen.queryByTestId('range-picker')).toBeNull()
+    expect(document.querySelector('[data-uptime-status="expiry-fine"]')).toBeTruthy()
+  })
+
+  it('says Pulse is reading the registry before the first read', () => {
+    monitors.value = [{ monitor: expiryCheck(), daily_stats: [], overall_uptime: 100 }]
+    page(false)
+    expect(screen.getByText('Reading the registry', { selector: 'p' })).toBeTruthy()
+    expect(screen.getByText("Pulse is reading example.com's registration. This takes about a minute.")).toBeTruthy()
+  })
+
+  it('keeps the date picker and reads no registry for a page check', () => {
+    page(false)
+    expect(screen.getByTestId('range-picker')).toBeTruthy()
+    expect(domainAsked).not.toHaveBeenCalledWith('m1')
+    expect(document.querySelector('[data-uptime-block="domain-page"]')).toBeNull()
   })
 })
