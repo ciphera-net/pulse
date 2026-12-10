@@ -12,7 +12,7 @@
 // not answer or did not look (components/setup-flow/AddSite.tsx), an empty box (the same page's line for text that is
 // not an address), and the answers `same`, `invalid`, `pending_deletion` and a lock without its date
 // (lib/setup/address-refusal.ts).
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Input } from '@ciphera-net/facet'
 import { Check } from '@phosphor-icons/react'
@@ -119,41 +119,6 @@ export function useAddressLook(siteId: string, typed: string, saved: string, ope
   return wanted && look?.typed === typed ? look : null
 }
 
-/**
- * Facet's Input draws its error line in a wrapper of its own, so the box is a new element each time that line comes or
- * goes, and here it changes while a person types (an answer arrives, a keystroke clears it). The new box takes the
- * focus back when the old one had it, with the caret where the typing left it.
- */
-function useFocusKept(box: RefObject<HTMLInputElement | null>) {
-  const focused = useRef(false)
-  const caret = useRef<number | null>(null)
-  const drawn = useRef<HTMLInputElement | null>(null)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (el === drawn.current) return
-    const replaced = drawn.current !== null
-    drawn.current = el
-    if (!replaced || !el || !focused.current || el.disabled || document.activeElement === el) return
-    el.focus()
-    const at = caret.current ?? el.value.length
-    el.setSelectionRange(at, at)
-  })
-  return {
-    onFocus: () => {
-      focused.current = true
-    },
-    // Read once the change is drawn: a blur that only took a replaced box away must not count as the person leaving.
-    onBlur: () => {
-      queueMicrotask(() => {
-        focused.current = box.current !== null && document.activeElement === box.current
-      })
-    },
-    typed: (el: HTMLInputElement) => {
-      caret.current = el.selectionStart
-    },
-  }
-}
-
 // An inline link in a row's caption, as Settings, Privacy writes its own.
 const LINK = 'text-foreground underline underline-offset-2'
 // A line under the box. An address has no spaces, so a long one may break anywhere rather than run past the edge.
@@ -255,8 +220,6 @@ export function AddressRow({
   /** Why the typed address cannot be saved, for the text now in the box. */
   error: string | null
 }) {
-  const box = useRef<HTMLInputElement>(null)
-  const keep = useFocusKept(box)
   const off = firstVisitAt !== null || lock !== null
   const line = off || look?.kind === 'looking' ? null : error
   const ok = !off && !line && look?.kind === 'answer' && look.answer.change === 'ok'
@@ -273,15 +236,9 @@ export function AddressRow({
     <KitRow label="Address" caption={caption} htmlFor="site-address">
       <div className="space-y-2" data-address-field="">
         <Input
-          ref={box}
           id="site-address"
           value={off ? saved : typed}
-          onChange={(e) => {
-            keep.typed(e.target)
-            onType(e.target.value)
-          }}
-          onFocus={keep.onFocus}
-          onBlur={keep.onBlur}
+          onChange={(e) => onType(e.target.value)}
           placeholder="yoursite.com"
           inputMode="url"
           autoCapitalize="off"
