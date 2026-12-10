@@ -463,7 +463,7 @@ describe('LEFT_OUT, the paths the Community Edition leaves out', () => {
     for (const rel of ['lib/auth/appRoutes.ts', 'middleware.ts', 'app/layout-content.tsx']) expect(isLeftOut(rel), rel).toBe(false)
   })
 
-  it('leaves out Search Console and Bing, and the Data page connected services, as paid (10-12-2026)', () => {
+  it('leaves out Search Console and Bing, the Data page connected services and the Notifications page, as paid (10-12-2026)', () => {
     for (const rel of [
       'app/sites/[id]/search/page.tsx',
       'components/search/SearchOverviewTile.tsx',
@@ -475,6 +475,10 @@ describe('LEFT_OUT, the paths the Community Edition leaves out', () => {
       'lib/api/searchV2.ts',
       'lib/swr/searchV2.ts',
     ]) {
+      expect(isLeftOut(rel), rel).toBe(true)
+    }
+    // And the Notifications page, every email switch on it: the Community Edition sends no email.
+    for (const rel of ['components/settings/pages/notifications/NotificationsPage.tsx', 'components/settings/pages/notifications/SignInEmails.tsx']) {
       expect(isLeftOut(rel), rel).toBe(true)
     }
     // The dashboard's filter box is not Search Console, and the Data page and its seam stay.

@@ -91,6 +91,9 @@ export const LEFT_OUT = {
     // The team's audit log.
     'components/settings/pages/team/ActivityLogSection.tsx',
     'lib/api/audit.ts',
+    // Email (paid in the self-hosted editions; the Community Edition sends none since 10-12-2026): the Notifications
+    // page and every email switch on it. Its tab is the account tabs' edition seam (app/settings/account/[tab]/).
+    'components/settings/pages/notifications/',
   ],
   cloud: [
     // Billing and plans.
