@@ -342,7 +342,9 @@ const HOW_ROWS_STAY_APART: Record<string, { by: string[] | null; why: string }> 
   'components/dashboard/widgets/tiles.tsx': { by: null, why: 'The Funnels tile: a row is one step of one funnel, so two steps stay two rows.' },
   'components/dashboard/widgets/BotsWidget.tsx': { by: ['topReasons('], why: 'A row is one reason, each with a name of its own; every rule this build does not know is one Other checks row (topReasons).' },
   'components/pages/list/PagesList.tsx': { by: null, why: 'The Pages list: a page is drawn as the path that is stored, so the stored value is the row.' },
+  'components/search/v2/SearchLists.tsx': { by: null, why: 'The new Search page\'s lists: the server groups each row by the value it draws (Google\'s keyword, the stored path, Google\'s country code, its three devices), so two rows never read the same.' },
   'components/funnels/deck/FunnelBlocks.tsx': { by: ['whoRows('], why: 'The new Funnels page\'s blocks: Who merges stored values that read the same into one row with their counts added (whoRows); Where draws a page as the path that is stored.' },
+  'components/uptime/module/ListCard.tsx': { by: null, why: 'The new Uptime page\'s lists: a row is one incident, one check or one place the check runs from, so two rows are two records and never one value drawn twice.' },
 }
 
 function components(dir: string, out: string[] = []): string[] {

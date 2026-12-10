@@ -16,14 +16,14 @@ import { CardFooter, FRAME_CARD_BODY, FRAME_CARD_NOTE } from '@/lib/dashboard/fr
 import { EVENTS_IMPORTED_WORD, eventLabels, people, percent, splitEvents } from '@/lib/dashboard/events'
 import { docsUrl } from '@/lib/docs'
 import { EM_DASH } from '@/lib/utils/format'
+import { useEmptyFacts } from '@/lib/dashboard/emptyFacts'
 import { COL, COL_CUE, COL_RATE, GAP, LABEL_BOX, LIMIT, NARROW_OFF } from './columns'
 import { EventProperties, PaneLine } from './EventProperties'
 
 // ---------------------------------------------------------------------------
 // The Events block of the new dashboard frame (design Pulse/docs/plans/14-11-2026-dashboard-overhaul-2-plan.md
 // §10t and §10ad; rulings R34, R37, R41 and R51). It runs across both columns and holds TWO panes, drawn inside the
-// block's card (../ContentSignals.tsx holds the card's root for both arrangements of the page, which the tour finds
-// the block by):
+// block's card (../ContentSignals.tsx holds the card's root for both arrangements of the page):
 //
 //   left   the events as a list: who did it (visitors), how often (events), and its conversion, the share of the
 //          range's visitors who did it. Two tabs: the site's own events, and the automatic ones under names of
@@ -110,12 +110,16 @@ export default function EventsBlock({ goalCounts, goalsImported, siteId, dateRan
     setPane('detail')
   }
   const nameOf = (row: GoalCountStat) => labels.get(row.event_name) ?? row.event_name
+  // An empty list with the setup flow's beta (look E1, EmptyFacts.look): its skeleton and note take the whole card, and
+  // the properties pane, which has no event to show, is left out.
+  const { look = 'today' } = useEmptyFacts()
+  const split = memberFeatures && !(look !== 'today' && all.length === 0)
 
   // Two equal columns (16-11-2026): the divider, the properties pane's left border, falls on the block's centre,
   // under the gap between the two half-width blocks above it. It was split 1.15 to 1, off that line.
   return (
-    <div className={`grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] ${memberFeatures ? 'lg:grid-cols-2' : ''}`} data-events-block="">
-      <section className={`${pane === 'detail' && picked ? 'hidden lg:flex' : 'flex'} min-h-0 min-w-0 flex-col ${memberFeatures ? 'lg:pr-5' : ''}`} data-events-pane="list">
+    <div className={`grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] ${split ? 'lg:grid-cols-2' : ''}`} data-events-block="">
+      <section className={`${pane === 'detail' && picked ? 'hidden lg:flex' : 'flex'} min-h-0 min-w-0 flex-col ${split ? 'lg:pr-5' : ''}`} data-events-pane="list">
         <div className="mb-4 flex items-center justify-between">
           <BlockTabs
             aria-label="Events view"
@@ -246,7 +250,7 @@ export default function EventsBlock({ goalCounts, goalsImported, siteId, dateRan
         </CardFooter>
       </section>
 
-      {memberFeatures && (
+      {split && (
         <section
           className={`${pane === 'detail' && picked ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-col lg:border-l lg:border-white/[0.08] lg:pl-5`}
           data-events-pane="properties"

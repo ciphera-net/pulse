@@ -194,6 +194,20 @@ export interface ViewContext {
   now: Date
   window: WindowState
   retentionMonths?: number | null
+  /**
+   * The page's data arrives days late (Search: Google reports about two days behind). Its trailing rows (Last 7 days,
+   * Last 30 days, ...) then end on the newest day the page has, as Search Console's own do, instead of today: a week
+   * is seven days of data, never four.
+   */
+  lateData?: boolean
+}
+
+/** The clock a row resolves on: the window's newest day for a trailing row on a page whose data is late, else now. */
+export function rowClock(row: Pick<PeriodPreset, 'kind'>, ctx: Pick<ViewContext, 'now' | 'window' | 'lateData'>): Date {
+  const w = ctx.window
+  if (!ctx.lateData || !w || row.kind !== 'trailing' || w.through >= formatDate(ctx.now)) return ctx.now
+  // Noon of that day on the same wall clock as `now` (whose local fields are the page's own), clear of any DST edge.
+  return new Date(`${w.through}T12:00:00`)
 }
 
 /** A row's own range on this page. All time is the window itself. */
@@ -219,7 +233,7 @@ export function viewRows(ctx: ViewContext): RowState[] {
   return PERIOD_PRESETS.map((row) => {
     const base = { key: row.key as Period, label: row.label, section: row.section }
     if (!w || row.key === 'all') return { ...base, available: true }
-    const span = rowSpan(row, ctx.now, w)
+    const span = rowSpan(row, rowClock(row, ctx), w)
     if (hasData(span, w)) return { ...base, available: true }
     return { ...base, available: false, reason: rowReason(ctx.surface, w, span, ctx.retentionMonths) }
   })
@@ -369,11 +383,13 @@ export function resolveView(input: ResolveInput): AppliedView {
   }
 
   const preset = findPreset(requested.period)
+  // A trailing row on a page whose data is late ends on its newest day (ViewContext.lateData).
+  const clock = preset ? rowClock(preset, input) : now
   let span: DateSpan =
     requested.period === 'custom' && requested.range
       ? requested.range
       : preset
-        ? rowSpan(preset, now, w)
+        ? rowSpan(preset, clock, w)
         : periodToDateRange(requested.period, now)
 
   // All time: the window, first day to newest; resolved by the server on the wire.
@@ -418,7 +434,8 @@ export function resolveView(input: ResolveInput): AppliedView {
     range: span,
     tick: period,
     label: preset.label,
-    suffix: composeSuffix(span, w, year),
+    // An anchored row ends before today: its last day is said, as the clamp says it.
+    suffix: clock !== now && w ? `through ${formatDay(w.through, year)}` : composeSuffix(span, w, year),
     note: null,
     substituted: null,
   }

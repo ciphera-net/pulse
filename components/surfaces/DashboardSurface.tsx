@@ -2,7 +2,7 @@
 
 
 import { siteDaysCaption } from '@/lib/utils/timezones'
-import { useCallback, useEffect, useRef, useState, useMemo } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useSWRConfig } from 'swr'
 import {
@@ -36,11 +36,9 @@ const CommandDeck = dynamic(() => import('@/components/dashboard/CommandDeck'), 
 import DashboardFrame from '@/components/surfaces/DashboardFrame'
 import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import CustomizeControls from '@/components/dashboard/widgets/CustomizeControls'
-import { useDashboardWidgets } from '@/components/dashboard/widgets/store'
-
-// Client-only and off the critical path: driver.js only matters once the
-// dashboard is interactive, and the controller waits for the anchors anyway.
-const TourController = dynamic(() => import('@/lib/tour/TourController'), { ssr: false })
+import { useDashboardWidgets, useWidgetsState } from '@/components/dashboard/widgets/store'
+import { DashboardEmptyNote, wholeDashboardNote } from '@/components/dashboard/CardEmptyState'
+import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { type DimensionFilter, type FilterMode, serializeFilters, parseFiltersFromURL, parseFilterMode, modeFor, canMatchAny, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import {
   useDashboard,
@@ -51,7 +49,7 @@ import {
   useDailyStats,
   useInstallStatus,
 } from '@/lib/swr/dashboard'
-import { EmptyFactsProvider, type EmptyFacts } from '@/lib/dashboard/emptyFacts'
+import { EmptyFactsProvider, type BlockLook, type EmptyFacts } from '@/lib/dashboard/emptyFacts'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import InstallBanner from '@/components/dashboard/InstallBanner'
 import { useLiveIndicator } from '@/lib/live-indicator-context'
@@ -62,10 +60,12 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { importLeftOutByFilter } from '@/lib/dashboard/importBoundary'
 import type { WindowState } from '@/lib/view/view'
 import { useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
+import { dashboardArrived } from '@/lib/dashboard-rise'
 import { postEmbedReady } from '@/lib/scope/embed'
 import { dashboardCapabilities, type DashboardCapabilities } from '@/lib/dashboard/capabilities'
 import { isLockedShare, liveListKeyMatcher } from '@/lib/dashboard/publicView'
 import { isOtherTeamError } from '@/lib/api/siteErrors'
+import { SetupInPlace, useDashboardSetup } from '@/components/setup-flow/DashboardSetup'
 
 
 
@@ -104,6 +104,11 @@ function useSiteFacts(siteId: string): SiteFacts {
 export default function DashboardSurface() {
   const scope = useSiteScope()
   const caps = useMemo(() => dashboardCapabilities(scope), [scope])
+  // The setup screen's rise (lib/dashboard-rise.ts) waits for this page to be drawn before the browser takes its
+  // picture; a no-op on every other arrival.
+  useLayoutEffect(() => {
+    dashboardArrived()
+  }, [])
   // 🔴 A customer's share link is served FIVE routes (stats, daily, realtime, dashboard,
   // page-preview) and the site record and the data window are not among them: every other
   // route answers 404 to it. So under that scope the two reads are not made at all (a
@@ -209,7 +214,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // navigation to this page that entry is warm, so `dashboard` resolves
   // instantly to a 30-day range and every card below renders 30 days of data
   // for one render, under whatever label the picker settles on. That is the
-  // themodestyhouse.com report of 20-08-2026: Campaigns showing `reddit`
+  // report of 20-08-2026: Campaigns showing `reddit`
   // (9 days stale) and `copilot.com` (6 days stale) while the range said Today.
   // Suppressing the request is what stops the poisoned cache entry existing.
   const apiPeriod = !periodReady
@@ -348,6 +353,19 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // site still gets a window). An empty block beside that chart must not say nobody has come. While the window is
   // still on its way (`undefined`) nothing is claimed.
   const neverVisited = (installLive?.install_status ?? siteRecord?.install_status) === 'never_installed' && dataWindow === null
+
+  // The setup inside the dashboard (R42): before a site's first visit, for a member of a team with the setup flow's
+  // beta, the setup stands where the page would be. The setup module owns that beta and its rule; this page asks no
+  // flag itself (no-beta.test.ts).
+  const installStatus = installLive?.install_status ?? siteRecord?.install_status
+  const setup = useDashboardSetup({
+    member: caps.member,
+    neverVisited,
+    hasSite: !!siteRecord,
+    siteId: siteRecord?.id,
+    // The plan step comes after the site's first visit (R146): the install status, known and past "never installed".
+    firstVisit: installStatus !== undefined && installStatus !== 'never_installed',
+  })
   const filtered = filters.length > 0
   const clearFilters = caps.filters ? handleClearFilters : undefined
   const canWiden = period !== 'all'
@@ -480,9 +498,22 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // nothing is known, which suits a number on screen and not a claim: "Nobody on the site" is said on a known zero
   // only, and a block with none of its own kind says that instead (owner ruling R25, 14-11-2026).
   const nobodyLive = (realtimeData?.visitors ?? dashboard?.realtime_visitors) === 0
+  // The setup flow's beta (look E1, components/ui/SkeletonNote): an empty block is its skeleton with its own note, and
+  // when the whole page has nothing to show (a filter that matches nothing, nobody on the site in realtime) the page
+  // is drawn as a skeleton under one note. Never while the team's layout is being arranged: Customize moves the widgets
+  // themselves, and a skeleton takes no press. The beta is the setup module's to read (no-beta.test.ts).
+  const setupFlowBeta = useSetupFlowBeta()
+  const arranging = useWidgetsState().editing === siteId
+  const nothing = stats.visitors === 0 && stats.pageviews === 0
+  const answered = Boolean(dashboard)
+  const pageNote = useMemo(
+    () => (setupFlowBeta && !arranging && answered ? wholeDashboardNote({ filtered, nothing, live: isLive, nobodyLive, clearFilters }) : null),
+    [setupFlowBeta, arranging, answered, filtered, nothing, isLive, nobodyLive, clearFilters],
+  )
+  const look: BlockLook = !setupFlowBeta ? 'today' : pageNote ? 'ghost' : 'note'
   const emptyFacts = useMemo<EmptyFacts>(
-    () => ({ filtered, clearFilters, neverVisited, canWiden, nobodyLive }),
-    [filtered, clearFilters, neverVisited, canWiden, nobodyLive],
+    () => ({ filtered, clearFilters, neverVisited, canWiden, nobodyLive, look, pageNote }),
+    [filtered, clearFilters, neverVisited, canWiden, nobodyLive, look, pageNote],
   )
   const dailyStats: DailyStat[] = dashboard?.daily_stats ?? []
 
@@ -544,10 +575,10 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
     if (!caps.member && isLockedShare(failure)) return lockedShareCard
     const status = (failure as { status?: number })?.status
     // "Your data is intact" speaks to the site's owner: a public reader has no data here.
-    const reassurance = caps.member ? ' Your data is intact — this is a loading problem, not a data problem.' : ''
+    const reassurance = caps.member ? ' Your data is intact.' : ''
     return (
       <ErrorCard
-        title="Couldn’t load the dashboard"
+        title="Couldn't load the dashboard"
         description={status ? `The analytics request failed (HTTP ${status}).${reassurance}` : `The analytics request failed.${reassurance}`}
         onRetry={retry}
       />
@@ -682,9 +713,10 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
 
   return (
     <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8 ${fadeClass}`}>
+      {/* Before a site's first visit the setup can stand in the page's place (R42); otherwise this is the page. */}
+      <SetupInPlace setup={setup} site={siteRecord}>
       <EmptyFactsProvider value={emptyFacts}>
       {liveSync}
-      {caps.member && <TourController />}
       {toolbarRow()}
 
       {/* Install health — a fact about the SITE, above the deck, distinct from
@@ -694,7 +726,8 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
       {caps.member && <InstallBanner siteId={siteId} />}
 
       {/* The command deck (provenance strip, KPI rail, full-height chart) and the blocks, arranged by
-          DashboardFrame. */}
+          DashboardFrame; as a skeleton under the page's one note when the whole page has nothing to show. */}
+      <DashboardEmptyNote>
       {resolvedDateRange && (
         <DashboardFrame
           deck={
@@ -733,7 +766,9 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
           outboundOff={outboundOff}
         />
       )}
+      </DashboardEmptyNote>
       </EmptyFactsProvider>
+      </SetupInPlace>
     </div>
   )
 }

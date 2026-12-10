@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { useRouter, usePathname } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import {
   SquaresFour,
   Path,
@@ -28,9 +28,7 @@ import {
   User,
   Lock,
   DeviceMobile,
-  Compass,
 } from '@phosphor-icons/react'
-import { TOUR_MD_QUERY, TOUR_REQUEST_KEY, TOUR_START_EVENT } from '@/lib/tour/constants'
 import { useSites } from '@/lib/swr/sites'
 import { useCan } from '@/lib/auth/permissions'
 import { useTeamState } from '@/lib/hooks/useTeamState'
@@ -45,18 +43,22 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from '@/components/ui/command'
+import { hasFeature } from '@/lib/edition'
 
-const SITE_PAGES = [
+const ALL_SITE_PAGES = [
   { label: 'Dashboard', path: '', icon: SquaresFour, shortcut: 'g d' },
   { label: 'Pages', path: '/pages', icon: CardsThree, shortcut: 'g p' },
   { label: 'Journeys', path: '/journeys', icon: Path, shortcut: 'g j' },
   { label: 'Visitors', path: '/visitors', icon: UsersThree, shortcut: 'g v' },
   { label: 'Funnels', path: '/funnels', icon: Funnel, shortcut: 'g f' },
   { label: 'Search', path: '/search', icon: MagnifyingGlass, shortcut: 'g s' },
-  { label: 'CDN', path: '/cdn', icon: CloudArrowUp, shortcut: 'g c' },
-  { label: 'Uptime', path: '/uptime', icon: Heartbeat, shortcut: 'g u' },
-  { label: 'Performance', path: '/performance', icon: Gauge, shortcut: 'g r' },
+  { label: 'CDN', path: '/cdn', icon: CloudArrowUp, shortcut: 'g c', feature: 'cdn' },
+  { label: 'Uptime', path: '/uptime', icon: Heartbeat, shortcut: 'g u', feature: 'uptime' },
+  { label: 'Performance', path: '/performance', icon: Gauge, shortcut: 'g r', feature: 'performance' },
 ] as const
+
+// * The pages of this edition: uptime, page speed and CDN only where it has them (lib/edition).
+const SITE_PAGES = ALL_SITE_PAGES.filter((page) => !('feature' in page) || hasFeature(page.feature))
 
 interface CommandPaletteProps {
   open: boolean
@@ -100,7 +102,6 @@ const PLACEHOLDERS = [
 
 export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPaletteProps) {
   const router = useRouter()
-  const pathname = usePathname()
   const { sites } = useSites()
 
   // Permission gating for the Settings group — the palette was the one entry
@@ -122,19 +123,6 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
   const [search, setSearch] = useState('')
   const [placeholderIdx, setPlaceholderIdx] = useState(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-  // The tour is md+ only (owner ruling) — below that the action would be a
-  // silent no-op, so it isn't offered at all. Lazy-initialized so the effect
-  // only subscribes to changes (no synchronous set on mount).
-  const [tourAvailable, setTourAvailable] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia(TOUR_MD_QUERY).matches
-  )
-  useEffect(() => {
-    const mq = window.matchMedia(TOUR_MD_QUERY)
-    const update = () => setTourAvailable(mq.matches)
-    mq.addEventListener('change', update)
-    return () => mq.removeEventListener('change', update)
-  }, [])
 
   useEffect(() => {
     if (open && !search) {
@@ -210,41 +198,17 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
             <Plus size={16} weight="regular" className="opacity-60" aria-hidden="true" />
             <span><HighlightMatch text="New site" query={search} /></span>
           </CommandItem>
-          {currentSiteId && tourAvailable && (
-            <CommandItem
-              value="action-product-tour"
-              onSelect={() => {
-                // The tour lives on the site dashboard. Already there: start
-                // in place — navigating would drop the ?period range and
-                // remount the page under the tour it just requested. From
-                // anywhere else, a TIMESTAMPED one-shot survives the
-                // navigation; the controller honours it only while fresh
-                // (see lib/tour/constants.ts).
-                if (pathname === `/sites/${currentSiteId}`) {
-                  window.dispatchEvent(new Event(TOUR_START_EVENT))
-                  onOpenChange(false)
-                  return
-                }
-                try {
-                  sessionStorage.setItem(TOUR_REQUEST_KEY, String(Date.now()))
-                } catch {
-                  // storage unavailable — the tour simply won't auto-fire
-                }
-                go(`/sites/${currentSiteId}`)
-              }}
-            >
-              <Compass size={16} weight="regular" className="opacity-60" aria-hidden="true" />
-              <span><HighlightMatch text="Take the product tour" query={search} /></span>
+          {hasFeature('guides') && (
+            <CommandItem value="action-integrations" onSelect={() => go('/integrations')}>
+              <Plugs size={16} weight="regular" className="opacity-60" aria-hidden="true" />
+              <span><HighlightMatch text="Browse integrations" query={search} /></span>
             </CommandItem>
           )}
-          <CommandItem value="action-integrations" onSelect={() => go('/integrations')}>
-            <Plugs size={16} weight="regular" className="opacity-60" aria-hidden="true" />
-            <span><HighlightMatch text="Browse integrations" query={search} /></span>
-          </CommandItem>
           {/* D43: opens Settings → Billing for anyone who may see that tab
               (same gate as "Billing & Subscription" in the Settings group
               below) — a member without the permission keeps going to the
               marketing page, never to a tab that would just refuse them. */}
+          {hasFeature('billing') && (
           <CommandItem
             value="action-pricing"
             onSelect={() => go(canBillingView ? '/settings/organization/billing' : '/pricing')}
@@ -252,6 +216,7 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
             <Tag size={16} weight="regular" className="opacity-60" aria-hidden="true" />
             <span><HighlightMatch text="View pricing" query={search} /></span>
           </CommandItem>
+          )}
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading="Settings">
@@ -303,7 +268,7 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
               <span><HighlightMatch text={alone ? 'Invite people' : 'Team Members'} query={search} /></span>
             </CommandItem>
           )}
-          {canBillingView && (
+          {canBillingView && hasFeature('billing') && (
             <CommandItem value="settings-org-billing" onSelect={() => go('/settings/organization/billing')}>
               <CreditCard size={16} weight="regular" className="opacity-60" aria-hidden="true" />
               <span><HighlightMatch text="Billing & Subscription" query={search} /></span>

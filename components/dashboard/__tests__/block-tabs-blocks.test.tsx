@@ -75,7 +75,7 @@ const openList = () => fireEvent.click(oneTab().querySelector('[data-tab-menu-na
 const listed = () => within(screen.getByRole('menu')).getAllByRole('menuitemradio').map((i) => i.textContent)
 const pick = (label: string) => fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: label }))
 const rowNames = () =>
-  [...(document.querySelector('[data-tour="dimension-card"]') as HTMLElement).children[1].querySelectorAll('.interactive-row')]
+  [...(document.querySelector('[data-sort-block]') as HTMLElement).children[1].querySelectorAll('.interactive-row')]
     .map((r) => r.textContent?.replace(/[\d%]+$/, '').trim())
 
 beforeEach(() => {

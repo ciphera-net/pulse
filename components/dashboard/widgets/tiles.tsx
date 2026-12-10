@@ -6,18 +6,17 @@
 import type { ComponentType, ReactNode } from 'react'
 import Link from 'next/link'
 import { Broadcast } from '@phosphor-icons/react'
-import { CloudUploadIcon, FunnelIcon } from '@ciphera-net/facet'
-import { RailDelta } from '@/components/funnels/FunnelRail'
+import { FunnelIcon } from '@ciphera-net/facet'
 import { Sparkline } from '@/components/ui/sparkline'
-import { fmtBytes, fmtHitRate } from '@/components/cdn/cdnMetrics'
 import { FRAME_SURFACE } from '@/lib/dashboard/frame'
 import { memberScope, scopeHref, servesPage, useOptionalSiteScope, type SitePage } from '@/lib/scope/SiteScope'
-import { useBunnyDailyStats, useBunnyOverview, useBunnyStatus, useDailyStats, useFunnelListStats, useFunnels, useRealtime, useStats } from '@/lib/swr/dashboard'
+import { useDailyStats, useFunnelListStats, useFunnels, useRealtime, useStats } from '@/lib/swr/dashboard'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
 import { DIMENSION_ROW, MetricRowStat } from '@/components/dashboard/MetricRowStat'
 import { formatCompactNumber } from '@/lib/utils/format'
-import { pctChange } from '@/lib/utils/pctChange'
 import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
+// The leaf module, not the skeletons index: these tiles' loading marks are built when the module loads.
+import { SkeletonLine } from '@/components/skeleton/primitives'
 
 type Icon = ComponentType<{ className?: string }>
 
@@ -32,7 +31,7 @@ interface TileProps {
   floor?: ReactNode
 }
 
-function Tile({ page, siteId, icon: TileIcon, label, right, value, context, floor }: TileProps) {
+export function Tile({ page, siteId, icon: TileIcon, label, right, value, context, floor }: TileProps) {
   const scope = useOptionalSiteScope() ?? memberScope(siteId)
   if (!servesPage(scope, page)) return null
   return (
@@ -55,17 +54,23 @@ function Tile({ page, siteId, icon: TileIcon, label, right, value, context, floo
   )
 }
 
-const dash = <span className="text-neutral-600">—</span>
-const blank = ' '
+export const dash = <span className="text-neutral-600">—</span>
+export const blank = ' '
+/** The figure on its way (a first load, or a new period or filter, 08-12-2026): the loading mark, never the dash. */
+export const loadingValue = <SkeletonLine className="mt-1.5 h-4 w-16" />
+/** The figure's line on its way. */
+export const loadingContext = <SkeletonLine className="mt-1 h-2.5 w-24 max-w-full" />
 /** The rows a one-row tile holds under its name. */
 const ROWS = 3
 
-interface Own { siteId: string; dateRange: { start: string; end: string }; period?: string; filters?: string }
+export interface Own { siteId: string; dateRange: { start: string; end: string }; period?: string; filters?: string }
 
 /** Funnels: the funnel most visitors enter, its rate from the first step to the last, and its steps along the floor. */
 export function FunnelsTile({ siteId, dateRange, period, filters, funnelId }: Own & { funnelId?: string }) {
-  const { data: funnels } = useFunnels(siteId)
-  const { data: stats } = useFunnelListStats(siteId, dateRange.start, dateRange.end, filters, period)
+  const { data: funnels, error: funnelsError } = useFunnels(siteId)
+  const { data: stats, error: statsError } = useFunnelListStats(siteId, dateRange.start, dateRange.end, filters, period)
+  // On its way: the funnels or the range's counts not in, and nothing failed.
+  const loading = (!funnels && !funnelsError) || (!stats && !statsError)
   const ranked = funnels && stats
     ? funnels
       .map((funnel) => ({ funnel, steps: stats[funnel.id]?.steps ?? [] }))
@@ -86,7 +91,7 @@ export function FunnelsTile({ siteId, dateRange, period, filters, funnelId }: Ow
       icon={FunnelIcon}
       label="Funnels"
       right={top ? <span className="min-w-0 truncate text-[11px] text-neutral-500">{top.funnel.name}</span> : null}
-      value={rate === null ? dash : formatFunnelPct(rate)}
+      value={rate !== null ? formatFunnelPct(rate) : loading ? loadingValue : dash}
       context={none ? 'This site has no funnel yet.' : undefined}
       floor={top && entered > 0 ? (
         <div className="relative z-10 mt-3" data-funnel-steps="">
@@ -105,30 +110,6 @@ export function FunnelsTile({ siteId, dateRange, period, filters, funnelId }: Ow
             ))}
           </CascadeGroup>
         </div>
-      ) : null}
-    />
-  )
-}
-
-/** CDN: what the edge served in the range against the range before, the share served from cache, the daily trace. */
-export function CdnTile({ siteId, dateRange, period }: Own) {
-  const { data: status } = useBunnyStatus(siteId)
-  const connected = status?.connected === true
-  const { data: overview } = useBunnyOverview(connected ? siteId : '', dateRange.start, dateRange.end, period)
-  const { data: daily } = useBunnyDailyStats(connected ? siteId : '', dateRange.start, dateRange.end, period)
-  const series = (daily?.daily_stats ?? []).map((d) => d.bandwidth_used)
-  const off = status !== undefined && !connected
-  return (
-    <Tile
-      page="cdn"
-      siteId={siteId}
-      icon={CloudUploadIcon}
-      label="CDN bandwidth"
-      right={overview ? <RailDelta change={pctChange(overview.total_bandwidth, overview.prev_total_bandwidth)} /> : null}
-      value={overview ? fmtBytes(overview.total_bandwidth) : dash}
-      context={off ? 'Bunny is not connected.' : overview ? `${fmtHitRate(overview.cache_hit_rate)} from cache · ${formatCompactNumber(overview.total_requests)} requests` : blank}
-      floor={series.length > 1 ? (
-        <Sparkline values={series} active={false} restHoverInk height={44} padBottom={2} className="absolute inset-x-0 bottom-0 z-0 h-12 w-full opacity-40 transition-opacity duration-base ease-apple group-hover:opacity-70" />
       ) : null}
     />
   )

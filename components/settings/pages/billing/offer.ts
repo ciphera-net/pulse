@@ -53,7 +53,7 @@ export function agreedPriceFigure(agreed: AgreedPrice, interval: string, renewsO
  * so the remedy is Ciphera, not an upgrade. The notice under the new-site page's title, and the pop-up when it sends the
  * person home (the server's refusal reads as the pop-up).
  */
-export const AGREED_LIMIT_NOTICE = 'Agreed limit reached. Contact Ciphera to add more sites.'
+export { AGREED_LIMIT_NOTICE } from '@/lib/site-limit'
 export const agreedLimitToast = (limit: number) => `Agreed limit reached (${formatCount(limit)} sites). Contact Ciphera to add more sites.`
 
 /**

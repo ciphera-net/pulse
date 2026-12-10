@@ -13,12 +13,27 @@ import TierSlider from '@/components/billing/TierSlider'
 import PlanChoiceCard from '@/components/billing/PlanChoiceCard'
 import PlanSummary from '@/components/checkout/PlanSummary'
 import PaymentForm from '@/components/checkout/PaymentForm'
+import { trackPlanPicked } from '@/lib/welcomeAnalytics'
 import { Button, Switcher, toast } from '@ciphera-net/facet'
 import { TIMING } from '@/lib/motion'
+import { useSettledFeature } from '@/lib/features'
+import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { PlanSheetPage } from '@/components/setup-flow/PlanSheet'
 
 const DEFAULT_LIMIT = TRAFFIC_TIERS[0].value
 
+/**
+ * With the setup flow's beta, the plan step is the sheet (R129 to R131, P1: components/setup-flow/PlanSheet.tsx), for
+ * the end of the setup, a plan brought from the pricing page and Settings → Privacy's link alike. Without it, today's
+ * page. Nothing is drawn until the beta is known (the setup layout shows its loading screen meanwhile).
+ */
 export default function SetupPlanPage() {
+  const beta = useSettledFeature(SETUP_FLOW_FLAG)
+  if (beta === null) return null
+  return beta ? <PlanSheetPage /> : <TodaySetupPlanPage />
+}
+
+function TodaySetupPlanPage() {
   const router = useRouter()
   const { pendingPlan, completeStep } = useSetup()
   const { data: subscription } = useSubscription()
@@ -32,7 +47,6 @@ export default function SetupPlanPage() {
   const [vatId, setVatId] = useState('')
   const [verifiedVatId, setVerifiedVatId] = useState('')
   const [businessName, setBusinessName] = useState('')
-  const [billingEmail, setBillingEmail] = useState('')
   const [address, setAddress] = useState('')
   const [city, setCity] = useState('')
   const [postalCode, setPostalCode] = useState('')
@@ -80,7 +94,6 @@ export default function SetupPlanPage() {
     if (!subscription || billingRefilled.current) return
     billingRefilled.current = true
     setBusinessName((v) => v || subscription.business_name || '')
-    setBillingEmail((v) => v || subscription.billing_email || '')
     setAddress((v) => v || subscription.billing_address || '')
     setCity((v) => v || subscription.billing_city || '')
     setPostalCode((v) => v || subscription.billing_postal_code || '')
@@ -99,6 +112,7 @@ export default function SetupPlanPage() {
     if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') target = (index - 1 + PLAN_CATALOG.length) % PLAN_CATALOG.length
     if (target === null) return
     e.preventDefault()
+    trackPlanPicked('setup')
     setSelectedPlan(PLAN_CATALOG[target].id)
     planRefs.current[target]?.focus()
   }
@@ -142,8 +156,6 @@ export default function SetupPlanPage() {
                 onVerifiedVatIdChange={setVerifiedVatId}
                 businessName={businessName}
                 onBusinessNameChange={(v) => { setBusinessName(v); setMissingFields((f) => f.filter((k) => k !== 'business_name')) }}
-                billingEmail={billingEmail}
-                onBillingEmailChange={(v) => { setBillingEmail(v); setMissingFields((f) => f.filter((k) => k !== 'billing_email')) }}
                 address={address}
                 onAddressChange={(v) => { setAddress(v); setMissingFields((f) => f.filter((k) => k !== 'address')) }}
                 city={city}
@@ -162,7 +174,6 @@ export default function SetupPlanPage() {
                 vatId={vatId}
                 verifiedVatId={verifiedVatId}
                 businessName={businessName}
-                billingEmail={billingEmail}
                 address={address}
                 city={city}
                 postalCode={postalCode}
@@ -269,7 +280,7 @@ export default function SetupPlanPage() {
                       aria-checked={selected}
                       aria-label={plan.name}
                       tabIndex={selected || (!selectedPlan && i === 0) ? 0 : -1}
-                      onClick={() => setSelectedPlan(plan.id)}
+                      onClick={() => { trackPlanPicked('setup'); setSelectedPlan(plan.id) }}
                       onKeyDown={(e) => onPlanKeyDown(e, i)}
                     />
                   )

@@ -6,7 +6,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, CaretRight, Funnel as FunnelIcon, Path, SignIn, Target } from '@phosphor-icons/react'
 import { buttonVariants } from '@ciphera-net/facet'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
-import { EmptyState } from '@/components/ui/EmptyState'
+import { BlockEmpty, EMPTY_FRESH_TITLE, useNeverVisitedBlock } from '@/components/dashboard/CardEmptyState'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SkeletonLine } from '@/components/skeleton/primitives'
 import { MetricUnitLabel } from '@/components/dashboard/MetricRowStat'
@@ -349,6 +349,9 @@ function Loading({ tab, figures = false }: { tab: Tab; figures?: boolean }) {
 
 export default function ConversionBlock({ siteId, dateRange, period, prevRange, filters }: ConversionBlockProps) {
   const scope = useOptionalSiteScope() ?? memberScope(siteId)
+  // Before the site's first visit the Journeys tab says so, as every other block does, never "No journeys in this
+  // range". The Funnels tab keeps its words: a funnel can be made before any visit.
+  const neverVisited = useNeverVisitedBlock()
   const [tab, setTab] = useState<Tab>('funnels')
   const { data: funnels, error: funnelsError, mutate: retryFunnels } = useFunnels(siteId)
   const { data: funnelStats, error: statsError, mutate: retryStats } = useFunnelListStats(siteId, dateRange.start, dateRange.end, filters, period)
@@ -437,7 +440,9 @@ export default function ConversionBlock({ siteId, dateRange, period, prevRange, 
     } else if (!flow) {
       body = <Loading tab="journeys" />
     } else if (flow.total_sessions === 0 || flow.links.length === 0) {
-      empty = { icon: <Path />, title: 'No journeys in this range', line: 'A journey needs a visit of two pages or more.' }
+      empty = neverVisited
+        ? { icon: <Path />, title: EMPTY_FRESH_TITLE, line: 'Journeys appear here as visitors move through your site.' }
+        : { icon: <Path />, title: 'No journeys in this range', line: 'A journey needs a visit of two pages or more.' }
     } else {
       right = <MetricUnitLabel unit="Sessions" />
       body = <MiniFlow flow={flow} href={scopeHref(scope, 'journeys')} />
@@ -463,11 +468,11 @@ export default function ConversionBlock({ siteId, dateRange, period, prevRange, 
             <ErrorCard title={failed.title} description="The rest of the dashboard is unaffected." onRetry={failed.retry} />
           </div>
         ) : empty ? (
-          // One empty state across Pulse (ruling R57, 16-11-2026): the shared EmptyState, as CardEmptyState draws it in
-          // every other block. This block's states are its own (a funnel nobody entered, a filter Journeys cannot
-          // follow), so it draws EmptyState itself rather than CardEmptyState.
+          // One empty state across Pulse (ruling R57, 16-11-2026): the shared EmptyState, in the look every other block
+          // takes (BlockEmpty, as CardEmptyState draws it). This block's states are its own (a funnel nobody entered, a
+          // filter Journeys cannot follow), so it draws BlockEmpty itself rather than CardEmptyState.
           <div className="h-full" data-testid="conversion-empty">
-            <EmptyState
+            <BlockEmpty
               icon={empty.icon}
               title={empty.title}
               description={empty.line}

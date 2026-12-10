@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CaretDown, Check } from '@phosphor-icons/react'
@@ -35,6 +35,8 @@ export interface TabMenuOption<V extends string> {
    * Sources block's five campaign views under "Campaigns" in its one menu tab). Options of one group sit together.
    */
   group?: string
+  /** A mark drawn before the name (the Search page's kinds of result, beta new-search). Decorative: aria-hidden. */
+  icon?: ReactNode
 }
 
 /**
@@ -356,7 +358,7 @@ export function TabMenu<V extends string>({ open, anchorRef, label, options, val
                   }}
                 >
                   <Check weight="bold" aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 ${on ? 'opacity-100' : 'opacity-0'}`} />
-                  <span className="min-w-0 truncate">{option.label}</span>
+                  {option.icon}<span className="min-w-0 truncate">{option.label}</span>
                 </button>
               )
             })

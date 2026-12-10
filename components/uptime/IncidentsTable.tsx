@@ -13,6 +13,7 @@ import {
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { CheckCircle } from '@phosphor-icons/react'
+import { SkeletonLine } from '@/components/skeletons'
 
 // ---------------------------------------------------------------------------
 // The incident ledger — episodes the checker confirmed, newest first. Two
@@ -67,7 +68,8 @@ export default function IncidentsTable({ incidents, error, timeoutSeconds, timez
   if (error && incidents === undefined) {
     body = <div className="px-4 py-6 text-sm text-neutral-500">Couldn&apos;t load incidents — retrying.</div>
   } else if (incidents === undefined) {
-    body = <div className="px-4 py-6 text-sm text-neutral-500">Loading incidents…</div>
+    // On its way (a first load, or a new range: no old answer is kept since 08-12-2026): the rows' loading shapes.
+    body = <div className="space-y-2 px-4 py-4" aria-busy="true" data-incidents-loading="">{[0, 1, 2].map((i) => <SkeletonLine key={i} className="h-8 w-full" />)}</div>
   } else if (incidents.length === 0) {
     body = <EmptyState icon={<CheckCircle />} title="No incidents in this range" className="py-8" />
   } else {
@@ -119,7 +121,7 @@ export default function IncidentsTable({ incidents, error, timeoutSeconds, timez
       : 'confirmed status changes'
 
   return (
-    <div data-tour="uptime-incidents" className="rounded-none border border-border bg-card">
+    <div data-uptime-incidents="" className="rounded-none border border-border bg-card">
       <div className="flex h-10 items-center justify-between border-b border-border px-4">
         <span className="flex items-center gap-1 text-sm font-medium text-white">
         Incidents

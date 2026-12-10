@@ -152,14 +152,36 @@ const rowOf = (label: string) => screen.getByText(label, { selector: 'span' }).c
 // --- The page ------------------------------------------------------------
 
 describe('NotificationsPage: the page (R42 option G, R43 option I)', () => {
+  it('on a server that cannot send email: line W1 under the lead and every email switch off (CE plan §18, block 7 B)', async () => {
+    h.getPrefsDocument.mockResolvedValue({ ...doc(), email_connected: false })
+    renderPage()
+    await ready()
+    const line = document.querySelector('[data-notif-no-email]') as HTMLElement
+    expect(line).not.toBeNull()
+    expect(line.textContent).toBe(
+      'This server cannot send email yet, so Pulse sends no emails for now. These switches turn on once email is connected. How to connect email',
+    )
+    expect(within(line).getByRole('link', { name: 'How to connect email' })).toHaveAttribute('target', '_blank')
+    const switches = screen.getAllByRole('switch')
+    expect(switches.length).toBeGreaterThan(5)
+    for (const sw of switches) expect(sw).toBeDisabled()
+  })
+
+  it("Cloud's document carries no email_connected: no line, and the switches work", async () => {
+    renderPage()
+    await ready()
+    expect(document.querySelector('[data-notif-no-email]')).toBeNull()
+    expect(switchFor('Weekly summary')).not.toBeDisabled()
+  })
+
   it('draws three sections in order, by sender, each with its line in the deck words', async () => {
     renderPage()
     await ready()
     const titles = [...document.querySelectorAll('[data-kit-section]')].map((s) => s.getAttribute('data-kit-section'))
-    expect(titles).toEqual(['Pulse emails', 'Sign-in emails', 'Reports and invoices'])
+    expect(titles).toEqual(['Pulse emails', 'Sign-in emails', 'Reports'])
     expect(within(section('Pulse emails')).getByText("Pulse emails you when these happen. Each switch is yours alone, not the team's.")).toBeInTheDocument()
     expect(within(section('Sign-in emails')).getByText('Sent by Ciphera ID, the sign-in behind Pulse.')).toBeInTheDocument()
-    expect(within(section('Reports and invoices')).getByText('Your team sets these up in Sharing and Billing.')).toBeInTheDocument()
+    expect(within(section('Reports')).getByText('Your team sets these up in Sharing.')).toBeInTheDocument()
     // R6: every heading carries its icon.
     expect(document.querySelectorAll('h2 [data-kit-icon="heading"] svg')).toHaveLength(3)
   })
@@ -169,8 +191,8 @@ describe('NotificationsPage: the page (R42 option G, R43 option I)', () => {
     renderPage()
     await ready()
     expect(within(section('Pulse emails')).getByText('Pulse emails you when these happen.')).toBeInTheDocument()
-    expect(within(section('Reports and invoices')).getByText('You set these up in Sharing and Billing.')).toBeInTheDocument()
-    expect(screen.getByText('Invoices, failed payments and refunds go to your billing email, set in Billing.')).toBeInTheDocument()
+    expect(within(section('Reports')).getByText('You set these up in Sharing.')).toBeInTheDocument()
+    expect(screen.queryByText('Billing email')).toBeNull()
   })
 
   it('uses the team words while the team state is not known (null)', async () => {
@@ -178,7 +200,7 @@ describe('NotificationsPage: the page (R42 option G, R43 option I)', () => {
     renderPage()
     await ready()
     expect(screen.getByText("Pulse emails you when these happen. Each switch is yours alone, not the team's.")).toBeInTheDocument()
-    expect(screen.getByText("Invoices, failed payments and refunds go to the team's billing email, set in Billing.")).toBeInTheDocument()
+    expect(screen.queryByText('Billing email')).toBeNull()
   })
 
   it('shows the loading skeleton, not a blank page, until the email document answers', () => {
@@ -213,14 +235,14 @@ describe('NotificationsPage: Pulse emails', () => {
     renderPage()
     await ready()
     for (const line of [
-      'Renewals, plan changes and event use. Invoices, failed payments and refunds go to the billing email.',
+      "Renewals, plan changes and event use. Invoices, failed payments and refunds go to the team's owner.",
       'A new API key, or a dashboard shared by link, in your team.',
       "A notice 30 days before a site's oldest visits are first deleted, two warnings 30 and 7 days before an inactive team is deleted, and the email that confirms the deletion.",
       'A monitored site going down or coming back, a certificate about to expire, and a tracking script that goes quiet.',
       "Performance scores that drop or recover, pages losing visits, a named event's first conversion, finished imports and growth reports.",
       'A change to your role in the team.',
       'Announcements and scheduled maintenance from Ciphera.',
-      'Help with setting up a site, the first visits arriving, and a note if your team goes quiet.',
+      'Reminders while a site has no visits, the note when the first visit arrives, and a note if your team goes quiet.',
     ]) {
       expect(screen.getByText(line)).toBeInTheDocument()
     }
@@ -616,23 +638,12 @@ describe('NotificationsPage: Reports and invoices', () => {
     expect(within(row).getByRole('link', { name: 'Open Sharing' })).toBeInTheDocument()
   })
 
-  it('points at Billing for the billing email, never showing an address', async () => {
+  it('has no billing email row and no Open Billing button: invoices go to the owner', async () => {
     renderPage()
     await ready()
-    const row = rowOf('Billing email')
-    expect(within(row).getByText("Invoices, failed payments and refunds go to the team's billing email, set in Billing.")).toBeInTheDocument()
-    expect(within(row).getByRole('link', { name: 'Open Billing' })).toHaveAttribute('href', '/settings/organization/billing')
+    expect(screen.queryByText('Billing email')).toBeNull()
+    expect(screen.queryByText('Open Billing')).toBeNull()
     expect(document.body.textContent).not.toMatch(/@/)
-    expect(document.querySelector('input')).toBeNull()
-  })
-
-  it('dims Open Billing for somebody who cannot see billing (R24: dimmed, not missing)', async () => {
-    h.perms = new Set(['analytics.export'])
-    renderPage()
-    await ready()
-    const row = rowOf('Billing email')
-    expect(within(row).queryByRole('link')).toBeNull()
-    expect(within(row).getByRole('button', { name: 'Open Billing' })).toBeDisabled()
   })
 
   it('lists no schedules and no billing field here (G keeps them where they are made)', async () => {
@@ -641,7 +652,7 @@ describe('NotificationsPage: Reports and invoices', () => {
     await waitFor(() => expect(screen.getByText('3 running')).toBeInTheDocument())
     expect(screen.queryByText('Report s1')).toBeNull()
     expect(screen.queryByRole('button', { name: /Schedule emails|Stop sending/ })).toBeNull()
-    expect(within(section('Reports and invoices')).getAllByRole('link')).toHaveLength(2)
+    expect(within(section('Reports')).getAllByRole('link')).toHaveLength(1)
   })
 })
 

@@ -101,7 +101,19 @@ vi.mock('@/components/dashboard/FilterButton', () => ({ default: () => <button d
 vi.mock('@/components/dashboard/FilterPills', () => ({ default: () => <div data-testid="filter-pills" /> }))
 vi.mock('@/components/dashboard/filter/FilterBuilder', () => ({ default: () => <div data-testid="filter-builder" /> }))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => <div data-testid="install-banner" /> }))
-vi.mock('@/lib/tour/TourController', () => ({ default: () => <div data-testid="tour" /> }))
+// The setup in the page's place (R42) is its own module's (components/setup-flow, whose tests draw it): here a
+// stand-in that says when it stands, so this file pins the page's wiring. The rule (useDashboardSetup) is the real one.
+vi.mock('@/components/setup-flow/DashboardSetup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/setup-flow/DashboardSetup')>()),
+  SetupInPlace: ({ setup, site, children }: { setup: { show: boolean; done: () => void }; site: unknown; children: React.ReactNode }) =>
+    setup.show && site ? (
+      <div data-testid="setup-in-place">
+        <button type="button" data-testid="setup-done" onClick={setup.done} />
+      </div>
+    ) : (
+      <>{children}</>
+    ),
+}))
 
 import DashboardSurface from '@/components/surfaces/DashboardSurface'
 
@@ -141,12 +153,11 @@ let intervals: Array<string | undefined> = []
 let siteRecord: Record<string, unknown> = SITE
 
 beforeAll(async () => {
-  // The deck, the tour and two cards are next/dynamic: load them once, so every test finds them settled.
+  // The deck and two cards are next/dynamic: load them once, so every test finds them settled.
   await Promise.all([
     import('@/components/dashboard/CommandDeck'),
     import('@/components/dashboard/ContentSignals'),
     import('@/components/dashboard/DashboardBottom'),
-    import('@/lib/tour/TourController'),
   ])
 })
 
@@ -304,6 +315,8 @@ describe('the new frame', () => {
   })
 
   it('knows a site that never had a visit, from the banner\'s own live read', async () => {
+    // Without the setup flow's beta: with it, the setup stands in this page's place (see the setup's own describe).
+    h.feature.mockImplementation((name: string) => name !== 'setup-flow')
     h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
     await mount()
     expect(h.useInstallStatus).toHaveBeenCalledWith('site-1')
@@ -321,9 +334,8 @@ describe('the new frame', () => {
     expect((h.captured.ContentStats.outbound as { trackingOff: boolean }).trackingOff).toBe(off)
   })
 
-  it('keeps what belongs to a member: the tour and the install banner', async () => {
+  it('keeps what belongs to a member: the install banner', async () => {
     await mount()
-    expect(screen.getByTestId('tour')).toBeTruthy()
     expect(screen.getByTestId('install-banner')).toBeTruthy()
     // The filter is the member's too: the Search filter, whose panel is its own; today's popover is not drawn.
     expect(screen.getByTestId('search-filter-button')).toBeTruthy()
@@ -447,5 +459,111 @@ describe('Match any', () => {
     })
     expect(sent()).toEqual(everywhere('v2:country|is|NO,browser|is|Chrome'))
     expect(screen.getByTestId('filters-box-mode').textContent).toBe('all')
+  })
+})
+
+describe('the setup in the page\'s place, with the setup flow\'s beta (R42)', () => {
+  const never = () => h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
+
+  it('stands in the page\'s place for a site that never had a visit: no toolbar, no banner, no blocks', async () => {
+    never()
+    await mount()
+    expect(screen.getByTestId('setup-in-place')).toBeTruthy()
+    expect(screen.queryByTestId('install-banner')).toBeNull()
+    expect(screen.queryByTestId('search-filter-button')).toBeNull()
+    expect(blockOrder()).toEqual([])
+  })
+
+  it('is not there once the site has had a visit', async () => {
+    await mount()
+    expect(screen.queryByTestId('setup-in-place')).toBeNull()
+    expect(blockOrder().length).toBeGreaterThan(0)
+  })
+
+  it.each([
+    ['off', false],
+    ['still loading, or /me failed', null],
+  ])('is not there when the beta is %s: today\'s page, banner included', async (_name, value) => {
+    never()
+    h.feature.mockImplementation((name: string) => (name === 'setup-flow' ? value : true))
+    await mount()
+    expect(screen.queryByTestId('setup-in-place')).toBeNull()
+    expect(screen.getByTestId('install-banner')).toBeTruthy()
+    expect(blockOrder().length).toBeGreaterThan(0)
+  })
+
+  it('is not there for a site with imported history: it has a chart before its script reports', async () => {
+    never()
+    h.useDataWindow.mockImplementation(() => ({ from: '2025-01-01', through: '2026-10-20', from_reason: 'from_import' }))
+    await mount()
+    expect(screen.queryByTestId('setup-in-place')).toBeNull()
+  })
+
+  it('gives the page back once it is put away', async () => {
+    never()
+    await mount()
+    fireEvent.click(screen.getByTestId('setup-done'))
+    await act(async () => {})
+    expect(screen.queryByTestId('setup-in-place')).toBeNull()
+    expect(blockOrder().length).toBeGreaterThan(0)
+  })
+})
+
+describe('the whole page with nothing to show, with the setup flow\'s beta (look E1)', () => {
+  const NOTHING = { pageviews: 0, visitors: 0, bounce_rate: null, avg_duration: null, avg_scroll_depth: null, avg_visible_duration: null }
+  const FILTERED = () => new URLSearchParams({ filters: serializeFilters([{ dimension: 'page', operator: 'is', values: ['/no-page-has-this-address'] }]) })
+  const nothingAnswered = () =>
+    h.useDashboard.mockImplementation(() => ({ data: { ...payload(), stats: NOTHING, realtime_visitors: 0 }, isLoading: false, error: undefined, mutate: vi.fn() }))
+  const card = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement | null
+  const blocks = ['Sources', 'ContentStats', 'Audience', 'TechSpecs', 'ContentSignals']
+
+  it('under a filter that matches nothing, draws the page as a skeleton under one note, the filter and date bar kept', async () => {
+    mockSearchParams = FILTERED()
+    nothingAnswered()
+    await mount()
+    expect(card()?.querySelector('h3')?.textContent).toBe('Nothing matches this filter')
+    expect(card()?.querySelector('p')?.textContent).toBe('Change the filter or clear it to see your dashboard again.')
+    const actions = [...(card()?.querySelectorAll('a, button') ?? [])]
+    expect(actions.map((a) => a.textContent)).toEqual(['Clear filter'])
+    // Every block stands in the skeleton, drawing its rows with no note of its own; the toolbar is not in it.
+    for (const name of blocks) expect(h.facts[name]?.look, name).toBe('ghost')
+    const ghost = document.querySelector('[data-skeleton-note] > [data-ghost]') as HTMLElement
+    expect(ghost.getAttribute('aria-hidden')).toBe('true')
+    expect(ghost.hasAttribute('inert')).toBe(true)
+    expect(ghost.querySelector('[data-dashboard-frame]')).not.toBeNull()
+    expect(ghost.contains(screen.getByTestId('deck'))).toBe(true)
+    expect(document.querySelectorAll('[data-skeleton-note-card]')).toHaveLength(1)
+    // The note's one action clears the filter, and the page is the page again.
+    await act(async () => { fireEvent.click(actions[0]) })
+    expect(card()).toBeNull()
+    for (const name of blocks) expect(h.facts[name]?.filtered, name).toBe(false)
+  })
+
+  it('in realtime with nobody on the site, draws the one note with no button', async () => {
+    mockSearchParams = new URLSearchParams('period=realtime')
+    nothingAnswered()
+    h.useRealtime.mockImplementation(() => ({ data: { visitors: 0 } }))
+    await mount()
+    expect(card()?.querySelector('h3')?.textContent).toBe('Nobody on the site right now')
+    expect(card()?.querySelector('p')?.textContent).toBe('Visitors show here the moment they arrive.')
+    expect(card()?.querySelectorAll('a, button')).toHaveLength(0)
+    for (const name of blocks) expect(h.facts[name]?.look, name).toBe('ghost')
+  })
+
+  it('when only some blocks are empty, draws the page as it is: each empty block takes its own note', async () => {
+    await mount()
+    expect(card()).toBeNull()
+    expect(document.querySelector('[data-skeleton-note]')).toBeNull()
+    for (const name of blocks) expect(h.facts[name]?.look, name).toBe('note')
+    expect(screen.getAllByTestId('card').every((c) => !c.closest('[data-ghost]'))).toBe(true)
+  })
+
+  it.each([[false], [null]])('without the beta (flag %s), under a filter that matches nothing, draws today\'s page', async (flag) => {
+    h.feature.mockImplementation((name: string) => (name === 'setup-flow' ? flag : true))
+    mockSearchParams = FILTERED()
+    nothingAnswered()
+    await mount()
+    expect(card()).toBeNull()
+    for (const name of blocks) expect(h.facts[name]?.look ?? 'today', name).toBe('today')
   })
 })

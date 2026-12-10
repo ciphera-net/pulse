@@ -109,7 +109,7 @@ describe('SortHead', () => {
   function Head({ onSort }: { onSort?: (s: Sort<Key>) => void }) {
     const [sort, setSort] = useState<Sort<Key>>({ key: 'visitors', dir: 'desc' })
     return (
-      <div data-tour-card="x">
+      <div data-sort-block="x">
         <SortHead columns={columns} sort={sort} onSort={(s) => { setSort(s); onSort?.(s) }} className="gap-3" />
       </div>
     )

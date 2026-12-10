@@ -34,6 +34,8 @@ import { canWrite, servesPage, useSiteRef, useSiteScope, type SiteScope } from '
 import { NotShared } from '@/components/public/states'
 import { useFeature } from '@/lib/features'
 import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
+import PerformanceEmpty from '@/components/performance/PerformanceEmpty'
+import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 import { MONITORING_DEFAULT_FLAG } from '@/lib/monitoringDefaultBeta'
 
@@ -144,6 +146,8 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
   // Before the site's first event, in a team with the beta, checks start by themselves: the off state says so.
   const startsAtFirstEvent = useStartsAtFirstEvent(site)
+  // The setup flow's beta: that state is drawn on the page's skeleton (look E1, components/ui/SkeletonNote).
+  const e1 = useSetupFlowBeta()
   // The same beta takes daily checks away (frequencyOptions).
   const weeklyOrMonthly = useFeature(MONITORING_DEFAULT_FLAG) === true
   // Check STAMPS are instants and follow the person's display preference; the
@@ -156,7 +160,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const [toggling, setToggling] = useState(false)
   const [frequency, setFrequency] = useState<string>('weekly')
 
-  const { data: historyChecks, error: historyError, mutate: mutateHistory } = usePerformanceHistory(siteId, strategy)
+  const { data: historyChecks, error: historyError, isLoading: historyLoading, mutate: mutateHistory } = usePerformanceHistory(siteId, strategy)
 
   const [selectedCheckId, setSelectedCheckId] = useState<string | null>(null)
   const [selectedCheckData, setSelectedCheckData] = useState<PerformanceCheck | null>(null)
@@ -180,11 +184,11 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   // * successful checks, so this navigates between checks that HAVE numbers.
   const checkTimeline = useMemo(() => {
     if (!historyChecks?.length) return [] as { id: string; checked_at: string }[]
-    // * ⚠️ keepPreviousData means historyChecks is briefly the OTHER strategy's
-    // * data straight after a tab switch. Navigating that timeline would fetch a
-    // * mobile check and render it under the Desktop tab, and then wedge at
-    // * selectedIndex === -1 once the real data arrived and the id was no longer
-    // * in the list. Only navigate a timeline that belongs to the visible tab.
+    // * Until 08-12-2026 the history read kept the OTHER strategy's answer for a
+    // * moment after a tab switch. Navigating that timeline fetched a mobile check
+    // * and rendered it under the Desktop tab, then wedged at selectedIndex === -1
+    // * once the real data arrived. The read keeps no old answer now; this guard
+    // * stays so a timeline is only ever navigated on the tab it belongs to.
     if (historyChecks[0]?.strategy !== strategy) return [] as { id: string; checked_at: string }[]
     return [...historyChecks]
       .sort((a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime())
@@ -352,7 +356,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
     setRunning(true)
     try {
       await triggerPerformanceCheck(siteId)
-      toast.success('Performance check started — three runs per device, so this takes a few minutes')
+      toast.success('Performance check started. It runs three times per device, so it takes a few minutes.')
 
       const initialAttempt = latest?.attempts.find(a => a.strategy === strategy)?.checked_at
       const startedAt = Date.now()
@@ -388,7 +392,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
             if (freshAttempt.status === 'error') {
               toast.error(
                 freshAttempt.error
-                  ? `Performance check failed — ${freshAttempt.error}`
+                  ? `Performance check failed: ${freshAttempt.error}`
                   : 'Performance check failed',
               )
             } else {
@@ -423,14 +427,14 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
         <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6">
           <div className="mb-6">
             <h1 className="text-lg font-semibold text-white">Performance</h1>
-            <p className="mt-1 text-sm text-neutral-400">Lab performance scores — mobile and desktop.</p>
+            <p className="mt-1 text-sm text-neutral-400">Lab performance scores on mobile and desktop.</p>
           </div>
           <ErrorCard
-            title="Couldn’t load performance"
+            title="Couldn't load performance"
             description={
               publicView
                 ? 'The site request failed.'
-                : 'The site request failed. Your checks are unaffected — this is a loading problem, not a data problem.'
+                : 'The site request failed. Your checks are unaffected.'
             }
             onRetry={() => {
               void mutateSite()
@@ -457,7 +461,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
           description={
             publicView
               ? "The settings request failed, so we can't tell whether monitoring is on."
-              : "The settings request failed, so we can't tell whether monitoring is on. Your checks are unaffected — this is a loading problem."
+              : "The settings request failed, so we can't tell whether monitoring is on. Your checks are unaffected."
           }
           onRetry={() => {
             void mutateConfig()
@@ -499,6 +503,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
             icon={<Gauge />}
             title="Performance checks turn on by themselves"
             line={`As soon as ${site.domain} sends its first event, Pulse checks its speed every week and emails you each report.`}
+            skeleton={e1 ? (note) => <PerformanceEmpty note={note} /> : undefined}
           />
         </div>
       )
@@ -544,7 +549,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const categoryGroups = [
     { key: 'performance', label: 'Performance' },
     { key: 'accessibility', label: 'Accessibility' },
-    { key: 'best-practices', label: 'Best Practices' },
+    { key: 'best-practices', label: 'Best practices' },
     { key: 'seo', label: 'SEO' },
   ]
 
@@ -576,7 +581,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
   const allScores = [
     { key: 'performance', label: 'Performance', score: currentCheck?.performance_score ?? null },
     { key: 'accessibility', label: 'Accessibility', score: currentCheck?.accessibility_score ?? null },
-    { key: 'best-practices', label: 'Best Practices', score: currentCheck?.best_practices_score ?? null },
+    { key: 'best-practices', label: 'Best practices', score: currentCheck?.best_practices_score ?? null },
     { key: 'seo', label: 'SEO', score: currentCheck?.seo_score ?? null },
   ]
 
@@ -656,7 +661,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
           description={
             publicView
               ? 'The request for the latest check failed.'
-              : 'The request failed. Your scheduled checks are unaffected — this is a loading problem.'
+              : 'The request failed. Your scheduled checks are unaffected.'
           }
           onRetry={() => {
             void mutateLatest()
@@ -702,7 +707,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
                     plus the gap no longer fit beside the screenshot. A 2-column
                     grid gets the 2×2 the design calls for regardless of how long
                     a label happens to be. */}
-                <div data-tour="performance-scores" className="grid w-full min-w-0 grid-cols-2 gap-y-6 sm:flex sm:w-auto sm:flex-1 sm:flex-wrap sm:items-center sm:justify-center sm:gap-10">
+                <div className="grid w-full min-w-0 grid-cols-2 gap-y-6 sm:flex sm:w-auto sm:flex-1 sm:flex-wrap sm:items-center sm:justify-center sm:gap-10">
                   {allScores.map(({ key, label, score }) => (
                     <button
                       key={key}
@@ -867,6 +872,12 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
               title="Couldn't load the score history"
               description="The trend request failed. The latest check above is unaffected."
             />
+          ) : historyChecks === undefined && historyLoading ? (
+            // * The other tab's history is on the way: the card keeps its place with a loading shape (08-12-2026).
+            <div className={`${CARD} p-6 sm:p-8`} aria-busy="true">
+              <h3 className={`${SECTION_LABEL} mb-4`}>Performance score trend</h3>
+              <SkeletonBar aria-hidden="true" className="h-80 w-full bg-neutral-800" />
+            </div>
           ) : (
             // * Gate on SCORED checks, not on rows. PerformanceTrend filters to
             // * performance_score !== null and renders nothing below two points,
@@ -963,7 +974,7 @@ function PageHeader({ domain, frequency }: { domain: string; frequency: string |
         <TermInfoTip term="check_provenance" />
       </h1>
       <p className="mt-1 text-sm text-neutral-400">
-        Lab performance scores for {domain} — {cadence}, mobile and desktop.
+        Lab performance scores for {domain} on mobile and desktop, {cadence}.
       </p>
     </div>
   )

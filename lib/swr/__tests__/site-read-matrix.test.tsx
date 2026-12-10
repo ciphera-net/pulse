@@ -45,7 +45,9 @@ vi.mock('@/lib/api/journeys', () => rec.make('journeys', ['getJourneyFlow', 'get
 vi.mock('@/lib/api/sites', () => rec.make('sites', ['getSite', 'getSiteTeam', 'getInstallStatus', 'getIngestHealth']))
 vi.mock('@/lib/api/funnels', () => rec.make('funnels', ['listFunnels', 'getFunnel', 'getFunnelStats', 'getAllFunnelStats', 'getFunnelTrends', 'getFunnelBreakdown']))
 vi.mock('@/lib/api/uptime', () => rec.make('uptime', ['getUptimeStatus', 'getUptimeIncidents', 'getUptimeResponseTimes', 'getMonitorChecks']))
-vi.mock('@/lib/api/performance', () => rec.make('performance', ['getPerformanceConfig', 'getPerformanceLatest', 'getPerformanceHistory', 'getPagePreview', 'getPublicPagePreview']))
+vi.mock('@/lib/api/performance', () => rec.make('performance', ['getPerformanceConfig', 'getPerformanceLatest', 'getPerformanceHistory']))
+// The page picture's two reads have their own module since 08-12-2026 (the same functions, recorded under their old name).
+vi.mock('@/lib/api/page-preview', () => rec.make('performance', ['getPagePreview', 'getPublicPagePreview']))
 vi.mock('@/lib/api/goals', () => rec.make('goals', ['listGoals']))
 vi.mock('@/lib/api/quarantine', () => rec.make('quarantine', ['getBotFilterSummary']))
 vi.mock('@/lib/api/gsc', () => rec.make('gsc', [

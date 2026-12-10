@@ -19,5 +19,6 @@ export const BOTS_WIDGET_FLAG = 'bots-widget'
 export function useBotsWidgetBeta(): boolean | null | undefined {
   const isPublic = useOptionalSiteScope()?.mode === 'public'
   const on = useFeature(BOTS_WIDGET_FLAG)
-  return isPublic ? undefined : on
+  // Released to every team (07-12-2026, lib/features RELEASED_FLAGS): true on a public page too.
+  return isPublic && on !== true ? undefined : on
 }

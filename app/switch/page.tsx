@@ -21,6 +21,7 @@ import { formatCalendarDateFull } from '@/lib/utils/formatDate'
 import { formatEuro, formatEuroCents } from '@/lib/utils/money'
 import { cdnUrl } from '@/lib/cdn'
 import { TIMING } from '@/lib/motion'
+import { trackPlanChanged, trackPlanPicked, trackPlanPurchased } from '@/lib/welcomeAnalytics'
 
 const STEPS = [
   { key: 'select', label: 'Select plan' },
@@ -151,7 +152,6 @@ function SwitchPlanContent() {
   const [vatId, setVatId] = useState('')
   const [verifiedVatId, setVerifiedVatId] = useState('')
   const [businessName, setBusinessName] = useState('')
-  const [billingEmail, setBillingEmail] = useState('')
   const [address, setAddress] = useState('')
   const [city, setCity] = useState('')
   const [postalCode, setPostalCode] = useState('')
@@ -196,11 +196,17 @@ function SwitchPlanContent() {
           consecutiveErrors = 0
           if (sub.subscription_status === 'active' || sub.subscription_status === 'trialing') {
             setPayment('confirmed')
+            // A new paying customer, counted once (lib/welcomeAnalytics.ts).
+            trackPlanPurchased('switch')
             window.history.replaceState({}, '', window.location.pathname)
             mutateSubscription()
             return
           }
-          if (sub.subscription_status === 'past_due' || sub.subscription_status === 'canceled') {
+          if (sub.checkout_failed_at) {
+            // The server's record of this checkout's payment failing, expiring or being cancelled at Mollie (the next
+            // checkout clears it, so a value here is this checkout's). The team's own status is no answer: a team
+            // that cancelled before stays `canceled` until the first-payment webhook lands, so reading that as a
+            // failure showed a payment that went through as failed (billing audit 06-12-2026, faults 8 and 9).
             setPayment('failed')
             return
           }
@@ -253,7 +259,6 @@ function SwitchPlanContent() {
     // prefilled UNVERIFIED on purpose: stored ids are not necessarily
     // VIES-validated, and the form requires a fresh verification to submit one.
     setBusinessName(subscription.business_name ?? '')
-    setBillingEmail(subscription.billing_email ?? '')
     setAddress(subscription.billing_address ?? '')
     setCity(subscription.billing_city ?? '')
     setPostalCode(subscription.billing_postal_code ?? '')
@@ -351,6 +356,7 @@ function SwitchPlanContent() {
   const isSubscribed = status === 'active' || status === 'trialing'
 
   const handleSelectPlan = (planId: string) => {
+    trackPlanPicked('switch')
     setSelectedPlan(planId)
     setStep(1)
     if (canChargeInPlace) {
@@ -362,6 +368,7 @@ function SwitchPlanContent() {
     setSwitching(true)
     try {
       const result = await changePlan({ plan_id: selectedPlan, interval: newInterval, limit: selectedLimit })
+      if (estimate) trackPlanChanged(estimate.direction)
       setChangePending(result.pending === true)
       setStep(2)
       toast.success(result.pending ? 'Plan change pending payment confirmation' : 'Plan updated successfully')
@@ -446,7 +453,8 @@ function SwitchPlanContent() {
               <h1 className="text-2xl font-bold tracking-tight text-white">Your payment didn&apos;t go through</h1>
               <p className="mt-3 text-sm text-neutral-400 max-w-md mx-auto">
                 The payment was declined or cancelled, so your plan wasn&apos;t
-                changed. You can try again — nothing has been charged.
+                activated. Nothing has been charged. You can try again with the
+                same or another payment method.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
                 <Button variant="default" className="text-sm" onClick={() => { setPayment('none'); setStep(0) }}>
@@ -794,8 +802,6 @@ function SwitchPlanContent() {
                   onVerifiedVatIdChange={setVerifiedVatId}
                   businessName={businessName}
                   onBusinessNameChange={(v) => { setBusinessName(v); setMissingFields((f) => f.filter((k) => k !== 'business_name')) }}
-                  billingEmail={billingEmail}
-                  onBillingEmailChange={(v) => { setBillingEmail(v); setMissingFields((f) => f.filter((k) => k !== 'billing_email')) }}
                   address={address}
                   onAddressChange={(v) => { setAddress(v); setMissingFields((f) => f.filter((k) => k !== 'address')) }}
                   city={city}
@@ -820,7 +826,6 @@ function SwitchPlanContent() {
                   vatId={vatId}
                   verifiedVatId={verifiedVatId}
                   businessName={businessName}
-                  billingEmail={billingEmail}
                   address={address}
                   city={city}
                   postalCode={postalCode}

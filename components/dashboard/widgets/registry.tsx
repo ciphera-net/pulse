@@ -5,15 +5,16 @@
 // frame's props by components/dashboard/__tests__/frame-wiring.test.ts.
 import { cloneElement, isValidElement, type ComponentType, type ReactElement, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
-import { ArrowSquareIn, Broadcast, CalendarDots, ChartLine, Hash, CardsThree, CursorClick, Desktop, Gauge, GlobeHemisphereWest, Robot } from '@phosphor-icons/react'
-import { CloudUploadIcon, FunnelIcon, HeartbeatIcon, SearchIcon } from '@ciphera-net/facet'
+import { ArrowSquareIn, Broadcast, CalendarDots, ChartLine, Hash, CardsThree, CursorClick, Desktop, GlobeHemisphereWest, Robot } from '@phosphor-icons/react'
+import { FunnelIcon, SearchIcon } from '@ciphera-net/facet'
 import ContentStats from '@/components/dashboard/ContentStats'
 import Sources from '@/components/dashboard/Sources'
 import Audience from '@/components/dashboard/Locations'
 import TechSpecs from '@/components/dashboard/TechSpecs'
 import ConversionBlock from '@/components/dashboard/bottom/ConversionBlock'
 import WeekHeat from '@/components/dashboard/bottom/WeekHeat'
-import { PerformanceTile, SearchTile, UptimeTile } from '@/components/dashboard/bottom/OverviewTiles'
+import { SearchTile } from '@/components/dashboard/bottom/OverviewTiles'
+import { paidWidgets } from '@/components/dashboard/edition'
 import type { DeckLayout } from '@/components/dashboard/CommandDeck'
 import type { DashboardData } from '@/lib/api/stats'
 import { DEFAULT_GEO_DATA_LEVEL } from '@/lib/api/sites'
@@ -22,7 +23,7 @@ import type { DimensionFilter } from '@/lib/filters'
 import { ChartPicker } from './ChartPicker'
 import { CompactBlock } from './compact'
 import { KeyNumbers } from './keyNumbers'
-import { CdnTile, FunnelsTile, LiveTile } from './tiles'
+import { FunnelsTile, LiveTile } from './tiles'
 import { EventTile } from './EventTile'
 import { BotsWidget } from './BotsWidget'
 import type { Placed, WidgetSize } from './store'
@@ -78,6 +79,11 @@ export interface WidgetDef {
 }
 
 const bottomShown = (c: FrameCtx) => !c.isLive && c.caps.hourlyBuckets && c.caps.fullReads
+
+// * The widgets of the paid features (uptime, page speed, CDN), from the dashboard's edition seam: the Community
+// * Edition has none. Built here with this file's own visibility rule, in their usual places in the gallery.
+const PAID = paidWidgets(bottomShown)
+const paid = (...ids: string[]) => PAID.filter((w) => ids.includes(w.id))
 /** The Bots widget: out of realtime, for a member's team with the beta, and on a share link or the demo (undefined). */
 export const botsShown = (c: FrameCtx) => !c.isLive && (c.botsWidget === true || c.botsWidget === undefined)
 
@@ -223,14 +229,7 @@ export const WIDGETS: WidgetDef[] = [
     id: 'search', name: 'Search clicks', blurb: 'Clicks from Google, impressions and average position.', icon: SearchIcon, group: 'pages', sizes: ['s', 'm'], size: 's', shown: bottomShown,
     render: (c) => <SearchTile siteId={c.siteId} dateRange={c.dateRange} />,
   },
-  {
-    id: 'uptime', name: 'Uptime', blurb: 'Whether the site is up, and a bar for every day.', icon: HeartbeatIcon, group: 'pages', sizes: ['s', 'm'], size: 's', shown: bottomShown,
-    render: (c) => <UptimeTile siteId={c.siteId} dateRange={c.dateRange} period={c.period} />,
-  },
-  {
-    id: 'performance', name: 'Performance', blurb: 'The four scores of the last check on a phone.', icon: Gauge, group: 'pages', sizes: ['m'], size: 'm', shown: bottomShown,
-    render: (c) => <PerformanceTile siteId={c.siteId} />,
-  },
+  ...paid('uptime', 'performance'),
   {
     id: 'funnels', name: 'Funnels', blurb: 'One funnel of your choice: how many make it from the first step to the last.', icon: FunnelIcon, group: 'pages', sizes: ['s', 'm'], size: 's', shown: bottomShown, multi: true,
     render: (c, _size, placed) => <FunnelsTile siteId={c.siteId} dateRange={c.dateRange} period={c.period} filters={c.filtersParam || undefined} funnelId={placed?.funnel} />,
@@ -239,10 +238,7 @@ export const WIDGETS: WidgetDef[] = [
     id: 'event', name: 'One event', blurb: 'One event of your choice: how often it happened and how many visitors did it, day by day.', icon: CursorClick, group: 'pages', sizes: ['s', 'm'], size: 's', multi: true,
     render: (c, _size, placed) => <EventTile ctx={c} placed={placed} />,
   },
-  {
-    id: 'cdn', name: 'CDN', blurb: 'Bandwidth served, the share from cache, and requests.', icon: CloudUploadIcon, group: 'pages', sizes: ['s', 'm'], size: 's', shown: bottomShown,
-    render: (c) => <CdnTile siteId={c.siteId} dateRange={c.dateRange} period={c.period} />,
-  },
+  ...paid('cdn'),
   {
     id: 'live', name: 'Visitors now', blurb: 'How many people are on the site right now.', icon: Broadcast, group: 'pages', sizes: ['s', 'm'], size: 's', shown: (c) => c.caps.hourlyBuckets && c.caps.fullReads,
     render: (c) => <LiveTile siteId={c.siteId} />,

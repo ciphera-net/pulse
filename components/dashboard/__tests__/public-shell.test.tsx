@@ -267,7 +267,7 @@ describe('the bars in public mode', () => {
     // The phone header names it too.
     expect(screen.getAllByText('Halden Cycles')).toHaveLength(2)
     expect(screen.queryByPlaceholderText('Search sites...')).toBeNull()
-    expect(document.querySelector('[data-tour="site-switcher"]')).toBeNull()
+    expect(document.querySelector('[data-site-switcher]')).toBeNull()
   })
 
   it('shows no name while the site has none to give', async () => {

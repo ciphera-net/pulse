@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { readFaviconQuery } from './query'
+import { EMAIL_FALLBACK_GLYPH, FAVICON_UPSTREAM_REQUIRED } from '@/lib/favicon-edition'
 
 /**
  * Same-origin favicon proxy, resolved by Sigil.
@@ -87,10 +88,9 @@ const TLD_HAS_LETTER = /\.[a-z0-9-]*[a-z][a-z0-9-]*$/
 
 // * `fallback=email`: the weekly summary email (Iris, summary_weekly) draws a favicon for each site and source, and
 // * an email cannot fall back to a monogram the way <SiteFavicon> does on error: a 404 there is a broken-image box.
-// * So, only when asked, a miss redirects to the neutral source glyph the email already uses. The target is FIXED
-// * here (never taken from the request), and without the parameter nothing changes: the dashboard keeps its 404
-// * and its monogram.
-const EMAIL_FALLBACK_GLYPH = 'https://cdn.ciphera.net/email/summary-source-32x32.png'
+// * So, only when asked, a miss redirects to the neutral source glyph the email already uses (EMAIL_FALLBACK_GLYPH,
+// * the edition's: lib/favicon-edition.ts). The target is FIXED there (never taken from the request), and without the
+// * parameter nothing changes: the dashboard keeps its 404 and its monogram.
 
 export async function GET(request: NextRequest) {
   // * Configuration is checked BEFORE the request is validated, and answers 503
@@ -99,7 +99,9 @@ export async function GET(request: NextRequest) {
   // * is precisely how a broken upstream would hide. 503 + `no-store` is
   // * distinguishable in logs, distinguishable at the edge, and recovers the
   // * instant the variable is set — no cache to wait out.
-  if (!UPSTREAM) {
+  // * The Community Edition runs without an icon service by default (FAVICON_UPSTREAM_REQUIRED false): then every
+  // * request is a miss, answered below as one, with no error.
+  if (!UPSTREAM && FAVICON_UPSTREAM_REQUIRED) {
     console.error(
       '[favicon] FAVICON_UPSTREAM_URL is not set — refusing to resolve favicons. ' +
         'This route has no upstream default by design; set it to the Sigil endpoint ' +
@@ -171,8 +173,10 @@ export async function GET(request: NextRequest) {
   //
   // 🔴 Do not raise this back without re-measuring. The number is an empirical
   // claim about how long a real resolution takes, not a guess.
-  const primary = await resolveVia(UPSTREAM, 5000)
-  if (primary) return primary
+  if (UPSTREAM) {
+    const primary = await resolveVia(UPSTREAM, 5000)
+    if (primary) return primary
+  }
 
   // * Second resolver, if one is configured. Same 5s budget as the primary, and
   // * for the same measured reason — it runs the SAME software (Sigil), so a cold

@@ -47,7 +47,7 @@ beforeEach(() => {
 })
 
 const inFrame = (ui: React.ReactElement) => render(<DashboardFrameProvider>{ui}</DashboardFrameProvider>)
-const cardOf = (name: string) => document.querySelector(`[data-tour-card="${name}"]`) as HTMLElement
+const cardOf = (name: string) => document.querySelector(`[data-sort-block="${name}"]`) as HTMLElement
 const labels = (card: HTMLElement) => [...card.querySelectorAll('[data-sort]')].map((b) => b.getAttribute('aria-label'))
 const press = (card: HTMLElement, column = 'visitors') => fireEvent.click(within(card).getByRole('button', { name: new RegExp(`^Sort by ${column},`) }))
 /** A row's name: the first truncating text in it. */

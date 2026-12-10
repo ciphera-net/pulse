@@ -6,8 +6,6 @@ import { usePathname } from 'next/navigation'
 import { type Site } from '@/lib/api/sites'
 import { useCan } from '@/lib/auth/permissions'
 import { useSites, FaviconPreloader } from '@/lib/swr/sites'
-import { useSubscription } from '@/lib/swr/dashboard'
-import { eventMeter, eventMeterView, type EventMeterView } from '@/lib/plans'
 import { cdnUrl } from '@/lib/cdn'
 import { DOCS_ORIGIN } from '@/lib/docs'
 import { useSidebar } from '@/lib/sidebar-context'
@@ -19,15 +17,14 @@ import {
   PlusIcon,
   XIcon,
   BookOpenIcon,
-  Tooltip,
 } from '@ciphera-net/facet'
-import { HelpSupportButton } from '@/components/support/HelpSupportButton'
-import { ProgressRing } from '@/components/ui/ProgressRing'
 import { PULSE_HOME_URL } from '@/components/public/links'
 import { scopeHref, useOptionalSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { NAV_GROUPS, SETTINGS_ITEM, publicNavGroups, type IconWeight, type NavGroup, type NavItem } from './siteNav'
 import { Badge } from '@ciphera-net/facet'
-import { TOOLTIP_PANEL_CLASS } from '@/lib/ui/popupSurface'
+import { SidebarTooltip } from './SidebarTooltip'
+import { SidebarFoot } from './SidebarFoot'
+import { hasFeature } from '@/lib/edition'
 
 const EXPANDED = 256
 const COLLAPSED = 64
@@ -46,20 +43,6 @@ function Label({ children, collapsed }: { children: React.ReactNode; collapsed: 
     >
       {children}
     </span>
-  )
-}
-
-// ─── Sidebar tooltip ──────────────────────────────────────────────
-// Facet's Tooltip, not a hand-rolled portal: same dark bordered surface, and
-// Radix gives it keyboard focus and Escape, which the mouse-only original
-// never had (tooltip consolidation, 22-08-2026). z-[100] is kept from the
-// original — the sidebar stacks above the z-50 default.
-
-function SidebarTooltip({ children, label }: { children: React.ReactNode; label: string }) {
-  return (
-    <Tooltip content={label} side="right" align="center" delayDuration={100} className={`${TOOLTIP_PANEL_CLASS} z-[100]`}>
-      {children}
-    </Tooltip>
   )
 }
 
@@ -213,7 +196,6 @@ function NavLink({
   if (collapsed) return <SidebarTooltip label={item.label}>{link}</SidebarTooltip>
   return link
 }
-
 
 // ─── Group heading (site rails) ─────────────────────────────
 
@@ -400,7 +382,7 @@ function SidebarContent({
 
       {/* Nav Groups */}
       {siteId ? (
-        <SidebarNav data-tour="sidebar-nav" activeKey={activeKey} collapsed={c}>
+        <SidebarNav activeKey={activeKey} collapsed={c}>
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               <NavGroupHeading label={group.label} collapsed={c} />
@@ -416,7 +398,7 @@ function SidebarContent({
           ))}
         </SidebarNav>
       ) : (
-        <SidebarNav data-tour="sidebar-nav" activeKey={activeKey} collapsed={c}>
+        <SidebarNav activeKey={activeKey} collapsed={c}>
           {/* Your Sites */}
           <div>
             {c ? (
@@ -448,14 +430,18 @@ function SidebarContent({
               </div>
             )}
             <div className="space-y-0.5">
-              <HomeNavLink href="/integrations" icon={PlugsIcon} label="Integrations" collapsed={c} onClick={isMobile ? onMobileClose : undefined} />
-              <HomeNavLink
-                href={canBillingView ? '/settings/organization/billing' : '/pricing'}
-                icon={TagIcon}
-                label="Pricing"
-                collapsed={c}
-                onClick={isMobile ? onMobileClose : undefined}
-              />
+              {hasFeature('guides') && (
+                <HomeNavLink href="/integrations" icon={PlugsIcon} label="Integrations" collapsed={c} onClick={isMobile ? onMobileClose : undefined} />
+              )}
+              {hasFeature('billing') && (
+                <HomeNavLink
+                  href={canBillingView ? '/settings/organization/billing' : '/pricing'}
+                  icon={TagIcon}
+                  label="Pricing"
+                  collapsed={c}
+                  onClick={isMobile ? onMobileClose : undefined}
+                />
+              )}
               {/* Settings, not "Team settings": home mode is what every
                   settings page that is not site-scoped renders under, and an
                   exact-match link to the org's General tab lit up on exactly one
@@ -487,99 +473,6 @@ function SidebarContent({
       <SidebarFoot collapsed={c} canBillingView={canBillingView} onNavigate={isMobile ? onMobileClose : undefined} />
 
     </div>
-  )
-}
-
-// ─── Sidebar foot: this month's events, then Help & Support ─────────────────
-// Owner pick 09-11-2026 (Pulse/docs/plans/08-11-2026-sidebar-events-meter.md):
-// for anyone who may see billing, an outlined card with the ring above Help &
-// Support when the sidebar is open, the ring alone when it is collapsed. Only
-// that branch reads the subscription, so nobody else sends the request; it is
-// the billing page's own cached read.
-
-const BILLING_HREF = '/settings/organization/billing'
-
-/** The share's colour: the ring stays orange, the share turns orange from 80% and destructive once counting stops. */
-const METER_SHARE_TONE: Record<EventMeterView['level'], string> = {
-  normal: 'text-neutral-400',
-  high: 'text-brand-ink',
-  stopped: 'text-destructive',
-}
-
-function SidebarFoot({ collapsed, canBillingView, onNavigate }: {
-  collapsed: boolean; canBillingView: boolean; onNavigate?: () => void
-}) {
-  return canBillingView
-    ? <SidebarFootWithMeter collapsed={collapsed} onNavigate={onNavigate} />
-    : <SidebarFootFrame collapsed={collapsed} meter={null} onNavigate={onNavigate} />
-}
-
-function SidebarFootWithMeter({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const { data: sub } = useSubscription()
-  return <SidebarFootFrame collapsed={collapsed} meter={sub ? eventMeterView(eventMeter(sub)) : null} onNavigate={onNavigate} />
-}
-
-function SidebarFootFrame({ collapsed, meter, onNavigate }: {
-  collapsed: boolean; meter: EventMeterView | null; onNavigate?: () => void
-}) {
-  // The open card takes the place of the hairline: a line right above a box reads doubled.
-  const card = meter !== null && !collapsed
-  return (
-    <div className={`shrink-0 px-2 pb-3 pt-2${card ? '' : ' border-t border-neutral-800/60'}`}>
-      {meter && <EventsMeter meter={meter} collapsed={collapsed} onNavigate={onNavigate} />}
-      {collapsed ? (
-        <SidebarTooltip label="Help & Support">
-          <div className="flex justify-center">
-            <HelpSupportButton collapsed />
-          </div>
-        </SidebarTooltip>
-      ) : (
-        <HelpSupportButton />
-      )}
-    </div>
-  )
-}
-
-function EventsMeter({ meter, collapsed, onNavigate }: {
-  meter: EventMeterView; collapsed: boolean; onNavigate?: () => void
-}) {
-  const arc = meter.level === 'stopped' ? 'text-destructive' : 'text-brand-ink'
-  if (collapsed) {
-    return (
-      <SidebarTooltip label={meter.label}>
-        <div className="mb-0.5 flex justify-center">
-          <AppLink
-            href={BILLING_HREF}
-            onClick={onNavigate}
-            aria-label={meter.label}
-            className="w-9 h-9 flex items-center justify-center rounded-none hover:bg-white/[0.06] transition-colors ease-apple"
-          >
-            <ProgressRing progress={meter.progress} size={16} arcClassName={arc} />
-          </AppLink>
-        </div>
-      </SidebarTooltip>
-    )
-  }
-  return (
-    <AppLink
-      href={BILLING_HREF}
-      onClick={onNavigate}
-      data-sidebar-events=""
-      // 9 px sides: with the 1 px border the content box is Help & Support's,
-      // so the ring sits on its icon column and the share ends on its edge.
-      className="mb-2 flex items-center gap-2.5 border border-neutral-800 px-[9px] py-3 transition-colors duration-fast ease-apple hover:border-neutral-700"
-    >
-      <span className="w-7 h-7 flex items-center justify-center shrink-0">
-        <ProgressRing progress={meter.progress} size={28} arcClassName={arc} />
-      </span>
-      <span className="block flex-1 overflow-hidden">
-        <span className="flex items-center justify-between gap-2 text-sm whitespace-nowrap">
-          <span className="text-neutral-400">Events</span>
-          <span className={`tabular-nums ${METER_SHARE_TONE[meter.level]}`}>{meter.share}</span>
-        </span>
-        <span className="mt-0.5 block text-caption tabular-nums text-neutral-500 whitespace-nowrap">{meter.line}</span>
-      </span>
-    </AppLink>
   )
 }
 

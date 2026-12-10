@@ -25,7 +25,6 @@ const SWITCHER_PAGES: Record<string, string> = {
   funnels: 'components/surfaces/FunnelsSurface.tsx',
   'funnels (detail)': 'components/surfaces/FunnelDetailSurface.tsx',
   journeys: 'components/journeys/flow/JourneysFlowPage.tsx',
-  search: 'components/surfaces/SearchSurface.tsx',
   cdn: 'components/surfaces/CdnSurface.tsx',
   uptime: 'components/surfaces/UptimeSurface.tsx',
 }
@@ -41,6 +40,18 @@ describe('every switcher page renders the one menu from the one hook', () => {
       }
     })
   }
+
+  // Search (since the rebuilt page left beta, 07-12-2026): the surface owns the range hook and hands the picker to
+  // the page, which spreads it with the rows and footnote of its own late-data menu.
+  it("search: the surface calls the hook, the page spreads its picker, no vocabulary of their own", () => {
+    const surface = read('components/surfaces/SearchSurface.tsx')
+    const page = read('components/search/v2/SearchPageV2.tsx')
+    expect(surface).toMatch(/useUrlDateRange\(\{\s*surface:/)
+    expect(page).toMatch(/<DateRangePicker \{\.\.\.picker\}/)
+    for (const removed of ['extraPresets', 'exclusive:', 'excludePresets', 'presetsOnly', 'pageKey', 'pickerProps']) {
+      expect(surface + page).not.toContain(removed)
+    }
+  })
 
   it('CDN answers on the UTC wall clock — its days are Bunny\'s UTC days', () => {
     expect(read(SWITCHER_PAGES.cdn)).toMatch(/timezone:\s*'UTC'/)

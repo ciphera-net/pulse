@@ -4,9 +4,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { WarningCircle } from '@phosphor-icons/react'
 import { Button } from '@ciphera-net/facet'
 import { KitRow, KitRows } from '@/components/settings/kit/Kit'
-import { reportLinkOpen } from '@/components/settings/export/reportFields'
-import type { Report } from '@/lib/api/reports'
-import { siteDay } from '@/lib/reports/format'
 import { SkeletonBar } from '@/components/skeletons'
 import { EmptyState } from '@/components/ui/EmptyState'
 
@@ -21,17 +18,6 @@ export const DANGER_BUTTON = 'h-8 w-8 text-destructive hover:bg-destructive/10 h
  * centred in a 32 px ghost button sits 9 px in from the button's edge; the negative margin takes that inset back.
  */
 export const ROW_BUTTONS = 'flex shrink-0 items-center justify-end gap-1 -mr-[9px]'
-
-/** The site's current year, so a date in it is written without the year ("28 Oct"). */
-export function siteYear(timezone: string, now: Date): number {
-  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: timezone, year: 'numeric' }).format(now))
-}
-
-/** A report's link as a state: "Link open until 28 Oct", "Link open", "Link closed". */
-export function linkWords(report: Report, timezone: string, now: Date): string {
-  if (!reportLinkOpen(report, now)) return 'Link closed'
-  return report.expires_at ? `Link open until ${siteDay(report.expires_at, timezone, siteYear(timezone, now))}` : 'Link open'
-}
 
 /** Why a field stops the form, under the field, once the form has been sent once. */
 export function Problem({ text }: { text: string | null }) {

@@ -14,7 +14,8 @@ import { KitDialogTitle, KitRow, KitSection, KitStatus } from '@/components/sett
 import { cn } from '@/lib/utils'
 import { deleteError, isGone, pdfError } from './errors'
 import { GrowthReportForm, ReportMade, type MadeReport } from './GrowthReportForm'
-import { DANGER_BUTTON, ICON_BUTTON, ListBody, ROW_BUTTONS, linkWords, siteYear, useSiteList } from './parts'
+import { DANGER_BUTTON, ICON_BUTTON, ListBody, ROW_BUTTONS, useSiteList } from './parts'
+import { linkWords, siteYear } from './reportParts'
 
 /**
  * Sharing → Growth reports (copy deck §6.3, §6.5; R22 to R25). The section's button opens the form above the list; the

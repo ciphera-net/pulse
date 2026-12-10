@@ -7,7 +7,7 @@ import path from 'node:path'
 const perms = vi.hoisted(() => ({ canEdit: true }))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => perms.canEdit }))
 
-import CardEmptyState from '@/components/dashboard/CardEmptyState'
+import CardEmptyState, { wholeDashboardNote } from '@/components/dashboard/CardEmptyState'
 import { EmptyFactsProvider, type EmptyFacts } from '@/lib/dashboard/emptyFacts'
 import { SiteScopeProvider, memberScope, SITE_PAGES, type SiteScope } from '@/lib/scope/SiteScope'
 
@@ -142,9 +142,29 @@ describe('the kind is switched off for the site', () => {
 })
 
 describe('realtime', () => {
-  it('reads the one realtime line when the live count is known to be at zero, whatever else is true', () => {
-    show({ nobodyLive: true, filtered: true, neverVisited: true, clearFilters: () => {} }, { live: true, off: OFF, docs: DOCS })
+  it('reads the one realtime line when the live count is known to be at zero, whatever else is true of a site with visits', () => {
+    show({ nobodyLive: true, filtered: true, clearFilters: () => {} }, { live: true, off: OFF, docs: DOCS })
     expect(read()).toEqual({ title: 'Nobody on the site in the last 5 minutes.', line: null, actions: [] })
+  })
+
+  it('before the first visit keeps saying so: the never-visited rule runs before the live one (07-12-2026)', () => {
+    // Pressing the orb on a site that has never had a visit used to trade "No visitors yet" for "Nobody on the site".
+    for (const nobodyLive of [true, false]) {
+      const { unmount } = show({ nobodyLive, neverVisited: true }, { live: true })
+      expect(read()).toEqual({ title: 'No visitors yet', line: 'Events your site sends are counted here.', actions: [] })
+      unmount()
+    }
+  })
+
+  it('before the first visit draws the block in realtime as it is drawn outside it, a switched-off kind included', () => {
+    for (const props of [{ docs: { ...DOCS, whenFresh: true } }, { off: OFF }]) {
+      const calm = show({ neverVisited: true }, props)
+      const outside = read()
+      calm.unmount()
+      const live = show({ neverVisited: true, nobodyLive: true }, { ...props, live: true })
+      expect(read()).toEqual(outside)
+      live.unmount()
+    }
   })
 
   it('says what the block has none of while somebody is on the site: nobody is not true then', () => {
@@ -169,17 +189,20 @@ describe('realtime', () => {
     expect(read()).toEqual({ title: 'No events in the last 5 minutes.', line: null, actions: [] })
   })
 
-  it('keeps realtime ahead of every other state, with somebody on the site too', () => {
-    show({ filtered: true, neverVisited: true, clearFilters: () => {} }, { live: true, off: OFF, docs: DOCS })
+  it('keeps realtime ahead of every other state of a site with visits, with somebody on the site too', () => {
+    show({ filtered: true, clearFilters: () => {} }, { live: true, off: OFF, docs: DOCS })
     expect(read()).toEqual({ title: 'No events in the last 5 minutes.', line: null, actions: [] })
   })
 
-  it('says the same to a public reader', () => {
+  it('says the same to a public reader, who is never told a site has had no visit', () => {
     show({ nobodyLive: true }, { live: true }, demoScope)
     expect(read().title).toBe('Nobody on the site in the last 5 minutes.')
     cleanup()
     show({}, { live: true }, shareScope)
     expect(read().title).toBe('No events in the last 5 minutes.')
+    cleanup()
+    show({ nobodyLive: true, neverVisited: true }, { live: true }, shareScope)
+    expect(read().title).toBe('Nobody on the site in the last 5 minutes.')
   })
 })
 
@@ -294,5 +317,77 @@ describe('no dashboard block asks for the install any more', () => {
       for (const line of OLD) if (src.includes(line)) left.push(`${name}: ${line}`)
     }
     expect(left).toEqual([])
+  })
+})
+
+describe('look E1, with the setup flow\'s beta (EmptyFacts.look)', () => {
+  const card = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement | null
+
+  it('note: the block\'s own words on a small glass note over six ghost rows, its one action kept', () => {
+    show({ look: 'note' }, { docs: DOCS })
+    expect(card()?.className).toContain('facet-glass')
+    expect(read()).toEqual({ title: 'No events in this range', line: 'Try a longer range.', actions: ['How to send events'] })
+    const ghost = document.querySelector('[data-skeleton-note] > [data-ghost]') as HTMLElement
+    expect(ghost.getAttribute('aria-hidden')).toBe('true')
+    expect(ghost.querySelectorAll('[data-ghost-row]')).toHaveLength(6)
+    // In the middle of the block itself, not of the window.
+    const room = document.querySelector('[data-skeleton-note-room]') as HTMLElement
+    expect(room.style.top).toBe('0px')
+    expect(room.style.height).toBe('100%')
+  })
+
+  it('note: a public reader still gets the heading alone, with no button', () => {
+    show({ look: 'note' }, { docs: DOCS }, shareScope)
+    expect(read()).toEqual({ title: 'No events in this range', line: null, actions: [] })
+    expect(card()).not.toBeNull()
+  })
+
+  it('note: in realtime with nobody on the site, the block\'s one realtime line and no button', () => {
+    show({ look: 'note', nobodyLive: true }, { live: true })
+    expect(read()).toEqual({ title: 'Nobody on the site in the last 5 minutes.', line: null, actions: [] })
+  })
+
+  it('ghost: the rows alone, with no note of their own (the page has one)', () => {
+    show({ look: 'ghost', filtered: true, clearFilters: () => undefined })
+    expect(card()).toBeNull()
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(document.querySelectorAll('[data-ghost] [data-ghost-row]')).toHaveLength(6)
+  })
+
+  it('the chart\'s shape is its plot, with no rows', () => {
+    show({ look: 'ghost' }, { shape: 'chart' })
+    expect(document.querySelector('[data-ghost-plot] [data-ghost-chart]')).not.toBeNull()
+    expect(document.querySelector('[data-ghost-row]')).toBeNull()
+  })
+
+  it('today (no look given): Pulse\'s one empty state as before, and no skeleton', () => {
+    show({}, { docs: DOCS })
+    expect(document.querySelector('[data-skeleton-note], [data-ghost]')).toBeNull()
+    expect(read().title).toBe('No events in this range')
+  })
+})
+
+describe('the dashboard\'s one note (wholeDashboardNote)', () => {
+  it('under a filter that matches nothing: the board\'s words, and "Clear filter" where the reader can filter', () => {
+    const clear = vi.fn()
+    const note = wholeDashboardNote({ filtered: true, nothing: true, live: false, nobodyLive: false, clearFilters: clear })
+    expect(note?.title).toBe('Nothing matches this filter')
+    expect(note?.description).toBe('Change the filter or clear it to see your dashboard again.')
+    expect(note?.action?.label).toBe('Clear filter')
+    expect(note?.action?.onClick).toBe(clear)
+    expect(wholeDashboardNote({ filtered: true, nothing: true, live: false, nobodyLive: false })?.action).toBeUndefined()
+  })
+
+  it('in realtime with nobody on the site: its two lines and no action; the filter wins when both are true', () => {
+    const nobody = wholeDashboardNote({ filtered: false, nothing: true, live: true, nobodyLive: true })
+    expect(nobody).toMatchObject({ title: 'Nobody on the site right now', description: 'Visitors show here the moment they arrive.' })
+    expect(nobody?.action).toBeUndefined()
+    expect(wholeDashboardNote({ filtered: true, nothing: true, live: true, nobodyLive: true })?.title).toBe('Nothing matches this filter')
+  })
+
+  it('is no note while anything is there to draw', () => {
+    expect(wholeDashboardNote({ filtered: true, nothing: false, live: false, nobodyLive: false })).toBeNull()
+    expect(wholeDashboardNote({ filtered: false, nothing: true, live: false, nobodyLive: false })).toBeNull()
+    expect(wholeDashboardNote({ filtered: false, nothing: true, live: true, nobodyLive: false })).toBeNull()
   })
 })

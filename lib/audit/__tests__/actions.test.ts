@@ -30,15 +30,14 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
     // team-write actions (invite_link_created, invite_link_revoked,
     // member_left, onboarding_completed, org_created, org_renamed), plus
     // site_exported (PULSE-132, one row per export download), plus the four
-    // report actions (PULSE-133/134), plus site_privacy_signals_changed
-    // (PULSE-164, one row per save of the DNT/GPC toggles), plus
+    // report actions (PULSE-133/134), plus
     // org_beta_features_changed (PUL-40, one row per switch of Settings → Beta), plus
     // site_analyst_memories_changed (14-11-2026, Analyst's memories turned on or off), plus
     // saved_filter_created and saved_filter_deleted (16-11-2026, saved filters).
     const writtenToday = [
       'admin_offer_made', 'admin_offer_withdrawn',
       'admin_plan_granted', 'admin_refund_failed', 'admin_refund_issued', 'admin_verdict_revoked',
-      'billing_checkout_started', 'billing_payment_method_update_started', 'billing_refund_failed',
+      'billing_checkout_started', 'billing_pay_now_started', 'billing_payment_method_update_started', 'billing_refund_failed',
       'bunny_connected', 'bunny_disconnected',
       'funnel_created', 'funnel_updated', 'funnel_deleted',
       'goal_created', 'goal_updated', 'goal_deleted',
@@ -53,21 +52,26 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
       'report_created', 'report_revoked', 'report_schedule_created', 'report_schedule_stopped',
       'saved_filter_created', 'saved_filter_deleted',
       'site_analyst_memories_changed', 'site_created', 'site_exported', 'site_identity_window_changed', 'site_permanently_deleted',
-      'site_privacy_signals_changed', 'site_restored', 'site_script_features_changed',
+      'site_restored', 'site_script_features_changed',
       'site_soft_deleted', 'site_timezone_changed', 'site_visitor_views_disabled', 'site_visitor_views_enabled',
       'subscription_cancel_at_period_end', 'subscription_canceled_immediate', 'subscription_plan_changed',
       'subscription_resumed',
+      'wordpress_connected', 'wordpress_disconnected',
     ]
-    // 60 since 02-12-2026: the two offer actions (admin_offer_made, admin_offer_withdrawn).
-    expect(writtenToday).toHaveLength(60)
-    // History only (9): no code writes these any more, but production still
+    // 60 since 02-12-2026: the two offer actions (admin_offer_made, admin_offer_withdrawn). 59 since 05-12-2026:
+    // site_privacy_signals_changed moved to history when the Do Not Track / GPC toggles were removed. 60 again with
+    // billing_pay_now_started (Pay now on Billing, beta billing-pay-now). 62 with pulse-backend's WordPress
+    // connection (one row when a site's plugin connection is made, one when it ends).
+    expect(writtenToday).toHaveLength(62)
+    // History only (10): no code writes these any more, but production still
     // holds rows carrying them.
     const historyOnly = [
+      'site_privacy_signals_changed',
       'site_deleted', 'subscription_created', 'billing_portal_accessed', 'subscription_updated',
       'embedded_checkout_completed', 'notification_settings_updated', 'subscription_canceled',
       'payment_method_update_started', 'invoice_payment_succeeded',
     ]
-    expect(historyOnly).toHaveLength(9)
+    expect(historyOnly).toHaveLength(10)
     expect(new Set(AUDIT_ACTIONS)).toEqual(new Set([...writtenToday, ...historyOnly]))
   })
 
@@ -109,6 +113,14 @@ describe('actionLabelFor', () => {
     expect(actionLabelFor('invite_link_created', true)).toBe('Created invite link')
   })
 
+  // Pay now on Billing: one row per press that charged the saved payment method or opened
+  // Mollie's checkout. Neutral: paying is not a removal.
+  it('billing_pay_now_started: "Started payment of open amount", beside its billing neighbours, and neutral', () => {
+    expect(actionLabelFor('billing_pay_now_started', false)).toBe('Started payment of open amount')
+    expect(actionLabelFor('billing_pay_now_started', true)).toBe('Started payment of open amount')
+    expect(actionTone('billing_pay_now_started')).toBe('neutral')
+  })
+
   // PULSE-132: one row per download from Settings → Export. The same words
   // for a team and alone: an export names no team.
   it('site_exported: "Exported data", alone or not, and neutral', () => {
@@ -130,14 +142,15 @@ describe('actionLabelFor', () => {
     expect(actionTone('report_schedule_stopped')).toBe('neutral')
   })
 
-  // PULSE-164: one row per save of the Do Not Track / GPC toggles. Neutral —
-  // turning a privacy signal on or off is neither a removal nor a creation.
   it('site_analyst_memories_changed: labelled and neutral', () => {
     expect(actionLabelFor('site_analyst_memories_changed', false)).toBe('Turned Analyst memories on or off')
     expect(actionLabelFor('site_analyst_memories_changed', true)).toBe('Turned Analyst memories on or off')
     expect(actionTone('site_analyst_memories_changed')).toBe('neutral')
   })
 
+  // PULSE-164: one row per save of the Do Not Track / GPC toggles, which were removed on 05-12-2026. The rows written
+  // before then still render with this label. Neutral: turning a privacy signal on or off is neither a removal nor a
+  // creation.
   it('site_privacy_signals_changed: labelled and neutral', () => {
     expect(actionLabelFor('site_privacy_signals_changed', false)).toBe('Changed Do Not Track or Global Privacy Control')
     expect(actionLabelFor('site_privacy_signals_changed', true)).toBe('Changed Do Not Track or Global Privacy Control')

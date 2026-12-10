@@ -22,11 +22,15 @@ import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { parseFiltersFromURL, serializeFilters, type DimensionFilter } from '@/lib/filters'
 import { useDataWindow, useJourneyFlow, useSite } from '@/lib/swr/dashboard'
 import { canWrite, scopeHref, useSiteScope } from '@/lib/scope/SiteScope'
+import { useFeature } from '@/lib/features'
+import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
 import { displayDomain } from '@/lib/utils/displayDomain'
 import { siteDaysCaption } from '@/lib/utils/timezones'
 import { formatNumber } from '@/lib/utils/format'
 import type { PageValues } from '@/components/dashboard/filter/search/values'
 import FlowChart from './FlowChart'
+import JourneysEmpty from './JourneysEmpty'
+import { noVisitsNote, useFirstVisitGate } from '@/components/setup-flow/first-visit'
 import { entryOnlyTotal, sliceFlow } from './flowMath'
 
 // ---------------------------------------------------------------------------
@@ -55,9 +59,19 @@ export default function JourneysFlowPage({ siteId }: { siteId: string }) {
   const scope = useSiteScope()
   const caps = useMemo(() => dashboardCapabilities(scope), [scope])
   const member = canWrite(scope)
+  // "View setup guide" opens where the script is added, never the marketing page (round of 07-12-2026, section 3):
+  // with the setup flow's beta the site's dashboard, which is the setup until the first visit (R156); without it the
+  // site's settings, as every other add-the-script pointer outside the beta.
+  const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
+  const setupGuide = setupFlow
+    ? { label: 'View setup guide', href: addScriptHref(siteId) }
+    : { label: 'View setup guide', href: '/settings/site/general', onClick: () => sessionStorage.setItem('pulse_active_site', siteId) }
   const router = useRouter()
   const searchParams = useSearchParams()
   const { data: site } = useSite(siteId)
+  // The setup flow's beta: before the site's first visit the page is its skeleton with one note (look E1,
+  // components/setup-flow/first-visit.tsx).
+  const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
     if (site?.domain) document.title = `Journeys · ${displayDomain(site)} | Pulse`
@@ -149,12 +163,15 @@ export default function JourneysFlowPage({ siteId }: { siteId: string }) {
   let body: React.ReactNode
   if (error) {
     body = <ErrorCard title="Could not load journeys" description="The request failed. This is usually temporary." onRetry={() => { void mutate() }} />
-  } else if (!periodReady || (isLoading && !deep)) {
+  } else if (!periodReady || gate.pending || (isLoading && !deep)) {
     // Until the site's timezone and data window are known there is no range to ask for (as on the Pages page).
     body = <SkeletonCard className="h-[560px]" />
   } else if (!deep) {
     // The read was switched on and there is no flow, no error and nothing in flight: the scope does not answer it.
     body = <EmptyState icon={<TreeStructure />} title="This page is not available" description="The site owner has not shared it." />
+  } else if (gate.before && site) {
+    // Before the site's first visit: the block as a skeleton, and the note on it.
+    body = <JourneysEmpty note={noVisitsNote('journeys', { siteId, domain: displayDomain(site), member: gate.member })} />
   } else if (!any) {
     body = entry ? (
       <EmptyState icon={<TreeStructure />} title={`No journeys start at ${entry}`} description="No visitor started on this page in this period. Try another entry page or a longer range." action={{ label: 'Remove the entry page filter', onClick: () => setFilters((p) => p.filter((f) => f.dimension !== ENTRY_DIMENSION)) }} />
@@ -165,13 +182,13 @@ export default function JourneysFlowPage({ siteId }: { siteId: string }) {
         icon={<TreeStructure />}
         title="No journey data yet"
         description={member ? 'Journeys appear here as visitors move through your site.' : 'Journeys appear here as visitors move through this site.'}
-        action={member ? { label: 'View setup guide', href: '/installation' } : undefined}
+        action={member ? setupGuide : undefined}
       />
     )
   } else {
     const all = deep.total_sessions + onePage
     body = (
-      <section className={`${FRAME_SURFACE} relative min-w-0 p-6 [container-type:inline-size]`} data-journeys-block="" data-tour="journeys-canvas">
+      <section className={`${FRAME_SURFACE} relative min-w-0 p-6 [container-type:inline-size]`} data-journeys-block="">
         <UpdatingChip active={isValidating} />
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="flex items-center gap-1.5">

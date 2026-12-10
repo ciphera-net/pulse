@@ -6,7 +6,7 @@
 //
 //   member            the product, unchanged (today-single-fetch.test.tsx pins its requests)
 //   public, full      the demo site: the whole member dashboard, minus the member's own
-//                     affordances (install banner, tour, socket, links to settings)
+//                     affordances (install banner, socket, links to settings)
 //   public, scoped    a customer's share link: the share page's rules INSIDE the surface
 //                     (four fixed windows, a period token alone, no filters, no comparison,
 //                     no hourly buckets, no Outbound tab, no heat map)
@@ -124,7 +124,6 @@ vi.mock('@/components/dashboard/filter/search/FiltersBox', () => ({
   default: (p: Record<string, unknown>) => { h.captured.FiltersBox = p; return <div data-testid="filters-box" /> },
 }))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => <div data-testid="install-banner" /> }))
-vi.mock('@/lib/tour/TourController', () => ({ default: () => <div data-testid="tour" /> }))
 
 import DashboardSurface from '@/components/surfaces/DashboardSurface'
 
@@ -171,7 +170,7 @@ let refetchDashboard = vi.fn()
 /** What the useDashboard spy answers: data, an error, or still loading. */
 let dashboardState: { data?: DashboardData; error?: unknown } = {}
 
-// The deck, the tour and two cards are next/dynamic. Their first import takes real I/O time,
+// The deck and two cards are next/dynamic. Their first import takes real I/O time,
 // which fake timers and act() cannot wait for: load them once, up front, so every test finds
 // them settled after the same two flushes.
 beforeAll(async () => {
@@ -179,7 +178,6 @@ beforeAll(async () => {
     import('@/components/dashboard/CommandDeck'),
     import('@/components/dashboard/ContentSignals'),
     import('@/components/dashboard/DashboardBottom'),
-    import('@/lib/tour/TourController'),
   ])
 })
 
@@ -253,9 +251,8 @@ describe('the previous period\'s series waits for the answer it pairs with (R159
 })
 
 describe('the member dashboard is the product, with the member\'s own affordances', () => {
-  it('mounts the tour and the install banner, and the controls a member filters with', async () => {
+  it('mounts the install banner and the controls a member filters with', async () => {
     await mount(memberScope('site-1'))
-    expect(screen.getByTestId('tour')).toBeTruthy()
     expect(screen.getByTestId('install-banner')).toBeTruthy()
     expect(screen.getByTestId('search-filter')).toBeTruthy()
     expect(screen.getByTestId('filters-box')).toBeTruthy()
@@ -288,10 +285,9 @@ describe('the member dashboard is the product, with the member\'s own affordance
 
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('the demo (public, full): the whole member dashboard without the member\'s affordances', () => {
-  it('shows no install banner and no tour, and nothing that leads to Visitors or settings', async () => {
+  it('shows no install banner, and nothing that leads to Visitors or settings', async () => {
     await mount(demoScope)
     expect(screen.queryByTestId('install-banner')).toBeNull()
-    expect(screen.queryByTestId('tour')).toBeNull()
     expect(document.querySelector('a[href*="/settings"]')).toBeNull()
     expect(document.querySelector('a[href*="/visitors"]')).toBeNull()
   })
@@ -548,7 +544,6 @@ describe('a share link (public, scoped): the share page\'s rules, inside the sur
     // Nor the bottom's reads (funnels, journeys, hour buckets, search, uptime, performance).
     expect(screen.queryByTestId('dashboard-bottom')).toBeNull()
     expect(screen.queryByTestId('install-banner')).toBeNull()
-    expect(screen.queryByTestId('tour')).toBeNull()
   })
 
   it('turns the full lists and drill-downs off, and pages the campaign rows its own payload carries', async () => {
@@ -645,7 +640,7 @@ describe('a share link (public, scoped): the share page\'s rules, inside the sur
   it('does not tell a public reader that "your data is intact"', async () => {
     dashboardState = { error: Object.assign(new Error('boom'), { status: 500 }) }
     await mount(shareScope)
-    expect(screen.getByText('Couldn’t load the dashboard')).toBeTruthy()
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
     expect(screen.getByText('The analytics request failed (HTTP 500).')).toBeTruthy()
     expect(screen.getByText('Retry')).toBeTruthy()
     // The toolbar stays, so the reader can choose another window (pulse#893).
@@ -658,7 +653,7 @@ describe('the member keeps the reassurance on a failed load', () => {
     dashboardState = { error: Object.assign(new Error('boom'), { status: 500 }) }
     await mount(memberScope('site-1'))
     expect(
-      screen.getByText('The analytics request failed (HTTP 500). Your data is intact — this is a loading problem, not a data problem.'),
+      screen.getByText('The analytics request failed (HTTP 500). Your data is intact.'),
     ).toBeTruthy()
   })
 })

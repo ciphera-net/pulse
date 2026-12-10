@@ -1,4 +1,5 @@
-import apiRequest, { type SendOptions } from '@/lib/api/client'
+import { AUTH_ERROR_MESSAGES, authMessageFromStatus } from '@ciphera-net/facet'
+import apiRequest, { API_URL, ApiError, type SendOptions } from '@/lib/api/client'
 
 /**
  * The Pulse Analytics MCP consent API and Settings → Connected apps
@@ -110,3 +111,178 @@ export type ApproveError =
   | 'credential_limit_reached'
   | 'unavailable'
   | 'server_error'
+
+// ─── A WordPress site's connection (the plugin's "Connect to Pulse") ──────────────────────────────────────────────
+//
+// The Pulse Analytics plugin for WordPress sends its administrator to pulse-api's /oauth/wordpress/authorize, which
+// checks the request, parks it for 30 minutes and sends the browser to /connect?wordpress=<id>. The card there reads
+// the request and either approves it or sends it back; the server builds the address the browser leaves for (the
+// plugin's own admin page, with a one-time code or a reason). Contract: section 2 of
+// Pulse/docs/plans/08-12-2026-wordpress-connect-build-design.md.
+//
+// Two of the four calls read no session at all (the preview and the way back): the id is the capability, so they
+// send no credential of any kind. The other two are the session's, Bearer-only like the assistants' consent above,
+// and the team they act for is the session's, never a field of the request.
+
+/** What connecting would do for the session's team: the first of these that applies (the server decides). */
+export type WordPressOutcome =
+  | 'not_available'
+  | 'not_public'
+  | 'no_team'
+  | 'pending_deletion'
+  | 'taken'
+  | 'yours'
+  | 'new'
+  | 'limit'
+  | 'no_permission'
+
+/** What the signed-out card may show: the address the plugin sent, and where the answer goes. */
+export interface WordPressPreview {
+  /** The site's address in the form Pulse registers it, or the address as sent when it is not public. */
+  host: string
+  /** The host of the plugin's admin page, where the answer goes, with its port when it has one. */
+  return_host: string
+  /** False for an address visitors cannot reach (a single name, localhost, an internal name, an IP address). */
+  public: boolean
+}
+
+/** The request as the signed-in card reads it, for the session's team. */
+export interface WordPressRequest {
+  host: string
+  return_host: string
+  /** The session's team; null when the session has none (and for the two outcomes that need none). */
+  team: { id: string; name: string } | null
+  outcome: WordPressOutcome
+  /** The team's own site at the address: only with `yours`. */
+  site_id: string | null
+  /** The plan's site limit: only with `limit`. */
+  limit: { sites: number; agreed: boolean } | null
+}
+
+/** Why the browser goes back to WordPress without a connection: the plugin says it in its own words. */
+export type WordPressCancelReason = 'cancelled' | 'taken' | 'limit' | 'pending_deletion' | 'no_permission' | 'not_public'
+
+/** What Connect sends: the outcome the card showed, so the server refuses one that changed since (409). */
+export type WordPressApproval =
+  | { expect: 'new'; timezone: string }
+  | { expect: 'yours'; site_id: string; timezone: string }
+
+const OUTCOMES: readonly WordPressOutcome[] = ['not_available', 'not_public', 'no_team', 'pending_deletion', 'taken', 'yours', 'new', 'limit', 'no_permission']
+/** The outcomes the server can reach without a team: the beta's check and the address's come before the team's. */
+const TEAMLESS: readonly WordPressOutcome[] = ['not_available', 'not_public', 'no_team']
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
+
+function unknownShape(what: string): never {
+  throw new Error(`The WordPress connect request answered in a shape this app does not know (${what}).`)
+}
+
+/** Reads a preview, or throws when it is not one. The answer is parsed, never cast. */
+export function parseWordPressPreview(raw: unknown): WordPressPreview {
+  if (!isRecord(raw)) return unknownShape('not an object')
+  const host = text(raw.host)
+  const returnHost = text(raw.return_host)
+  if (!host || !returnHost) return unknownShape('no host')
+  if (typeof raw.public !== 'boolean') return unknownShape('no public')
+  return { host, return_host: returnHost, public: raw.public }
+}
+
+/** Reads the signed-in request, or throws when it is not one of its shapes. */
+export function parseWordPressRequest(raw: unknown): WordPressRequest {
+  if (!isRecord(raw)) return unknownShape('not an object')
+  const host = text(raw.host)
+  const returnHost = text(raw.return_host)
+  if (!host || !returnHost) return unknownShape('no host')
+  const outcome = raw.outcome
+  if (typeof outcome !== 'string' || !OUTCOMES.includes(outcome as WordPressOutcome)) return unknownShape('an unknown outcome')
+  const o = outcome as WordPressOutcome
+  let team: WordPressRequest['team'] = null
+  if (raw.team !== null && raw.team !== undefined) {
+    const t = raw.team
+    if (!isRecord(t) || !text(t.id) || typeof t.name !== 'string') return unknownShape('a team without its id')
+    team = { id: t.id as string, name: t.name }
+  }
+  if (!team && !TEAMLESS.includes(o)) return unknownShape('an outcome that needs a team, without one')
+  if (o === 'no_team' && team) return unknownShape('no team, with a team')
+  let siteId: string | null = null
+  if (o === 'yours') {
+    siteId = text(raw.site_id)
+    if (!siteId) return unknownShape('a site of yours without its id')
+  }
+  let limit: WordPressRequest['limit'] = null
+  if (o === 'limit') {
+    const l = raw.limit
+    if (!isRecord(l) || typeof l.sites !== 'number' || !Number.isInteger(l.sites) || l.sites < 0 || typeof l.agreed !== 'boolean') {
+      return unknownShape('a limit without its number')
+    }
+    limit = { sites: l.sites, agreed: l.agreed }
+  }
+  return { host, return_host: returnHost, team, outcome: o, site_id: siteId, limit }
+}
+
+function parseRedirect(raw: unknown): string {
+  if (!isRecord(raw) || !text(raw.redirect)) return unknownShape('no address to go back to')
+  return raw.redirect as string
+}
+
+/**
+ * A call that carries no credential at all: no Bearer, no cookie, no team. Rejects as `apiRequest` does (an
+ * `ApiError` with the status and the answer's body, status 0 when nothing answered), so a caller reads both alike.
+ */
+async function anonymousRequest(path: string, body?: unknown): Promise<unknown> {
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}/api/v1${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: body === undefined ? { Accept: 'application/json' } : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(AUTH_ERROR_MESSAGES.NETWORK, 0)
+  }
+  const parsed: unknown = await response.json().catch(() => null)
+  if (!response.ok) throw new ApiError(authMessageFromStatus(response.status), response.status, isRecord(parsed) ? parsed : {})
+  return parsed
+}
+
+const wordpressPath = (requestId: string) => `/connect/wordpress/requests/${encodeURIComponent(requestId)}`
+
+/** The request as a signed-out visitor may see it (no credential). 404 `request_expired` for unknown, used or expired. */
+export async function getWordPressPreview(requestId: string): Promise<WordPressPreview> {
+  return parseWordPressPreview(await anonymousRequest(`${wordpressPath(requestId)}/preview`))
+}
+
+/** The request for the session's team, with what connecting would do there. */
+export async function getWordPressRequest(requestId: string): Promise<WordPressRequest> {
+  // * no-store: a re-read after a team switch or a 409 needs the server's answer now, never the client's 2 s copy.
+  return parseWordPressRequest(await apiRequest<unknown>(wordpressPath(requestId), { cache: 'no-store' }))
+}
+
+/**
+ * Connect. Answers the address to leave for (the plugin's page with a one-time code) and whether a site was created.
+ * A `409 outcome_changed` carries the request as it reads now under `request` (see `outcomeChangedRequest`).
+ */
+export async function approveWordPressRequest(requestId: string, approval: WordPressApproval): Promise<{ redirect: string; created: boolean }> {
+  const raw = await apiRequest<unknown>(`${wordpressPath(requestId)}/approve`, { method: 'POST', body: JSON.stringify(approval) })
+  const redirect = parseRedirect(raw)
+  if (!isRecord(raw) || typeof raw.created !== 'boolean') return unknownShape('no created')
+  return { redirect, created: raw.created }
+}
+
+/** Send the request back to WordPress with a reason (no credential). Answers the address to leave for. */
+export async function cancelWordPressRequest(requestId: string, reason: WordPressCancelReason): Promise<{ redirect: string }> {
+  return { redirect: parseRedirect(await anonymousRequest(`${wordpressPath(requestId)}/cancel`, { reason })) }
+}
+
+/** The request a `409 outcome_changed` carries, or null when the error is not one. */
+export function outcomeChangedRequest(err: unknown): WordPressRequest | null {
+  if (!(err instanceof ApiError) || err.status !== 409 || err.data?.error !== 'outcome_changed') return null
+  try {
+    return parseWordPressRequest(err.data.request)
+  } catch {
+    return null
+  }
+}

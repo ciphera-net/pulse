@@ -66,13 +66,6 @@ describe('RealtimeOrb as a toggle', () => {
     expect(onToggle).toHaveBeenCalledTimes(1)
   })
 
-  // * The product tour anchors a step to this attribute (lib/tour/anchors.ts). It moved
-  // * with the control rather than being dropped, or the tour would break silently.
-  it('keeps the tour anchor', () => {
-    render(<RealtimeOrb count={0} live={false} onToggle={() => {}} />)
-    expect(screen.getByRole('button')).toHaveAttribute('data-tour', 'realtime-trigger')
-  })
-
   // * Facet reserves the mono face for text that would be meaningful typed into a
   // * terminal. A visitor count is not code; it aligns with tabular-nums instead.
   it('sets the count in tabular figures, never monospace', () => {

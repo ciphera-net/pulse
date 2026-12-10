@@ -52,6 +52,8 @@ vi.mock('@/lib/hooks/useUrlDateRange', () => ({ useUrlDateRange: (...args: unkno
 vi.mock('@/components/ui/DateRangePicker', () => ({ default: () => <div data-testid="range-picker" /> }))
 vi.mock('@/components/skeletons', () => ({
   UptimeSkeleton: () => <div className="animate-pulse" data-testid="uptime-skeleton" />,
+  // The panel's and the incidents table's loading pieces (08-12-2026).
+  SkeletonLine: ({ className = '' }: { className?: string }) => <div className={`skeleton ${className}`} />,
   useMinimumLoading: (v: boolean) => v,
   useSkeletonFade: () => '',
 }))
@@ -320,7 +322,7 @@ describe('Uptime page — a public scope writes nothing', () => {
     mockChecks.mockReturnValue(swr(undefined))
     mockResponseTimes.mockReturnValue(swr(undefined))
     const siteFailed = renderUnder(publicScope())
-    expect(siteFailed.container.textContent).toContain('Couldn’t load uptime')
+    expect(siteFailed.container.textContent).toContain("Couldn't load uptime")
     expect(siteFailed.container.textContent).not.toContain('Your monitoring')
   })
 
@@ -418,13 +420,13 @@ describe('Uptime page — the monitor could not see the site', () => {
   it('lists the stretch as "couldn\'t check", not as an outage, and charges the range no downtime for it', () => {
     blocked(unseen())
     const { container } = render(<UptimePage />)
-    const ledger = container.querySelector('[data-tour="uptime-incidents"]')
+    const ledger = container.querySelector('[data-uptime-incidents]')
     expect(ledger?.textContent).toContain("couldn't check")
     expect(ledger?.textContent).toContain('ongoing')
     expect(ledger?.textContent).toContain("Cloudflare's bot check answered")
     // The row's detail counts checks; a check that could not see the site did not fail.
     expect(ledger?.querySelector('[title]')?.getAttribute('title')).toMatch(/^62 checks/)
-    expect(container.querySelector('[data-tour="uptime-panel"]')?.textContent).not.toMatch(/\d+ outage/)
+    expect(container.querySelector('[data-uptime-panel]')?.textContent).not.toMatch(/\d+ outage/)
   })
 
   it('words a rate limit and a refusal as what they are', () => {
@@ -480,5 +482,31 @@ describe('Uptime page — the monitor could not see the site', () => {
     const code = [...container.querySelectorAll('span')].find((el) => el.textContent === '403' && el.children.length === 0)
     expect(code?.className).toContain('tabular-nums')
     expect(code?.className).not.toContain('font-mono')
+  })
+})
+
+// 08-12-2026 (the loading shapes): a new range keeps no old answer. While the range's response times and incidents load,
+// the panel's figures, lines and strips and the incidents table show loading shapes: never the dash that says nothing
+// was measured, and no plain "Loading incidents…" line.
+describe('Uptime page — while the range\'s numbers load', () => {
+  it('shows loading shapes in the panel and the incidents table, never a dash', () => {
+    mockResponseTimes.mockReturnValue(swr(undefined, { isLoading: true }))
+    mockIncidents.mockReturnValue(swr(undefined, { isLoading: true }))
+    const { container } = render(<UptimePage />)
+    const panel = container.querySelector('[data-uptime-panel]')!
+    expect(panel.querySelectorAll('.skeleton').length).toBeGreaterThanOrEqual(3)
+    // The figures (each metric's rail is a button). The spec plate's certificate note may say "—": that is the monitor's
+    // own record, in hand, not a read on its way.
+    const dashes = [...panel.querySelectorAll('button *')].filter((e) => e.children.length === 0 && e.textContent?.trim() === '—')
+    expect(dashes).toHaveLength(0)
+    expect(container.querySelector('[data-incidents-loading]')).not.toBeNull()
+    expect(container.textContent).not.toContain('Loading incidents')
+  })
+
+  it('a failed response-times read keeps its dash: nothing was measured', () => {
+    mockResponseTimes.mockReturnValue(swr(undefined, { error: new Error('500') }))
+    const { container } = render(<UptimePage />)
+    const panel = container.querySelector('[data-uptime-panel]')!
+    expect([...panel.querySelectorAll('button *')].some((e) => e.children.length === 0 && e.textContent?.trim() === '—')).toBe(true)
   })
 })

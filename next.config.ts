@@ -1,6 +1,24 @@
 import type { NextConfig } from 'next'
 import { writeFileSync } from 'fs'
 import withPWAInit from "@ducanh2912/next-pwa"
+import {
+  buildEdition,
+  communityCacheVersion,
+  communityResolution,
+  CommunityReplacementPlugin,
+  PACKAGE_STAND_INS,
+  REFUSED_PACKAGES,
+} from './scripts/community-edition.mjs'
+
+// * The edition this build is for (Community Edition plan, §19): `PULSE_EDITION=community` makes the community
+// * build, in which a file under community/ replaces the file at the same path (scripts/community-edition.mjs).
+// * The community build runs on webpack only: Turbopack would load the Cloud files without a word.
+const EDITION = buildEdition()
+if (EDITION === 'community' && process.env.TURBOPACK) {
+  throw new Error('The community build runs on webpack: use `npm run dev:community` or `npm run build:community`.')
+}
+// * Its resolution table: every community/ replacement, and every left-out route's stand-in (LEFT_OUT, ROUTE_STAND_INS).
+const COMMUNITY_REPLACEMENTS = EDITION === 'community' ? communityResolution(process.cwd()) : new Map<string, string>()
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -53,7 +71,9 @@ const withPWA = withPWAInit({
   // * workers/**: the analytics-import worker (scripts/build-worker.mjs). It is
   // * fetched by path when an import starts, and a precached copy would outlive
   // * the deploy that replaced it.
-  publicExcludes: ["!script.js", "!workers/**"],
+  // * notice.js (the Uptime module's maintenance notice) is for customer sites too, and its name is one a blocker of
+  // * cookie and consent notices may kill: one blocked precache fetch would leave the dashboard with no service worker.
+  publicExcludes: ["!script.js", "!notice.js", "!notice.debug.js", "!workers/**"],
   // * 🔴 ...AND out of the RUNTIME cache. next-pwa's default runtime caching
   // * answers every `*.js` request StaleWhileRevalidate ("static-js-assets", 24 h),
   // * and a dedicated worker's script fetch goes through the page's service
@@ -160,7 +180,30 @@ const ASSET_CDN = 'https://static.ciphera.net https://ciphera-app-static.b-cdn.n
 // * differs: who may frame the page. A second hand-written copy for /demo would drift from
 // * this one the first time a source is added to either, and the page that drifted would be
 // * the one inside the marketing page's frame.
+// *
+// * The Community Edition's build names no other host at all (communityCsp): its server serves
+// * the pages, their files, the API and the images (/assets) from one origin, and its dashboard
+// * frames nothing and runs no WebAssembly (the vault and its OPAQUE core are Cloud's).
+function communityCsp(): string {
+  const dev = process.env.NODE_ENV === 'development'
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    `connect-src 'self'${dev ? ' http://localhost:* ws://localhost:*' : ''}`,
+    "worker-src 'self' blob:",
+    "frame-src 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ')
+}
+
 function buildCsp(frameAncestors: "'none'" | "'self'"): string {
+  if (EDITION === 'community') return communityCsp()
   return [
     "default-src 'self'",
     // Next.js requires 'unsafe-inline' for its bootstrap scripts; 'unsafe-eval' only in dev (HMR).
@@ -216,6 +259,7 @@ writeFileSync('public/build-id.json', JSON.stringify({ buildId: BUILD_ID }))
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_ID: BUILD_ID,
+    NEXT_PUBLIC_PULSE_EDITION: EDITION,
   },
   reactStrictMode: true,
   // * No `X-Powered-By: Next.js`. The cluster's ingress stripped it on the way out; served
@@ -234,6 +278,13 @@ const nextConfig: NextConfig = {
   // * in "Running TypeScript" right after the compile finished (.woodpecker/push.yml, next-build).
   typescript: { ignoreBuildErrors: true },
   experimental: {
+    // * The production build runs webpack's server, edge and client compilers in worker processes, each with its own
+    // * heap. Next turns that worker on by itself only for a config WITHOUT a custom `webpack` function, and this one
+    // * has one (below), so the three compilers shared one heap under push.yml's --max-old-space-size=1280. On
+    // * 09-12-2026 that heap ran out ("JavaScript heap out of memory", exit 134, pipeline 3362) right after "Compiling
+    // * for client (static)". The same tree, cold, under the same cap: out of heap with the shared heap, built in 41 s
+    // * with the worker (peak RSS of the whole build 1,747 MiB, inside the step's 3 GiB).
+    webpackBuildWorker: true,
     optimizePackageImports: ['@phosphor-icons/react'],
     // * See APP_HOST above.
     serverActions: { allowedOrigins: APP_HOST ? [APP_HOST] : [] },
@@ -256,6 +307,40 @@ const nextConfig: NextConfig = {
   // asyncWebAssembly + emit tessera_bg.wasm as a static asset, and stub `fs` for the
   // browser bundle (mirrors the Turbopack alias above).
   webpack: (config) => {
+    if (EDITION === 'community') {
+      // * 🔴 ITS OWN WEBPACK CACHE. The persistent cache keys a resolved module by its request, not by this build's
+      // * aliases, so a Cloud build after a community build in the same checkout reused the community stand-ins
+      // * (measured 07-12-2026: the Cloud login chunk held the stand-in). CI builds start clean; a laptop does not.
+      // * The Cloud-only packages are refused outright: any import of one fails the build, with the importer named
+      // * (every importer has a replacement since 07-12-2026; .woodpecker/community.yml checks the output too).
+      const refuse = REFUSED_PACKAGES
+      if (config.cache && typeof config.cache === 'object') {
+        const cache = config.cache as { name?: string; version?: string }
+        config.cache = {
+          ...config.cache,
+          name: `${cache.name ?? 'webpack'}-community`,
+          // * And a fresh cache whenever the replacement table or the refusals change: the cache is invalidated by
+          // * config files only, and a new file under community/ is not one (scripts/community-edition.mjs).
+          version: `${cache.version ?? ''}|ce-${communityCacheVersion(process.cwd(), COMMUNITY_REPLACEMENTS, refuse)}`,
+        }
+      }
+      config.plugins = [...(config.plugins || []), new CommunityReplacementPlugin(COMMUNITY_REPLACEMENTS, refuse, process.cwd())]
+      config.resolve = config.resolve || {}
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        ...Object.fromEntries(Object.entries(PACKAGE_STAND_INS).map(([name, file]) => [`${name}$`, `${process.cwd()}/${file}`])),
+        // * The replacements at RESOLUTION time, keyed by the absolute path (with and without its extension, as the
+        // * resolver asks for both): every part of Next then sees the community file from the start. A swap made only
+        // * after resolution left a replaced client component used by a server layout out of the page's server
+        // * chunks (measured 07-12-2026: `/connect` prerender, "i[a] is not a function").
+        ...Object.fromEntries(
+          [...COMMUNITY_REPLACEMENTS].flatMap(([original, replacement]) => [
+            [`${original}$`, replacement],
+            [`${original.replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, '')}$`, replacement],
+          ]),
+        ),
+      }
+    }
     config.experiments = { ...config.experiments, asyncWebAssembly: true, layers: true }
     config.module.rules.push({ test: /\.wasm$/, type: 'asset/resource' })
     config.resolve = config.resolve || {}
@@ -263,7 +348,8 @@ const nextConfig: NextConfig = {
     return config
   },
   images: {
-    remotePatterns: [
+    // * The Community Edition's server fetches no image from another host: its images are its own (/assets).
+    remotePatterns: EDITION === 'community' ? [] : [
       // * `www.google.com/s2/favicons**` was removed 13-08-2026. It was the last
       // * standing permission for Google in this app: favicons have gone through
       // * the same-origin `/api/favicon` proxy (rendered `unoptimized`) for

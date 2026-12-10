@@ -9,7 +9,6 @@ import { updateBillingSettings, type SubscriptionDetails } from '@/lib/api/billi
 
 interface DetailsFields {
   business_name: string
-  billing_email: string
   address: string
   city: string
   postal_code: string
@@ -18,7 +17,6 @@ interface DetailsFields {
 function fieldsOf(sub: SubscriptionDetails): DetailsFields {
   return {
     business_name: sub.business_name ?? '',
-    billing_email: sub.billing_email ?? '',
     address: sub.billing_address ?? '',
     city: sub.billing_city ?? '',
     postal_code: sub.billing_postal_code ?? '',
@@ -27,19 +25,20 @@ function fieldsOf(sub: SubscriptionDetails): DetailsFields {
 
 const FIELDS: { key: keyof DetailsFields; id: string; label: string; placeholder: string; type?: string; caption?: string }[] = [
   { key: 'business_name', id: 'bd-business-name', label: 'Business name', placeholder: 'Business name' },
-  {
-    key: 'billing_email', id: 'bd-billing-email', label: 'Billing email', placeholder: 'billing@example.com', type: 'email',
-    caption: 'Invoices and failed-payment emails go here.',
-  },
   { key: 'address', id: 'bd-address', label: 'Address', placeholder: 'Street address' },
   { key: 'city', id: 'bd-city', label: 'City', placeholder: 'City' },
   { key: 'postal_code', id: 'bd-postal-code', label: 'Postal code', placeholder: 'Postal code' },
 ]
 
+/** Whether any of the details this section shows is on file. */
+export function hasBillingDetails(sub: SubscriptionDetails): boolean {
+  return Boolean(sub.business_name || sub.billing_address || sub.billing_city || sub.billing_postal_code)
+}
+
 const COULDNT_SAVE = "Couldn't save your billing details. Try again."
 
 /**
- * Business name, billing email and address (copy deck §10.6). The owner edits them with the page's save bar; the
+ * Business name and address (copy deck §10.6). The owner edits them with the page's save bar; the
  * admin and members read them. The draft starts from the first answer and is kept through later refreshes of the plan
  * (the cancel and resume flows revalidate it), so an edit in progress is never overwritten.
  */
@@ -57,8 +56,8 @@ export function BillingDetailsSection({
   const dirty = FIELDS.some(({ key }) => draft[key] !== baseline[key])
 
   const save = async () => {
-    // Only what changed: the server leaves an absent field alone, and refuses an empty billing email, so sending all
-    // five made a business name unsavable on a plan that has no billing email yet.
+    // Only what changed: the server leaves an absent field alone, and may refuse a field it cannot keep yet, so sending
+    // all four could make one change unsavable.
     const changes: Partial<DetailsFields> = {}
     for (const { key } of FIELDS) if (draft[key] !== baseline[key]) changes[key] = draft[key]
     let ok: boolean
@@ -78,10 +77,10 @@ export function BillingDetailsSection({
     toast.success('Billing details saved')
   }
 
-  const hasEmail = Boolean(subscription.billing_email)
+  const hasDetails = hasBillingDetails(subscription)
   const description = !manage
     ? undefined
-    : !hasEmail
+    : !hasDetails
       ? 'Add your business name and address to put them on your invoices.'
       : subscription.tax_id
         ? 'To change your country or VAT ID, contact support.'
@@ -98,9 +97,6 @@ export function BillingDetailsSection({
               <span className="block text-sm text-foreground">{subscription.business_name}</span>
             </KitRow>
           )}
-          <KitRow label="Billing email">
-            <span className="block text-sm text-foreground">{subscription.billing_email}</span>
-          </KitRow>
           {address && (
             <KitRow label="Address">
               <span className="block text-sm text-foreground">{address}</span>

@@ -12,6 +12,7 @@ import {
   UserCircle,
   UsersThree,
 } from '@phosphor-icons/react'
+import { hasFeature, type Feature } from '@/lib/edition'
 
 /**
  * Settings navigation: ONE list of ten pages, eleven for a team with Analyst (settings overhaul, rulings R1–R4 and
@@ -33,6 +34,8 @@ export type SettingsPageKey =
 
 export interface SettingsPage {
   key: SettingsPageKey
+  /** The feature the page belongs to, when only some editions have it (lib/edition): not listed without it. */
+  feature?: Feature
   label: string
   /**
    * The page's route: today's route that carries most of its content. 🔴 Routes never change: emails already sent
@@ -55,25 +58,34 @@ export interface SettingsPage {
   absorbs: string[]
 }
 
-export const SETTINGS_PAGES: SettingsPage[] = [
+/** The Team page's line: what it holds in this edition (Cloud: "Your team's name, people, beta features and activity."). */
+function teamLine(): string {
+  const parts = ["Your team's name", 'people', ...(hasFeature('betas') ? ['beta features'] : []), ...(hasFeature('audit') ? ['activity'] : [])]
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}.`
+}
+
+const ALL_SETTINGS_PAGES: SettingsPage[] = [
   { key: 'general', label: 'General', href: '/settings/site/general', description: "Your site's name, timezone and tracking script.", icon: GearSix, site: true, requires: 'sites.edit', absorbs: ['/settings/site/monitoring', '/settings/site/bot-spam'] },
   // Events (R69, 17-11-2026): the page that gives an event its name. It was called Goals, a goal being exactly that:
   // an event with a name of its own. The stored record, its API and the `goals.manage` permission keep the old word.
   { key: 'events', label: 'Events', href: '/settings/site/events', description: 'Names for the events your site sends.', icon: Target, site: true, requires: 'goals.manage', absorbs: ['/settings/site/goals'] },
   // Analyst's memories (P1, picked 14-11-2026): everyone with Analyst reads and changes them, so no permission.
-  { key: 'analyst', label: 'Analyst', href: '/settings/site/analyst', description: 'What Analyst remembers about this site.', icon: StarFour, site: true, absorbs: [] },
+  { key: 'analyst', label: 'Analyst', href: '/settings/site/analyst', description: 'What Analyst remembers about this site.', icon: StarFour, site: true, absorbs: [], feature: 'analyst' },
   // Members read Sharing's two lists and download the PDFs, with no buttons that make or delete (R23).
-  { key: 'sharing', label: 'Sharing', href: '/settings/site/visibility', description: 'Your public dashboard, growth reports and scheduled emails.', icon: ShareNetwork, site: true, absorbs: [] },
+  { key: 'sharing', label: 'Sharing', href: '/settings/site/visibility', description: hasFeature('reports') ? 'Your public dashboard, growth reports and scheduled emails.' : 'Your public dashboard.', icon: ShareNetwork, site: true, absorbs: [] },
   { key: 'privacy', label: 'Privacy', href: '/settings/site/privacy', description: 'Visitor views, how long data is kept, and text for your privacy policy.', icon: ShieldCheck, site: true, requires: 'sites.edit', absorbs: [] },
   // Members read an import's status here (R23, carried over in round 6); the services stay with owners and admins.
-  { key: 'data', label: 'Data', href: '/settings/site/integrations', description: 'Search Console, Bing, Bunny CDN, imports and exports.', icon: Database, site: true, absorbs: ['/settings/site/import', '/settings/site/export'] },
-  { key: 'team', label: 'Team', href: '/settings/organization/members', description: "Your team's name, people, beta features and activity.", icon: UsersThree, site: false, absorbs: ['/settings/organization/general', '/settings/organization/roles', '/settings/organization/beta', '/settings/organization/audit'] },
-  { key: 'billing', label: 'Billing', href: '/settings/organization/billing', description: 'Your plan, events, invoices and payment.', icon: CreditCard, site: false, requires: 'billing.view', absorbs: [] },
+  { key: 'data', label: 'Data', href: '/settings/site/integrations', description: hasFeature('cdn') ? 'Search Console, Bing, Bunny CDN, imports and exports.' : 'Search Console, Bing, imports and exports.', icon: Database, site: true, absorbs: ['/settings/site/import', '/settings/site/export'] },
+  { key: 'team', label: 'Team', href: '/settings/organization/members', description: teamLine(), icon: UsersThree, site: false, absorbs: ['/settings/organization/general', '/settings/organization/roles', '/settings/organization/beta', '/settings/organization/audit'] },
+  { key: 'billing', label: 'Billing', href: '/settings/organization/billing', description: 'Your plan, events, invoices and payment.', icon: CreditCard, site: false, requires: 'billing.view', absorbs: [], feature: 'billing' },
   { key: 'developers', label: 'Developers', href: '/settings/organization/api-keys', description: 'API keys and AI assistants that read your stats.', icon: Code, site: false, requires: 'integrations.manage', absorbs: ['/settings/organization/mcp'] },
   { key: 'account', label: 'Account', href: '/settings/account/profile', description: 'Your profile, sign-in and devices.', icon: UserCircle, site: false, absorbs: ['/settings/account/security', '/settings/account/devices'] },
   // Its own page since R41 ("move all email/notifications to a seperate tab"), on today's route.
   { key: 'notifications', label: 'Notifications', href: '/settings/account/notifications', description: 'Which emails you get.', icon: BellRinging, site: false, absorbs: [] },
 ]
+
+/** The settings pages of this edition: a page of a feature it does not have is not listed (lib/edition). */
+export const SETTINGS_PAGES: SettingsPage[] = ALL_SETTINGS_PAGES.filter((page) => !page.feature || hasFeature(page.feature))
 
 /**
  * The pages one person sees: each one's permission is held, and each flagged page's beta is on. An unknown permission

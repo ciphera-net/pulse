@@ -8,3 +8,8 @@ import countries from 'i18n-iso-countries'
 export function alpha3ToAlpha2(alpha3: string): string | null {
   return countries.alpha3ToAlpha2(alpha3.toUpperCase()) ?? null
 }
+
+/** Alpha-2 → alpha-3 (e.g. "US" → "USA"), or null for unknown codes. */
+export function alpha2ToAlpha3(alpha2: string): string | null {
+  return countries.alpha2ToAlpha3(alpha2.toUpperCase()) ?? null
+}

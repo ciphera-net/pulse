@@ -12,6 +12,8 @@ import { docsUrl } from '@/lib/docs'
 import { setSiteFramework } from '@/lib/api/sites'
 import { useIngestHealth, useInstallStatus } from '@/lib/swr/dashboard'
 import { CSP_DIRECTIVES, trackingScript } from '@/lib/tracking-script'
+import { installPatch, patchAnswer, patchTemplate, type InstallPatch, type PatchTemplate } from '@/lib/install-patch'
+import { FileQuestion, INSTALL_FILE_WORDS, InstallFileBlock, WordsText, applyWords, pluginIntro, settingsLead } from '@/components/sites/InstallFile'
 import { scriptState, turnedAwayLine } from './status'
 import { checkView } from './install-check'
 import { CheckLineRow } from './CheckLineRow'
@@ -36,6 +38,46 @@ const SETTINGS_PICKER_WORDS: PlatformPickerWords = {
 const LINK = 'text-xs font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /**
+ * Step 8's file in Settings' words (R233: the same block as the setup's; Pulse/docs/plans/08-12-2026-patch-download-
+ * look-round.md, section 4): the lead with the floor, the question where the platform has one, the file with the
+ * patch and the command in its foot, the line on where to run them, and the layout steps one click away. For
+ * Docusaurus it stands under the plugin, as its second way.
+ */
+function FileBody({
+  template,
+  patch,
+  answer,
+  onAnswer,
+  onLayout,
+  plugin,
+}: {
+  template: PatchTemplate
+  patch: InstallPatch
+  answer: string
+  onAnswer: (value: string) => void
+  onLayout: () => void
+  plugin: boolean
+}) {
+  return (
+    <div className="space-y-3" data-install-file="">
+      <p className="text-sm text-muted-foreground">{plugin ? pluginIntro(template, answer) : settingsLead(template, answer)}</p>
+      {template.question && (
+        <FileQuestion question={template.question} answer={answer} onAnswer={onAnswer} textClass="text-sm text-muted-foreground" codeClass="font-mono" />
+      )}
+      <InstallFileBlock patch={patch} copiedToast="Script copied" />
+      <p className="text-xs text-muted-foreground">
+        <WordsText words={applyWords(template)} codeClass="font-mono" />
+      </p>
+      {!plugin && (
+        <button type="button" onClick={onLayout} className={LINK} data-install-file-layout="">
+          {INSTALL_FILE_WORDS.layout}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
  * General's "Tracking script" (settings overhaul R9, R7, R12; copy deck §3.3): a checklist of two lines, each a state
  * and its fact (data arriving; the script's place), then the script itself on demand. Before the first visit the
  * script starts shown, in the same place (R12: one page order in every state).
@@ -46,14 +88,23 @@ const LINK = 'text-xs font-medium text-foreground underline-offset-2 hover:under
 export function TrackingScriptSection({
   siteId,
   domain,
+  siteKey,
   framework,
   onFrameworkSaved,
+  fileSteps = false,
 }: {
   siteId: string
   domain: string
+  /** The site's key, written into the script as `data-site-key`. Undefined: the script is shown without one. */
+  siteKey?: string
   /** The platform on record ('' or null for none). */
   framework: string | null | undefined
   onFrameworkSaved: () => void
+  /**
+   * The setup flow's beta (step 8): a code framework with a template in lib/install-patch.ts shows the file that adds
+   * the script, its patch and its command, with its layout steps one click away. Off: the script as before.
+   */
+  fileSteps?: boolean
 }) {
   // Polls every few seconds while waiting for the first event, slowly after (lib/swr/dashboard.ts).
   const { data: install, error: installError, mutate: retryInstall } = useInstallStatus(siteId, { poll: true })
@@ -61,6 +112,24 @@ export function TrackingScriptSection({
   const [platformId, setPlatformId] = useState(framework ?? '')
   useEffect(() => setPlatformId(framework ?? ''), [framework])
   const platform = platformId ? getIntegration(platformId) : undefined
+  // Step 8: the answer to each platform's question, by platform, and the platform whose layout steps were opened.
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [layoutFor, setLayoutFor] = useState<string | null>(null)
+  const template = fileSteps ? patchTemplate(platform?.id) : null
+  const answer = template ? patchAnswer(template, answers[template.platform]) : ''
+  const patch = template && layoutFor !== template.platform ? installPatch(template.platform, domain, siteKey, answer) : null
+  const fileBody = (plugin: boolean) =>
+    template &&
+    patch && (
+      <FileBody
+        template={template}
+        patch={patch}
+        answer={answer}
+        onAnswer={(value) => setAnswers((a) => ({ ...a, [template.platform]: value }))}
+        onLayout={() => setLayoutFor(template.platform)}
+        plugin={plugin}
+      />
+    )
 
   // The install check (every team since 23-11-2026): "Check now" opens the homepage in a test browser and lists four
   // steps.
@@ -191,7 +260,10 @@ export function TrackingScriptSection({
           logo={!!platform}
           label={platform ? `Script on ${platform.name}` : 'Pick your platform'}
           caption={
-            platform?.snippet?.label ? (
+            patch && !isPlugin ? (
+              // Step 8: the script now goes in the file below.
+              <>In <span className="font-mono">{patch.path}</span></>
+            ) : platform?.snippet?.label ? (
               <>In <span className="font-mono">{platform.snippet.label}</span></>
             ) : platform ? undefined : (
               'Pulse shows the exact script and where it goes.'
@@ -234,12 +306,15 @@ export function TrackingScriptSection({
                       <a href={platform.snippet.cta.url} target="_blank" rel="noopener noreferrer">{platform.snippet.cta.text}</a>
                     </Button>
                   )}
+                  {fileBody(true)}
                 </div>
+              ) : patch ? (
+                fileBody(false)
               ) : (
                 <CopyBlock
                   label={platform?.snippet?.label ?? 'Tracking script'}
                   copyName="the tracking script"
-                  code={trackingScript(domain, platform)}
+                  code={trackingScript(domain, platform, siteKey)}
                   copiedToast="Script copied"
                 />
               )}

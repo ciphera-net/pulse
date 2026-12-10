@@ -12,6 +12,7 @@ import {
   MapPin,
   Buildings,
   FileText,
+  MagnifyingGlass,
   Tag,
   FrameCorners,
 } from '@phosphor-icons/react'
@@ -20,11 +21,10 @@ import { FaviconOr } from '@/components/ui/FaviconOr'
 import { getChannelIcon } from '@/components/dashboard/channelIcon'
 import { hasFlag } from '@/lib/flags'
 import { getTimezoneCountry, languageFlagCode } from '@/lib/dashboard/placeFlags'
+// A brand's mark (the CDN's file, 20 px, its own colours) lives in its own small module, which the setup's "How did you
+// hear about Pulse?" shares without taking this file's tables into its bundle.
+import { brandIcon } from './brandIcon'
 const ICON_SIZE = 20
-
-function brandIcon(slug: string, alt: string) {
-  return <img src={cdnUrl(`/icons/brands/${slug}.svg`)} alt={alt} width={ICON_SIZE} height={ICON_SIZE} className="inline-block" />
-}
 
 import { FAVICON_SERVICE_URL } from './favicon'
 export { FAVICON_SERVICE_URL }
@@ -509,6 +509,8 @@ export function getFilterValueIcon(dimension: string, value: string, country?: s
       return getChannelIcon(value)
     case 'page':
       return <FileText className="text-neutral-500" />
+    case 'keyword':
+      return <MagnifyingGlass className="text-neutral-500" />
     case 'region':
       return country ? getCountryFlagIcon(country) : <MapPin className="text-neutral-500" />
     case 'city':

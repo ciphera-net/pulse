@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useMemo } from 'react'
 import { publicSiteRef, type SiteRef } from '@/lib/scope/site-ref'
+import { hasFeature, type Feature } from '@/lib/edition'
 
 /**
  * One provider says which site a page shows and how it is read (PUL-34 Phase 2,
@@ -46,8 +47,15 @@ export interface SiteScope {
   fidelity: ScopeFidelity
 }
 
+/** The pages a member's site has in this edition: uptime, page speed and CDN only where the edition has them. */
+const PAGE_FEATURE: Partial<Record<SitePage, Feature>> = { performance: 'performance', uptime: 'uptime', cdn: 'cdn' }
+const MEMBER_PAGES: readonly SitePage[] = SITE_PAGES.filter((page) => {
+  const feature = PAGE_FEATURE[page]
+  return !feature || hasFeature(feature)
+})
+
 export function memberScope(siteId: string): SiteScope {
-  return { siteId, mode: 'member', basePath: `/sites/${siteId}`, pages: SITE_PAGES, demo: false, fidelity: 'full' }
+  return { siteId, mode: 'member', basePath: `/sites/${siteId}`, pages: MEMBER_PAGES, demo: false, fidelity: 'full' }
 }
 
 /**

@@ -26,6 +26,7 @@ import { useFullDimensionList, type FullListKind } from '@/lib/swr/dashboard'
 import { type DimensionFilter } from '@/lib/filters'
 import { DIMENSION_ROW, MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/components/dashboard/MetricRowStat'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
+import { GeoCredit } from '@/components/dashboard/GeoCredit'
 import { usePreloadImages } from '@/lib/hooks/usePreloadImages'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
 import { DimensionInfoTip } from '@/components/dashboard/MetricInfoTip'
@@ -309,7 +310,7 @@ export default function Audience({ countries, cities, regions, languages, langua
   }
 
   return (
-    <div ref={containerRef} data-tour="dimension-card" data-tour-card="locations" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
+    <div ref={containerRef} data-sort-block="locations" className={frame ? FRAME_CARD : 'bg-card rounded-none p-6 h-full flex flex-col border border-border min-w-0'}>
         <div className="flex items-center justify-between mb-4">
           {/* One Facet Switcher for every dimension card (pick C0, 06-09-2026), or one menu tab where the strip does
               not fit (BlockTabs, R163). */}
@@ -414,6 +415,7 @@ export default function Audience({ countries, cities, regions, languages, langua
       <CardFooter>
         <ImportedCardNote card={TAB_DIMENSION[activeTab] ? importedCards?.[TAB_DIMENSION[activeTab]!] : null} dimension={TAB_DIMENSION[activeTab]} />
         <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label={activeTab} />
+        <GeoCredit />
       </CardFooter>
     </div>
   )

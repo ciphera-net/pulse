@@ -7,21 +7,25 @@ import { ArrowCounterClockwise, WarningCircle } from '@phosphor-icons/react'
 import { whilePending } from '@/lib/hold/pending'
 import { resetSiteData, type ResetModule } from '@/lib/api/sites'
 import { KitDialogRow, KitDialogTitle, KitWarningLine } from '@/components/settings/kit/Kit'
+import { hasFeature, type Feature } from '@/lib/edition'
 
 /**
  * Reset data, General's dialog (settings overhaul R11, style C: the kit inside the dialog, the list in two groups;
  * copy deck §3.8). "Permanently" was not true of Bunny CDN and Search Console, which Pulse fetches again from the
  * service, so they are their own group (finding 8).
  */
-const MODULES: { id: ResetModule; label: string; caption: string; refetched?: boolean }[] = [
+const ALL_MODULES: { id: ResetModule; label: string; caption: string; refetched?: boolean; feature?: Feature }[] = [
   { id: 'analytics', label: 'Visits and events', caption: 'Every pageview, visit and event, and the totals made from them. An import in progress stops.' },
   { id: 'journeys', label: 'Journeys', caption: 'The paths people take from page to page.' },
   { id: 'funnels', label: 'Funnels and event names', caption: 'The funnels and event names themselves, not only their numbers.' },
-  { id: 'uptime', label: 'Uptime history', caption: 'Checks, daily uptime and incidents. Your monitor stays.' },
-  { id: 'pagespeed', label: 'Performance history', caption: 'Past performance checks. Your check settings stay.' },
-  { id: 'cdn', label: 'Bunny CDN', caption: "Pulse's copy of your bandwidth data. Pulse fetches it again from Bunny.", refetched: true },
+  { id: 'uptime', label: 'Uptime history', caption: 'Checks, daily uptime and incidents. Your monitor stays.', feature: 'uptime' },
+  { id: 'pagespeed', label: 'Performance history', caption: 'Past performance checks. Your check settings stay.', feature: 'performance' },
+  { id: 'cdn', label: 'Bunny CDN', caption: "Pulse's copy of your bandwidth data. Pulse fetches it again from Bunny.", refetched: true, feature: 'cdn' },
   { id: 'search_console', label: 'Search Console', caption: "Pulse's copy of your search data. Pulse fetches it again from Google.", refetched: true },
 ]
+
+// * The rows of this edition: uptime, page speed and CDN history only where it has them (lib/edition).
+const MODULES = ALL_MODULES.filter((module) => !module.feature || hasFeature(module.feature))
 
 /**
  * "Visits and events" for a team with Analyst (the barry beta): an analytics reset also deletes the site's Analyst chats,

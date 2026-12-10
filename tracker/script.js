@@ -18,6 +18,21 @@
  * what it never records. If you are auditing what Pulse collects, read both files — this one
  * is not the whole story once interactions are on.
  *
+ * v1.13.0 (05-12-2026): the two privacy signals follow one rule on every site, and no setting
+ * changes it. A browser that sends Do Not Track is never counted and sends nothing at all; one that
+ * sends Global Privacy Control is counted like any other. So no browser asks for the site's
+ * settings before its first pageview any more: every browser learns them from that pageview's
+ * answer. The server applies the same rule to older copies of this script.
+ * Audit: Pulse/docs/audits/05-12-2026-dnt-gpc-switches.md
+ *
+ * v1.12.0 (03-12-2026): an event carries the site's key when the tag has one (data-site-key, or
+ * `site-key` in window.pulseConfig). It is the site's second name: Pulse reads it only when the
+ * domain alone names no site that admits the page, so a tag keeps counting when its site's
+ * address is corrected, and a tag without a domain counts on a subdomain. A tag without a key
+ * sends exactly what it sent before. The key names a site, never a visitor, and it is no
+ * secret: it stands in the page's source, like the domain. The bytes for it came from writing
+ * fifteen plain callbacks as arrow functions, so the script is the size it was.
+ *
  * v1.11.0 (26-11-2026): the engagement report carries the page's human-signal bits (`hs`, the
  * same bits the pageview sends), so the server learns whether anyone touched the mouse, the
  * keyboard or the screen on a page that was left by a full page load, which the pageview of the
@@ -65,8 +80,9 @@
 
   const globalConfig = window.pulseConfig || {};
 
-  // * The tag names the site and, if it wants, where to send: data-domain / data-api (domain / api
-  // * in window.pulseConfig). Nothing else is read from it since v1.9.0. Every option is the site's
+  // * The tag names the site and, if it wants, where to send: data-domain, data-site-key (the
+  // * site's key, v1.12.0) and data-api (domain, site-key and api in window.pulseConfig). Nothing else is
+  // * read from it since v1.9.0. Every option is the site's
   // * saved settings, which the server sends (see `cfg` below), so the tag is the same for every site
   // * and a setting never needs a new one. The flags earlier tags carry (data-no-scroll,
   // * data-ignore-dnt, …) are ignored, and the server applies the dashboard's choice whatever a
@@ -143,10 +159,10 @@
 
   const apiUrl = attr('api') || 'https://pulse-api.ciphera.net';
 
-  // * The site's settings (v1.9.0): scroll, outbound, downloads, interactions and its three kinds,
-  // * and whether the site counts browsers that send a privacy signal. Held in this variable only,
-  // * never in storage. Every pageview's answer carries them (`c`, settings() below); until the
-  // * first answer arrives the defaults apply, and the server enforces the settings either way.
+  // * The site's settings (v1.9.0): scroll, outbound, downloads, interactions and its three kinds.
+  // * Held in this variable only, never in storage. Every pageview's answer carries them (`c`,
+  // * settings() below); until the first answer arrives the defaults apply, and the server
+  // * enforces the settings either way.
   var cfg = {};
 
   // * The owner's own-visits link, then their opt-out flag, then everything else (run).
@@ -175,31 +191,17 @@
     run();
   }
 
-  // * Privacy signals: HONOURED unless the SITE'S SETTINGS count them (v1.9.0; until then a
-  // * data-ignore-dnt / data-ignore-gpc flag on the tag). Two switches on purpose: DNT has no legal
-  // * force anywhere, while GPC is an opt-out signal under the CCPA, and counting one must never
-  // * count the other.
-  // *
-  // * A browser sending either cannot send a pageview to find out whether the site counts it. It
-  // * asks for the site's settings first, with the domain alone (no page, no title, no referrer;
-  // * the server stores nothing), and sends nothing more unless the site counts it. A failed request
-  // * (blocked, offline, an error) respects the signal. Not counted, storage stays untouched (as
-  // * before 1.8.0), and the owner who opened a link is told why. begin() runs outside the failure
-  // * handler, so a fault after a successful answer is never mistaken for a respected signal.
+  // * Privacy signals (v1.13.0): one rule on every site, which no setting changes. A browser that sends
+  // * Do Not Track is never counted: it sends nothing, storage stays untouched, and the owner who opened
+  // * a link is told why. A 2023 Berlin judgment held the signal to be a valid objection under Art. 21(5)
+  // * GDPR. A browser that sends Global Privacy Control is counted like any other, so it is not read: in
+  // * California and other US states it opts out of the sale or sharing of personal data, and Pulse does
+  // * neither. Until 1.13.0 both were the site's settings, which such a browser asked the server for
+  // * before anything else; the server still answers older copies of this script with the same rule.
   // * 1.9.0 dropped two dead spellings: navigator.msDoNotTrack (IE 9 and 10, which cannot parse this
   // * script) and doNotTrack 'yes' (Firefox 31 and older, which has no fetch and so sends nothing).
-  var dnt = navigator.doNotTrack === '1';
-  var gpc = navigator.globalPrivacyControl === true;
-  if (dnt || gpc) {
-    fetch(apiUrl + '/api/v1/script-settings/' + domain, { referrerPolicy: 'no-referrer' })
-      .then(r => r.json())
-      .then(s => {
-        if ((dnt && s.respect_dnt !== false) || (gpc && s.respect_gpc !== false)) throw 0;
-        cfg = s;
-      })
-      .then(begin, () => {
-        if (askedIgnore) load('script.note.js', 'signal');
-      });
+  if (navigator.doNotTrack === '1') {
+    if (askedIgnore) load('script.note.js', 'signal');
   } else {
     begin();
   }
@@ -303,7 +305,7 @@
 
     // * Activity for the idle window: anything a person does to a page. Scroll is added
     // * below where it is measured.
-    ['mousemove', 'mousedown', 'pointerdown', 'keydown', 'touchstart', 'wheel', 'click'].forEach(function (name) {
+    ['mousemove', 'mousedown', 'pointerdown', 'keydown', 'touchstart', 'wheel', 'click'].forEach(name => {
       document.addEventListener(name, noteActivity, { passive: true, capture: true });
       document.addEventListener(name, onHumanInput, { passive: true });
     });
@@ -319,7 +321,7 @@
     // *
     // * Its CORS preflight is cached (Access-Control-Max-Age), and the first engagement send
     // * happens seconds into the page, so the one at unload reuses it.
-    var FETCH_KEEPALIVE = (function() {
+    var FETCH_KEEPALIVE = (() => {
       try { return typeof Request !== 'undefined' && 'keepalive' in Request.prototype; } catch (e) { return false; }
     })();
 
@@ -351,20 +353,20 @@
     // * server keeps the largest, so the next one covers a lost one.
     function send(payload, done, first) {
       first = first || Date.now();
-      post('/api/v1/events', JSON.stringify(payload)).then(function (res) {
+      post('/api/v1/events', JSON.stringify(payload)).then(res => {
         if (res.status > 499 || res.status === 429 || res.status === 408) throw 0;
         return res.json();
-      }).then(done, function () {
+      }).then(done, () => {
         var age = Date.now() - first;
         if (payload.idempotency_key && age < 1800000) {
-          setTimeout(function () { send(payload, done, first); }, Math.min(300000, 2000 + age));
+          setTimeout(() => send(payload, done, first), Math.min(300000, 2000 + age));
         }
       });
     }
 
     function beacon(data) {
       if (FETCH_KEEPALIVE || !navigator.sendBeacon) {
-        post(ENGAGEMENT_PATH, data).catch(function() {});
+        post(ENGAGEMENT_PATH, data).catch(() => {});
       } else {
         navigator.sendBeacon(apiUrl + ENGAGEMENT_PATH, new Blob([data], {type: 'application/json'}));
       }
@@ -420,7 +422,7 @@
       beacon(JSON.stringify(payload));
     }
 
-    document.addEventListener('visibilitychange', function() {
+    document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         // * Flush, do not close: the tab may come back, and the server keeps the largest
         // * value it has seen, so a later report can only extend this one.
@@ -439,7 +441,7 @@
 
     // * pagehide is the page's real end (navigation away, tab close, or entry into the
     // * back-forward cache). A restore from that cache is a new pageview, below.
-    addEventListener('pagehide', function() { sendMetrics(true, true); });
+    addEventListener('pagehide', () => sendMetrics(true, true));
 
     // * Normalize path: strip trailing slash, return pathname only.
     // * UTM extraction and query handling moved server-side.
@@ -502,8 +504,8 @@
       metricsSent = false;
       lastSentEngaged = -1;
       lastSentScroll = -1;
-      earlyBeaconTimer = setTimeout(function() { sendMetrics(false, false); }, EARLY_BEACON_MS);
-      heartbeatInterval = setInterval(function() { if (isVisible()) sendMetrics(false, false); }, HEARTBEAT_MS);
+      earlyBeaconTimer = setTimeout(() => sendMetrics(false, false), EARLY_BEACON_MS);
+      heartbeatInterval = setInterval(() => { if (isVisible()) sendMetrics(false, false); }, HEARTBEAT_MS);
     }
 
     var lastPath = null;
@@ -564,6 +566,9 @@
     function eventPayload() {
       var payload = {
         domain: domain,
+        // * The site's key, when the tag carries one (v1.12.0). Without one attr() gives undefined
+        // * and the field is left out of the JSON, so the request is what it was before.
+        site: attr('site-key'),
         url: location.href,
         title: document.title,
         referrer: document.referrer || '',
@@ -611,9 +616,7 @@
 
     // * Track initial pageview (skip if page is being speculatively prerendered)
     if (document.prerendering) {
-      document.addEventListener('prerenderingchange', function() {
-        trackPageview();
-      }, { once: true });
+      document.addEventListener('prerenderingchange', () => trackPageview(), { once: true });
     } else {
       trackPageview();
     }
@@ -621,7 +624,7 @@
     // * A page restored from the back-forward cache was closed by pagehide; the person is
     // * looking at it again, so it is a pageview again (the refresh dedup absorbs a fast
     // * back-and-forth).
-    addEventListener('pageshow', function(e) {
+    addEventListener('pageshow', e => {
       if (e && e.persisted) trackPageview();
     });
 
@@ -636,7 +639,7 @@
       }
     }
     new MutationObserver(onUrlChange).observe(document, { subtree: true, childList: true });
-    ['pushState', 'replaceState'].forEach(function (name) {
+    ['pushState', 'replaceState'].forEach(name => {
       var original = history[name];
       history[name] = function () { original.apply(this, arguments); onUrlChange(); };
     });
@@ -684,7 +687,7 @@
       scrollTicking = false;
     }
 
-    addEventListener('scroll', function() {
+    addEventListener('scroll', () => {
       noteActivity();
       if (!scrollTicking) {
         scrollTicking = true;
@@ -698,7 +701,7 @@
     // * the string (1.10.0 dropped a `($|\?|#)` that could never match the last two ways).
     var FILE_EXT_REGEX = /\.(pdf|zip|gz|tar|xlsx?|csv|docx?|pptx?|mp[34]|wav|avi|mov|exe|dmg|pkg|deb|rpm|iso|7z|rar)$/i;
 
-    document.addEventListener('click', function(e) {
+    document.addEventListener('click', e => {
       var el = e.target;
       // * Walk up from clicked element to find nearest <a> tag
       while (el && el.tagName !== 'A') el = el.parentElement;

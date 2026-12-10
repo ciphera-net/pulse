@@ -1,7 +1,7 @@
 /**
  * Onboarding-funnel analytics: the /setup wizard steps, the two site-creation
- * events from the dashboard path, and the Getting Started chip. Same
- * triple-emit shape as lib/tour/analytics.ts: the site's own tracking script
+ * events from the dashboard path, and the Getting Started chip. Each event is
+ * emitted three ways: the site's own tracking script
  * when present, a window CustomEvent for listeners, and a capped
  * sessionStorage queue for debugging. All failure-silent — losing an
  * analytics event must never break onboarding.
@@ -23,10 +23,22 @@ type WelcomeEventName =
   | 'welcome_script_copied'
   | 'welcome_platform_picked'
   | 'welcome_install_continued'
+  | 'welcome_setup_link_emailed'
+  | 'welcome_heard_from_shown'
+  | 'welcome_heard_from_answered'
+  | 'welcome_heard_from_skipped'
   | 'welcome_completed'
   | 'site_created_from_dashboard'
   | 'site_created_script_copied'
+  | 'signed_up'
   | 'site_first_data'
+  | 'plan_purchased'
+  | 'plan_picked'
+  | 'checkout_started'
+  | 'plan_changed'
+  | 'plan_cancelled'
+  | 'plan_resumed'
+  | 'payment_method_changed'
   | 'onboarding_chip_opened'
   | 'onboarding_item_clicked'
   | 'onboarding_dismissed'
@@ -48,6 +60,10 @@ interface WelcomeEventPayload {
   platform?: string
   /** For welcome_install_continued: whether the install step had seen the site's first event. */
   installed?: boolean
+  /** For plan_purchased: the screen that confirmed the payment, the end of sign-up or a plan change. */
+  from?: 'setup' | 'switch' | 'offer'
+  /** For plan_changed: which way an in-place plan change went. */
+  direction?: 'upgrade' | 'downgrade'
 }
 
 const STORAGE_KEY = 'pulse_welcome_events'
@@ -65,6 +81,8 @@ function emit(event: WelcomeEventName, payload: Omit<WelcomeEventPayload, 'event
     if (payload.completed_count !== undefined) props.completed_count = String(payload.completed_count)
     if (payload.platform !== undefined) props.platform = payload.platform
     if (payload.installed !== undefined) props.installed = String(payload.installed)
+    if (payload.from !== undefined) props.from = payload.from
+    if (payload.direction !== undefined) props.direction = payload.direction
     track(event, Object.keys(props).length > 0 ? props : undefined)
 
     window.dispatchEvent(
@@ -126,6 +144,29 @@ export function trackWelcomeInstallContinued(installed: boolean) {
   emit('welcome_install_continued', { installed })
 }
 
+// The setup flow's first screen on a phone offers to email the person a link back to it, to finish on a computer.
+// Counted once for every link the server took, the second one included, so the funnel can tell the phones that went
+// on elsewhere from the ones that left. Fired from that screen only.
+export function trackWelcomeSetupLinkEmailed() {
+  emit('welcome_setup_link_emailed')
+}
+
+// "How did you hear about Pulse?", the one screen before the setup's first (components/setup-flow/HeardFrom.tsx): how
+// many teams' owners saw it, answered it and skipped it. 🔴 THE ANSWER IS NEVER SENT, and neither are the words under
+// Other: the answer stays in Pulse's database (R168, "no Dittofeed, Iris or event property"), and the counts are all
+// the funnel needs. Fired from that screen only.
+export function trackWelcomeHeardFromShown() {
+  emit('welcome_heard_from_shown')
+}
+
+export function trackWelcomeHeardFromAnswered() {
+  emit('welcome_heard_from_answered')
+}
+
+export function trackWelcomeHeardFromSkipped() {
+  emit('welcome_heard_from_skipped')
+}
+
 export function trackWelcomeCompleted(addedSite: boolean) {
   emit('welcome_completed', { added_site: addedSite })
 }
@@ -136,6 +177,26 @@ export function trackSiteCreatedFromDashboard() {
 
 export function trackSiteCreatedScriptCopied() {
   emit('site_created_script_copied')
+}
+
+// A brand-new account got its first workspace: a sign-up, whichever button led
+// to it (signup_flow_started, the sign-up button's own event, misses everyone
+// who came in through "Log in"). Sent by the three places that provision a
+// workspace (the sign-in callback, the org wall's catch-all and /connect), and
+// only when the server answered created: ensure-default is idempotent and
+// serialised, so one call per account gets that answer, and a returning
+// person, an invited one (/join never provisions) and a repeated call are
+// never counted. The callback sends it before it adds the site named on the
+// sign-up page (welcome_site_added), so the funnels on Pulse's own site can
+// show signing up and adding a site as two steps. An account that deleted its
+// only workspace and is given a new one counts again, which is rare. Nothing
+// is sent with it. Once per page lifetime.
+let signedUpSent = false
+
+export function trackSignedUp() {
+  if (signedUpSent) return
+  signedUpSent = true
+  emit('signed_up')
 }
 
 // A screen saw a new site's first event arrive. Following the welcome events
@@ -179,6 +240,57 @@ export function noteInstallStatus(
   }
   if (!sitesWaitingForFirstData.delete(siteId)) return
   trackSiteFirstData(siteId)
+}
+
+// A checkout came back from Mollie and the screen saw the subscription active:
+// a new paying customer. Sent by the two screens that confirm a Mollie return,
+// at the moment their payment state turns 'confirmed', which only an observed
+// active subscription earns (ruled B1): app/setup/done at the end of sign-up
+// ('setup') and app/switch on a plan change from a free or granted plan
+// ('switch'). A plan change charged in place to a mandate on file never comes
+// back from Mollie, so it is not counted as a purchase. Sent inside the visit,
+// it joins the visit's source (a campaign, a page) as the sign-up events do,
+// so Pulse's own site can count paying customers per source. Nothing about the
+// payment is sent: no amount, no plan, no id. Once per screen per page
+// lifetime: the return URL drops ?from=checkout once confirmed, so a reload
+// never confirms again, and this keeps a second render from counting twice.
+const planPurchases = new Set<'setup' | 'switch'>()
+
+export function trackPlanPurchased(from: 'setup' | 'switch') {
+  if (planPurchases.has(from)) return
+  planPurchases.add(from)
+  emit('plan_purchased', { from })
+}
+
+// The billing steps before and after the payment, counted so a redesign has a "before" number. Each is fired once per
+// action by the screen that does it. Only the enums below travel: never an amount, a price, a plan, an interval, a
+// tier, an id or anything about a person.
+
+/** A paid plan was picked and the person moved on to the review step. */
+export function trackPlanPicked(from: 'setup' | 'switch') {
+  emit('plan_picked', { from })
+}
+
+/** The checkout request succeeded and the browser is about to leave for the payment page. */
+export function trackCheckoutStarted(from: 'setup' | 'switch' | 'offer') {
+  emit('checkout_started', { from })
+}
+
+/** The server confirmed an in-place plan change (applied or pending). */
+export function trackPlanChanged(direction: 'upgrade' | 'downgrade') {
+  emit('plan_changed', { direction })
+}
+
+export function trackPlanCancelled() {
+  emit('plan_cancelled')
+}
+
+export function trackPlanResumed() {
+  emit('plan_resumed')
+}
+
+export function trackPaymentMethodChanged() {
+  emit('payment_method_changed')
 }
 
 export function trackOnboardingChipOpened(completedCount: number) {

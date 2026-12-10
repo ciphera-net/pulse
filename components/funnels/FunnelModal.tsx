@@ -33,7 +33,7 @@ type StepWithoutOrder = Omit<FunnelStep, 'order'>
 // * One control spec for the whole modal: h-10, border-border, sharp, and the
 // * same ring-2 brand-orange focus the Segmented and Select controls use.
 const inputClass =
-  'h-10 w-full rounded-none border border-border bg-transparent px-3 text-sm text-white placeholder:text-neutral-600 transition-colors ease-apple focus:outline-none focus:ring-2 focus:ring-brand-orange'
+  'h-10 w-full rounded-none border border-border bg-transparent px-3 text-sm text-white placeholder:text-neutral-600 transition-colors ease-apple focus:outline-none focus:ring-2 focus:ring-brand-orange [--field-ink:rgb(var(--white))]'
 const invalidClass = 'border-red-500/60'
 const labelClass = 'mb-1.5 block text-sm font-medium text-neutral-300'
 

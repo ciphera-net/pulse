@@ -251,6 +251,22 @@ export function humanizeCause(
 ): string | null {
   if (errorMessage) {
     const m = errorMessage
+    // A word on a page and an API check (pulse-backend internal/uptime/answer.go): FIRST, and anchored. They quote the
+    // site's own text, which may hold any word matched below ("Download your certificate" is not a TLS failure). The
+    // text runs from the first quote to the last; an API text that brings its own quotes is shown without more.
+    const word = m.match(/^word not found: "([\s\S]*)"$/)
+    if (word) return `The page didn't say "${word[1]}"`
+    const answer = m.match(/^answer missing: "([\s\S]*)"$/)
+    if (answer) return answer[1].includes('"') ? `The answer didn't contain ${answer[1]}` : `The answer didn't contain "${answer[1]}"`
+    if (m === 'check settings unreadable') return "Pulse couldn't read this check's settings"
+    // A DNS check (pulse-backend internal/uptime/netchecks.go): the record's answers may hold any text.
+    const mismatch = m.match(/^record mismatch: ([A-Z]+) answered ([\s\S]*) \(expected [\s\S]*\)$/)
+    if (mismatch) return `The ${mismatch[1]} record points to ${mismatch[2]}`
+    const missing = m.match(/^record missing: no ([A-Z]+) record$/)
+    if (missing) return `No ${missing[1]} record found`
+    // A heartbeat (pulse-backend internal/uptime/netchecks.go, heartbeatOutcome): its job did not call in time.
+    if (m.startsWith('no ping: ')) return 'No call came in time'
+    if (m.startsWith('request refused:') && m.includes('does not point to a public address')) return 'Not a public address'
     if (m.includes('context deadline exceeded') || m.includes('Client.Timeout')) {
       return timeoutSeconds ? `Timed out after ${timeoutSeconds} s` : 'Timed out'
     }
@@ -276,9 +292,9 @@ export function humanizeCause(
 
 // ─── State colors (one place; semantic, not decoration) ──────────
 
-export const UPTIME_POS = '#3ECF8E'
-export const UPTIME_NEG = '#F8836B'
-export const UPTIME_DEGRADED = '#fbbf24'
+// * In lib/ui/state-colors.ts since 08-12-2026: the setup screens' status dot uses them too, in every edition.
+import { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS } from '@/lib/ui/state-colors'
+export { UPTIME_DEGRADED, UPTIME_NEG, UPTIME_POS }
 // * "Couldn't check": neither good nor bad, so a neutral, lighter than the grid's "no check at all". The charts'
 // * axis grey, by its variable, so it follows the theme (the same grey as before on dark).
 export const UPTIME_UNSEEN = 'var(--chart-axis)'

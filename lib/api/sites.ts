@@ -69,6 +69,13 @@ export interface Site {
    * Never send this back to the API and never put it in an install snippet.
    */
   display_domain?: string
+  /**
+   * The site's key: 16 characters of 0-9a-f, given by the server when the site is made and kept for the site's
+   * life. The script carries it as `data-site-key` (lib/tracking-script.ts), so a visit still finds its site where
+   * the address alone would not. Not a secret: it stands in the page source beside the address. Absent from a
+   * PUBLIC read of the record (see PublicSite), and from the answer of a server older than the key.
+   */
+  site_key?: string
   name: string
   timezone?: string
   is_public?: boolean
@@ -109,11 +116,6 @@ export interface Site {
   // carry it. Do not read it for display, and do not send it in an update (the Privacy tab
   // no longer does; if sent, it must still be one of -1, 0, 1, 7, 30).
   identity_window_days?: number
-  // Privacy-signal toggles (PULSE-164): honour the browser's Do Not Track /
-  // Global Privacy Control headers. Both default true server-side; undefined
-  // here means the server hasn't sent them yet — treat as true, never false.
-  respect_dnt?: boolean
-  respect_gpc?: boolean
   // Referrer-domain display (PULSE-171): render a referrer row that IS a
   // hostname as that hostname instead of its brand name. DISPLAY ONLY —
   // nothing collected or stored changes. Default false server-side;
@@ -239,10 +241,6 @@ export interface UpdateSiteRequest {
   // carry it. Do not read it for display, and do not send it in an update (the Privacy tab
   // no longer does; if sent, it must still be one of -1, 0, 1, 7, 30).
   identity_window_days?: number
-  // Privacy-signal toggles — see the Site interface above. Omitted by any tab
-  // that does not own them so it never resets the stored value.
-  respect_dnt?: boolean
-  respect_gpc?: boolean
   // Referrer-domain display — see the Site interface above. A POINTER on the
   // backend: omitted by any tab that does not own it so it never resets the
   // stored value.
@@ -290,6 +288,14 @@ export async function getSitesOverview(): Promise<SiteOverview[]> {
  * which the backend serves to the demo site only (a share link reads `site` out of its dashboard
  * payload instead), and answers with the public subset.
  */
+/**
+ * A member's site as the server has it now, past the client's two-second answer cache: for a read right after a write
+ * that changed it (a change of address renames a site named after its address, and clears its platform).
+ */
+export async function getSiteFresh(id: string): Promise<Site> {
+  return apiRequest<Site>(sitePath(id), { cache: 'no-store' })
+}
+
 export async function getSite(site: string): Promise<Site>
 export async function getSite(site: PublicSiteRef): Promise<PublicSite>
 export async function getSite(site: SiteRef): Promise<Site | PublicSite>

@@ -36,6 +36,11 @@ export interface CategoryPreferenceDoc {
 export interface PreferencesDocument {
   product: string
   categories: CategoryPreferenceDoc[]
+  /**
+   * Whether the server can send email at all. Only a Community Edition server says (false until its operator connects
+   * email: EMAIL_PROVIDER); Iris's document has no such field, so its absence reads as connected.
+   */
+  email_connected?: boolean
 }
 
 /**

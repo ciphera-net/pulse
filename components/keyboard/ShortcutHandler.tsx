@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import { isTourActive } from '@/lib/tour/constants'
+import { hasFeature, type Feature } from '@/lib/edition'
 
 type SitePage = 'dashboard' | 'pages' | 'journeys' | 'visitors' | 'funnels' | 'search' | 'cdn' | 'uptime' | 'pagespeed'
 
@@ -15,7 +15,7 @@ type SitePage = 'dashboard' | 'pages' | 'journeys' | 'visitors' | 'funnels' | 's
 // 🔴 THIS TABLE HAS THREE SIBLINGS AND NOTHING CROSS-CHECKS THEM: Sidebar's
 // NAV_GROUPS and NAV_SHORTCUTS, and CommandPalette's SITE_PAGES. A key added
 // here and nowhere else silently disagrees with the label the user was shown.
-export const SITE_KEY_MAP: Record<string, SitePage> = {
+const ALL_SITE_KEYS: Record<string, SitePage> = {
   d: 'dashboard',
   p: 'pages',
   j: 'journeys',
@@ -26,6 +26,15 @@ export const SITE_KEY_MAP: Record<string, SitePage> = {
   u: 'uptime',
   r: 'pagespeed',
 }
+
+// * The keys of this edition: uptime, page speed and CDN only where it has them (lib/edition).
+const KEY_FEATURE: Partial<Record<SitePage, Feature>> = { cdn: 'cdn', uptime: 'uptime', pagespeed: 'performance' }
+export const SITE_KEY_MAP: Record<string, SitePage> = Object.fromEntries(
+  Object.entries(ALL_SITE_KEYS).filter(([, page]) => {
+    const feature = KEY_FEATURE[page]
+    return !feature || hasFeature(feature)
+  }),
+)
 
 /**
  * Global keyboard shortcut handler for logged-in app surfaces.
@@ -58,12 +67,6 @@ export function ShortcutHandler({
   useEffect(() => {
     function handler(e: KeyboardEvent) {
       const target = e.target as HTMLElement
-
-      // While the product tour owns the screen, these shortcuts would open
-      // surfaces beneath its overlay (app modals are z-[100]; the overlay is
-      // 10000) and arrive click-dead. Esc stays with driver: it closes the
-      // tour.
-      if (isTourActive()) return
 
       // ⌘K / Ctrl+K — open command palette (works even in inputs)
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -112,7 +115,7 @@ export function ShortcutHandler({
           router.push('/sites')
           return
         }
-        if (key === 'i') {
+        if (key === 'i' && hasFeature('guides')) {
           e.preventDefault()
           router.push('/integrations')
           return

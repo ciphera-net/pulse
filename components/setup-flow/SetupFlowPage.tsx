@@ -1,0 +1,162 @@
+'use client'
+
+// The setup flow in the app (the flow plan, section 7.1): `/setup/install` asks the question and shows the setup
+// screen when the team has the beta `setup-flow` (R3). Everything a screen shows comes from the app's own reads
+// (site-wiring.ts): the site from the setup context, its install status (polled while the first visit is awaited), its
+// install check, its page preview and its platform. With the flag off the page is today's. Before the setup's first
+// screen, a team's owner who has not been asked yet meets "How did you hear about Pulse?" once (HeardFrom.tsx, R172).
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useAuth } from '@/lib/auth/context'
+import { completeOnboarding, type HeardFromAnswer } from '@/lib/api/organization'
+import { riseToDashboard } from '@/lib/dashboard-rise'
+import { useSetup } from '@/lib/setup/context'
+import { preservePlanParams } from '@/lib/setup/utils'
+import { SETUP_COPY } from '@/lib/setup/copy'
+import type { Site } from '@/lib/api/sites'
+import { useFeature } from '@/lib/features'
+import { useSites } from '@/lib/swr/sites'
+import {
+  trackWelcomeCompleted,
+  trackWelcomeHeardFromAnswered,
+  trackWelcomeHeardFromShown,
+  trackWelcomeHeardFromSkipped,
+  trackWelcomeInstallContinued,
+  trackWelcomeScriptCopied,
+  trackWelcomeSetupLinkEmailed,
+} from '@/lib/welcomeAnalytics'
+import { SETUP_FLOW_FLAG } from './flag'
+import { HeardFromScreen } from './HeardFrom'
+import { useHeardFrom } from './heard-from'
+import { planSheetAt } from './plan'
+import { usePlanStep } from './plan-step'
+import { QuestionScreen, SetupScreen } from './screens'
+import { useFlowSite } from './site-wiring'
+
+export { SETUP_FLOW_FLAG }
+
+/**
+ * Whether `/setup/install` draws the new flow: `loading` until the flag and the site are known, `on` with the flag and
+ * a site, `off` otherwise (today's page, which also says when no site is attached). The setup layout reads it too, to
+ * leave its rail and its narrow column out for the flow's own scene.
+ */
+export function useSetupFlowOn(): 'loading' | 'on' | 'off' {
+  const flag = useFeature(SETUP_FLOW_FLAG)
+  const { site } = useSetup()
+  const { isLoading } = useSites()
+  if (flag === null) return 'loading'
+  if (!flag) return 'off'
+  if (site) return 'on'
+  return isLoading ? 'loading' : 'off'
+}
+
+export function SetupFlowPage() {
+  const { site } = useSetup()
+  // The layout draws this page only when useSetupFlowOn says `on`, which needs a site.
+  if (!site) return null
+  return <Flow site={site} />
+}
+
+function Flow({ site }: { site: Site }) {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const { setSite, pendingPlan, completeStep } = useSetup()
+  const wiring = useFlowSite(site, { onSiteChanged: setSite })
+  const { flow, firstVisitSeen } = wiring
+
+  // Leaving is today's Continue: the dashboard, or the checkout a person who picked a plan before sign-up came for.
+  const leave = useCallback(() => {
+    trackWelcomeInstallContinued(firstVisitSeen())
+    completeStep('install')
+    router.push(pendingPlan ? `/setup/plan${preservePlanParams(searchParams)}` : '/setup/done')
+  }, [completeStep, firstVisitSeen, pendingPlan, router, searchParams])
+
+  // "Open the dashboard" once the first visit is in leads to the plan step, the last step of a team's onboarding, and
+  // only then to the dashboard, which rises from under the plan sheet (R129, R130, R145, R146): with Personal chosen,
+  // or with the plan a person brought from the pricing page, as leaving did for them already. While the step's facts
+  // are on their way the sheet decides. An admin or a member, and a team that has chosen already (it pays, or passed
+  // the step), have no step left (plan-step.ts): the setup ends here and the dashboard waiting at the foot rises into
+  // the real one, as it always did (R55), doing what /setup/done does: the step, the welcome counted as completed,
+  // and the team's onboarding written. The next page's code is fetched as soon as the first visit is in.
+  const orgId = useAuth().user?.org_id ?? null
+  const planStep = usePlanStep()
+  const toPlan = planStep.due !== false
+  const peekRef = useRef<HTMLDivElement | null>(null)
+  const live = flow.live
+  useEffect(() => {
+    if (live) router.prefetch(toPlan ? '/setup/plan' : `/sites/${site.id}`)
+  }, [live, toPlan, router, site.id])
+  const open = useCallback(() => {
+    trackWelcomeInstallContinued(firstVisitSeen())
+    completeStep('install')
+    if (toPlan) {
+      // The sheet leads back to this site's dashboard, with the plan the person brought, if any.
+      router.push(planSheetAt(site.id, preservePlanParams(searchParams)))
+      return
+    }
+    completeStep('done')
+    trackWelcomeCompleted(true)
+    // Idempotent, and no longer the write that matters: the flag is written when the site is created. A refusal (a
+    // member who is not the owner) or a failure changes nothing for the person.
+    if (orgId) completeOnboarding(orgId).catch(() => undefined)
+    const frame = peekRef.current?.getBoundingClientRect()
+    void riseToDashboard(
+      () => router.push(`/sites/${site.id}`),
+      frame ? { top: frame.top, left: frame.left, width: frame.width } : null,
+    )
+  }, [completeStep, firstVisitSeen, orgId, router, searchParams, site.id, toPlan])
+
+  // "How did you hear about Pulse?" (R166, R172 to R176): one screen before the setup's first, for the team's owner the
+  // server says has not been asked (heard-from.ts). Decided once, as the setup opens: /me is in hand by then (the beta
+  // came from it), so the screen is there from the first frame, and a /me read again later can never put it in front
+  // of a screen the person has started on. An answer or "Skip" passes it in this page whatever the server answers:
+  // the write is never waited for, and a refusal or a failure only reports itself.
+  const heardFrom = useHeardFrom()
+  const record = heardFrom.record
+  const [askHeard] = useState(heardFrom.due)
+  const [heardPassed, setHeardPassed] = useState(false)
+  const showHeard = askHeard && !heardPassed
+  const heardCounted = useRef(false)
+  useEffect(() => {
+    if (!showHeard || heardCounted.current) return
+    heardCounted.current = true
+    trackWelcomeHeardFromShown()
+  }, [showHeard])
+  const answerHeard = useCallback(
+    (answer: HeardFromAnswer, other?: string) => {
+      record(answer, other)
+      trackWelcomeHeardFromAnswered()
+    },
+    [record],
+  )
+  const skipHeard = useCallback(() => {
+    record('skipped')
+    trackWelcomeHeardFromSkipped()
+    setHeardPassed(true)
+  }, [record])
+  const passHeard = useCallback(() => setHeardPassed(true), [])
+
+  const leaveLabel = pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Go to the dashboard'
+  if (showHeard) {
+    return <HeardFromScreen site={wiring.site} onAnswer={answerHeard} onSkip={skipHeard} onDone={passHeard} />
+  }
+  if (!flow.route) {
+    return <QuestionScreen site={wiring.site} flow={flow} leave={leave} leaveLabel={leaveLabel} onLinkEmailed={trackWelcomeSetupLinkEmailed} />
+  }
+  return (
+    <SetupScreen
+      site={wiring.site}
+      flow={flow}
+      canEdit={wiring.canEdit}
+      preview={wiring.preview}
+      lookFailed={wiring.lookFailed}
+      leave={leave}
+      leaveLabel={leaveLabel}
+      openLabel={pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Open the dashboard'}
+      open={open}
+      peekRef={peekRef}
+      onCopy={trackWelcomeScriptCopied}
+      onAddressChanged={wiring.onAddressChanged}
+    />
+  )
+}

@@ -102,6 +102,9 @@ vi.mock('@/lib/swr/dashboard', () => ({
   // The banner's install status, which the surface reads too for its empty blocks' words (the same SWR entry in
   // the app; here the banner is stubbed, so this is the one reader). Not a dashboard request either.
   useInstallStatus: () => ({ data: undefined }),
+  // The team's plan, which the setup flow's plan step reads (the sidebar's own SWR entry in the app). Not a dashboard
+  // request either.
+  useSubscription: () => ({ data: undefined }),
   useDashboard: (
     siteId: string,
     start: string,
@@ -147,7 +150,6 @@ vi.mock('@/components/dashboard/SectionHeader', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/ContentSignals', () => ({ default: () => null }))
 // The frame's bottom makes reads of its own (funnels, journeys, the week's hours): not the dashboard fan-out.
 vi.mock('@/components/dashboard/DashboardBottom', () => ({ default: () => null }))
-vi.mock('@/lib/tour/TourController', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => null }))
 vi.mock('@/components/dashboard/MetricInfoTip', () => ({ TermInfoTip: () => null }))
 vi.mock('@/components/ui/ErrorCard', () => ({ ErrorCard: () => null }))

@@ -5,7 +5,7 @@ import { Button, Input, Select, toast } from '@ciphera-net/facet'
 import { HoldDialog, useUndo } from '@ciphera-net/facet-hold'
 import { Plugs } from '@phosphor-icons/react'
 import { disconnectGSC, getGSCAuthURL, type GSCStatus } from '@/lib/api/gsc'
-import { connectBunny, disconnectBunny, getBunnyPullZones, type BunnyPullZone, type BunnyStatus } from '@/lib/api/bunny'
+import { BUNNY, SERVICES_LINE, type EditionServiceStatus } from './edition'
 import { connectBing, disconnectBing, listBingSites, type BingStatus, type BingVerifiedSite } from '@/lib/api/bing'
 import { usePendingKeys, whilePending } from '@/lib/hold/pending'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
@@ -40,7 +40,17 @@ export interface StatusRead<T> {
   mutate: () => unknown
 }
 
-type ServiceStatus = GSCStatus | BingStatus | BunnyStatus
+type ServiceStatus = GSCStatus | BingStatus | EditionServiceStatus
+
+/**
+ * A connected service only some editions have (Bunny CDN: CDN monitoring is paid in the self-hosted editions, plan
+ * D12), from ./edition: how to disconnect it, what its row names as connected, and its key setup.
+ */
+export interface EditionService<S, T> {
+  disconnect: (siteId: string, opts: { keepalive: boolean }) => Promise<unknown>
+  where: (status: S) => string | undefined
+  setup: SetupConfig<T>
+}
 
 const LOGO: Record<ServiceKey, React.ReactNode> = { gsc: <GoogleIcon />, bing: <BingIcon />, bunny: <BunnyIcon /> }
 
@@ -57,7 +67,7 @@ export function ConnectedServices({
   siteId: string
   gsc: StatusRead<GSCStatus>
   bing: StatusRead<BingStatus>
-  bunny: StatusRead<BunnyStatus>
+  bunny: StatusRead<EditionServiceStatus> | null
 }) {
   // At most one key setup open at a time: two open at once would put two Connect buttons on the page.
   const [openSetup, setOpenSetup] = useState<'bing' | 'bunny' | null>(null)
@@ -71,7 +81,9 @@ export function ConnectedServices({
   const { zone } = useDisplayZone()
   const now = new Date()
 
-  const reads: Record<ServiceKey, StatusRead<ServiceStatus>> = { gsc, bing, bunny }
+  const reads: Partial<Record<ServiceKey, StatusRead<ServiceStatus>>> = { gsc, bing, ...(BUNNY && bunny ? { bunny } : {}) }
+  // The services this edition has, in their order: Bunny CDN only where CDN monitoring is (./edition).
+  const services = (['gsc', 'bing', 'bunny'] as const).filter((service) => reads[service] !== undefined)
 
   const connectGSC = async () => {
     if (connectingGSC) return
@@ -102,21 +114,22 @@ export function ConnectedServices({
 
   const retry = (service: ServiceKey) => {
     setRetrying(service)
-    Promise.resolve(reads[service].mutate()).finally(() => setRetrying((cur) => (cur === service ? null : cur)))
+    Promise.resolve(reads[service]?.mutate()).finally(() => setRetrying((cur) => (cur === service ? null : cur)))
   }
 
   // Disconnected at once; the request is sent when the Undo window runs out. A failure says the deck's words: the
   // server's text never reaches the toast.
   const disconnect = (service: ServiceKey) => {
     const words = DISCONNECT_DIALOG[service]
-    const send = { gsc: disconnectGSC, bing: disconnectBing, bunny: disconnectBunny }[service]
+    const send = { gsc: disconnectGSC, bing: disconnectBing, bunny: BUNNY?.disconnect }[service]
+    if (!send) return
     defer(
       whilePending(pendingKey(service, siteId), {
         message: words.done,
         commit: ({ keepalive }: { keepalive: boolean }) => send(siteId, { keepalive }),
         onCommitted: () => {
           if (service !== 'gsc') setOpenSetup((cur) => (cur === service ? null : cur))
-          return reads[service].mutate()
+          return reads[service]?.mutate()
         },
         onError: () => {
           toast.error(words.failure)
@@ -125,8 +138,8 @@ export function ConnectedServices({
     )
   }
 
-  const rows = (['gsc', 'bing', 'bunny'] as const).map((service) => {
-    const read = reads[service]
+  const rows = services.map((service) => {
+    const read = reads[service]!
     const waiting = pendingKeys.has(pendingKey(service, siteId))
     const status = read.data
     const connected = !waiting && (status?.connected ?? false)
@@ -161,7 +174,7 @@ export function ConnectedServices({
         : state === 'updating' ? <KitStatus tone="live">Updating</KitStatus>
           : state === 'broken' ? <KitStatus tone="broken">Not working</KitStatus>
             : <KitStatus tone="off">Not connected</KitStatus>
-    const where = !status ? undefined : service === 'gsc' ? (status as GSCStatus).gsc_property : service === 'bing' ? (status as BingStatus).site_url : (status as BunnyStatus).pull_zone_name
+    const where = !status ? undefined : service === 'gsc' ? (status as GSCStatus).gsc_property : service === 'bing' ? (status as BingStatus).site_url : BUNNY?.where(status as EditionServiceStatus)
     const details: React.ReactNode[] = connected
       ? [
           // The full address is the identity at Bing (http, https and www are three sites there), so it is never
@@ -231,12 +244,12 @@ export function ConnectedServices({
             }}
           />
         )}
-        {open && !waiting && service === 'bunny' && (
+        {open && !waiting && service === 'bunny' && BUNNY && (
           <KeySetup
             siteId={siteId}
-            config={BUNNY_SETUP}
+            config={BUNNY.setup}
             onConnected={() => {
-              void bunny.mutate()
+              void bunny?.mutate()
               setOpenSetup(null)
             }}
           />
@@ -247,11 +260,11 @@ export function ConnectedServices({
 
   return (
     <>
-      <KitSection title="Connected services" description="Bring numbers from Google, Bing and Bunny into your dashboard." icon={<Plugs />}>
+      <KitSection title="Connected services" description={SERVICES_LINE} icon={<Plugs />}>
         <KitRows>{rows}</KitRows>
       </KitSection>
 
-      {(['gsc', 'bing', 'bunny'] as const).map((service) => (
+      {services.map((service) => (
         <HoldDialog
           key={service}
           open={confirm === service}
@@ -276,7 +289,7 @@ export function ConnectedServices({
 // something that reports zero forever with nothing visibly wrong. Drawn as the approved drawing has Bing's: the
 // note, the key and Load under the row, then the pick and Connect as a row of their own.
 
-interface SetupConfig<T> {
+export interface SetupConfig<T> {
   service: 'bing' | 'bunny'
   note: string
   placeholder: string
@@ -326,25 +339,6 @@ const BING_SETUP: SetupConfig<BingVerifiedSite> = {
   connect: (siteId, apiKey, s) => connectBing(siteId, apiKey, s.url),
 }
 
-const BUNNY_SETUP: SetupConfig<BunnyPullZone> = {
-  service: 'bunny',
-  note: 'Your API key is stored encrypted, and Pulse uses it only to read CDN numbers.',
-  placeholder: 'Paste your Bunny API key',
-  loadLabel: 'Load pull zones',
-  loadFailed: "Couldn't load your Bunny CDN pull zones. Try again.",
-  load: async (siteId, apiKey) => (await getBunnyPullZones(siteId, apiKey)).pull_zones || [],
-  selectable: (zones) => zones,
-  empty: (all) => (all.length === 0 ? 'This API key has no pull zones.' : null),
-  itemLabel: 'Pull zone',
-  itemPlaceholder: 'Pick a pull zone',
-  itemAriaLabel: 'Pull zone',
-  value: (z) => String(z.id),
-  label: (z) => z.name,
-  connectLabel: 'Connect Bunny CDN',
-  connectFailed: "Couldn't connect Bunny CDN. Try again.",
-  connected: 'Bunny CDN connected',
-  connect: (siteId, apiKey, z) => connectBunny(siteId, apiKey, z.id, z.name),
-}
 
 function KeySetup<T>({ siteId, config, onConnected }: { siteId: string; config: SetupConfig<T>; onConnected: () => void }) {
   const id = useId()

@@ -127,7 +127,7 @@ export function drillOf(scope: string | null, value: string): string | null {
 }
 
 /** Kinds whose value is free text as well as a list: a "contains" filter makes sense on them. */
-export const TEXT_DIMENSIONS: ReadonlySet<string> = new Set(['page', 'referrer', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', EVENT_KIND, OUTBOUND_KIND])
+export const TEXT_DIMENSIONS: ReadonlySet<string> = new Set(['page', 'keyword', 'referrer', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', EVENT_KIND, OUTBOUND_KIND])
 
 /** Whether "contains" makes sense on a kind: the text kinds, and every event property (the server takes it on all). */
 export function isTextKind(dimension: string): boolean {

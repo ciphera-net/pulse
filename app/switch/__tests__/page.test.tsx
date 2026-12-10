@@ -86,6 +86,15 @@ vi.mock('@ciphera-net/facet', () => ({
 
 vi.mock('@/lib/cdn', () => ({ cdnUrl: (p: string) => p }))
 
+const trackPlanPurchased = vi.fn()
+const trackPlanPicked = vi.fn()
+const trackPlanChanged = vi.fn()
+vi.mock('@/lib/welcomeAnalytics', () => ({
+  trackPlanPurchased: (...a: unknown[]) => trackPlanPurchased(...a),
+  trackPlanPicked: (...a: unknown[]) => trackPlanPicked(...a),
+  trackPlanChanged: (...a: unknown[]) => trackPlanChanged(...a),
+}))
+
 // The heavy checkout composition is not under test here — the wizard's own
 // tests cover it. Stubs keep the checkout-mode render observable.
 vi.mock('@/components/checkout/PlanSummary', () => ({
@@ -124,6 +133,9 @@ beforeEach(() => {
   changePlan.mockReset()
   getSubscription.mockReset()
   getBillingOffer.mockReset()
+  trackPlanPurchased.mockClear()
+  trackPlanPicked.mockClear()
+  trackPlanChanged.mockClear()
   setSearch('')
 })
 
@@ -279,6 +291,77 @@ describe('/switch done step honesty (F-B17)', () => {
   })
 })
 
+describe('/switch counts the billing steps', () => {
+  const pickBusiness = async () => {
+    const businessCard = await screen.findByText('Business')
+    fireEvent.click(businessCard.closest('button')!)
+  }
+  const UPGRADE = { direction: 'upgrade', currency: 'EUR', charge_amount: 1600 }
+  const UPGRADE_BUTTON = /Pay .* & switch/
+
+  it('counts the pick of a plan once, and nothing before it', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    render(<SwitchPage />)
+    await screen.findByText('Business')
+    expect(trackPlanPicked).not.toHaveBeenCalled()
+    await pickBusiness()
+    await screen.findByRole('button', { name: UPGRADE_BUTTON })
+    expect(trackPlanPicked).toHaveBeenCalledTimes(1)
+    expect(trackPlanPicked).toHaveBeenCalledWith('switch')
+  })
+
+  it('counts a confirmed upgrade once, with its direction', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    changePlan.mockResolvedValue({ ok: true })
+    render(<SwitchPage />)
+    await pickBusiness()
+    const pay = await screen.findByRole('button', { name: UPGRADE_BUTTON })
+    expect(trackPlanChanged).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(pay) })
+    await waitFor(() => expect(trackPlanChanged).toHaveBeenCalledTimes(1))
+    expect(trackPlanChanged).toHaveBeenCalledWith('upgrade')
+  })
+
+  it('counts a confirmed downgrade once, with its direction', async () => {
+    estimatePlanChange.mockResolvedValue({
+      direction: 'downgrade',
+      currency: 'EUR',
+      current_plan_end: '2026-09-15',
+      new_plan_start: '2026-09-16',
+      new_plan_cost: 700,
+    })
+    changePlan.mockResolvedValue({ ok: true })
+    render(<SwitchPage />)
+    await pickBusiness()
+    await screen.findByText('Change summary')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm switch' })) })
+    await waitFor(() => expect(trackPlanChanged).toHaveBeenCalledTimes(1))
+    expect(trackPlanChanged).toHaveBeenCalledWith('downgrade')
+  })
+
+  it('counts a change the server holds pending', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    changePlan.mockResolvedValue({ ok: true, pending: true })
+    render(<SwitchPage />)
+    await pickBusiness()
+    const pay = await screen.findByRole('button', { name: UPGRADE_BUTTON })
+    await act(async () => { fireEvent.click(pay) })
+    await waitFor(() => expect(trackPlanChanged).toHaveBeenCalledWith('upgrade'))
+    expect(trackPlanChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts nothing when the server refuses the change', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    changePlan.mockRejectedValue({ data: { error: 'a plan change is already pending' } })
+    render(<SwitchPage />)
+    await pickBusiness()
+    const pay = await screen.findByRole('button', { name: UPGRADE_BUTTON })
+    await act(async () => { fireEvent.click(pay) })
+    expect(changePlan).toHaveBeenCalledTimes(1)
+    expect(trackPlanChanged).not.toHaveBeenCalled()
+  })
+})
+
 describe('/switch return from Mollie (?from=checkout)', () => {
   it('confirms before celebrating, then lands on "Plan updated → Back to billing"', async () => {
     setSearch('?from=checkout')
@@ -288,13 +371,45 @@ describe('/switch return from Mollie (?from=checkout)', () => {
     expect(await screen.findByText('Plan updated')).toBeTruthy()
     expect(screen.getByText(/Payment confirmed/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Back to billing' })).toBeTruthy()
+    // The confirmation is the purchase, counted once for this screen.
+    expect(trackPlanPurchased).toHaveBeenCalledTimes(1)
+    expect(trackPlanPurchased).toHaveBeenCalledWith('switch')
   })
 
-  it('a terminal status resolves immediately to the failed state', async () => {
+  it("the server's recorded failure resolves immediately to the failed state", async () => {
     setSearch('?from=checkout')
-    getSubscription.mockResolvedValue({ subscription_status: 'canceled' })
+    getSubscription.mockResolvedValue({ subscription_status: '', checkout_failed_at: '2026-12-06T17:00:00Z' })
     render(<SwitchPage />)
     expect(await screen.findByText(/Your payment didn't go through/)).toBeTruthy()
+    expect(
+      screen.getByText(
+        /The payment was declined or cancelled, so your plan wasn.t activated\. Nothing has been charged\. You can try again with the same or another payment method\./,
+      ),
+    ).toBeTruthy()
+    // A failed payment is no purchase.
+    expect(trackPlanPurchased).not.toHaveBeenCalled()
+  })
+
+  it('a cancelled team that pays again is not shown a failure before the webhook lands', async () => {
+    // Billing audit 06-12-2026, fault 8: `canceled` is the team's state until the first-payment webhook, no answer.
+    vi.useFakeTimers()
+    try {
+      setSearch('?from=checkout')
+      getSubscription.mockResolvedValueOnce({ subscription_status: 'canceled' }).mockResolvedValue({ subscription_status: 'active' })
+      render(<SwitchPage />)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(screen.queryByText(/didn.t go through/)).toBeNull()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_500)
+      })
+      expect(screen.getByText(/Plan updated/)).toBeTruthy()
+      expect(screen.queryByText(/didn.t go through/)).toBeNull()
+      expect(trackPlanPurchased).toHaveBeenCalledWith('switch')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

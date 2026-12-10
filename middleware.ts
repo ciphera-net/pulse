@@ -11,6 +11,12 @@ const PUBLIC_ROUTES = new Set([
   '/login',
   '/signup',
   '/auth/callback',
+  // * The Community Edition's account pages (Community Edition plan §19): a forgotten password, a new password from a
+  // * reset link, and an email change link, all opened signed out. Cloud's accounts are Ciphera ID's, so in Cloud
+  // * these addresses answer 404 (app/forgot-password/page.tsx and the two beside it).
+  '/forgot-password',
+  '/reset-password',
+  '/confirm-email',
   // * D43 — the ONE dashboard address the marketing `/pricing` page's plan
   // * buttons link to. The marketing app has no session, so the decision
   // * (signup vs. the plan switcher vs. the setup wizard) runs HERE instead; it
@@ -53,6 +59,10 @@ const PUBLIC_ROUTES = new Set([
   // * a fetch error. Same reason sw.js/workbox-*.js are excluded from the matcher below.
   '/script.note.js',
   '/script.note.debug.js',
+  // * The Uptime module's maintenance notice (R39), the second tag a site pastes while it plans work: built and served
+  // * beside the tracker, and as public as it is.
+  '/notice.js',
+  '/notice.debug.js',
   // * The history-import worker (PULSE-107, M2): a static script new Worker()
   // * loads from this origin, and public source in this public repo. Measured on
   // * staging 27-09-2026: without this entry a request with no session 307s to
@@ -74,11 +84,21 @@ const PUBLIC_PREFIXES = [
   // * and the page's own read is the anonymous /public/reports route. Covers
   // * /r/<token> and the PDF runner's /r/<token>/print.
   '/r/',
+  // * A site's public status page (the Uptime module's phase 6, R41): /status/<the site's domain>, its feed.xml and its
+  // * badge.svg (the matcher already skips .svg). Its readers are the site's visitors, who have no Pulse account.
+  '/status/',
 ]
 
 export function isPublicRoute(pathname: string): boolean {
   if (PUBLIC_ROUTES.has(pathname)) return true
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+}
+
+// * The card a WordPress plugin sends its administrator to (`/connect?wordpress=<id>`): it opens signed out too, and
+// * offers "Create an account" and "Sign in" itself, carrying the request through either. Only with `wordpress` in the
+// * query: the assistants' consent (`/connect?request=<id>`) keeps the sign-in gate below, which carries its query.
+export function isPublicConnect(pathname: string, searchParams: URLSearchParams): boolean {
+  return pathname === '/connect' && searchParams.has('wordpress')
 }
 
 const AUTH_ONLY_ROUTES = new Set(['/login', '/signup'])
@@ -92,13 +112,16 @@ const AUTH_ONLY_ROUTES = new Set(['/login', '/signup'])
 // * goes through to the not-found page (404) for everyone, signed in or not. Pages inside a section keep the gate.
 export const APP_SECTIONS: ReadonlySet<string> = new Set([
   'auth',
+  'confirm-email',
   'connect',
   'demo',
+  'forgot-password',
   'join',
   'login',
   'nonprofits',
   'open-source',
   'r',
+  'reset-password',
   'settings',
   'setup',
   'share',
@@ -106,6 +129,7 @@ export const APP_SECTIONS: ReadonlySet<string> = new Set([
   'sites',
   'start',
   'startups',
+  'status',
   'switch',
 ])
 
@@ -191,7 +215,7 @@ export function middleware(request: NextRequest) {
   }
 
   // * Public route → allow through
-  if (isPublicRoute(pathname)) {
+  if (isPublicRoute(pathname) || isPublicConnect(pathname, request.nextUrl.searchParams)) {
     return withStagingHeader(NextResponse.next(), isStaging)
   }
 

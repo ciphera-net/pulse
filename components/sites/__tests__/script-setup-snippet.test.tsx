@@ -34,7 +34,7 @@ describe('ScriptSetupBlock without the visitor-recognition control', () => {
     expect(text).not.toContain('data-storage')
     // Non-vacuous for the panel half: a surviving sibling row IS rendered,
     // so the removed row's absence is about the row, not a collapsed panel.
-    expect(screen.getByText('Respect Do Not Track')).toBeTruthy()
+    expect(screen.getByText('Interaction capture')).toBeTruthy()
     expect(screen.queryByText('Visitor recognition')).toBeNull()
   })
 })
@@ -53,8 +53,31 @@ describe('ScriptSetupBlock without the version lock', () => {
     expect(text).not.toContain('integrity=')
     expect(text).not.toContain('/v1.')
     // A surviving sibling row proves the panel is expanded.
-    expect(screen.getByText('Respect Do Not Track')).toBeTruthy()
+    expect(screen.getByText('Interaction capture')).toBeTruthy()
     expect(screen.queryByText(/Subresource Integrity/i)).toBeNull()
     expect(screen.queryByText(/Lock the script/i)).toBeNull()
+  })
+})
+
+// Tracker v1.12.0 (04-12-2026): the script carries the site's own key. The panel shows it for a site it was handed
+// with one, and the plain tag for a site that has none loaded yet (onboarding, before the site's record is read).
+describe("ScriptSetupBlock and the site's key", () => {
+  it('shows the script with the key of the site it is given', () => {
+    const { container } = render(
+      <ScriptSetupBlock site={{ domain: 'example.com', site_key: '90a89df27dc1d0fd' }} siteId="s1" />,
+    )
+    fireEvent.click(screen.getByText('Show script'))
+    expect(container.textContent ?? '').toContain(
+      '<script defer data-domain="example.com" data-site-key="90a89df27dc1d0fd" src="https://js.ciphera.net/script.js"></script>',
+    )
+  })
+
+  it('shows the plain script for a site that has no key loaded', () => {
+    const { container } = render(<ScriptSetupBlock site={{ domain: 'example.com' }} siteId="s1" />)
+    fireEvent.click(screen.getByText('Show script'))
+    const text = container.textContent ?? ''
+    // Non-vacuous: the tag itself is on screen.
+    expect(text).toContain('<script defer data-domain="example.com" src="https://js.ciphera.net/script.js"></script>')
+    expect(text).not.toContain('site-key')
   })
 })

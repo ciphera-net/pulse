@@ -103,10 +103,11 @@ export default function HomeDashboard() {
   const showSkeleton = useMinimumLoading(sitesLoading && sites.length === 0)
   const fadeClass = useSkeletonFade(showSkeleton)
 
-  // * Nothing is counted against a guess: no cap while the plan loads, and none when it could not be read.
+  // * Nothing is counted against a guess: no cap while the plan loads, and none when it could not be read. A team with no
+  // * subscription at all (null: the Community Edition) has no cap.
   const siteCap: SiteCap = subscription
     ? capFor(siteLimitOf(subscription))
-    : subscriptionError ? { kind: 'none' } : { kind: 'loading' }
+    : subscription === null || subscriptionError ? { kind: 'none' } : { kind: 'loading' }
   const atLimit = siteCap.kind === 'limit' && sites.length >= siteCap.limit
   // * null while the list is being read (first load, or after a team switch cleared it): no "0/5" in the meantime.
   const siteCount = sitesLoading && sites.length === 0 ? null : sites.length

@@ -14,6 +14,7 @@ import { AnimatedNumber } from '@/components/ui/animated-number'
 import { CountryFlag } from '@/components/ui/CountryFlag'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { SkeletonLine } from '@/components/skeleton/primitives'
 import { GlobeHemisphereWest } from '@phosphor-icons/react'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { AreaChart, Area, Grid, YAxis, ChartTooltip, ChartCrosshair } from '@/components/ui/area-chart'
@@ -45,7 +46,7 @@ import {
 
 const STRIP_H = 92
 const STRIP_MARGIN = { top: 8, right: 16, bottom: 6, left: 56 }
-const RAIL_W = 'w-40 sm:w-48'
+export const RAIL_W = 'w-40 sm:w-48'
 // * The one semantic colour on this page: errors are bad.
 const NEG = '#F8836B'
 const NEG_MUTED = 'rgba(248, 131, 107, 0.45)'
@@ -254,6 +255,7 @@ export function Rail({
   delta,
   context,
   ghost = false,
+  loading = false,
   widthClass,
   infoTip,
 }: {
@@ -262,6 +264,8 @@ export function Rail({
   delta?: React.ReactNode
   context?: React.ReactNode
   ghost?: boolean
+  /** A new range's numbers are on the way: the value is a loading shape, with no delta or context (08-12-2026). */
+  loading?: boolean
   widthClass?: string
   /** The rail's own glyph (never inside a control — Rail is a plain div, not
    *  a toggle button, so it sits right beside the label, not behind
@@ -271,7 +275,7 @@ export function Rail({
   // * A rail showing an em dash has NO measurement this window — a delta or
   // * context line beside it would grade something that does not exist
   // * (an outage would read as a green improvement).
-  const isDash = ghost || value === '—'
+  const isDash = ghost || loading || value === '—'
   return (
     <div className={cn(widthClass ?? RAIL_W, 'relative flex shrink-0 flex-col justify-center border-r border-border px-4 py-3')}>
       {!ghost && <span aria-hidden="true" className="absolute bottom-0 left-0 top-0 w-[2px] bg-brand-orange" />}
@@ -281,6 +285,8 @@ export function Rail({
       </span>
       {ghost ? (
         <span className="mt-0.5 text-xl font-semibold tabular-nums text-neutral-600">—</span>
+      ) : loading ? (
+        <SkeletonLine className="mt-1.5 h-6 w-20" />
       ) : typeof value === 'number' ? (
         <CompactNumber value={value} className="mt-0.5 text-xl font-semibold tabular-nums text-white">
           <AnimatedNumber value={value} format={(v) => formatCompactNumber(Math.round(v))} />
@@ -300,7 +306,7 @@ interface RowSpec {
   kind: 'line' | 'bars'
 }
 
-function MetricRows({ rows, series, stripRows, ghost, emptyText }: { rows: RowSpec[]; series: CdnPoint[]; stripRows: StripRow[]; ghost: boolean; emptyText?: string }) {
+function MetricRows({ rows, series, stripRows, ghost, loading = false, emptyText }: { rows: RowSpec[]; series: CdnPoint[]; stripRows: StripRow[]; ghost: boolean; loading?: boolean; emptyText?: string }) {
   return (
     <>
       {rows.map((row, ri) => (
@@ -310,7 +316,11 @@ function MetricRows({ rows, series, stripRows, ghost, emptyText }: { rows: RowSp
             {row.rail}
           </div>
           <div className="relative min-w-0 flex-1">
-            {ghost || series.length < 2 ? (
+            {loading ? (
+              <div className="flex h-full min-h-[92px] items-center px-4" aria-hidden="true">
+                <SkeletonLine className="h-14 w-full" />
+              </div>
+            ) : ghost || series.length < 2 ? (
               <div className="flex h-full min-h-[92px] items-center justify-center">
                 {ri === 0 && emptyText ? <p className="text-xs text-neutral-500">{emptyText}</p> : null}
               </div>
@@ -466,6 +476,9 @@ export interface CdnCardsProps {
   mix: StatusMix
   /** Ghost mode: not-connected — rails em-dash, strips blank. */
   ghost?: boolean
+  /** A new range's daily numbers are on the way: rails and strips show loading shapes, never the last range's figures
+   *  or zeros added up from no rows (08-12-2026). */
+  loading?: boolean
   /** Range loaded but holds no rows. */
   empty?: boolean
 }
@@ -476,7 +489,7 @@ export interface CdnCardsProps {
 
 const cardTitle = (p: Record<string, unknown>) => `${cdnDayLabelLong(p.date as Date)} · UTC`
 
-export function EdgeCard({ series, overview, regions, regionsTotal, regionsError, onRetryRegions, regionsAgeCapped = false, ghost = false, empty = false }: CdnCardsProps) {
+export function EdgeCard({ series, overview, regions, regionsTotal, regionsError, onRetryRegions, regionsAgeCapped = false, ghost = false, empty = false, loading = false }: CdnCardsProps) {
   const railGhost = ghost || empty
   const stripRows = useMemo(() => toStripRows(series), [series])
 
@@ -496,6 +509,7 @@ export function EdgeCard({ series, overview, regions, regionsTotal, regionsError
           label="Served from cache"
           value={fmtBytes(sumCached)}
           ghost={railGhost}
+          loading={loading && !railGhost}
           infoTip={<TermInfoTip term="cdn_served_from_cache" />}
           delta={
             overview ? (
@@ -521,6 +535,7 @@ export function EdgeCard({ series, overview, regions, regionsTotal, regionsError
           label="Cache hit rate"
           value={fmtHitRate(hitRate)}
           ghost={railGhost}
+          loading={loading && !railGhost}
           infoTip={<TermInfoTip term="cdn_cache_hit_rate" />}
           delta={overview ? <PointsDelta cur={overview.cache_hit_rate} prev={overview.prev_cache_hit_rate} prevBase={overview.prev_total_requests} /> : null}
           context={sumReq > 0 ? `${formatCompactNumber(sumReqCached)} of ${formatCompactNumber(sumReq)} requests` : undefined}
@@ -541,7 +556,7 @@ export function EdgeCard({ series, overview, regions, regionsTotal, regionsError
   return (
     <CardShell title="Edge" subtitle="what Bunny absorbed">
       <ChartStack data={stripRows} margin={STRIP_MARGIN} resetKey={series} rows={cardRows} title={cardTitle} xDataKey="date">
-        <MetricRows rows={rows} series={series} stripRows={stripRows} ghost={ghost} emptyText={empty ? 'No data in this range' : undefined} />
+        <MetricRows rows={rows} series={series} stripRows={stripRows} ghost={ghost} loading={loading && !ghost} emptyText={empty ? 'No data in this range' : undefined} />
         <AxisRow series={series} ghost={ghost} />
       </ChartStack>
 
@@ -580,7 +595,7 @@ export function EdgeCard({ series, overview, regions, regionsTotal, regionsError
   )
 }
 
-export function OriginCard({ series, overview, mix, ghost = false, empty = false }: CdnCardsProps) {
+export function OriginCard({ series, overview, mix, ghost = false, empty = false, loading = false }: CdnCardsProps) {
   const railGhost = ghost || empty
   const stripRows = useMemo(() => toStripRows(series), [series])
 
@@ -601,6 +616,7 @@ export function OriginCard({ series, overview, mix, ghost = false, empty = false
           label="Origin traffic"
           value={fmtBytes(sumOrigin)}
           ghost={railGhost}
+          loading={loading && !railGhost}
           infoTip={<TermInfoTip term="cdn_origin_traffic" />}
           delta={overview ? <DeltaBadge change={guardedPctChange(sumOrigin, prevOrigin, overview.prev_total_requests)} invert /> : null}
           context="left the origin"
@@ -615,6 +631,7 @@ export function OriginCard({ series, overview, mix, ghost = false, empty = false
           label="Origin latency"
           value={fmtOriginMs(avgMs)}
           ghost={railGhost}
+          loading={loading && !railGhost}
           infoTip={<TermInfoTip term="cdn_origin_latency" />}
           delta={
             overview ? (
@@ -633,6 +650,7 @@ export function OriginCard({ series, overview, mix, ghost = false, empty = false
           label="Errors"
           value={railGhost ? '—' : formatCompactNumber(sumErr)}
           ghost={railGhost}
+          loading={loading && !railGhost}
           infoTip={<TermInfoTip term="cdn_errors" />}
           delta={overview ? <DeltaBadge change={guardedPctChange(overview.total_errors, overview.prev_total_errors, overview.prev_total_requests)} invert /> : null}
           context={sum5xx > 0 ? `${formatCompactNumber(sum5xx)} × 5xx` : '4xx and 5xx'}
@@ -655,7 +673,7 @@ export function OriginCard({ series, overview, mix, ghost = false, empty = false
   return (
     <CardShell title="Origin" subtitle="what got through to you">
       <ChartStack data={stripRows} margin={STRIP_MARGIN} resetKey={series} rows={cardRows} title={cardTitle} xDataKey="date">
-        <MetricRows rows={rows} series={series} stripRows={stripRows} ghost={ghost} emptyText={empty ? 'No data in this range' : undefined} />
+        <MetricRows rows={rows} series={series} stripRows={stripRows} ghost={ghost} loading={loading && !ghost} emptyText={empty ? 'No data in this range' : undefined} />
         <AxisRow series={series} ghost={ghost} />
       </ChartStack>
       {!ghost && series.length > 0 && <StatusBand mix={mix} />}

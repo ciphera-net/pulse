@@ -6,7 +6,7 @@
  * remain exported for the legacy switch arms below. limit 10k–10M; month/year interval.
  */
 
-import type { PriceCatalog, SubscriptionDetails } from '@/lib/api/billing'
+import type { PriceCatalog, SubscriptionDetails } from '@/lib/api/billing-types'
 
 /** Retired 11-09-2026 — no longer sold, still valid ids on existing rows. */
 export const PLAN_ID_SOLO = 'solo'
@@ -77,6 +77,42 @@ export function getSitesLimitForPlan(planId: string | null | undefined): number 
     case 'nonprofit': return 25
     default: return null
   }
+}
+
+/**
+ * Uptime's limits (owner ruling R33, 07-12-2026), mirroring the server's table (pulse-backend internal/plans/uptime.go),
+ * which is what enforces them when a check is added or changed. Free, the retired solo plan and no plan take free's
+ * side; every other id takes Business's, the granted plans and the retired team plan included, and unlike the site
+ * limit an unknown id is never uncapped.
+ */
+export const FREE_UPTIME_CHECKS = 3
+export const BUSINESS_UPTIME_CHECKS = 10
+const uptimeOnFree = (planId: string | null | undefined) => !planId || planId === 'free' || planId === PLAN_ID_SOLO
+
+/** How many checks a site may have, counting the first one Pulse creates for it. */
+export function uptimeChecksPerSite(planId: string | null | undefined): number {
+  return uptimeOnFree(planId) ? FREE_UPTIME_CHECKS : BUSINESS_UPTIME_CHECKS
+}
+
+/** The shortest time between two checks, in seconds: five minutes on free, one minute otherwise. */
+export function uptimeMinIntervalSeconds(planId: string | null | undefined): number {
+  return uptimeOnFree(planId) ? 300 : 60
+}
+
+/**
+ * The places a check may run from (owner ruling R40, five places): Geneva on free, all five otherwise. Two constant
+ * lists, so a page hands the same list on every render: a new list each render made an open add check popup start
+ * over (09-12-2026).
+ */
+const UPTIME_PLACES_FREE: readonly string[] = Object.freeze(['gva'])
+const UPTIME_PLACES_ALL: readonly string[] = Object.freeze(['gva', 'fra', 'lon', 'iad', 'sin'])
+export function uptimePlacesFor(planId: string | null | undefined): readonly string[] {
+  return uptimeOnFree(planId) ? UPTIME_PLACES_FREE : UPTIME_PLACES_ALL
+}
+
+/** How many places one check may name: one on free (Geneva), three of the five otherwise (R33 over R40). */
+export function uptimeMaxPlaces(planId: string | null | undefined): number {
+  return uptimeOnFree(planId) ? 1 : 3
 }
 
 /**

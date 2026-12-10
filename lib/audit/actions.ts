@@ -15,11 +15,12 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * `site_exported` is one row per download from Settings → Export (PULSE-132,
  * pulse-backend's testdata/audit_actions.txt), and the four `report_*` actions
  * are a shared report made or deleted (PULSE-133) and a scheduled report email
- * started or stopped (PULSE-134). `site_privacy_signals_changed` is one row per
- * save of the Do Not Track / GPC toggles on Settings → General (PULSE-164),
- * flat (no nested object) so the tab's raw-payload rendering stays a key/value
- * list rather than a dumped mono JSON blob. `org_beta_features_changed` is one
- * row per switch of Settings → Beta (PUL-40), flat too: `from` and `to`.
+ * started or stopped (PULSE-134). `site_privacy_signals_changed` was one row per
+ * save of the Do Not Track / GPC toggles on Settings → General (PULSE-164), flat
+ * (no nested object) so the tab's raw-payload rendering stays a key/value list
+ * rather than a dumped mono JSON blob; the toggles were removed on 05-12-2026,
+ * so it is history only. `org_beta_features_changed` is one row per switch of
+ * Settings → Beta (PUL-40), flat too: `from` and `to`.
  * `site_analyst_memories_changed` is one row each time a site's Analyst memories are turned on or off (14-11-2026),
  * from Settings or from the first ask in a chat: `enabled`, `previous_enabled` (null while undecided) and `via`.
  * `site_script_features_changed` is one row per save of General's "What the script counts" switches (scroll,
@@ -29,6 +30,8 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * a name, or deletes such a set (16-11-2026, saved filters): `site_id`, `saved_filter_id` and `name`.
  * `admin_offer_made` and `admin_offer_withdrawn` are one row each time Ciphera makes the team an offer (a price agreed
  * with it, accepted at checkout) or withdraws one, from Warden (02-12-2026, PUL-105).
+ * `billing_pay_now_started` is one row per press of Pay now on Billing that charged the saved payment method or
+ * opened Mollie's checkout for the open amount (R164).
  * `AuditAction` is derived from this list, and `ACTION_LABELS` below closes
  * with `satisfies Record<AuditAction, string>`, so a future action added to
  * either without a label fails to build.
@@ -48,6 +51,7 @@ export const AUDIT_ACTIONS = [
   'admin_refund_issued',
   'admin_verdict_revoked',
   'billing_checkout_started',
+  'billing_pay_now_started',
   'billing_payment_method_update_started',
   'billing_refund_failed',
   'bunny_connected',
@@ -90,7 +94,6 @@ export const AUDIT_ACTIONS = [
   'site_exported',
   'site_identity_window_changed',
   'site_permanently_deleted',
-  'site_privacy_signals_changed',
   'site_restored',
   'site_script_features_changed',
   'site_soft_deleted',
@@ -103,7 +106,9 @@ export const AUDIT_ACTIONS = [
   'subscription_resumed',
   // History only: no code writes these any more, but production still holds
   // rows carrying them (measured 26-09-2026) and the tab still renders and
-  // filters on them.
+  // filters on them. site_privacy_signals_changed joined them on 05-12-2026,
+  // when the Do Not Track / GPC toggles were removed.
+  'site_privacy_signals_changed',
   'site_deleted',
   'subscription_created',
   'billing_portal_accessed',
@@ -113,6 +118,8 @@ export const AUDIT_ACTIONS = [
   'subscription_canceled',
   'payment_method_update_started',
   'invoice_payment_succeeded',
+  'wordpress_connected',
+  'wordpress_disconnected',
 ] as const
 
 export type AuditAction = typeof AUDIT_ACTIONS[number]
@@ -130,6 +137,9 @@ export const ACTION_LABELS = {
   admin_refund_issued: 'Issued refund (by Ciphera)',
   admin_verdict_revoked: 'Reversed traffic verdict (by Ciphera)',
   billing_checkout_started: 'Started checkout',
+  // One row per press of Pay now that charged the saved payment method or opened Mollie's checkout (the open amount
+  // and what came of it, never a card detail).
+  billing_pay_now_started: 'Started payment of open amount',
   billing_payment_method_update_started: 'Started payment method update',
   billing_refund_failed: 'Refund failed',
   bunny_connected: 'Connected Bunny CDN',
@@ -196,6 +206,8 @@ export const ACTION_LABELS = {
   subscription_canceled: 'Cancelled subscription',
   payment_method_update_started: 'Started payment method update',
   invoice_payment_succeeded: 'Paid invoice',
+  wordpress_connected: 'Connected WordPress plugin',
+  wordpress_disconnected: 'Disconnected WordPress plugin',
 } satisfies Record<AuditAction, string>
 
 /** Narrows an unknown string to a declared audit action (own keys only). */

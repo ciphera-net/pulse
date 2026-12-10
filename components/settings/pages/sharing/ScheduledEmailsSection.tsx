@@ -13,7 +13,8 @@ import { KitDialogTitle, KitRow, KitSection, KitStatus } from '@/components/sett
 import { cn } from '@/lib/utils'
 import { isGone, stopError } from './errors'
 import { ScheduleForm } from './ScheduleForm'
-import { DANGER_BUTTON, ListBody, ROW_BUTTONS, siteYear, useSiteList } from './parts'
+import { DANGER_BUTTON, ListBody, ROW_BUTTONS, useSiteList } from './parts'
+import { siteYear } from './reportParts'
 
 /**
  * Sharing → Scheduled emails (copy deck §6.4, §6.5; R22 to R24). They stay on Sharing (R42: the Notifications page

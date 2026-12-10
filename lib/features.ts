@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import useSWR, { type useSWRConfig } from 'swr'
 import { getMe, type MeBeta, type MeResponse } from '@/lib/api/me'
 import { useAuth } from '@/lib/auth/context'
@@ -7,6 +8,24 @@ import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 
 /** The SWR key /me is cached under: useFeature reads it, setTeamFeatures writes it. */
 export const ME_KEY = '/api/v1/me'
+/**
+ * Betas released to every team (Monday 07-12-2026) whose flag-out has not landed yet. Each is on everywhere, a public
+ * page (the demo, a share link) included, without asking /me: the flag is on for everyone in Unleash, so /me would say
+ * so for any team, and a public page has no team to ask about. A feature's flag-out removes its reads of the flag and
+ * its name here, in the same change.
+ */
+export const RELEASED_FLAGS: ReadonlySet<string> = new Set([
+  'new-search',
+  'new-funnels',
+  'bots-widget',
+  'barry-watchers',
+  'banner-install-check',
+  'summary-lines',
+  'send-to-developer',
+  'monitoring-on-by-default',
+  'daily-summary',
+  'site-moments',
+])
 
 // Feature flags for the ACTIVE team (OPS-27): the betas a team or a person has been given, switched
 // on and off without a deploy. pulse-backend evaluates them and lists each team's on-flags in
@@ -24,14 +43,29 @@ export const ME_KEY = '/api/v1/me'
 export function useFeature(flag: string): boolean | null {
   const { user } = useAuth()
   const isPublic = useOptionalSiteScope()?.mode === 'public'
-  const { data } = useSWR(user && !isPublic ? ME_KEY : null, () => getMe(), {
+  const released = RELEASED_FLAGS.has(flag)
+  const { data } = useSWR(user && !isPublic && !released ? ME_KEY : null, () => getMe(), {
     revalidateOnFocus: false,
     dedupingInterval: 300_000,
   })
+  if (released) return true
   if (isPublic || !user) return false
   if (!data) return null
   const team = data.teams.find((t) => t.id === user.org_id)
   return Boolean(team?.features?.includes(flag))
+}
+
+/**
+ * `useFeature`, holding its last answer while /me is read again: `null` only before the first answer. A team switch
+ * empties every cached read (lib/swr/org-switch.ts), so `useFeature` goes back to `null` for a moment, and a frame
+ * chosen by a beta (the new team's screens in the app's own frame, R83) would unmount the page under it and flash.
+ * The answer for the team switched to replaces the held one as soon as /me brings it.
+ */
+export function useSettledFeature(flag: string): boolean | null {
+  const now = useFeature(flag)
+  const [held, setHeld] = useState<boolean | null>(now)
+  if (now !== null && now !== held) setHeld(now)
+  return now ?? held
 }
 
 /**

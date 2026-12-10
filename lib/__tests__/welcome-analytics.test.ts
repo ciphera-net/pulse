@@ -15,10 +15,22 @@ import {
   trackWelcomeScriptCopied,
   trackWelcomePlatformPicked,
   trackWelcomeInstallContinued,
+  trackWelcomeSetupLinkEmailed,
+  trackWelcomeHeardFromShown,
+  trackWelcomeHeardFromAnswered,
+  trackWelcomeHeardFromSkipped,
   trackOnboardingChipOpened,
   trackOnboardingItemClicked,
   trackOnboardingDismissed,
   trackSiteFirstData,
+  trackSignedUp,
+  trackPlanPurchased,
+  trackPlanPicked,
+  trackCheckoutStarted,
+  trackPlanChanged,
+  trackPlanCancelled,
+  trackPlanResumed,
+  trackPaymentMethodChanged,
   noteInstallStatus,
 } from '@/lib/welcomeAnalytics'
 
@@ -67,6 +79,26 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenNthCalledWith(4, 'welcome_install_continued', { installed: 'true' }, undefined)
   })
 
+  // The setup flow's first screen on a phone: a link to it emailed to the person, counted with nothing about them.
+  it('a setup link emailed from a phone uses its pinned name and sends nothing else', () => {
+    trackWelcomeSetupLinkEmailed()
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith('welcome_setup_link_emailed', undefined, undefined)
+  })
+
+  // "How did you hear about Pulse?": shown, answered and skipped, counted with nothing else. The answer stays in Pulse's
+  // database (R168: no event property), so no event may carry it, nor the words under Other.
+  it('the question before the setup uses its three pinned names and sends nothing with them', () => {
+    trackWelcomeHeardFromShown()
+    trackWelcomeHeardFromAnswered()
+    trackWelcomeHeardFromSkipped()
+    expect(track.mock.calls).toEqual([
+      ['welcome_heard_from_shown', undefined, undefined],
+      ['welcome_heard_from_answered', undefined, undefined],
+      ['welcome_heard_from_skipped', undefined, undefined],
+    ])
+  })
+
   it('chip events carry item key and completed count', () => {
     trackOnboardingChipOpened(2)
     trackOnboardingItemClicked('goal')
@@ -83,6 +115,52 @@ describe('welcome analytics', () => {
     expect(track).toHaveBeenCalledTimes(2)
     expect(track).toHaveBeenNthCalledWith(1, 'site_first_data', undefined, undefined)
     expect(track).toHaveBeenNthCalledWith(2, 'site_first_data', undefined, undefined)
+  })
+
+  // A sign-up, whichever button led to it: the name is pinned, nothing travels with it, and a page counts it once.
+  it('a sign-up uses the pinned name, sends nothing else, and counts once per page', () => {
+    trackSignedUp()
+    trackSignedUp()
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith('signed_up', undefined, undefined)
+  })
+
+  // The conversion Pulse's own site counts per source: the name and its one prop are pinned like the rest, and
+  // nothing about the payment travels with it.
+  it('a confirmed purchase uses the pinned name, says only which screen confirmed it, and counts once per screen', () => {
+    trackPlanPurchased('setup')
+    trackPlanPurchased('setup')
+    trackPlanPurchased('switch')
+    trackPlanPurchased('switch')
+    expect(track).toHaveBeenCalledTimes(2)
+    expect(track).toHaveBeenNthCalledWith(1, 'plan_purchased', { from: 'setup' }, undefined)
+    expect(track).toHaveBeenNthCalledWith(2, 'plan_purchased', { from: 'switch' }, undefined)
+  })
+
+  // The billing steps: pinned names, and only the enums below travel.
+  it('the billing steps use the pinned names and send only their enum', () => {
+    trackPlanPicked('setup')
+    trackPlanPicked('switch')
+    trackCheckoutStarted('setup')
+    trackCheckoutStarted('switch')
+    trackCheckoutStarted('offer')
+    trackPlanChanged('upgrade')
+    trackPlanChanged('downgrade')
+    trackPlanCancelled()
+    trackPlanResumed()
+    trackPaymentMethodChanged()
+    expect(track.mock.calls).toEqual([
+      ['plan_picked', { from: 'setup' }, undefined],
+      ['plan_picked', { from: 'switch' }, undefined],
+      ['checkout_started', { from: 'setup' }, undefined],
+      ['checkout_started', { from: 'switch' }, undefined],
+      ['checkout_started', { from: 'offer' }, undefined],
+      ['plan_changed', { direction: 'upgrade' }, undefined],
+      ['plan_changed', { direction: 'downgrade' }, undefined],
+      ['plan_cancelled', undefined, undefined],
+      ['plan_resumed', undefined, undefined],
+      ['payment_method_changed', undefined, undefined],
+    ])
   })
 
   it('dispatches the pulse_welcome CustomEvent and appends the debug queue', () => {

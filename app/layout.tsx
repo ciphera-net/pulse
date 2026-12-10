@@ -5,26 +5,16 @@ import { TeamNamesProvider } from '@/lib/team-names/provider'
 import SWRProvider from '@/components/SWRProvider'
 import InteractionScript from '@/components/InteractionScript'
 import PulseOwnTracker from '@/components/PulseOwnTracker'
+import CdnWarmup from '@/components/CdnWarmup'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 import type { Metadata, Viewport } from 'next'
 import { Geist, JetBrains_Mono } from 'next/font/google'
 import LayoutContent from './layout-content'
-import { shareCardImages, shareCardTwitter } from '@/lib/og'
+import { rootMetadata } from '@/lib/root-metadata'
 import { themeBootScript } from '@/lib/theme'
 import { bootRecoveryScript } from '@/lib/boot-recovery'
 import '@ciphera-net/facet/styles'
 import '../styles/globals.css'
-
-// * Canonical public origin — the base every relative metadata URL (OG image,
-// * canonical) resolves against. Kept as a constant so the OG/Twitter blocks
-// * and metadataBase never drift apart.
-const SITE_URL = 'https://pulse.ciphera.net'
-// * Brand-led title (owner decision, 21-09-2026: "Pulse Analytics"). Used as the default
-// * <title> and as the OG/Twitter title; child routes set a bare page name and
-// * the template appends the brand — see `title` below.
-const SITE_TITLE = 'Pulse Analytics: privacy-first web analytics'
-const SITE_DESCRIPTION =
-  'Pulse is privacy-first web analytics. It sets no cookies and does no fingerprinting. The script is about 3 KB, and your data is stored in Switzerland.'
 
 const geist = Geist({
   subsets: ['latin'],
@@ -46,44 +36,7 @@ export const viewport: Viewport = {
   themeColor: '#FD5E0F',
 }
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: {
-    default: SITE_TITLE,
-    template: '%s | Pulse Analytics',
-  },
-  description: SITE_DESCRIPTION,
-  keywords: ['analytics', 'privacy', 'web analytics', 'ciphera', 'GDPR'],
-  authors: [{ name: 'Ciphera' }],
-  creator: 'Ciphera',
-  publisher: 'Ciphera',
-  icons: {
-    icon: '/favicon.ico',
-    shortcut: '/favicon.ico',
-    apple: '/apple-touch-icon.png',
-  },
-  manifest: '/manifest.json',
-  robots: {
-    index: true,
-    follow: true,
-  },
-  // * Site-wide social defaults. Next.js shallow-merges metadata per top-level
-  // * field: a child that declares its own `openGraph`/`twitter` REPLACES this
-  // * block wholesale, so any route needing a share card must re-declare it.
-  // * Every page here without a title of its own (sign-in, sign-up, an
-  // * invitation, the plan claims) shows this block, and with it the home
-  // * page's card (lib/og.ts).
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    url: SITE_URL,
-    siteName: 'Pulse Analytics',
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-    images: shareCardImages('home'),
-  },
-  twitter: shareCardTwitter('home', { title: SITE_TITLE, description: SITE_DESCRIPTION }),
-}
+export const metadata: Metadata = rootMetadata
 
 export default function RootLayout({
   children,
@@ -105,10 +58,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: bootRecoveryScript() }} />
       </head>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
-        {/* Warm up the CDN connection so the LCP hero image (served from
-            cdn.ciphera.net) starts downloading a round-trip earlier. */}
-        <link rel="preconnect" href="https://cdn.ciphera.net" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://cdn.ciphera.net" />
+        <CdnWarmup />
         {/* WCAG 2.1 A: first focusable element; visible only on keyboard focus */}
         <a
           href="#main-content"

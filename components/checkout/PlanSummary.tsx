@@ -38,8 +38,6 @@ interface PlanSummaryProps {
   onVerifiedVatIdChange: (v: string) => void
   businessName: string
   onBusinessNameChange: (v: string) => void
-  billingEmail: string
-  onBillingEmailChange: (v: string) => void
   address: string
   onAddressChange: (v: string) => void
   city: string
@@ -52,18 +50,25 @@ interface PlanSummaryProps {
   offer?: PlanSummaryOffer
 }
 
+// The field's look when the browser fills it in (a saved address): Facet's base stylesheet paints the fill and the ink
+// named here instead of the browser's own colours. Both come from the theme's variables (styles/themeRamp.ts), as
+// `bg-neutral-800/50` and `text-white` do, so they follow the light theme too. The fill lets the bg-card panel
+// through, so it is named as the colour it shows there: Firefox draws its own colour under a fill that is not opaque.
+const FILLED_LOOK =
+  '[--field-fill:color-mix(in_srgb,rgb(var(--neutral-800))_50%,rgb(var(--card)))] [--field-ink:rgb(var(--white))]'
+
 const inputClass =
-  'w-full rounded-none border border-neutral-700 bg-neutral-800/50 px-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-orange focus:border-brand-orange transition-colors ease-apple'
+  `w-full rounded-none border border-neutral-700 bg-neutral-800/50 px-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-orange focus:border-brand-orange transition-colors ease-apple ${FILLED_LOOK}`
 
 const inputErrorClass =
-  'w-full rounded-none border border-red-500/60 bg-neutral-800/50 px-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-orange focus:border-brand-orange transition-colors ease-apple'
+  `w-full rounded-none border border-red-500/60 bg-neutral-800/50 px-3 py-2.5 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-orange focus:border-brand-orange transition-colors ease-apple ${FILLED_LOOK}`
 
 /** Convert VIES ALL-CAPS text to title case (e.g. "SA SODIMAS" → "Sa Sodimas") */
 function toTitleCase(s: string) {
   return s.replace(/\S+/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
 }
 
-export default function PlanSummary({ plan, interval, onIntervalChange, limit, country, vatId, onCountryChange, onVatIdChange, verifiedVatId, onVerifiedVatIdChange, businessName, onBusinessNameChange, billingEmail, onBillingEmailChange, address, onAddressChange, city, onCityChange, postalCode, onPostalCodeChange, missingFields = [], offer }: PlanSummaryProps) {
+export default function PlanSummary({ plan, interval, onIntervalChange, limit, country, vatId, onCountryChange, onVatIdChange, verifiedVatId, onVerifiedVatIdChange, businessName, onBusinessNameChange, address, onAddressChange, city, onCityChange, postalCode, onPostalCodeChange, missingFields = [], offer }: PlanSummaryProps) {
   const [vatResult, setVatResult] = useState<VATResult | null>(null)
   const [vatLoading, setVatLoading] = useState(false)
   // Set when the VAT-calculation request itself failed (network/backend) — the
@@ -187,19 +192,6 @@ export default function PlanSummary({ plan, interval, onIntervalChange, limit, c
             autoComplete="organization"
             aria-invalid={missingFields.includes('business_name') || undefined}
             className={fieldClass('business_name')}
-          />
-        </div>
-        <div>
-          <label htmlFor="billing-email" className="block text-sm font-medium text-neutral-300 mb-1.5">Billing email</label>
-          <input
-            id="billing-email"
-            type="email"
-            value={billingEmail}
-            onChange={(e) => onBillingEmailChange(e.target.value)}
-            placeholder="billing@example.com"
-            autoComplete="off"
-            aria-invalid={missingFields.includes('billing_email') || undefined}
-            className={fieldClass('billing_email')}
           />
         </div>
         <div>

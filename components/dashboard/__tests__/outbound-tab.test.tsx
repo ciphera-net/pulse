@@ -49,7 +49,7 @@ const block = (outbound: Outbound | undefined = { period: '7d', goalCounts: goal
   <ContentStats topPages={pages} entryPages={[]} exitPages={[]} domain="example.com" siteId="site-1" dateRange={dateRange} totals={totals} onFilter={() => {}} outbound={outbound} {...extra} />
 )
 const inFrame = (ui: React.ReactElement) => render(<DashboardFrameProvider>{ui}</DashboardFrameProvider>)
-const card = () => document.querySelector('[data-tour-card="content"]') as HTMLElement
+const card = () => document.querySelector('[data-sort-block="content"]') as HTMLElement
 const tabs = () => screen.getAllByRole('radio').map((t) => t.textContent)
 const openOutbound = () => fireEvent.click(screen.getByRole('radio', { name: 'Outbound' }))
 const rows = () => [...card().querySelectorAll<HTMLElement>('.interactive-row')]

@@ -23,9 +23,9 @@ let win: any
 let doc: Document
 let sent: any[] = []
 
-type Options = { gpc?: boolean; refuse?: boolean; flag?: boolean }
+type Options = { dnt?: boolean; gpc?: boolean; refuse?: boolean; flag?: boolean }
 
-function newWindow(query: string, { gpc = false, refuse = false, flag = false }: Options = {}) {
+function newWindow(query: string, { dnt = false, gpc = false, refuse = false, flag = false }: Options = {}) {
   dom = new JSDOM('<!doctype html><html><head></head><body><h1>Home</h1></body></html>', {
     url: 'https://owner-site.invalid/' + query,
     pretendToBeVisual: true,
@@ -43,6 +43,7 @@ function newWindow(query: string, { gpc = false, refuse = false, flag = false }:
     return { json: async () => ({ status: 'queued', id: 'evt-1' }) }
   })
   Object.defineProperty(win.navigator, 'sendBeacon', { configurable: true, value: vi.fn(() => true) })
+  Object.defineProperty(win.navigator, 'doNotTrack', { configurable: true, value: dnt ? '1' : null })
   Object.defineProperty(win.navigator, 'globalPrivacyControl', { configurable: true, value: gpc ? true : undefined })
   Object.defineProperty(win.navigator, 'webdriver', { configurable: true, value: false })
   // A browser that kept the owner's earlier choice (the flag as 1.7 and 1.8 both write it).
@@ -180,21 +181,32 @@ describe('nothing fails silently', () => {
     expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['off'])
   })
 
-  it('a browser sending Global Privacy Control is told why, and its storage stays untouched', async () => {
-    newWindow('?pulse-ignore=on', { gpc: true })
+  it('a browser sending Do Not Track is told why, and its storage stays untouched', async () => {
+    // * Never counted on any site since 1.13.0, so it asks for nothing (until then it asked for the site's settings).
+    newWindow('?pulse-ignore=on', { dnt: true })
     installScript()
     await flush(60_000)
     expect(flag()).toBeNull()
-    // * Since 1.9.0 it asks for the site's settings (the domain alone), and nothing else.
-    expect(sent.map((r) => r.url)).toEqual(['http://api.invalid/api/v1/script-settings/owner-site.invalid'])
-    expect(sent[0].body).toBeNull()
+    expect(sent).toHaveLength(0)
     expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['signal'])
   })
 
-  it('a GPC browser opening the site plainly is asked for no note', async () => {
+  it('a browser sending Global Privacy Control is treated like any other: the flag is set and the note says so', async () => {
+    // * Since 1.13.0 the script does not read GPC. Until then such a browser asked for the site's settings first,
+    // * and on most sites left the flag alone and got the `signal` note.
+    newWindow('?pulse-ignore=on', { gpc: true })
+    installScript()
+    await flush(60_000)
+    expect(flag()).toBe('true')
+    expect(sent).toHaveLength(0)
+    expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['on'])
+  })
+
+  it('a GPC browser opening the site plainly is counted and asked for no note', async () => {
     newWindow('', { gpc: true })
     installScript()
     await flush(60_000)
+    expect(pageviews()).toHaveLength(1)
     expect(notes()).toHaveLength(0)
   })
 })
@@ -289,13 +301,13 @@ describe('a page whose CSP enforces Trusted Types (1.8.1)', () => {
     expect(notes().map((n) => [n.getAttribute('data-note'), n.src])).toEqual([['on', 'https://js.ciphera.net/script.note.js']])
   })
 
-  it('a browser sending a privacy signal is still told why', async () => {
-    newWindow('?pulse-ignore=on', { gpc: true })
+  it('a browser sending Do Not Track is still told why', async () => {
+    newWindow('?pulse-ignore=on', { dnt: true })
     enforceTrustedTypes()
     installScript()
     await flush(60_000)
-    // * Since 1.9.0 it asks for the site's settings (the domain alone), and nothing else.
-    expect(sent.map((r) => r.url)).toEqual(['http://api.invalid/api/v1/script-settings/owner-site.invalid'])
+    // * Since 1.13.0 it asks for nothing first: never counted on any site.
+    expect(sent).toHaveLength(0)
     expect(notes().map((n) => n.getAttribute('data-note'))).toEqual(['signal'])
   })
 

@@ -17,6 +17,19 @@ export interface MeTeam {
   slug: string | null
   role: string
   onboarding_completed_at: string | null
+  /**
+   * When the team's owner passed the plan step, the last step of a team's onboarding (R146): null until then. Not the
+   * same fact as `onboarding_completed_at`, which the server stamps on the team's first site. Optional because no
+   * server publishes it yet: absent reads as "not known", never as "not done" (components/setup-flow/plan-step.ts).
+   */
+  setup_completed_at?: string | null
+  /**
+   * Whether this person has been asked how the team heard about Pulse (R166): false only for the team's owner while the
+   * team has no answer and was created after the question shipped, true for everyone else. Optional because an older
+   * server does not send it: absent reads as "not known", and the setup then never asks
+   * (components/setup-flow/heard-from.ts).
+   */
+  heard_from_asked?: boolean
   last_active_at: string | null
   joined_at: string
   /**

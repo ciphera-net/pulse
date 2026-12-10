@@ -77,7 +77,7 @@ async function fakePublic(): Promise<string> {
   const fs = await vi.importActual<typeof import('fs')>('fs')
   const dir = fs.mkdtempSync(join(tmpdir(), 'pwa-public-'))
   fs.mkdirSync(join(dir, 'workers'))
-  for (const f of ['script.js', 'workers/import.js', 'favicon.ico', 'manifest.json']) {
+  for (const f of ['script.js', 'notice.js', 'notice.debug.js', 'workers/import.js', 'favicon.ico', 'manifest.json']) {
     fs.writeFileSync(join(dir, f), 'x')
   }
   return dir
@@ -108,6 +108,9 @@ describe('the service worker precache', () => {
     const { pwa } = await load()
     const selected = precached(await fakePublic(), pwa.publicExcludes as string[])
     expect(selected).not.toContain('script.js')
+    // The maintenance notice is for customer sites too, and a name a notice blocker may kill.
+    expect(selected).not.toContain('notice.js')
+    expect(selected).not.toContain('notice.debug.js')
     expect(selected).not.toContain('workers/import.js')
     // Control: ordinary public files are still precached.
     expect(selected).toEqual(expect.arrayContaining(['favicon.ico', 'manifest.json']))

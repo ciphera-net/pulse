@@ -27,7 +27,6 @@ export function generatePrivacySnippet(site: Site): string {
   const audience = site.collect_audience_data ?? true
   const filterBots = site.filter_bots ?? true
   const retentionMonths = site.data_retention_months ?? 6
-  const respectDnt = site.respect_dnt ?? true
 
   const parts: string[] = []
   if (paths) parts.push('which pages are viewed')
@@ -40,11 +39,11 @@ export function generatePrivacySnippet(site: Site): string {
 
   // Customers paste this into their own privacy policy, so it states only what holds for every site: no claim of
   // anonymity, of no consent being needed, or of nothing being stored in the browser.
-  // The DNT sentence is a factual claim about this site's setting (PULSE-164) —
-  // it appears only while respect_dnt is actually true, never unconditionally.
+  // Every site leaves out browsers that send Do Not Track since 05-12-2026, with no switch, so the DNT sentence holds
+  // for every site (until then it followed the site's respect_dnt, PULSE-164). Global Privacy Control has no sentence:
+  // Pulse counts those browsers, and the signal opts out of selling or sharing data, which Pulse does not do.
   const p1 =
-    'We use Pulse to understand how visitors use our site. Pulse does not use cookies.' +
-    (respectDnt ? ' We respect Do Not Track (DNT) browser settings.' : '')
+    'We use Pulse to understand how visitors use our site. Pulse does not use cookies. We respect Do Not Track (DNT) browser settings.'
 
   let p2 = parts.length > 0 ? `We collect: ${parts.join(', ')}. ` : 'We collect only that a page was viewed. '
   if (filterBots) {

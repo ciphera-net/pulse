@@ -1,6 +1,7 @@
 import { CardsThree as CardsThreeIcon, Gauge as GaugeIcon, StarFour as StarFourIcon, UsersThree as UsersThreeIcon } from '@phosphor-icons/react'
 import { CloudUploadIcon, FunnelIcon, HeartbeatIcon, LayoutDashboardIcon, PathIcon, SearchIcon, SettingsIcon } from '@ciphera-net/facet'
 import type { SitePage } from '@/lib/scope/SiteScope'
+import { hasFeature, type Feature } from '@/lib/edition'
 
 /**
  * The site rail's navigation: ONE definition, read by the member sidebar, by the public
@@ -15,6 +16,8 @@ import type { SitePage } from '@/lib/scope/SiteScope'
 export type IconWeight = 'thin' | 'light' | 'regular' | 'bold' | 'fill' | 'duotone'
 
 export interface NavItem {
+  /** The feature the page belongs to, when only some editions have it (lib/edition): not listed without it. */
+  feature?: Feature
   label: string
   href: (siteId: string) => string
   icon: React.ComponentType<{ className?: string; weight?: IconWeight }>
@@ -38,7 +41,7 @@ export interface NavItem {
 
 export interface NavGroup { label: string; items: NavItem[] }
 
-export const NAV_GROUPS: NavGroup[] = [
+const ALL_NAV_GROUPS: NavGroup[] = [
   {
     label: 'Analytics',
     items: [
@@ -48,18 +51,24 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Visitors', href: (id) => `/sites/${id}/visitors`, icon: UsersThreeIcon, matchPrefix: true },
       { label: 'Funnels', href: (id) => `/sites/${id}/funnels`, icon: FunnelIcon, matchPrefix: true, page: 'funnels' },
       { label: 'Search', href: (id) => `/sites/${id}/search`, icon: SearchIcon, matchPrefix: true, page: 'search' },
-      { label: 'Analyst', href: (id) => `/sites/${id}/analyst`, icon: StarFourIcon, matchPrefix: true },
+      { label: 'Analyst', href: (id) => `/sites/${id}/analyst`, icon: StarFourIcon, matchPrefix: true, feature: 'analyst' },
     ],
   },
   {
     label: 'Infrastructure',
     items: [
-      { label: 'CDN', href: (id) => `/sites/${id}/cdn`, icon: CloudUploadIcon, matchPrefix: true, page: 'cdn' },
-      { label: 'Uptime', href: (id) => `/sites/${id}/uptime`, icon: HeartbeatIcon, matchPrefix: true, page: 'uptime' },
-      { label: 'Performance', href: (id) => `/sites/${id}/performance`, icon: GaugeIcon, matchPrefix: true, page: 'performance' },
+      { label: 'CDN', href: (id) => `/sites/${id}/cdn`, icon: CloudUploadIcon, matchPrefix: true, page: 'cdn', feature: 'cdn' },
+      { label: 'Uptime', href: (id) => `/sites/${id}/uptime`, icon: HeartbeatIcon, matchPrefix: true, page: 'uptime', feature: 'uptime' },
+      { label: 'Performance', href: (id) => `/sites/${id}/performance`, icon: GaugeIcon, matchPrefix: true, page: 'performance', feature: 'performance' },
     ],
   },
 ]
+
+/** The site menu of this edition: a page of a feature it does not have is not listed, nor a group left empty. */
+export const NAV_GROUPS: NavGroup[] = ALL_NAV_GROUPS.map((group) => ({
+  ...group,
+  items: group.items.filter((item) => !item.feature || hasFeature(item.feature)),
+})).filter((group) => group.items.length > 0)
 
 export const SETTINGS_ITEM: NavItem = {
   // Carry the CURRENT site into settings — ActiveSiteProvider adopts the

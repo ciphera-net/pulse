@@ -8,6 +8,9 @@ type PulseEventMap = {
   welcome_site_skipped: Record<string, never>
   welcome_install_skipped: Record<string, never>
   welcome_completed: { added_site: string }
+  // A brand-new account got its first workspace (lib/welcomeAnalytics.ts): a
+  // sign-up, whichever button led to it.
+  signed_up: Record<string, never>
   // Fired at the OAuth-redirect chokepoints (lib/api/oauth.ts) so every
   // marketing CTA is counted once, right before the cross-domain hop to
   // id.ciphera.net. The script sends via sendBeacon/keepalive, so the event
@@ -18,6 +21,19 @@ type PulseEventMap = {
   site_created_script_copied: Record<string, never>
   // A screen saw a new site's first event arrive (lib/welcomeAnalytics.ts).
   site_first_data: Record<string, never>
+  // A checkout came back from Mollie and the screen saw the subscription active
+  // (lib/welcomeAnalytics.ts): the end of sign-up ('setup') or a plan change
+  // from a free or granted plan ('switch').
+  plan_purchased: { from: 'setup' | 'switch' }
+  // The billing steps around it (lib/welcomeAnalytics.ts): a paid plan picked, the checkout request accepted (an offer's
+  // included), an in-place plan change confirmed by the server, a plan cancelled or resumed, a payment method changed.
+  // Only these enums travel, never an amount, a plan, an interval or an id.
+  plan_picked: { from: 'setup' | 'switch' }
+  checkout_started: { from: 'setup' | 'switch' | 'offer' }
+  plan_changed: { direction: 'upgrade' | 'downgrade' }
+  plan_cancelled: Record<string, never>
+  plan_resumed: Record<string, never>
+  payment_method_changed: Record<string, never>
   onboarding_chip_opened: { completed_count: string }
   onboarding_item_clicked: { item: string }
   onboarding_dismissed: { completed_count: string }

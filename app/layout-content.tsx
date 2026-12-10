@@ -2,19 +2,19 @@
 
 import { MotionConfig } from 'framer-motion'
 import { OfflineBanner } from '@/components/OfflineBanner'
-import { Footer } from '@/components/Footer'
-import { Header as MarketingHeader } from '@/components/marketing/Header'
 import { useAuth } from '@/lib/auth/context'
 import { useOnlineStatus } from '@/lib/hooks/useOnlineStatus'
-import { AppLink } from '@/components/AppLink'
 import { usePathname } from 'next/navigation'
 import DashboardChrome from '@/components/dashboard/DashboardChrome'
+import DashboardConnecting from '@/components/dashboard/DashboardConnecting'
 import { ErrorBoundary } from '@/components/error-boundary'
 import VersionToast from '@/components/VersionToast'
 import SessionTakeover from '@/components/auth/SessionTakeover'
-import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute } from '@/lib/auth/appRoutes'
+import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute, isStatusPageRoute } from '@/lib/auth/appRoutes'
 import { ActiveSiteProvider } from '@/components/settings/active-site'
 import ThemeSync from '@/components/theme/ThemeSync'
+import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
+import { PublicChrome } from '@/components/layout/PublicChrome'
 
 function LayoutInner({ children }: { children: React.ReactNode }) {
   const auth = useAuth()
@@ -62,6 +62,12 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
+  // * A site's public status page (the Uptime module's phase 6): its own whole page for every visitor, decided by the
+  // * path alone like the public site views above, so its HTML is the same whoever looks.
+  if (isStatusPageRoute(pathname)) {
+    return <>{children}</>
+  }
+
   // * Session being actively restored (transient-failure retry loop) on an app
   // * route: give the wait a face instead of a blank frame.
   if (isAppRoute && auth.loading && auth.recovering) {
@@ -75,10 +81,14 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <SessionTakeover state="signed-out" />
   }
 
-  // While auth is loading on an authed-only chrome page, render nothing to
-  // prevent a flash of the public header.
+  // * While auth is loading on an authed-only chrome page: the dashboard's quiet
+  // * outline, never the public header and never a blank page. This branch used
+  // * to render nothing, and when the API's first answers were late (10 s, then
+  // * 30 s more on the retry) every signed-in load stayed black for that long
+  // * (08-12-2026: 08-12-2026-sites-blank-page.md). After 3 s it says it is still
+  // * connecting (PUL-110).
   if (auth.loading && (isSitePage || isCheckoutPage || isDashboardPage)) {
-    return null
+    return <DashboardConnecting />
   }
 
   // Authenticated dashboard pages (site pages, home, settings):
@@ -112,8 +122,10 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
-  // Setup wizard, workspace switch, invite link, MCP consent: own layout — no app shell
+  // Setup wizard, workspace switch, invite link, MCP consent: own layout — no app shell.
+  // Except the new team's two screens for a team with the setup flow's beta (R83): the app's own frame.
   if (isAuthenticated && isStandaloneRoute(pathname)) {
+    if (inAppSetupRoute(pathname)) return <SetupInAppFrame>{children}</SetupInAppFrame>
     return <>{children}</>
   }
 
@@ -138,25 +150,8 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
-  // Public/marketing: sticky header + footer, all on the bordered rail.
-  // The rail container (max-w-6xl + sm:border-x) is identical on the header,
-  // this main, and the footer, so the two vertical lines run continuously top
-  // to bottom. Sections/pages render inside it and supply their own px-6;
-  // full-bleed border-b sections span the rail width. No horizontal padding
-  // here so section hairlines reach the rail edges.
-  return (
-    <div className="flex flex-col min-h-screen">
-      <MarketingHeader />
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto w-full max-w-6xl flex-1 sm:border-x sm:border-border"
-      >
-        {children}
-      </main>
-      <Footer LinkComponent={AppLink} />
-    </div>
-  )
+  // Public/marketing: the marketing header and footer on the bordered rail (components/layout/PublicChrome.tsx).
+  return <PublicChrome>{children}</PublicChrome>
 }
 
 export default function LayoutContent({ children }: { children: React.ReactNode }) {

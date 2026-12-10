@@ -41,14 +41,55 @@ describe('the tracking script builder', () => {
   })
 })
 
+// * Tracker v1.12.0 (04-12-2026): the tag carries the site's own key, so a visit still finds its site where the
+// * address alone would refuse it. The key is 16 characters of 0-9a-f, given by the server.
+const KEY = '90a89df27dc1d0fd'
+const KEYED = '<script defer data-domain="example.com" data-site-key="90a89df27dc1d0fd" src="https://js.ciphera.net/script.js"></script>'
+
+describe("the site's key in the tag", () => {
+  it('stands straight after the address in the plain tag', () => {
+    expect(trackingScript('example.com', undefined, KEY)).toBe(KEYED)
+  })
+
+  // * A site whose key the page has not loaded gets the tag without one, and that tag works. An empty or a made-up
+  // * key would be pasted into a site and sent with every visit from then on.
+  it('is left out when it is missing or is not a key, and the tag is then byte for byte the plain one', () => {
+    const notKeys = [undefined, null, '', '90a89df27dc1d0f', '90a89df27dc1d0fd0', '90A89DF27DC1D0FD', 'zzzzzzzzzzzzzzzz', ' 90a89df27dc1d0fd', '90a89df27dc1d0fd\n']
+    for (const notAKey of notKeys) {
+      expect(trackingScript('example.com', undefined, notAKey), JSON.stringify(notAKey)).toBe(PLAIN)
+    }
+  })
+
+  it('cannot be used to leave its attribute: a value with a quote in it is no key', () => {
+    expect(trackingScript('example.com', undefined, '90a89df27d" src="https://attacker.example/x.js')).toBe(PLAIN)
+  })
+
+  it("is written exactly once into every platform's own wiring, and not at all without a key", () => {
+    let wired = 0
+    for (const integration of integrations) {
+      if (!integration.snippet?.code) continue
+      wired++
+      const plain = trackingScript('example.com', integration)
+      const keyed = trackingScript('example.com', integration, KEY)
+      expect(plain, integration.id).not.toMatch(/site-key/)
+      expect(keyed.split(KEY), integration.id).toHaveLength(2)
+      expect(keyed, integration.id).toMatch(/site-key/)
+      expect(keyed, integration.id).toContain('example.com')
+      // Something that is not a key leaves the platform's snippet exactly as it was.
+      expect(trackingScript('example.com', integration, 'not-a-key'), integration.id).toBe(plain)
+    }
+    // Non-vacuous: the registry does hold platforms with wiring of their own.
+    expect(wired).toBeGreaterThan(3)
+  })
+})
+
 describe("the site's settings the pages edit", () => {
-  it('a site with nothing stored: every feature on, interactions off, both signals respected', () => {
+  // * The Do Not Track and Global Privacy Control choices left on 05-12-2026: every site counts those browsers.
+  it('a site with nothing stored: every feature on, interactions off', () => {
     expect(choicesFrom(undefined)).toEqual({
       features: { scroll: true, outbound: true, downloads: true },
       interactions: false,
       kinds: { clicks: true, copy: true, forms: true },
-      respectDnt: true,
-      respectGpc: true,
     })
   })
 

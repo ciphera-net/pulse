@@ -7,8 +7,11 @@ import { MODAL_PANEL_CLASS } from '@/components/settings/modalChrome'
 // ---------------------------------------------------------------------------
 // Every pop-up is glass (R67 of 16-11-2026, "every pop-up"). The design system's own pop-ups are glass since Facet
 // 0.25.7. These are the ones the APP draws itself: each takes the menus' surface (lib/dashboard/frame.tsx,
-// `panelSurface`; styles/globals.css, `.glass-panel`) and names no fill of its own. A pop-up that keeps a solid
-// fill reads as a different app beside the others, and nothing else fails when one is added that way.
+// `panelSurface`; styles/globals.css, `.glass-panel`) and names no fill of its own. A pop-up that keeps a fill of
+// its own reads as a different app beside the others, and nothing else fails when one is added that way.
+//
+// Since 10-12-2026 that surface is solid, with no blur (R53, R54; lib/ui/__tests__/no-live-blur.test.ts), so the
+// notes below on where a blur reaches are history: they explain why two pop-ups name the solid fill.
 //
 // 🔴 Where the glass sits: on the element that FADES IN. A backdrop blur reads only what lies inside the nearest
 // ancestor with an opacity under 1, so under a wrapper that is still fading it reaches the page only when the fade
@@ -96,22 +99,6 @@ describe('every pop-up the app draws itself is glass', () => {
     }
     for (const top of ['app', 'components', 'lib']) walk(top)
     expect(found.filter((f) => !allowed.has(f))).toEqual([])
-  })
-})
-
-describe("the product tour's pop-up, which driver.js builds and the stylesheet dresses", () => {
-  const css = read('styles/globals.css')
-  const rule = css.match(/\n\.driver-popover\.pulse-tour \{\n([^}]*)\}/)?.[1] ?? ''
-
-  it('has the menus\' glass, to the value', () => {
-    expect(rule).toContain('background: rgb(var(--popover) / var(--glass-panel));')
-    expect(rule).toContain('backdrop-filter: blur(40px) saturate(1.5);')
-    expect(rule).toContain('-webkit-backdrop-filter: blur(40px) saturate(1.5);')
-    expect(rule).toContain('border: 1px solid rgb(var(--white) / 0.08);')
-    // The same numbers as the menus' rule, so the two cannot drift apart unseen.
-    const menus = css.match(/\n  \.glass-panel,[^{]*\{\n([^}]*)\}/)?.[1] ?? ''
-    expect(menus).toContain('background-color: rgb(var(--popover) / var(--glass-panel));')
-    expect(menus).toContain('backdrop-filter: blur(40px) saturate(1.5);')
   })
 })
 

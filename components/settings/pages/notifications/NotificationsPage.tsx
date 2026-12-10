@@ -17,8 +17,9 @@ import { NOTIFICATION_CATEGORIES } from '@/lib/notifications/categories'
 import { KitPage, KitRow, KitRows, KitSection } from '@/components/settings/kit/Kit'
 import SettingsLoadingState from '@/components/settings/SettingsLoadingState'
 import { SignInEmails } from './SignInEmails'
-import { ReportsAndInvoices } from './ReportsAndInvoices'
+import { ReportsRow } from './edition'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { docsUrl } from '@/lib/docs'
 
 /**
  * Settings → Notifications (settings overhaul P11, PUL-42): every email switch on a page of its own (R41), only the
@@ -39,7 +40,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 // Copy deck §12.7, and §13.3 for the three emails added on 07-11-2026: a role change (Team), a dashboard shared by link
 // (Security) and a goal's first conversion (Site activity).
 const CAPTIONS: Record<string, string> = {
-  billing: 'Renewals, plan changes and event use. Invoices, failed payments and refunds go to the billing email.',
+  billing: "Renewals, plan changes and event use. Invoices, failed payments and refunds go to the team's owner.",
   security: 'A new API key, or a dashboard shared by link, in your team.',
   // The Account emails, always on: the inactive-team emails (13-11-2026, options round A) and the data-deletion notice
   // (28-11-2026, ruled with round 23).
@@ -50,7 +51,7 @@ const CAPTIONS: Record<string, string> = {
   // Sent to the member whose role changed, and to nobody else (pulse-backend announceRoleChange).
   team: 'A change to your role in the team.',
   system: 'Announcements and scheduled maintenance from Ciphera.',
-  lifecycle: 'Help with setting up a site, the first visits arriving, and a note if your team goes quiet.',
+  lifecycle: 'Reminders while a site has no visits, the note when the first visit arrives, and a note if your team goes quiet.',
   summary: "Every Monday: last week's visitors, top pages and top sources for each site that had visits.",
   summary_monthly: "On the 1st of each month: last month's visitors, top pages and top sources for each site that had visits.",
   summary_yearly: "On 1 January: last year's visitors, top pages and top sources for each site that had visits.",
@@ -110,6 +111,25 @@ function usePrefsDocument() {
   return { doc, setDoc, failed, retry, retrying }
 }
 
+/**
+ * The line a server that cannot send email shows under the lead (Community Edition plan §18, block 7 B, line W1, as the
+ * owner picked them on 07-12-2026): a quiet dot, the words, and the way to connect email. Its switches are turned off
+ * while it shows.
+ */
+function NoEmailLine() {
+  return (
+    <p data-notif-no-email="" className="mt-3 flex items-start gap-2 text-sm text-neutral-300">
+      <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-neutral-500" />
+      <span>
+        This server cannot send email yet, so Pulse sends no emails for now. These switches turn on once email is connected.{' '}
+        <a href={docsUrl('/pulse/self-hosting/email')} target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-2 hover:text-neutral-300">
+          How to connect email
+        </a>
+      </span>
+    </p>
+  )
+}
+
 export default function NotificationsPage() {
   const { user } = useAuth()
   const alone = useTeamState() === 'alone'
@@ -118,6 +138,8 @@ export default function NotificationsPage() {
   const yearlyBeta = useFeature(YEARLY_SUMMARY_BETA) === true
   const dailyBeta = useFeature(DAILY_SUMMARY_BETA) === true
   const oneSite = useOneSite()
+  // Only a Community Edition server says it cannot send email; Cloud's document never carries the field.
+  const noEmail = doc?.email_connected === false
 
   // One group's write. The server's answer is the new state; a refusal (a 422 from Iris's trigger, or anything else)
   // leaves the switch where the server last said it was.
@@ -158,6 +180,7 @@ export default function NotificationsPage() {
         title="Pulse emails"
         description={alone ? 'Pulse emails you when these happen.' : "Pulse emails you when these happen. Each switch is yours alone, not the team's."}
         icon={<EnvelopeSimple />}
+        note={noEmail ? <NoEmailLine /> : undefined}
       >
         <KitRows>
           {!doc ? (
@@ -184,7 +207,7 @@ export default function NotificationsPage() {
                     c.suppressible ? (
                       <Toggle
                         checked={c.email}
-                        disabled={saving}
+                        disabled={saving || noEmail}
                         aria-label={`Email for ${c.display_name}`}
                         onChange={() => void writeEmail(c.category_id, !c.email)}
                       />
@@ -199,9 +222,9 @@ export default function NotificationsPage() {
         </KitRows>
       </KitSection>
 
-      <SignInEmails />
+      <SignInEmails emailOff={noEmail} />
 
-      <ReportsAndInvoices alone={alone} oneSite={oneSite} />
+      {ReportsRow && <ReportsRow alone={alone} oneSite={oneSite} />}
     </KitPage>
   )
 }

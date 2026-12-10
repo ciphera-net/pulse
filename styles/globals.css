@@ -74,11 +74,9 @@
     --whats-new-shot-line: rgb(255 255 255 / 0.1); /* What's new: the docs screenshot's hairline */
     --whats-new-shot-shadow: 0 18px 40px rgb(0 0 0 / 0.45); /* and its shadow */
     --journeys-hover: 255 211 182; /* Journeys: the pointer's journey, pale (#ffd3b6; the pressed journey's until 30-11-2026) */
-    /* * Glass (the new dashboard frame, 14-11-2026): how much of its own surface colour a glass surface keeps.
-     * * The marketing header's three values; the light blocks carry their own. */
-    --glass-block: 0.55; /* a dashboard block, of --card */
-    --glass-band: 0.6; /* the band behind a toolbar that stays, of --background */
-    --glass-panel: 0.75; /* a pop-up or a menu, of --popover */
+    /* * A dashboard block's fill (the new dashboard frame, 14-11-2026): how much of --card it keeps over the flat page.
+     * * The light blocks carry their own. The toolbar's band and every pop-up are solid since 10-12-2026 (R54). */
+    --glass-block: 0.55;
 
     /* * Motion tokens (Phase 1 — premium UI pass) */
     --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
@@ -123,8 +121,6 @@
     --whats-new-shot-shadow: 0 14px 32px rgb(0 0 0 / 0.22);
     --journeys-hover: 185 60 6; /* the same shade moved toward this theme's ink: deep (#b93c06) */
     --glass-block: 0.7;
-    --glass-band: 0.72;
-    --glass-panel: 0.82;
   }
   @media (prefers-color-scheme: light) {
     :root.theme-system {
@@ -155,8 +151,6 @@
       --whats-new-shot-shadow: 0 14px 32px rgb(0 0 0 / 0.22);
       --journeys-hover: 185 60 6; /* the same shade moved toward this theme's ink: deep (#b93c06) */
       --glass-block: 0.7;
-      --glass-band: 0.72;
-      --glass-panel: 0.82;
     }
   }
 
@@ -225,21 +219,22 @@
     box-shadow: 0 0 0 3px rgb(253 94 15 / 0.18);
   }
 
-  /* * Glass (the new dashboard frame, 14-11-2026): the marketing header's three recipes on the app's own tokens,
-   * so each theme has its fill (the --glass-* values above) and the hairline is the ink at low alpha (--white is
-   * 255 in dark and 10 in light). `.glass-surface` and `.glass-overlay` above are the old flat surfaces and are
-   * not these.
+  /* * Glass (the new dashboard frame, 14-11-2026): the marketing header's three recipes on the app's own tokens.
+   * The hairline is the ink at low alpha (--white is 255 in dark and 10 in light). `.glass-surface` and
+   * `.glass-overlay` above are the old flat surfaces and are not these.
    *
-   * A BLOCK carries its fill on ::before, never on itself: a filter or a backdrop filter on the block would make it
-   * a backdrop root (a see-through pop-up inside it would blur only the block's own content) and the containing
-   * block of every fixed descendant. The pseudo-element is neither for the block's content.
+   * 🔴 NO LIVE BLUR ANYWHERE (rulings R53 and R54, 09/10-12-2026). Every glass surface of the app is drawn solid:
+   * its own colour, fully opaque, and no `backdrop-filter`. On macOS in Low Power Mode the browser presents frames
+   * differently where the page's movement starts and stops, and every live blur flickered there: the toolbar's band
+   * (R64, 15-11-2026, when the blocks lost theirs), then the pop-ups, menus and tooltips (09-12-2026). A test page
+   * in the owner's browser on battery showed today's blur and a lighter one both flickering and only a surface with
+   * no blur holding still (Pulse/docs/data/09-12-2026-glass-flicker/). A headless browser never shows it, so a test
+   * holds the rule instead: lib/ui/__tests__/no-live-blur.test.ts fails on any backdrop filter in the app's code,
+   * and on a blur of Facet's that this sheet does not switch off.
    *
-   * 🔴 The block has NO blur of its own (ruling R64, 16-11-2026). It had one (24 px), sampling the flat page
-   * behind it, where it drew nothing: without it, 511 pixels of a 1440 x 1000 dashboard differ, in two small
-   * spots. The toolbar's band (below) blurs the blocks as the page moves under it, and a blur over blurs is the
-   * costly case: on macOS in Low Power Mode the band vanished for single frames, the blocks crisp in its place
-   * (a screen recording, 15-11-2026; never reproduced in a headless browser). So the band is the page's only
-   * blur. */
+   * A BLOCK carries its fill on ::before, never on itself: a filter on the block would make it the containing block
+   * of every fixed descendant. The pseudo-element is not, for the block's content. Its fill lets the flat page
+   * through (--glass-block), which draws the same at rest and in motion: there is no blur behind it. */
   .glass-block {
     position: relative;
     isolation: isolate;
@@ -252,15 +247,11 @@
     pointer-events: none;
     background-color: rgb(var(--card) / var(--glass-block));
   }
-  /* * The band behind a toolbar that stays at the top while the page moves under it. Its own element, on a GPU
-   * layer of its own (R64, the flicker above): the compositor keeps its surface instead of building it again with
-   * the frame. The band is empty, so the layer changes no pixel. */
+  /* * The band behind a toolbar that stays at the top while the page moves under it: the page's own colour, solid
+   * (R54), so the page passes under it instead of through it. */
   .glass-band {
-    background-color: rgb(var(--background) / var(--glass-band));
+    background-color: rgb(var(--background));
     border-bottom: 1px solid rgb(var(--white) / 0.06);
-    -webkit-backdrop-filter: blur(24px) saturate(1.5);
-    backdrop-filter: blur(24px) saturate(1.5);
-    transform: translateZ(0);
   }
   /* * A list that scrolls INSIDE a box of a fixed height: the Filter menu's list (components/dashboard/filter/search/
    * SearchFilter). A thin bar in the ink's colour, and the page under it does not take over the scroll at either end.
@@ -272,19 +263,17 @@
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--white) / 0.18) transparent;
   }
-  /* * A pop-up or a menu, drawn outside the blocks (a portal), where there is a page behind it to blur.
+  /* * A pop-up or a menu, drawn outside the blocks (a portal): the popover colour, solid (R54).
    *
    * The second selector is the INFO pop-up (Facet's InfoTip, which components/dashboard/MetricInfoTip.tsx places
    * for the whole app, 15-11-2026). One declaration for both, so an info pop-up and a menu cannot drift apart.
-   * `html:root` is there for its weight alone, and matches every page: it beats the solid fill and the border
-   * colour Facet gives its panel (one utility class each), which come later in the sheet. Until 15-11-2026 these
-   * rules were switched on by the new look's class on <html>, `html.new-dashboard`, which weighed the same. */
+   * `html:root` is there for its weight alone, and matches every page: it beats the fill and the border colour
+   * Facet gives its panel (one utility class each), which come later in the sheet. Until 15-11-2026 these rules
+   * were switched on by the new look's class on <html>, `html.new-dashboard`, which weighed the same. */
   .glass-panel,
   html:root .info-tip-panel,
   html:root .tooltip-panel {
-    background-color: rgb(var(--popover) / var(--glass-panel));
-    -webkit-backdrop-filter: blur(40px) saturate(1.5);
-    backdrop-filter: blur(40px) saturate(1.5);
+    background-color: rgb(var(--popover));
   }
   /* * The small tooltip (Facet's Tooltip: an exact number under a rounded one, a control's name, a page's name
    * beside the folded sidebar) is the third selector above, and takes the same hairline and shadow as the info
@@ -293,14 +282,23 @@
     border-color: rgb(var(--white) / 0.08);
     box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   }
-  /* * A tooltip or an info pop-up of Facet's that the app has NOT marked (Facet 0.25.7, where every pop-up of
-   * Facet's is glass). Facet draws those two dark in every theme (`.facet-glass-dark`: a fixed dark fill under its
-   * fixed light grey text), because its own greys do not follow the theme. Pulse's greys do, so on the light page an
-   * unmarked one would be a dark panel under dark text. This gives it the theme's fill and hairline, as the marked
-   * ones above have; the blur and the shadow are Facet's own, the same values. */
+  /* * A tooltip or an info pop-up of Facet's that the app has NOT marked. Facet draws those two dark in every
+   * theme (`.facet-glass-dark`: a fixed dark fill under its fixed light grey text), because its own greys do not
+   * follow the theme. Pulse's greys do, so on the light page an unmarked one would be a dark panel under dark text.
+   * This gives it the theme's fill and hairline, as the marked ones above have; the shadow is Facet's own, the same
+   * value. */
   html:root .facet-glass-dark {
-    background-color: rgb(var(--popover) / var(--glass-panel));
+    background-color: rgb(var(--popover));
     border-color: rgb(var(--white) / 0.08);
+  }
+  /* * Facet's other pop-ups, in the popover colour and fully opaque (R54): `.facet-glass` on a Select's list, the
+   * account menu, the switcher, a toast; `.facet-glass-layer` on a Modal, the settings dialog and the phone drawer,
+   * its fill on ::before. Facet 0.25.10 draws them so itself and with no blur; this rule stays so that a background
+   * utility the app passes to one of them cannot make it see-through again (`html:root` outweighs a utility, which
+   * loads after Facet's sheet). lib/ui/__tests__/no-live-blur.test.ts fails when a Facet release blurs again. */
+  html:root .facet-glass,
+  html:root .facet-glass-layer::before {
+    background-color: rgb(var(--popover));
   }
   /* * Its hairline: the ink at 8%, which a menu gets from lib/dashboard/frame.tsx (`panelSurface`). And a menu's
    * shadow (Tailwind's shadow-lg, to the value): Facet's own is drawn for a solid panel on a dark page, half
@@ -540,136 +538,6 @@
   top: 72px !important;
 }
 
-/* * Product tour (driver.js) — the popover wears the estate's one pop-up
-   recipe (glass: the popover's fill let through, a 40 px blur, the ink's
-   hairline at 8%, rounded-none, shadow-lg: the menus' rule above, to the
-   value, since driver.js builds the element and takes one class) and the checklist
-   chip's progress anatomy; the footer is the Facet button pair (owner pick P2,
-   24-08-2026). driver.css ships its own rounded, light-theme look — everything
-   visual is overridden here, keyed on the popoverClass. */
-.driver-popover.pulse-tour {
-  background: rgb(var(--popover) / var(--glass-panel));
-  -webkit-backdrop-filter: blur(40px) saturate(1.5);
-  backdrop-filter: blur(40px) saturate(1.5);
-  color: rgb(var(--foreground));
-  border: 1px solid rgb(var(--white) / 0.08);
-  border-radius: 0;
-  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  padding: 0;
-  width: 320px;
-  max-width: calc(100vw - 32px);
-  font-family: inherit;
-}
-/* The approved mock has no arrow — panels in this app never carry one. */
-.pulse-tour .driver-popover-arrow {
-  display: none;
-}
-.pulse-tour .driver-popover-close-btn {
-  display: none;
-}
-.pulse-tour .pulse-tour-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 16px 16px 12px;
-}
-.pulse-tour .driver-popover-title {
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: rgb(var(--white)); /* the ink colour: #fff in dark */
-  margin: 0;
-}
-.pulse-tour .driver-popover-progress-text {
-  font-size: 12px;
-  color: rgb(var(--neutral-500)); /* neutral-500, the chip counter's tone */
-  font-variant-numeric: tabular-nums;
-}
-.pulse-tour .pulse-tour-bar {
-  height: 4px;
-  background: rgb(var(--neutral-800)); /* neutral-800 track, as the chip's bar */
-}
-.pulse-tour .pulse-tour-bar > div {
-  height: 100%;
-  background: rgb(var(--primary));
-  border-radius: 0 9999px 9999px 0;
-  transition: width 0.5s var(--ease-apple);
-}
-.pulse-tour .driver-popover-description {
-  padding: 12px 16px;
-  font-size: 14px;
-  line-height: 1.625;
-  color: rgb(var(--neutral-400)); /* neutral-400 body, as every panel */
-}
-.pulse-tour .driver-popover-footer {
-  border-top: 1px solid rgb(var(--border));
-  padding: 12px 16px;
-  margin-top: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.pulse-tour .driver-popover-navigation-btns {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-/* P2 — the Facet button pair (Button's default + secondary variants). */
-.pulse-tour .driver-popover-footer button {
-  all: unset;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 36px;
-  padding: 0 12px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  border-radius: 0;
-  transition: background-color 150ms var(--ease-apple);
-}
-.pulse-tour .driver-popover-footer button:focus-visible {
-  outline: 2px solid rgb(var(--ring));
-  outline-offset: 2px;
-}
-/* The variant selectors repeat the reset's `button` element so they outrank
-   it — with `.pulse-tour .driver-popover-next-btn` alone, the `all: unset`
-   reset above (one more element in its selector) wins the cascade and the
-   fills silently never apply. Caught on the dev-server render, not in CI. */
-.pulse-tour .driver-popover-footer button.driver-popover-next-btn {
-  background: rgb(var(--primary));
-  color: rgb(var(--primary-foreground));
-}
-.pulse-tour .driver-popover-footer button.driver-popover-next-btn:hover {
-  background: rgb(var(--primary) / 0.9);
-}
-.pulse-tour .driver-popover-footer button.driver-popover-prev-btn {
-  background: rgb(var(--secondary));
-  color: rgb(var(--secondary-foreground));
-}
-.pulse-tour .driver-popover-footer button.driver-popover-prev-btn:hover {
-  background: rgb(var(--secondary) / 0.8);
-}
-/* S2 — the spotlight ring. NOT an outline on the highlighted element: CSS
-   outlines are clipped by ancestor overflow (the deck Card is
-   overflow-hidden — the rail's ring rendered as a single right edge;
-   measured, 24-08 audit). The controller draws this fixed-position element
-   at the cutout instead — attached to <body>, nothing can clip it. Sits
-   above driver's overlay svg (z 10000), below its popover (z 1e9). The
-   token is the focus ring's own — attention, said the way the app says it. */
-.pulse-tour-ring {
-  position: fixed;
-  border: 1px solid rgb(var(--ring));
-  pointer-events: none;
-  z-index: 10001;
-}
-
 /* Analyst's horizon (components/analyst/AnalystHorizon.tsx, PUL-78 round 6): the Pulse home hero's motion (pulse-website
    styles/globals.css, `hz-*`). On the welcome the rim draws once and the glow rises, then breathes; in a conversation
    the footer's horizon fades in, and its lit half fades with the answer (a transition in the component). The breathing
@@ -713,4 +581,33 @@
   vertical-align: -0.15em;
   background: currentColor;
   opacity: 0.75;
+}
+
+/* The rise (R55, lib/dashboard-rise.ts): "Open the dashboard" on the setup screen raises the empty dashboard waiting at
+   the foot into the real dashboard. A view transition across the navigation: the setup screen's picture stays still
+   underneath, and the dashboard's picture grows from the peek's place (--rise-x, --rise-y, --rise-scale, set on the
+   root just before the transition) to the window, losing the peek's rounded top as it goes. It takes 1.1 s (RISE_MS)
+   with the setup flow's settling curve (SETTLE). Only while the root carries data-dashboard-rise, so no other move of
+   the app changes. */
+html[data-dashboard-rise]::view-transition-old(root) {
+  animation: none;
+}
+html[data-dashboard-rise]::view-transition-new(root) {
+  transform-origin: 0 0;
+  animation: dashboard-rise 1100ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@keyframes dashboard-rise {
+  from {
+    transform: translate(var(--rise-x), var(--rise-y)) scale(var(--rise-scale));
+    border-radius: 28px 28px 0 0;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    border-radius: 0;
+    opacity: 1;
+  }
 }

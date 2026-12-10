@@ -12,7 +12,7 @@ import { FILTER_KEY, isPageShortcut } from '@/lib/keyboard/shortcuts'
 import KeyCap from '@/components/ui/KeyCap'
 import { formatCompactNumber } from '@/lib/utils/format'
 import { getFilterValueIcon } from '@/lib/utils/icons'
-import { EVENT_KIND, TOO_MANY_EVENT_FILTERS, eventFilterRoomFor, propertyKeysEvent, type DimensionFilter, type FilterMode, type FilterSuggestion } from '@/lib/filters'
+import { EVENT_KIND, SCOPED_DIMENSIONS, TOO_MANY_EVENT_FILTERS, eventFilterRoomFor, propertyKeysEvent, type DimensionFilter, type FilterMode, type FilterSuggestion } from '@/lib/filters'
 import { DIMENSION_ICONS, iconKeyOf } from '../dimensionIcons'
 import { setFor, useSavedFilters, type SavedSet } from '@/lib/swr/savedFilters'
 import { SavedRow } from './saved'
@@ -115,11 +115,13 @@ export interface SearchFilterProps {
    * lists below are made once. Absent: every kind.
    */
   only?: readonly string[]
+  /** The search field's words while it is empty, for a page whose kinds are not the dashboard's (the Search page's). */
+  placeholder?: string
 }
 
 
 /** The Filter button and its panel. The panel is drawn in a portal, so it outlives the page's loading states. */
-export default function SearchFilter({ filters, onApply, fetchSuggestions, pageValues, onApplySet, mode = 'all', only }: SearchFilterProps) {
+export default function SearchFilter({ filters, onApply, fetchSuggestions, pageValues, onApplySet, mode = 'all', only, placeholder }: SearchFilterProps) {
   const glass = useGlassPanels()
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -142,7 +144,15 @@ export default function SearchFilter({ filters, onApply, fetchSuggestions, pageV
   const { values, ready } = useFilterValues({ on: open || warm, fetchSuggestions, pageValues, filters, dimensions })
   // Saved filters: listed at the top of the first view while the page can put one on.
   const savedFilters = useSavedFilters()
-  const sets = useMemo(() => (savedFilters.on && onApplySet ? savedFilters.sets : []), [savedFilters.on, savedFilters.sets, onApplySet])
+  // A saved set belongs to the site, so it can hold kinds this page cannot read (a Keyword set saved on the Search page,
+  // an entry page saved on Journeys): a page lists only the sets whose every kind it reads. A page with `only` reads
+  // those kinds; the dashboard reads every kind but the page-scoped ones.
+  const sets = useMemo(() => {
+    if (!savedFilters.on || !onApplySet) return []
+    const offered = only ? new Set(only) : null
+    const readable = (d: string) => (offered ? offered.has(d) : !SCOPED_DIMENSIONS.has(d))
+    return savedFilters.sets.filter((set) => set.filters.every((f) => readable(f.dimension)))
+  }, [savedFilters.on, savedFilters.sets, onApplySet, only])
   const current = setFor(filters, sets, mode)
 
   // The later steps of "Event property" are read when they open; its first lists the events the Event kind reads.
@@ -485,7 +495,7 @@ export default function SearchFilter({ filters, onApply, fetchSuggestions, pageV
                     else if (e.key === 'Escape') { e.preventDefault(); if (query || scope) { setQuery(''); setScope(null); setTrail([]); setIndex(0) } else close() }
                     else if (e.key === 'Backspace' && query === '' && scope) { e.preventDefault(); back() }
                   }}
-                  placeholder={scope ? placeholderOf(scope) : 'Filter by page, source, country or event'}
+                  placeholder={scope ? placeholderOf(scope) : placeholder ?? 'Filter by page, source, country or event'}
                   aria-label="Filter"
                   role="combobox"
                   aria-expanded="true"

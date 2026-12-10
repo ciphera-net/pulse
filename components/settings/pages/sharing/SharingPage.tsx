@@ -7,8 +7,7 @@ import { KitPage, KitSection } from '@/components/settings/kit/Kit'
 import { SettingsErrorState } from '@/components/settings/SettingsErrorState'
 import SettingsLoadingState from '@/components/settings/SettingsLoadingState'
 import { PublicDashboardSection } from './PublicDashboardSection'
-import { GrowthReportsSection } from './GrowthReportsSection'
-import { ScheduledEmailsSection } from './ScheduledEmailsSection'
+import { ReportSections } from './edition'
 
 /**
  * Settings → Sharing (settings overhaul P4, PUL-42): the public dashboard and its share link, growth reports, and
@@ -48,8 +47,7 @@ function Sharing({ siteId }: { siteId: string }) {
   return (
     <KitPage>
       {canEdit && <PublicDashboardSection site={site} onSaved={() => mutate()} />}
-      <GrowthReportsSection site={site} canEdit={canEdit} />
-      <ScheduledEmailsSection site={site} canEdit={canEdit} />
+      {ReportSections && <ReportSections site={site} canEdit={canEdit} />}
     </KitPage>
   )
 }

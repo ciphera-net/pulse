@@ -159,3 +159,32 @@ describe('positionFrame: the Position scale runs from 1 to a round number past t
     expect(positionFrame([])).toBeNull()
   })
 })
+
+// 08-12-2026 (the loading shapes): the daily series answers apart from the figures (Bing's panel draws its rails from
+// the overview). While the days are on their way, each active strip shows the loading shape, never an empty strip;
+// with the days in hand, no shape.
+describe('InstrumentCore while the days load', () => {
+  const core = (isLoading: boolean, s: SeriesPoint[]) => render(
+    <InstrumentCore
+      active={['clicks', 'impressions']}
+      emptyHint=""
+      emptyTitle=""
+      error={false}
+      errorTitle=""
+      isLoading={isLoading}
+      isValidating={false}
+      onRetry={() => {}}
+      onToggle={() => {}}
+      rows={rows}
+      series={s}
+    />,
+  )
+  it('a loading shape in each active strip, never an empty one', () => {
+    const { container } = core(true, [])
+    expect(container.querySelectorAll('[data-strip-loading] .skeleton')).toHaveLength(2)
+  })
+  it('the days in hand: the strips, no loading shape', () => {
+    const { container } = core(false, series)
+    expect(container.querySelector('[data-strip-loading]')).toBeNull()
+  })
+})

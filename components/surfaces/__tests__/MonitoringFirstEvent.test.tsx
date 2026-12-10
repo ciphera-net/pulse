@@ -17,9 +17,11 @@ vi.mock('@/lib/auth/permissions', () => ({ useCan: (permission: string) => mockU
 
 // The beta, as /me lists it for the active team: true, false, or null while /me has not answered.
 let mockBeta: boolean | null = true
+// The setup flow's beta (R156): off unless a case turns it on.
+let mockSetupFlow: boolean | null = false
 vi.mock('@/lib/features', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/features')>()),
-  useFeature: (flag: string) => (flag === 'monitoring-on-by-default' ? mockBeta : false),
+  useFeature: (flag: string) => (flag === 'monitoring-on-by-default' ? mockBeta : flag === 'setup-flow' ? mockSetupFlow : false),
 }))
 
 let rec: Recorder
@@ -83,6 +85,7 @@ const uptimeSettled = () => waitFor(() => expect(readsOf('/uptime/status').lengt
 
 beforeEach(() => {
   mockBeta = true
+  mockSetupFlow = false
   mockUseCan.mockReset().mockReturnValue(true)
   sent.length = 0
   sessionStorage.clear()
@@ -134,6 +137,61 @@ describe('Uptime before the first event, with the beta', () => {
     await new Promise((r) => setTimeout(r, 400))
     expect(screen.queryByText(UPTIME_TITLE)).toBeNull()
     expect(screen.queryByText('Uptime monitoring is off')).toBeNull()
+  })
+})
+
+describe('with the setup flow\'s beta, the page is its skeleton with one note (look E1), whose one action opens the site\'s dashboard, which is the setup (R156)', () => {
+  /** The note's card, and the one action in it. */
+  const note = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement
+
+  it('on Uptime, the note on the availability panel, and nothing is remembered for a settings page that is not opened', async () => {
+    mockSetupFlow = true
+    renderInScope(<UptimeSurface />, MEMBER)
+    await uptimeSettled()
+    expect(await screen.findByText(UPTIME_TITLE)).toBeInTheDocument()
+    expect(note().querySelector('h3')?.textContent).toBe(UPTIME_TITLE)
+    expect(note().querySelector('p')?.textContent).toBe(UPTIME_LINE)
+    expect(note().querySelectorAll('a, button')).toHaveLength(1)
+    const add = screen.getByRole('link', { name: 'Add the script' })
+    expect(add).toHaveAttribute('href', `/sites/${SITE_ID}`)
+    expect(screen.queryByRole('link', { name: 'Install the script' })).toBeNull()
+    // The page's title stays; the panel, the incidents and the recent checks are the skeleton.
+    expect(screen.getByRole('heading', { name: 'Uptime' })).toBeInTheDocument()
+    expect(document.querySelector('[data-skeleton-note] [data-uptime-panel-ghost]')).not.toBeNull()
+    const ghost = document.querySelector('[data-uptime-empty]') as HTMLElement
+    for (const word of ['Availability', 'Response time', 'Checks', 'Incidents', 'Recent checks']) expect(ghost.textContent).toContain(word)
+    fireEvent.click(add)
+    expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
+    expect(rec.writes()).toEqual([])
+  })
+
+  it('on Performance, the note on the scores', async () => {
+    mockSetupFlow = true
+    renderInScope(<PerformanceSurface />, MEMBER)
+    expect(await screen.findByText(PERF_TITLE)).toBeInTheDocument()
+    expect(note().querySelector('p')?.textContent).toBe(PERF_LINE)
+    expect(note().querySelectorAll('a, button')).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Add the script' })).toHaveAttribute('href', `/sites/${SITE_ID}`)
+    expect(document.querySelector('[data-skeleton-note] [data-performance-scores-ghost]')).not.toBeNull()
+    const ghost = document.querySelector('[data-performance-empty]') as HTMLElement
+    for (const word of ['Category scores', 'Page load timeline', 'Metrics', 'Largest Contentful Paint', 'Performance score trend']) expect(ghost.textContent).toContain(word)
+  })
+
+  it('without the button for a member who cannot edit the site', async () => {
+    mockSetupFlow = true
+    mockUseCan.mockImplementation((permission) => permission !== 'sites.edit')
+    renderInScope(<UptimeSurface />, MEMBER)
+    await uptimeSettled()
+    expect(await screen.findByText(UPTIME_TITLE)).toBeInTheDocument()
+    expect(note().querySelectorAll('a, button')).toHaveLength(0)
+  })
+
+  it('keeps Settings, General while the beta is not known yet', async () => {
+    mockSetupFlow = null
+    renderInScope(<UptimeSurface />, MEMBER)
+    await uptimeSettled()
+    expect(await screen.findByText(UPTIME_TITLE)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Install the script' })).toHaveAttribute('href', '/settings/site/general')
   })
 })
 

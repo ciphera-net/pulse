@@ -15,6 +15,10 @@ import { browserTimeZone, timezoneGroupsFor } from '@/lib/utils/timezones'
 import { displayDomain } from '@/lib/utils/displayDomain'
 import { SETUP_COPY } from '@/lib/setup/copy'
 import { claimSiteHandoff } from '@/lib/setup/chosen-site'
+import { AddSitePage } from '@/components/setup-flow/AddSite'
+import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { useFeature } from '@/lib/features'
+import { useOrganization } from '@/lib/swr/organizations'
 
 function domainFromUrl(input: string): string {
   let d = input.trim().toLowerCase()
@@ -48,7 +52,24 @@ function installStateLabel(site: Site): string {
   }
 }
 
+/**
+ * `/setup/site`: a team's first site. A team with the setup flow's beta gets part 5's add-site screen in the app's own
+ * frame (components/setup-flow/AddSite.tsx, R56), with the "is ready" line when the team was just made on "Create a
+ * team" (R83, R85); every other team gets today's form, unchanged (ClassicSetupSitePage).
+ *
+ * "Just made" is in the address (`?ready=1`, CreateTeam.tsx) and the name is the active team's own record: nothing kept in
+ * React state has to live through the team switch, which it did not on production (06-12-2026: the setup context's team
+ * was empty by the time this page drew, so the line never showed).
+ */
 export default function SetupSitePage() {
+  const flowOn = useFeature(SETUP_FLOW_FLAG) === true
+  const searchParams = useSearchParams()
+  const { organization } = useOrganization()
+  if (!flowOn) return <ClassicSetupSitePage />
+  return <AddSitePage teamReady={searchParams.get('ready') === '1' && organization ? organization.name : null} />
+}
+
+function ClassicSetupSitePage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { setSite, completeStep } = useSetup()
