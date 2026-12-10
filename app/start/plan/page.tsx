@@ -57,7 +57,7 @@ function StartPlanRedirect() {
       if (cancelled) return
       if (destination.kind === 'signup') {
         rememberReturnTarget(destination.returnTarget)
-        initiateSignupFlow()
+        initiateSignupFlow(undefined, { from: 'start-plan' })
         return
       }
       router.replace(destination.path)

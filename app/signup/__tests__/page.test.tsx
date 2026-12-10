@@ -32,19 +32,19 @@ describe('/signup', () => {
     visit('')
     render(<SignupPage />)
     await waitFor(() => expect(initiateSignupFlow).toHaveBeenCalledTimes(1))
-    expect(initiateSignupFlow).toHaveBeenCalledWith('/auth/callback', { site: undefined })
+    expect(initiateSignupFlow).toHaveBeenCalledWith('/auth/callback', { site: undefined, from: 'signup' })
   })
 
   it('carries the site a link names', async () => {
     visit('?site=example.com')
     render(<SignupPage />)
-    await waitFor(() => expect(initiateSignupFlow).toHaveBeenCalledWith('/auth/callback', { site: 'example.com' }))
+    await waitFor(() => expect(initiateSignupFlow).toHaveBeenCalledWith('/auth/callback', { site: 'example.com', from: 'signup' }))
   })
 
   it('reads only the site: no other parameter of the link travels', async () => {
     visit('?site=example.com&redirect_uri=https%3A%2F%2Fevil.example&client_id=other')
     render(<SignupPage />)
     await waitFor(() => expect(initiateSignupFlow).toHaveBeenCalledTimes(1))
-    expect(initiateSignupFlow).toHaveBeenCalledWith('/auth/callback', { site: 'example.com' })
+    expect(initiateSignupFlow).toHaveBeenCalledWith('/auth/callback', { site: 'example.com', from: 'signup' })
   })
 })

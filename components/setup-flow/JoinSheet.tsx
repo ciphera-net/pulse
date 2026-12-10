@@ -387,7 +387,7 @@ export function JoinSheetPage({ code, waiting = null }: { code: string; waiting?
       onSignIn={signIn}
       onSignUp={() => {
         rememberReturnTarget(back)
-        void initiateSignupFlow(undefined, { invite: code })
+        void initiateSignupFlow(undefined, { invite: code, from: 'invite' })
       }}
       // "Not you?": sign out, and the sign-in that follows comes back to this invite (the return target outlives the
       // sign-out, as the session takeover's does).
