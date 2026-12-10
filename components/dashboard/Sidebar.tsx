@@ -24,6 +24,7 @@ import { NAV_GROUPS, SETTINGS_ITEM, publicNavGroups, type IconWeight, type NavGr
 import { Badge } from '@ciphera-net/facet'
 import { SidebarTooltip } from './SidebarTooltip'
 import { SidebarFoot } from './SidebarFoot'
+import { PulseWordmark } from '@/components/PulseWordmark'
 import { hasFeature } from '@/lib/edition'
 
 const EXPANDED = 256
@@ -298,14 +299,14 @@ function HomeSiteLink({
 
 /** The mark and the name, inside a link the caller owns: a member's goes home, a public page's out to the marketing site. */
 function SidebarLogoMark({ collapsed }: { collapsed: boolean }) {
+  // The name fades with the sidebar, and the edition's caption under it (PulseWordmark) fades with it.
+  const fade = `transition-opacity duration-fast ${collapsed ? 'opacity-0' : 'opacity-100'} ease-apple`
   return (
     <>
       <span className="w-9 h-9 flex items-center justify-center shrink-0">
         <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="Pulse" className="w-9 h-9 shrink-0 object-contain group-hover:scale-105 transition-transform duration-base ease-apple" />
       </span>
-      <span className={`text-xl font-bold text-white tracking-tight group-hover:text-brand-ink whitespace-nowrap transition-opacity duration-fast ${collapsed ? 'opacity-0' : 'opacity-100'} ease-apple`}>
-        Pulse
-      </span>
+      <PulseWordmark className={`text-xl font-bold text-white tracking-tight group-hover:text-brand-ink whitespace-nowrap ${fade}`} captionClassName={fade} />
     </>
   )
 }

@@ -17,6 +17,7 @@ import { trackWelcomeStepView } from '@/lib/welcomeAnalytics'
 import { preservePlanParams } from '@/lib/setup/utils'
 import { LoadingOverlay } from '@ciphera-net/facet'
 import { cdnUrl } from '@/lib/cdn'
+import { PULSE_TITLE } from '@/components/PulseWordmark'
 
 // Funnel step numbers per /setup segment. Fixed per page — the guard can
 // route around steps (site-skip lands on plan, an existing site skips org),
@@ -157,7 +158,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
   }, [resolved, pathname])
 
   if (authLoading || !resolved || (flowPage && flowOn === 'loading') || ((inAppPage || sheetPage) && inAppOn === null)) {
-    return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
+    return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title={PULSE_TITLE} />
   }
 
   if (flowPage && flowOn === 'on') return <>{children}</>
@@ -180,7 +181,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
 
 export default function SetupLayoutClient({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />}>
+    <Suspense fallback={<LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title={PULSE_TITLE} />}>
       <SetupProvider>
         <SetupGuard>{children}</SetupGuard>
       </SetupProvider>

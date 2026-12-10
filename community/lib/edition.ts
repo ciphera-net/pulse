@@ -32,3 +32,6 @@ export function hasFeature(feature: Feature): boolean {
  */
 export type GeoCredit = { label: string; href: string }
 export const GEO_CREDIT: GeoCredit | null = { label: 'IP Geolocation by DB-IP', href: 'https://db-ip.com' }
+
+/** The edition's name in the dashboard's logo, under "Pulse" (components/PulseWordmark.tsx). */
+export const EDITION_CAPTION: string | null = 'Community Edition'

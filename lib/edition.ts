@@ -56,3 +56,9 @@ export function hasFeature(feature: Feature): boolean {
  */
 export type GeoCredit = { label: string; href: string }
 export const GEO_CREDIT: GeoCredit | null = null
+
+/**
+ * The edition's name in the dashboard's logo, under "Pulse" (picked on 10-12-2026: stacked, in the app's grey); null
+ * in Cloud, whose logo says "Pulse" alone. components/PulseWordmark.tsx draws it.
+ */
+export const EDITION_CAPTION: string | null = null
