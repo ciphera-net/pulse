@@ -118,6 +118,8 @@ export const AUDIT_ACTIONS = [
   'subscription_canceled',
   'payment_method_update_started',
   'invoice_payment_succeeded',
+  'wordpress_connected',
+  'wordpress_disconnected',
 ] as const
 
 export type AuditAction = typeof AUDIT_ACTIONS[number]
@@ -204,6 +206,8 @@ export const ACTION_LABELS = {
   subscription_canceled: 'Cancelled subscription',
   payment_method_update_started: 'Started payment method update',
   invoice_payment_succeeded: 'Paid invoice',
+  wordpress_connected: 'Connected WordPress plugin',
+  wordpress_disconnected: 'Disconnected WordPress plugin',
 } satisfies Record<AuditAction, string>
 
 /** Narrows an unknown string to a declared audit action (own keys only). */
