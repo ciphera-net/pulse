@@ -34,6 +34,18 @@ describe('initiateSignupFlow (the dashboard wrapper)', () => {
     expect(track).toHaveBeenCalledWith('signup_flow_started')
   })
 
+  it('counts signup_flow_started with the page it started on, as a fixed word and never in the URL', async () => {
+    await initiateSignupFlow('/auth/callback', { from: 'start-plan' })
+    expect(track).toHaveBeenCalledTimes(1)
+    expect(track).toHaveBeenCalledWith('signup_flow_started', { from: 'start-plan' })
+    expect(sentUrl().searchParams.has('from')).toBe(false)
+  })
+
+  it('counts signup_flow_started with no property when no page is named', async () => {
+    await initiateSignupFlow()
+    expect(track).toHaveBeenCalledWith('signup_flow_started')
+  })
+
   it.each(['https://example.com', 'example.com/x', 'Example.com', 'example.com&client_id=other', ''])(
     'drops %j and still starts the sign-up',
     async (site) => {

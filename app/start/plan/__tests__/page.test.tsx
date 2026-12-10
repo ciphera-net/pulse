@@ -87,6 +87,7 @@ describe('/start/plan', () => {
     render(<StartPlanPage />)
     await waitFor(() => expect(h.rememberReturnTarget).toHaveBeenCalledWith('/setup/org?plan=business'))
     expect(h.initiateSignupFlow).toHaveBeenCalledTimes(1)
+    expect(h.initiateSignupFlow).toHaveBeenCalledWith(undefined, { from: 'start-plan' })
     expect(h.push).not.toHaveBeenCalled()
     expect(h.replace).not.toHaveBeenCalledWith(expect.stringContaining('/setup'))
   })

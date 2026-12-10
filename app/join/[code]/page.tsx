@@ -150,7 +150,7 @@ function TodayJoinContent() {
   const handleSignup = () => {
     if (!code) return
     rememberReturnTarget(`/join/${code}`)
-    initiateSignupFlow()
+    initiateSignupFlow(undefined, { from: 'invite' })
   }
 
   // ── Loading ─────────────────────────────────────────────────────────────────
