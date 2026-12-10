@@ -7,8 +7,11 @@ import { render } from '@testing-library/react'
  * site. A fresh load is what this component decides; a move inside the app is decided again at every step.
  */
 let path: string | null = '/'
+/** The matched route's segments; null derives them from the path, as a route served at its own address has them. */
+let segments: string[] | null = null
 vi.mock('next/navigation', () => ({
   usePathname: () => path,
+  useSelectedLayoutSegments: () => segments ?? (path ?? '').split('/').filter(Boolean),
 }))
 vi.mock('next/script', () => ({
   default: (props: Record<string, string>) => <script {...props} />,
@@ -26,6 +29,17 @@ function at(pathname: string) {
 describe("Pulse's own tracker and pages whose address is a secret", () => {
   beforeEach(() => {
     at('/')
+  })
+
+  it("does not load on a status page served on the site's own domain (R25), and loads at the same address on Pulse", () => {
+    at('/')
+    segments = ['status', 'status.haldencycles.example']
+    try {
+      expect(render(<PulseOwnTracker />).container.querySelector(TRACKER)).toBeNull()
+    } finally {
+      segments = null
+    }
+    expect(render(<PulseOwnTracker />).container.querySelector(TRACKER)).not.toBeNull()
   })
 
   it('loads on an ordinary page (control)', () => {

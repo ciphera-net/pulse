@@ -11,7 +11,12 @@ import { render } from '@testing-library/react'
  * evidence.
  */
 let mockPath = '/'
-vi.mock('next/navigation', () => ({ usePathname: () => mockPath }))
+/** The matched route's segments; null derives them from the path, as a route served at its own address has them. */
+let mockSegments: string[] | null = null
+vi.mock('next/navigation', () => ({
+  usePathname: () => mockPath,
+  useSelectedLayoutSegments: () => mockSegments ?? mockPath.split('/').filter(Boolean),
+}))
 vi.mock('next/script', () => ({
   default: ({ src, defer }: { src: string; defer?: boolean }) => <script src={src} defer={defer} />,
 }))
@@ -45,6 +50,16 @@ describe('script.interactions.js', () => {
     for (const path of ['/', '/demo', '/login', '/signup']) {
       expect(htmlAt(path), path).toContain(SCRIPT)
     }
+  })
+
+  it("is not in a status page's HTML on the site's own domain, served at `/` (R25)", () => {
+    mockSegments = ['status', 'status.haldencycles.example']
+    try {
+      expect(htmlAt('/')).not.toContain(SCRIPT)
+    } finally {
+      mockSegments = null
+    }
+    expect(htmlAt('/'), 'the same address on Pulse (control)').toContain(SCRIPT)
   })
 
   it('is in the HTML of no app route', () => {

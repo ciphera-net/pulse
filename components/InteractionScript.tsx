@@ -2,8 +2,9 @@
 
 import { useEffect } from 'react'
 import Script from 'next/script'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSelectedLayoutSegments } from 'next/navigation'
 import { isInteractionCaptureRoute } from '@/lib/auth/appRoutes'
+import { isAnyStatusRoute } from '@/lib/status-page/host'
 
 /**
  * Interaction capture — the optional companion (11-09-2026). Records the label
@@ -30,7 +31,10 @@ import { isInteractionCaptureRoute } from '@/lib/auth/appRoutes'
  */
 export default function InteractionScript() {
   const pathname = usePathname()
-  const capture = isInteractionCaptureRoute(pathname)
+  const segments = useSelectedLayoutSegments()
+  // * A status page served on a site's own domain answers at `/`, a capture route on Pulse's host: its matched route
+  // * says it is a status page (R25), which never captures.
+  const capture = isInteractionCaptureRoute(pathname) && !isAnyStatusRoute(pathname, segments)
   useEffect(() => {
     if (capture) return
     document.body.setAttribute('data-pulse-ignore', '')

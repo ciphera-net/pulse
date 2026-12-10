@@ -457,3 +457,54 @@ describe('middleware — an address that is no page of this app (10-11-2026)', (
   })
 })
 
+
+// A site's status page on the site's own domain (R25; lib/status-page/host.ts). The status pull zone sets
+// X-Pulse-Status-Host to the hostname the visitor asked for.
+//
+// MUST FAIL ON: the page, its feed or its badge not served from the status routes there; the badge's look lost on the
+// way; any other address there (sign-in, the app, another site's page, robots.txt) answering anything but 404; a
+// server action (POST) reaching the page; a header that is no hostname switching a request out of Pulse's own rules;
+// a request without the header treated differently than before.
+describe('a status page on the site\'s own domain', () => {
+  const at = (path: string, header: string | null, init: { method?: string; cookies?: Record<string, string> } = {}) => {
+    const req = new NextRequest(new URL(path, 'http://localhost:3000'), {
+      method: init.method ?? 'GET',
+      headers: header === null ? {} : { 'x-pulse-status-host': header },
+    })
+    for (const [name, value] of Object.entries(init.cookies ?? {})) req.cookies.set(name, value)
+    return middleware(req)
+  }
+  const rewrite = (res: Response) => res.headers.get('x-middleware-rewrite')
+
+  it('serves the page, its feed and its badge from the status routes', () => {
+    expect(rewrite(at('/', 'status.haldencycles.example'))).toBe('http://localhost:3000/status/status.haldencycles.example')
+    expect(rewrite(at('/feed.xml', 'Status.HaldenCycles.example.'))).toBe('http://localhost:3000/status/status.haldencycles.example/feed.xml')
+    expect(rewrite(at('/badge.svg?look=days', 'status.haldencycles.example'))).toBe('http://localhost:3000/status/status.haldencycles.example/badge.svg?look=days')
+    expect(rewrite(at('/', 'status.haldencycles.example', { method: 'HEAD' }))).toBe('http://localhost:3000/status/status.haldencycles.example')
+  })
+
+  it.each(['/login', '/sites', '/sites/abc', '/settings', '/status/other.example', '/status/status.haldencycles.example', '/robots.txt', '/demo', '/feed.xml/x', '/r/abc'])(
+    'answers %s with a plain 404 there, signed in or not',
+    (path) => {
+      for (const cookies of [{}, { pulse_access: 'a', pulse_refresh: 'r' }] as Record<string, string>[]) {
+        const res = at(path, 'status.haldencycles.example', { cookies })
+        expect(res.status, path).toBe(404)
+        expect(rewrite(res), path).toBeNull()
+        expect(res.headers.get('location'), path).toBeNull()
+        expect(res.headers.get('cache-control'), path).toBe('no-store')
+      }
+    },
+  )
+
+  it('answers a server action (a POST to the page) with 404', () => {
+    expect(at('/', 'status.haldencycles.example', { method: 'POST' }).status).toBe(404)
+  })
+
+  it('ignores a header that is no hostname, and changes nothing without one (control)', () => {
+    for (const header of ['evil host', 'x', '', 'a..b', null]) {
+      const res = at('/sites', header)
+      expect(res.status, String(header)).toBe(307)
+      expect(res.headers.get('location'), String(header)).toContain('/login')
+    }
+  })
+})

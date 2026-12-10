@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { AUTHED_HOME } from '@/lib/routes'
+import { STATUS_DOMAIN_PATHS, statusHostOf } from '@/lib/status-page/host'
 
 // 🔑 THE MARKETING PAGES ARE NOT HERE (B7, 06-10-2026). Since the split they render in
 // ciphera-net/pulse-website, which the Ingress sends `/`, the marketing pages, the
@@ -167,7 +168,24 @@ const STAGING_HOSTS: ReadonlySet<string> = new Set([
 ])
 const STAGING_ROBOTS = 'User-agent: *\nDisallow: /\n'
 
+// * A site's status page on the site's own domain (R25; lib/status-page/host.ts): the page, its feed and its badge are
+// * served from the status routes under the visitor's own address, and every other address on that domain is a plain
+// * 404, sessions, sign-in and the app included. GET and HEAD only: the app's own server actions (a session read the
+// * page's providers make) get the 404 too, and treat it as "signed out".
+export function statusDomainResponse(request: NextRequest, statusHost: string): NextResponse {
+  const target = STATUS_DOMAIN_PATHS[request.nextUrl.pathname]
+  if ((request.method !== 'GET' && request.method !== 'HEAD') || target === undefined) {
+    return new NextResponse('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
+  }
+  const url = request.nextUrl.clone()
+  url.pathname = `/status/${statusHost}${target}`
+  return NextResponse.rewrite(url)
+}
+
 export function middleware(request: NextRequest) {
+  const statusHost = statusHostOf(request.headers)
+  if (statusHost) return statusDomainResponse(request, statusHost)
+
   const { pathname } = request.nextUrl
   const host = request.headers.get('host')
   const isStaging = host !== null && STAGING_HOSTS.has(host)
@@ -266,5 +284,8 @@ export const config = {
      * serve a blanket-Disallow robots.txt and every response can be tagged noindex.
      */
     '/((?!_next/static|_next/image|favicon\\.ico|manifest\\.json|sitemap\\.xml|llms\\.txt|build-id\\.json|sw\\.js$|workbox-.*\\.js$|.*\\.png$|.*\\.svg$|.*\\.ico$|api/).*)',
+    // * A status page's badge on the site's own domain (statusDomainResponse): the pattern above leaves every .svg
+    // * out. On Pulse's own host this path is no page of this app either way.
+    '/badge.svg',
   ],
 }

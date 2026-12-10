@@ -4,7 +4,12 @@ import type { UptimeStatusPageView } from '@/lib/api/statusPage'
 import type { CheckInfo } from '../model'
 
 const save = vi.fn()
-vi.mock('@/lib/api/statusPage', async (orig) => ({ ...(await orig<typeof import('@/lib/api/statusPage')>()), saveUptimeStatusPage: (...a: unknown[]) => save(...a) }))
+const checkDomain = vi.fn()
+vi.mock('@/lib/api/statusPage', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/statusPage')>()),
+  saveUptimeStatusPage: (...a: unknown[]) => save(...a),
+  checkUptimeStatusDomain: (...a: unknown[]) => checkDomain(...a),
+}))
 vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: () => <span /> }))
 
 import { ApiError } from '@/lib/api/client'
@@ -18,13 +23,14 @@ const view = (over: Partial<UptimeStatusPageView['page']> = {}, canPublish = tru
   can_publish: canPublish,
 })
 const onSaved = vi.fn()
+const onChanged = vi.fn()
 const onClose = vi.fn()
 function open(v: UptimeStatusPageView | undefined, failed = false) {
   return render(
     <StatusPageDialog
       open onClose={onClose} siteId="s" site={{ name: 'Halden Cycles', domain: 'haldencycles.example' }} tz="Europe/Brussels"
       now={Date.parse('2026-12-09T10:00:00Z')} today="2026-12-09" view={v} failed={failed}
-      checks={[check('a', 'Home page'), check('b', 'Checkout')]} monitors={[]} incidents={[]} windows={[]} onSaved={onSaved}
+      checks={[check('a', 'Home page'), check('b', 'Checkout')]} monitors={[]} incidents={[]} windows={[]} onSaved={onSaved} onChanged={onChanged}
     />,
   )
 }
@@ -84,6 +90,95 @@ describe("the status page's popup", () => {
     open(view({ published: true }))
     fireEvent.click(document.querySelector('[data-status-save]') as HTMLElement)
     await waitFor(() => expect(screen.getByText("Choose from this site's checks.")).toBeTruthy())
+    expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+// The page on the site's own domain (R25, release step 3), the popup's "Your own domain" part. MUST FAIL ON: Connect
+// offered for an empty field or a root; Connect or Remove not saving the page as the form stands with the domain (or
+// '' to remove it), or closing the popup; a refusal of the domain not shown at the field; the record not naming the
+// server's record name and Pulse's target; the state's words wrong for waiting, live or failed; Check now's three
+// answers not said; the badge's code not on the own domain once it is live.
+describe("the status page's own domain", () => {
+  const HOST = 'status.haldencycles.example'
+  const withDomain = (state: 'waiting' | 'live' | 'failed', over: Partial<UptimeStatusPageView> = {}): UptimeStatusPageView => ({
+    ...view({ published: true, domain: HOST, domain_state: state, domain_checked_at: null }),
+    domain_target: 'domains.pulse.ciphera.net',
+    domain_record_name: 'status',
+    domain_address: state === 'live' ? `https://${HOST}` : '',
+    ...over,
+  })
+  const field = () => document.querySelector('#status-domain') as HTMLInputElement
+  const connect = () => document.querySelector('[data-status-connect]') as HTMLButtonElement
+  beforeEach(() => {
+    save.mockReset()
+    checkDomain.mockReset()
+    onChanged.mockReset()
+    onSaved.mockReset()
+    onClose.mockReset()
+  })
+
+  it('connects a subdomain at once and keeps the popup open', async () => {
+    save.mockResolvedValue(withDomain('waiting'))
+    open(view({ published: true }))
+    expect(connect().disabled).toBe(true)
+    fireEvent.change(field(), { target: { value: 'haldencycles.example' } })
+    expect(screen.getByText('Use a subdomain, such as status.haldencycles.example.')).toBeTruthy()
+    expect(connect().disabled).toBe(true)
+    fireEvent.change(field(), { target: { value: ' https://Status.HaldenCycles.example/ ' } })
+    expect(connect().disabled).toBe(false)
+    fireEvent.click(connect())
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith(withDomain('waiting')))
+    expect(save).toHaveBeenCalledWith('s', { published: true, monitor_ids: ['a', 'b'], show_maintenance: true, show_history: true, badge_look: 'figure', domain: HOST })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it("shows the server's refusal at the field", async () => {
+    save.mockRejectedValue(new ApiError('refused', 422, { error: 'Use a subdomain of haldencycles.example, such as status.haldencycles.example.', field: 'domain' }))
+    open(view({ published: true }))
+    fireEvent.change(field(), { target: { value: 'status.other.example' } })
+    fireEvent.click(connect())
+    await waitFor(() => expect(document.querySelector('[data-status-domain-error]')?.textContent).toBe('Use a subdomain of haldencycles.example, such as status.haldencycles.example.'))
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('shows the record and the waiting words, and says what Check now found', async () => {
+    open(withDomain('waiting'))
+    expect(field().value).toBe(HOST)
+    expect(field().readOnly).toBe(true)
+    expect(document.querySelector('[data-status-record-name]')?.textContent).toBe('status')
+    expect(document.querySelector('[data-status-record-value]')?.textContent).toBe('domains.pulse.ciphera.net')
+    expect(screen.getByText('Waiting for the record. Pulse looks for it every few minutes.')).toBeTruthy()
+    const lines: Record<string, string> = {
+      missing: "Pulse can't find the record yet. A new record can take a while to show up.",
+      found: 'Pulse found the record. Your domain connects in a few minutes.',
+      failed: "Couldn't check the record. Try again in a moment.",
+    }
+    for (const [answer, words] of Object.entries(lines)) {
+      checkDomain.mockReset()
+      if (answer === 'failed') checkDomain.mockRejectedValue(new Error('offline'))
+      else checkDomain.mockResolvedValue({ found: answer === 'found', view: withDomain('waiting') })
+      fireEvent.click(document.querySelector('[data-status-check-dns]') as HTMLElement)
+      await waitFor(() => expect(document.querySelector('[data-status-check-result]')?.textContent).toBe(words))
+    }
+    expect(onChanged).toHaveBeenCalledWith(withDomain('waiting'))
+  })
+
+  it('says connected once live, with no Check now, and puts the badge on the own domain', () => {
+    open(withDomain('live'))
+    expect(document.querySelector('[data-status-domain-state="live"]')?.textContent).toBe(`Connected. Your page is at https://${HOST}, with its own certificate.`)
+    expect(document.querySelector('[data-status-check-dns]')).toBeNull()
+    expect(screen.getByText(`<a href="https://${HOST}"><img src="https://${HOST}/badge.svg?look=figure" alt="Uptime" height="24"></a>`)).toBeTruthy()
+  })
+
+  it('says when Bunny refused the certificate, and removes the domain at once', async () => {
+    save.mockResolvedValue(view({ published: true }))
+    open(withDomain('failed'))
+    expect(document.querySelector('[data-status-domain-state="failed"]')?.textContent).toBe("Pulse found the record but couldn't get a certificate for this domain. It tries again every 30 minutes.")
+    fireEvent.click(document.querySelector('[data-status-domain-remove]') as HTMLElement)
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    expect(save).toHaveBeenCalledWith('s', expect.objectContaining({ domain: '' }))
     expect(onClose).not.toHaveBeenCalled()
   })
 })

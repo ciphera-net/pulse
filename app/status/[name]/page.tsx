@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import StatusPublicPage from '@/components/uptime/status/StatusPublicPage'
-import { readPublicStatusPage, statusNameOf } from '@/lib/status-page/publicRead'
+import { statusHostOf } from '@/lib/status-page/host'
+import { readStatusRequest, statusRequestOf } from '@/lib/status-page/publicRead'
 
 // pulse.ciphera.net/status/<the site's domain> (owner ruling R41): a site's public status page (beta uptime-module,
 // phase 6). Public (middleware PUBLIC_PREFIXES) and standalone for every visitor (lib/auth/appRoutes isStatusPageRoute):
@@ -14,9 +16,11 @@ export const dynamic = 'force-dynamic'
 
 type Props = { params: Promise<{ name: string }> }
 
+// On the site's own domain (R25; lib/status-page/host.ts) the middleware rewrites the visitor's `/` here with the
+// domain as the name, and the page is read by that domain; its feed is then /feed.xml on the same domain.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const name = statusNameOf((await params).name)
-  const page = name ? await readPublicStatusPage(name).catch(() => null) : null
+  const req = statusRequestOf((await params).name, statusHostOf(await headers()))
+  const page = req ? await readStatusRequest(req).catch(() => null) : null
   return {
     // A site's page on Pulse's host, like a share link: not for an index (app/share/[id]/layout.tsx). Its title is the
     // site's alone, without the app's " | Pulse Analytics".
@@ -26,9 +30,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function StatusPage({ params }: Props) {
-  const name = statusNameOf((await params).name)
-  if (!name) notFound()
-  const page = await readPublicStatusPage(name)
+  const req = statusRequestOf((await params).name, statusHostOf(await headers()))
+  if (!req) notFound()
+  const page = await readStatusRequest(req)
   if (!page) notFound()
-  return <StatusPublicPage page={page} name={name} />
+  return <StatusPublicPage page={page} feed={req.byHost ? '/feed.xml' : `/status/${encodeURIComponent(req.name)}/feed.xml`} />
 }

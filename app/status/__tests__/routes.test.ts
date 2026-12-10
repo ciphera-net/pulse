@@ -3,8 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fixture } from '@/components/uptime/status/__tests__/fixture'
 
 const read = vi.fn()
+const readByHost = vi.fn()
 vi.mock('@/lib/env', () => ({ env: { NEXT_PUBLIC_APP_URL: 'https://pulse.ciphera.net/', NEXT_PUBLIC_API_URL: 'https://api.test.invalid' } }))
-vi.mock('@/lib/status-page/publicRead', async (orig) => ({ ...(await orig<typeof import('@/lib/status-page/publicRead')>()), readPublicStatusPage: (name: string) => read(name) }))
+vi.mock('@/lib/status-page/publicRead', async (orig) => ({
+  ...(await orig<typeof import('@/lib/status-page/publicRead')>()),
+  readStatusRequest: (req: { name: string; byHost: boolean }) => (req.byHost ? readByHost(req.name) : read(req.name)),
+}))
 
 import { GET as badge } from '../[name]/badge.svg/route'
 import { GET as feed } from '../[name]/feed.xml/route'
@@ -19,6 +23,24 @@ describe("the status page's routes", () => {
   beforeEach(() => {
     read.mockReset()
     read.mockImplementation(async (name: string) => (name === 'haldencycles.example' ? fixture() : null))
+    readByHost.mockReset()
+    readByHost.mockImplementation(async (host: string) => (host === 'status.haldencycles.example' ? fixture() : null))
+  })
+
+  // On the site's own domain (R25): the middleware rewrites /feed.xml and /badge.svg there to these routes with the
+  // domain as the name, and the status pull zone sets X-Pulse-Status-Host. MUST FAIL ON: the page read by the site's
+  // domain there; the feed linking to Pulse's address instead of the domain's; another name answered on that domain.
+  it("serves the feed and the badge on the site's own domain, read by that domain", async () => {
+    const onHost = (path: string) => new Request(`https://status.haldencycles.example${path}`, { headers: { 'x-pulse-status-host': 'status.haldencycles.example' } })
+    const res = await feed(onHost('/feed.xml'), ctx('status.haldencycles.example'))
+    expect(res.status).toBe(200)
+    expect(readByHost).toHaveBeenCalledWith('status.haldencycles.example')
+    expect(read).not.toHaveBeenCalled()
+    expect(await res.text()).toContain('<link>https://status.haldencycles.example</link>')
+    expect((await badge(onHost('/badge.svg?look=words'), ctx('status.haldencycles.example'))).status).toBe(200)
+    for (const route of [badge, feed]) {
+      expect((await route(onHost('/x'), ctx('haldencycles.example'))).status, 'another name on the domain').toBe(404)
+    }
   })
 
   it('serves the badge in the look asked, else the page own look', async () => {
