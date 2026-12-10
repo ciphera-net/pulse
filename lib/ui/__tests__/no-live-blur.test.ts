@@ -87,6 +87,15 @@ describe('no live blur in the app\'s code (R53, R54)', () => {
     for (const top of SCANNED) walk(top)
     expect(found).toEqual([])
   })
+
+  it('tests never reach the stylesheet: Tailwind reads no test file', () => {
+    // This file's own examples above are blurred utilities. Read by Tailwind, they were generated into the served CSS
+    // (10-12-2026: six rules no element used), where a check of the served stylesheet could no longer tell a real blur
+    // from them. tailwind.config.ts leaves every test out of its content.
+    const config = read('tailwind.config.ts')
+    expect(config).toContain("'!./**/__tests__/**'")
+    expect(config).toContain("'!./**/*.test.{js,ts,jsx,tsx}'")
+  })
 })
 
 describe('Facet draws no live blur either (Facet 0.25.10 and later)', () => {
