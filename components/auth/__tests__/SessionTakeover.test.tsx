@@ -31,11 +31,11 @@ describe('SessionTakeover', () => {
 
   it('signed-out with history: names the site and promises the return', () => {
     setHadSessionCookie(true)
-    localStorage.setItem('pulse_last_site_label', 'themodestyhouse.com')
+    localStorage.setItem('pulse_last_site_label', 'shop.example.com')
     render(<SessionTakeover state="signed-out" />)
 
     expect(screen.getByText('Sign back in')).toBeInTheDocument()
-    expect(screen.getByText('themodestyhouse.com')).toBeInTheDocument()
+    expect(screen.getByText('shop.example.com')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /sign in — back to your dashboard/i })).toBeInTheDocument()
     // The one orange line of the brand statement.
     expect(screen.getByText('Nothing lost.')).toBeInTheDocument()

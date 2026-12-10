@@ -24,6 +24,9 @@
  * in Geist from a copy on cdn.ciphera.net (another zone than the static host) with the system font
  * as the fallback.
  *
+ * The same look is the dashboard's waiting face while its first answers are late (08-12-2026, PUL-110:
+ * components/dashboard/DashboardConnecting.tsx). bootMessageHtml is the one source of it for both.
+ *
  * The helpers below are embedded with Function.prototype.toString (as themeBootScript does), so
  * each must be self-contained: no imports, no outer variables.
  */
@@ -98,19 +101,35 @@ export function bootMessageLight(classes: string, deviceLight: boolean): boolean
 }
 
 /**
- * Draws the message over the page and returns it. Option A as approved on the round 2 board: the app's frame drawn
- * quiet (the rail's logo; the header's sidebar toggle and "Pulse"; the bordered panel holding the dashboard's blocks
- * as empty outlines, all measured on production /demo at 1440x1000; a header bar on phones) and SiteCard's waiting
- * plate in the middle: the pop-up glass, an orange dot, the title, the caption, Reload and Status page. Colours are
- * production's tokens for the page's theme (compiled CSS, 27-11-2026). The frame is hidden from screen readers; the
- * plate is the alert. Whatever sits under it (the bare skip link) is made inert.
+ * The message's colours: ground, line, hairline, ink, muted, crumb, second link, brand ink, glass, the phone bar's
+ * card, the blocks' fade, and the colour scheme. Production's tokens for each theme (compiled CSS, 27-11-2026).
  */
-export function drawBootMessage(state: string, w: string[], light: boolean, phone: boolean, font: string, logo: string, status: string, reload: () => void): HTMLElement {
-  // ground, line, hairline, ink, muted, crumb, second link, brand ink, glass, the phone bar's card, the blocks' fade
-  const p = light
-    ? { g: 'rgb(244,244,244)', l: 'rgb(226,226,226)', h: 'rgba(10,10,10,0.08)', i: 'rgb(10,10,10)', m: 'rgb(82,82,82)', c: 'rgb(105,105,105)', k: 'rgb(38,38,38)', b: 'rgb(194,65,12)', s: 'rgba(255,255,255,0.82)', d: 'rgb(255,255,255)', o: '0.9' }
-    : { g: 'rgb(10,10,10)', l: 'rgb(38,38,38)', h: 'rgba(255,255,255,0.08)', i: 'rgb(255,255,255)', m: 'rgb(163,163,163)', c: 'rgb(115,115,115)', k: 'rgb(212,212,212)', b: 'rgb(253,94,15)', s: 'rgba(15,15,15,0.75)', d: 'rgb(15,15,15)', o: '0.75' }
-  const F = "PulseBootGeist,Geist,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"
+export type BootPalette = { g: string; l: string; h: string; i: string; m: string; c: string; k: string; b: string; s: string; d: string; o: string; cs: string }
+
+/** The palette for the page's theme. Self-contained (embedded with toString), as is everything below it. */
+export function bootMessagePalette(light: boolean): BootPalette {
+  return light
+    ? { g: 'rgb(244,244,244)', l: 'rgb(226,226,226)', h: 'rgba(10,10,10,0.08)', i: 'rgb(10,10,10)', m: 'rgb(82,82,82)', c: 'rgb(105,105,105)', k: 'rgb(38,38,38)', b: 'rgb(194,65,12)', s: 'rgba(255,255,255,0.82)', d: 'rgb(255,255,255)', o: '0.9', cs: 'light' }
+    : { g: 'rgb(10,10,10)', l: 'rgb(38,38,38)', h: 'rgba(255,255,255,0.08)', i: 'rgb(255,255,255)', m: 'rgb(163,163,163)', c: 'rgb(115,115,115)', k: 'rgb(212,212,212)', b: 'rgb(253,94,15)', s: 'rgba(15,15,15,0.75)', d: 'rgb(15,15,15)', o: '0.75', cs: 'dark' }
+}
+
+/**
+ * The message's look as one element's HTML: the ONE source of it (08-12-2026, PUL-110). Option A as approved on the
+ * round 2 board: the app's frame drawn quiet (the rail's logo; the header's sidebar toggle and "Pulse"; the bordered
+ * panel holding the dashboard's blocks as empty outlines, all measured on production /demo at 1440x1000; a header bar
+ * on phones) and SiteCard's waiting plate in the middle: the pop-up glass, an orange dot, the title, the caption,
+ * Reload and Status page. With no words (`w` null) it is the frame alone. The frame is hidden from screen readers; the
+ * plate is the alert.
+ *
+ * Two pages draw it: the boot script over a page whose files failed (drawBootMessage, literal colours, since the CSS is
+ * what failed), and the dashboard while its first answers are late (components/dashboard/DashboardConnecting.tsx,
+ * colours from CSS custom properties, so the server's HTML follows the theme). `w` is [title, before, host, after];
+ * the words are escaped here. The element is `position:fixed` over the whole window, at z-index `layer`.
+ */
+export function bootMessageHtml(id: string, state: string, p: BootPalette, F: string, phone: boolean, logo: string, status: string, w: string[] | null, layer: string): string {
+  const esc = function (s: string) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  }
   const box = function (css: string, inner: string, hidden?: boolean) {
     return '<div' + (hidden ? ' aria-hidden="true"' : '') + ' style="' + css + '">' + inner + '</div>'
   }
@@ -125,24 +144,21 @@ export function drawBootMessage(state: string, w: string[], light: boolean, phon
     box(block + 'display:flex;height:' + (phone ? 220 : 502) + 'px', box('width:' + (phone ? 120 : 236) + 'px;display:flex;flex-direction:column;border-right:1px solid ' + p.h, cells) + box('flex:1', '')) +
     (phone ? box(block + 'height:260px', '') : box('display:grid;grid-template-columns:1fr 1fr;gap:12px', box(block + 'height:442px', '') + box(block + 'height:442px', ''))), true)
   const link = 'font:500 12px/16px ' + F + ';background-color:transparent;border:0;padding:0;cursor:pointer;text-decoration:none;color:'
-  const plate = '<div role="alert" data-plate style="max-width:320px;box-sizing:border-box;padding:16px 20px;text-align:center;background-color:' + p.s +
-    ';-webkit-backdrop-filter:blur(40px) saturate(1.5);backdrop-filter:blur(40px) saturate(1.5);border:1px solid ' + p.h + '">' +
-    '<p style="margin:0;display:inline-flex;align-items:center;gap:8px;font:600 14px/20px ' + F + ';color:' + p.i + '">' +
-    '<span aria-hidden="true" style="flex:none;width:6px;height:6px;border-radius:9999px;background-color:rgb(253,94,15)"></span><span data-title></span></p>' +
-    '<p data-body style="margin:4px 0 0;font:400 12px/16px ' + F + ';color:' + p.m + '"></p>' +
-    '<div style="margin-top:12px;display:flex;justify-content:center;gap:16px"><button type="button" data-reload style="' + link + p.b + '">Reload</button>' +
-    (status ? '<a href="' + status + '" target="_blank" rel="noreferrer" style="' + link + p.k + '">Status page</a>' : '') + '</div></div>'
+  const plate = w
+    ? '<div role="alert" data-plate style="max-width:320px;box-sizing:border-box;padding:16px 20px;text-align:center;background-color:' + p.s +
+      ';-webkit-backdrop-filter:blur(40px) saturate(1.5);backdrop-filter:blur(40px) saturate(1.5);border:1px solid ' + p.h + '">' +
+      '<p style="margin:0;display:inline-flex;align-items:center;gap:8px;font:600 14px/20px ' + F + ';color:' + p.i + '">' +
+      '<span aria-hidden="true" style="flex:none;width:6px;height:6px;border-radius:9999px;background-color:rgb(253,94,15)"></span><span data-title>' + esc(w[0]) + '</span></p>' +
+      '<p data-body style="margin:4px 0 0;font:400 12px/16px ' + F + ';color:' + p.m + '">' + esc(w[1]) +
+      (w[2] ? '<span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.95em;color:' + p.i + '">' + esc(w[2]) + '</span>' + esc(w[3]) : '') + '</p>' +
+      '<div style="margin-top:12px;display:flex;justify-content:center;gap:16px"><button type="button" data-reload style="' + link + p.b + '">Reload</button>' +
+      (status ? '<a href="' + esc(status) + '" target="_blank" rel="noreferrer" style="' + link + p.k + '">Status page</a>' : '') + '</div></div>'
+    : ''
   const center = box('position:absolute;inset:0;display:grid;place-items:center;padding:24px;box-sizing:border-box', plate)
   const size = phone ? 28 : 36
-  const img = '<img alt="" src="' + logo + '" style="display:block;object-fit:contain;width:' + size + 'px;height:' + size + 'px">'
+  const img = '<img alt="" src="' + esc(logo) + '" style="display:block;object-fit:contain;width:' + size + 'px;height:' + size + 'px">'
   const crumb = '<span style="font:500 14px/20px ' + F + ';color:' + p.c + '">Pulse</span>'
-  const root = document.createElement('div')
-  root.id = 'pulse-boot-message'
-  root.setAttribute('data-state', state)
-  root.setAttribute('data-theme', light ? 'light' : 'dark')
-  root.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:' + (phone ? 'column' : 'row') + ';background-color:' + p.g +
-    ';color:' + p.i + ';font-family:' + F + ';-webkit-font-smoothing:antialiased;color-scheme:' + (light ? 'light' : 'dark') + ';overflow:hidden'
-  root.innerHTML = phone
+  const inner = phone
     ? box('flex:none;display:flex;align-items:center;gap:10px;padding:14px 16px;background-color:' + p.d + ';border-bottom:1px solid ' + p.l, img + crumb, true) +
       box('position:relative;flex:1;min-height:0;overflow:hidden;padding:16px;box-sizing:border-box', skeleton + center)
     : box('flex:none;width:64px;padding:16px 14px;box-sizing:border-box', img, true) +
@@ -150,19 +166,27 @@ export function drawBootMessage(state: string, w: string[], light: boolean, phon
         box('flex:none;height:46px;display:flex;align-items:center;gap:16px;padding:0 12px 0 18px;box-sizing:border-box',
           '<svg viewBox="0 0 256 256" width="20" height="20" style="fill:' + p.c + '"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,56H80V200H40ZM216,200H96V56H216V200Z"/></svg>' + crumb, true) +
         box('position:relative;flex:1;min-height:0;margin:0 12px 12px 0;border:1px solid ' + p.l + ';overflow:hidden', box('padding:14px 64px 0', skeleton) + center))
+  return '<div id="' + esc(id) + '" data-state="' + esc(state) + '" style="position:fixed;inset:0;z-index:' + layer + ';display:flex;flex-direction:' + (phone ? 'column' : 'row') +
+    ';background-color:' + p.g + ';color:' + p.i + ';font-family:' + F + ';-webkit-font-smoothing:antialiased;color-scheme:' + p.cs + ';overflow:hidden">' + inner + '</div>'
+}
+
+/**
+ * Draws the message over the page and returns it: bootMessageHtml's element with the page's theme, in Geist from
+ * `font` (a copy on another zone than the static host) with the system font behind it. `html` and `palette` are
+ * bootMessageHtml and bootMessagePalette, passed in because each embedded helper must stand alone. Whatever sits
+ * under the message (the bare skip link) is made inert.
+ */
+export function drawBootMessage(state: string, w: string[], light: boolean, phone: boolean, font: string, logo: string, status: string, reload: () => void,
+  html: (id: string, state: string, p: BootPalette, F: string, phone: boolean, logo: string, status: string, w: string[] | null, layer: string) => string,
+  palette: (light: boolean) => BootPalette): HTMLElement {
+  const F = "PulseBootGeist,Geist,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"
+  const holder = document.createElement('div')
+  holder.innerHTML = html('pulse-boot-message', state, palette(light), F, phone, logo, status, w, '2147483000')
+  const root = holder.firstElementChild as HTMLElement
+  root.setAttribute('data-theme', light ? 'light' : 'dark')
   const face = document.createElement('style')
   face.textContent = '@font-face{font-family:PulseBootGeist;font-style:normal;font-weight:100 900;font-display:swap;src:url(' + font + ') format("woff2")}'
   root.appendChild(face)
-  ;(root.querySelector('[data-title]') as HTMLElement).textContent = w[0]
-  const body = root.querySelector('[data-body]') as HTMLElement
-  body.textContent = w[1]
-  if (w[2]) {
-    const host = document.createElement('span')
-    host.style.cssText = 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.95em;color:' + p.i
-    host.textContent = w[2]
-    body.appendChild(host)
-    body.appendChild(document.createTextNode(w[3]))
-  }
   const pic = root.querySelector('img') as HTMLImageElement
   pic.onerror = function () { pic.style.visibility = 'hidden' }
   ;(root.querySelector('[data-reload]') as HTMLElement).addEventListener('click', function () { reload() })
@@ -189,10 +213,12 @@ var fresh=${probeUrl.toString()};
 var hostOf=${hostOf.toString()};
 var words=${bootMessageWords.toString()};
 var isLight=${bootMessageLight.toString()};
+var palette=${bootMessagePalette.toString()};
+var html=${bootMessageHtml.toString()};
 var draw=${drawBootMessage.toString()};
 var failed='',settled=false,loaded=false,target='',shown='';
 function show(s){if(shown===s)return;shown=s;try{var mq=window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)');
-draw(s,words(s,hostOf(target)||location.host||''),isLight(document.documentElement.className,!!(mq&&mq.matches)),window.innerWidth<768,${JSON.stringify(BOOT_MESSAGE_FONT)},${JSON.stringify(BOOT_MESSAGE_LOGO)},${JSON.stringify(BOOT_MESSAGE_STATUS)},function(){location.reload();});}catch(x){}}
+draw(s,words(s,hostOf(target)||location.host||''),isLight(document.documentElement.className,!!(mq&&mq.matches)),window.innerWidth<768,${JSON.stringify(BOOT_MESSAGE_FONT)},${JSON.stringify(BOOT_MESSAGE_LOGO)},${JSON.stringify(BOOT_MESSAGE_STATUS)},function(){location.reload();},html,palette);}catch(x){}}
 window.addEventListener('error',function(e){if(settled)return;var t=e&&e.target;if(!t||t===window||!t.tagName)return;
 var u=t.tagName==='LINK'?t.href:(t.tagName==='SCRIPT'?t.src:'');if(u&&isStatic(u)&&!failed)failed=u;},true);
 function firstStatic(){var els=document.querySelectorAll('link[rel="stylesheet"],script[src]');for(var i=0;i<els.length;i++){var u=els[i].href||els[i].src||'';if(isStatic(u))return u;}return '';}

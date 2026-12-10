@@ -15,6 +15,8 @@ import { checkView, type CheckLine } from '@/components/settings/pages/general/i
 import { developerEmailHref } from '@/lib/setup/developer-email'
 import { changeSiteAddress, type SiteAddressChange } from '@/lib/api/site-address'
 import { refusalLine } from '@/lib/setup/address-refusal'
+import { installPatch, patchAnswer, patchTemplate, type InstallPatch, type PatchTemplate } from '@/lib/install-patch'
+import { FileQuestion, INSTALL_FILE_WORDS, InstallFileBlock, WordsText, applyWords, floorLine, pluginIntro } from '@/components/sites/InstallFile'
 import { ASSISTANTS, assistantPrompt, scriptFor, tagFor, type FlowSite } from './data'
 import type { Route, SetupFlow } from './state'
 import { LiveDot, PANE } from './scene'
@@ -31,7 +33,8 @@ function routeIcon(route: Route, platform: Integration | null): ReactNode {
   if (route === 'someone') return <PaperPlaneTilt weight="fill" />
   return platform?.icon ?? <Code weight="bold" />
 }
-const ICON_INK = '[&_svg]:shrink-0 [&_svg]:!fill-current'
+/** An icon in the route cards' ink: the tile's own grey, whatever weight the icon is drawn in. */
+export const ICON_INK = '[&_svg]:shrink-0 [&_svg]:!fill-current'
 
 // On a phone the three route tabs share the width they are given, each with its icon above its word (R120): Facet's
 // Switcher has no full-width mode, so its segments are reached through the class it passes to its track. Every switcher
@@ -74,6 +77,51 @@ const FILE = 'font-mono text-[13px] text-neutral-100'
 const CODE = '!border-white/[0.08] !bg-black/30 [&>div]:!border-white/[0.08] [&_pre]:max-h-[15.5rem] [&_pre]:overflow-y-auto'
 const PICKER_ON_GLASS =
   '[&_button[aria-pressed]]:!bg-white/[0.035] [&_button[aria-pressed]:hover]:!bg-white/[0.08] [&_button[aria-pressed=true]]:!bg-white/[0.1]'
+// The setup's grey line (the "someone else" route's) and its text link ("Another platform", without its phone line).
+const GREY = 'text-sm leading-relaxed text-neutral-400'
+const TEXT_LINK = 'shrink-0 text-sm text-neutral-400 underline-offset-4 hover:text-white hover:underline'
+
+/**
+ * Step 8's file (R199 to R201, R233 to R235; Pulse/docs/plans/08-12-2026-patch-download-look-round.md): the floor or
+ * the plugin's second way, the question where the platform has one, the file in the code block with the patch and the
+ * command in its foot, and the line on where to run them. The layout steps stay one click away under it, except for
+ * Docusaurus, whose first way is its plugin.
+ */
+function FileSteps({
+  template,
+  patch,
+  answer,
+  onAnswer,
+  onLayout,
+  onTaken,
+  plugin,
+}: {
+  template: PatchTemplate
+  patch: InstallPatch
+  answer: string
+  onAnswer: (value: string) => void
+  onLayout?: () => void
+  onTaken?: () => void
+  plugin: boolean
+}) {
+  return (
+    <div className={plugin ? 'mt-5 space-y-3' : 'space-y-3'} data-install-file="">
+      <p className={GREY} data-install-file-floor="">
+        {plugin ? pluginIntro(template, answer) : floorLine(template, answer)}
+      </p>
+      {template.question && <FileQuestion question={template.question} answer={answer} onAnswer={onAnswer} textClass="text-sm text-neutral-300" codeClass={FILE} />}
+      <InstallFileBlock patch={patch} copiedToast="Script copied to clipboard" onTaken={onTaken} className={CODE} />
+      <p className={GREY} data-install-file-apply="">
+        <WordsText words={applyWords(template)} codeClass={FILE} />
+      </p>
+      {onLayout && (
+        <button type="button" onClick={onLayout} className={TEXT_LINK} data-install-file-layout="">
+          {INSTALL_FILE_WORDS.layout}
+        </button>
+      )}
+    </div>
+  )
+}
 
 /** The platform the steps are for, with the way to another: the choice is never only the platform Pulse found. */
 function PlatformRow({ site, flow, onChange }: { site: FlowSite; flow: SetupFlow; onChange: () => void }) {
@@ -101,10 +149,34 @@ function PlatformRow({ site, flow, onChange }: { site: FlowSite; flow: SetupFlow
   )
 }
 
-/** "I add it myself": the steps for the platform, with the app's own script text and the site's key. */
+/**
+ * "I add it myself": the steps for the platform, with the app's own script text and the site's key. A code framework
+ * with a template in lib/install-patch.ts gets the file that adds the script instead (step 8), its layout steps one
+ * click away; every other platform keeps its steps as they were, with nothing about a patch.
+ */
 export function SelfRoute({ site, flow, onCopy }: { site: FlowSite; flow: SetupFlow; onCopy?: () => void }) {
   const [picking, setPicking] = useState(false)
+  // The answer to each platform's question, by platform, so another platform starts from its own first answer.
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  // The platform whose layout steps the person opened ("Add the tag to your layout yourself").
+  const [layoutFor, setLayoutFor] = useState<string | null>(null)
   const platform = flow.platform
+  const template = patchTemplate(platform?.id)
+  const answer = template ? patchAnswer(template, answers[template.platform]) : ''
+  const patch = template && layoutFor !== template.platform ? installPatch(template.platform, site.domain, site.siteKey, answer) : null
+  const fileSteps = (plugin: boolean) =>
+    template &&
+    patch && (
+      <FileSteps
+        template={template}
+        patch={patch}
+        answer={answer}
+        onAnswer={(value) => setAnswers((a) => ({ ...a, [template.platform]: value }))}
+        onLayout={plugin ? undefined : () => setLayoutFor(template.platform)}
+        onTaken={onCopy}
+        plugin={plugin}
+      />
+    )
   if (picking) {
     const words: PlatformPickerWords = {
       ...INSTALL_PANEL_WORDS,
@@ -142,17 +214,30 @@ export function SelfRoute({ site, flow, onCopy }: { site: FlowSite; flow: SetupF
         <Step
           n={1}
           body={
-            <Button asChild variant="outline" className="h-11 rounded-none px-4">
-              <a href={snippet.cta.url} target="_blank" rel="noopener noreferrer" className="group" data-plugin-link="">
-                {snippet.cta.text}
-                <ArrowUpRight className="!h-3.5 !w-3.5 text-neutral-500 group-hover:text-brand-ink" />
-              </a>
-            </Button>
+            <>
+              <Button asChild variant="outline" className="h-11 rounded-none px-4">
+                <a href={snippet.cta.url} target="_blank" rel="noopener noreferrer" className="group" data-plugin-link="">
+                  {snippet.cta.text}
+                  <ArrowUpRight className="!h-3.5 !w-3.5 text-neutral-500 group-hover:text-brand-ink" />
+                </a>
+              </Button>
+              {/* Docusaurus: the plugin first, the file the second way inside the same step (R201). */}
+              {fileSteps(true)}
+            </>
           }
         >
           {snippet.note}
         </Step>
         <Step n={2}>Publish your site. Pulse sees the script by itself.</Step>
+      </>
+    )
+  } else if (patch) {
+    steps = (
+      <>
+        <Step n={1} body={fileSteps(false)}>
+          {INSTALL_FILE_WORDS.step}
+        </Step>
+        <Step n={2}>{deploy}</Step>
       </>
     )
   } else if (platform && snippet?.code) {

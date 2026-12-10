@@ -99,9 +99,14 @@ export function uptimeMinIntervalSeconds(planId: string | null | undefined): num
   return uptimeOnFree(planId) ? 300 : 60
 }
 
-/** The places a check may run from: Geneva on free, Geneva, Frankfurt and Virginia otherwise. */
+/** The places a check may run from (owner ruling R40, five places): Geneva on free, all five otherwise. */
 export function uptimePlacesFor(planId: string | null | undefined): readonly string[] {
-  return uptimeOnFree(planId) ? ['gva'] : ['gva', 'fra', 'iad']
+  return uptimeOnFree(planId) ? ['gva'] : ['gva', 'fra', 'lon', 'iad', 'sin']
+}
+
+/** How many places one check may name: one on free (Geneva), three of the five otherwise (R33 over R40). */
+export function uptimeMaxPlaces(planId: string | null | undefined): number {
+  return uptimeOnFree(planId) ? 1 : 3
 }
 
 /**

@@ -39,12 +39,16 @@ export const LEFT_OUT = {
     'components/analyst/',
     'components/settings/pages/analyst/',
     'lib/api/analyst.ts',
-    // Uptime monitoring, and monitoring switched on by default.
+    // Uptime monitoring, and monitoring switched on by default; with it a site's public status page, its feed and its
+    // badge (the Uptime module's phase 6).
     'app/sites/[id]/uptime/',
+    'app/status/',
     'components/uptime/',
     'components/surfaces/UptimeSurface.tsx',
     'components/monitoring/',
     'lib/api/uptime.ts',
+    'lib/api/statusPage.ts',
+    'lib/status-page/',
     'lib/swr/monitoring-default.ts',
     // Page speed.
     'app/sites/[id]/performance/',
@@ -93,6 +97,12 @@ export const LEFT_OUT = {
     'app/nonprofits/',
     'components/marketing/ProgrammeClaim.tsx',
     'components/support/',
+    // Cloud's sign-in through Tessera: the SDK's transport and the vault key it unlocks. They name the refused
+    // packages' types and no Community Edition file loads them (the rest of Cloud's sign-in code is left out of the
+    // tree by scripts/community-tree.mjs, which follows each file that loads a refused package).
+    'lib/auth/tessera/transport.ts',
+    'lib/auth/vault-key.ts',
+    'lib/crypto/vault-ops.ts',
   ],
 }
 
@@ -112,14 +122,16 @@ export function isLeftOut(rel) {
 
 /**
  * In this repository's community build, a left-out route is not found: its page loads a page that calls notFound(),
- * its layout one that renders its children, its error boundary the app's own. (The CE's tree has no such route at all,
- * so there it is Next's ordinary 404.) Any other kind of route file in a left-out folder stops the build until it has a
- * stand-in here, so a new kind can never slip through.
+ * its layout one that renders its children, its error boundary the app's own, and its route handler (route.ts) one that
+ * answers every method with 404. (The CE's tree has no such route at all, so there it is Next's ordinary 404.) Any other
+ * kind of route file in a left-out folder stops the build until it has a stand-in here, so a new kind can never slip
+ * through.
  */
 export const ROUTE_STAND_INS = {
   page: 'lib/ce/routes/not-found-page.tsx',
   layout: 'lib/ce/routes/passthrough-layout.tsx',
   error: 'lib/ce/routes/error-boundary.tsx',
+  route: 'lib/ce/routes/not-found-route.ts',
 }
 
 const ROUTE_FILE = /^(page|layout|template|default|error|global-error|loading|not-found|forbidden|unauthorized|route)\.(ts|tsx|js|jsx)$/

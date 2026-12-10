@@ -313,6 +313,8 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
         siteKey={site.site_key}
         framework={site.detected_framework}
         onFrameworkSaved={() => void mutate()}
+        // The same beta as the Address row (held above): a code framework's file, patch and command (step 8).
+        fileSteps={addressRow === true}
       />
 
       <ConnectionsSection siteId={siteId} timezone={site.timezone} read={connections} />

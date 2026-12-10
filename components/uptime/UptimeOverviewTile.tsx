@@ -5,7 +5,7 @@
 import { HeartbeatIcon } from '@ciphera-net/facet'
 import { bucketFill, bucketState, fmtUptimePct, rangeAvgResponseMs } from '@/components/uptime/uptimeMetrics'
 import { useUptimeStatus } from '@/lib/swr/dashboard'
-import { Tile, dash, blank, type TileOwnProps } from '@/components/dashboard/bottom/OverviewTiles'
+import { Tile, dash, blank, loadingContext, loadingValue, type TileOwnProps } from '@/components/dashboard/bottom/OverviewTiles'
 
 const STATE: Record<string, { word: string; dot: string }> = {
   operational: { word: 'Operational', dot: 'bg-green-400' },
@@ -58,7 +58,9 @@ export function UptimeTile({ siteId, dateRange, period }: TileOwnProps) {
   // days the dashboard resolved. The dashboard's token for them ("30d", "today", "24h") is a period this read does
   // not know: sent in place of the dates, it left the server to answer its default of 90 days, so the tile drew
   // three months under a dashboard that said Today (until 23-11-2026).
-  const { data: uptime } = useUptimeStatus(siteId, dateRange.start, dateRange.end, period === 'all' ? 'all' : undefined)
+  const { data: uptime, error: uptimeError } = useUptimeStatus(siteId, dateRange.start, dateRange.end, period === 'all' ? 'all' : undefined)
+  // On its way (a first load, or a new period: no old answer is kept since 08-12-2026), and nothing failed.
+  const loading = !uptime && !uptimeError
   const monitors = uptime?.monitors ?? []
   // No monitor is not 100%: the read answers 100 with nothing to check, and the tile says there is no monitor.
   const none = !!uptime && (uptime.total_monitors === 0 || monitors.length === 0)
@@ -81,9 +83,9 @@ export function UptimeTile({ siteId, dateRange, period }: TileOwnProps) {
       ) : null}
       // Written as the Uptime page writes it: cut at two decimals, never rounded up, so a range with an outage
       // cannot read 100.00% here beside 99.99% on the page.
-      value={!uptime || none ? dash : fmtUptimePct(uptime.overall_uptime)}
+      value={loading ? loadingValue : !uptime || none ? dash : fmtUptimePct(uptime.overall_uptime)}
       context={!uptime
-        ? blank
+        ? (loading ? loadingContext : blank)
         : none
           ? 'This site has no monitor yet.'
           : `${uptime.total_monitors} monitor${uptime.total_monitors === 1 ? '' : 's'}${ms !== null ? ` · ${ms} ms on average` : ''}`}

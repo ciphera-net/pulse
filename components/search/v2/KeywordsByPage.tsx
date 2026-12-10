@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { useSearchKeywordsByPageV2, useSearchOverviewV2 } from '@/lib/swr/searchV2'
 import type { SearchPairV2, SearchType } from '@/lib/api/searchV2'
 import { KEYWORD, useSearchState } from './state'
+import { SkeletonLine } from '@/components/skeletons'
 
 /** The block is named for what its tiles are (R186). */
 export const BLOCK_NAME = 'Keywords by page'
@@ -434,7 +435,7 @@ export function KeywordsByPage() {
             <p className={HEADLINE_LINE}>{noneLine(s.type)}</p>
           </>
         ) : error ? null : (
-          <div className="space-y-2" aria-hidden="true"><div className="h-7 w-24 animate-pulse bg-white/[0.06]" /><div className="h-3 w-80 max-w-full animate-pulse bg-white/[0.04]" /></div>
+          <div className="space-y-2" aria-hidden="true"><SkeletonLine className="h-7 w-24" /><SkeletonLine className="h-3 w-80 max-w-full" /></div>
         )}
       </div>
       <div
@@ -496,6 +497,11 @@ export function KeywordsByPage() {
           <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-neutral-500">
             {filtered ? `Google showed no keyword with ${these} on.` : s.type === 'discover' ? 'Discover has no keywords.' : s.type === 'news' ? 'No news results in this period.' : 'Google showed no keyword in this period.'}
           </p>
+        ) : !data ? (
+          // The answer for this range, type or press is on the way: the field's loading shape, as the headline above
+          // has its own, never the last answer's tiles (08-12-2026). The app's piece (components/skeleton/primitives),
+          // never a bare gray box.
+          <div className="absolute inset-0" aria-hidden="true" data-search-field-loading=""><SkeletonLine className="h-full w-full" /></div>
         ) : null}
       </div>
     </section>

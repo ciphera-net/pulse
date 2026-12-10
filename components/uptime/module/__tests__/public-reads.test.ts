@@ -36,7 +36,9 @@ const DIRECT_READS: Record<string, string> = {
  * never asks them on /demo, where they have no route.
  */
 const MEMBER_READS: Record<string, string> = {
+  getUptimeMaintenance: 'GET /sites/:id/uptime/maintenance, the Maintenance tab and the status line (phase 5)',
   getUptimeCheckSeen: 'GET /sites/:id/uptime/monitors/:monitorId/checks/:checkId/seen, what the checker saw (behind the beta)',
+  getUptimeDomain: 'GET /sites/:id/uptime/monitors/:monitorId/domain, a domain expiry check\'s registration (phase 3)',
 }
 
 /** Writes, each only behind `canManage`, which a public scope never has. */
@@ -45,6 +47,41 @@ const WRITES: Record<string, string> = {
   updateUptimeCheck: 'PATCH /sites/:id/uptime/monitors/:monitorId, from the edit and Pause',
   deleteUptimeCheck: 'DELETE /sites/:id/uptime/monitors/:monitorId, from the hold to delete',
   checkInputOf: 'a pure helper building a PATCH body',
+  createUptimeMaintenance: 'POST /sites/:id/uptime/maintenance, from the maintenance popup',
+  updateUptimeMaintenance: 'PATCH /sites/:id/uptime/maintenance/:windowId, from the maintenance popup',
+  deleteUptimeMaintenance: 'DELETE /sites/:id/uptime/maintenance/:windowId, from the maintenance popup',
+  endUptimeMaintenance: 'POST /sites/:id/uptime/maintenance/:windowId/end, "End the work now"',
+}
+
+/**
+ * The public status page's settings (phase 6, lib/api/statusPage.ts): a member read asked through useSiteSWR's 'member'
+ * class when its popup opens, and the popup's save, which only one who may manage uptime has (the popup is mounted behind
+ * canManage). Its public page is a route of its own (app/status/[name]), never this page's.
+ */
+const STATUS_PAGE_CALLS: Record<string, string> = {
+  getUptimeStatusPage: 'GET /sites/:id/uptime/status-page, member class, when the popup opens',
+  saveUptimeStatusPage: 'PUT /sites/:id/uptime/status-page, from the popup behind canManage',
+}
+
+/** Helpers that ask nothing of the server: a heartbeat's token, made in the browser, and the address its job calls. */
+const HELPERS: Record<string, string> = {
+  newHeartbeatToken: 'the add check popup: 128 random bits from the browser, no request',
+  heartbeatAddress: 'the address a heartbeat\'s job calls, written from the API root, no request',
+  UPTIME_ALERT_KINDS: 'the destinations a check\'s alerts post to, in the popup\'s order (phase 7), no request',
+  UPTIME_ALERT_NAMES: 'each destination\'s name as the popup words it, no request',
+  alertAddressRefusal: 'an address\'s refusal in R47\'s words, said before the save, no request',
+  alertTestLine: 'a test\'s answer as R47 words it, no request',
+  alertsOffLine: 'R47\'s switched-off line on the actions line, from the status read\'s alerts_off, no request',
+}
+
+/**
+ * A check's alerts (phase 7): read when the add check popup opens on a check, saved from it, and tested from it. The popup
+ * is mounted behind canManage, which a public scope never has, so none of these is ever asked on /demo.
+ */
+const ALERTS_CALLS: Record<string, string> = {
+  getUptimeAlerts: 'GET /sites/:id/uptime/monitors/:monitorId/alerts, when the popup opens on a check (behind canManage)',
+  saveUptimeAlerts: 'PUT /sites/:id/uptime/monitors/:monitorId/alerts, from the popup\'s save',
+  testUptimeAlert: 'POST /sites/:id/uptime/monitors/:monitorId/alerts/test, the popup\'s Send a test',
 }
 
 /** The names a file imports as VALUES (not `import type`, not `type X`) from modules matching `from`. */
@@ -69,10 +106,14 @@ describe('the Uptime module\'s page: what it reads', () => {
   })
 
   it('calls the API only for reads with a public route and for the writes behind canManage', () => {
-    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(MEMBER_READS), ...Object.keys(WRITES)].sort())
+    expect(allImports(/^@\/lib\/api\/uptime$/)).toEqual([...Object.keys(DIRECT_READS), ...Object.keys(MEMBER_READS), ...Object.keys(WRITES), ...Object.keys(HELPERS), ...Object.keys(ALERTS_CALLS)].sort())
     // Nothing else of lib/api but the client's error, which reads no site.
     const others = SOURCES.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/from\s*['"](@\/lib\/api\/[^'"]+)['"]/g)].map((m) => m[1]))
-    expect([...new Set(others)].filter((m) => m !== '@/lib/api/uptime' && m !== '@/lib/api/sites').sort()).toEqual(['@/lib/api/client'])
+    expect([...new Set(others)].filter((m) => m !== '@/lib/api/uptime' && m !== '@/lib/api/sites').sort()).toEqual(['@/lib/api/client', '@/lib/api/statusPage'])
+    expect(allImports(/^@\/lib\/api\/statusPage$/)).toEqual(Object.keys(STATUS_PAGE_CALLS).sort())
+    const reads = readFileSync(join(DIR, 'reads.ts'), 'utf8')
+    const at = reads.indexOf('getUptimeStatusPage(')
+    expect(reads.slice(reads.lastIndexOf('useSiteSWR', at), at), 'the status page settings are a member read').toMatch(/siteId, 'member',/)
   })
 
   it('asks each member read through the member class, so a public scope never asks it', () => {
@@ -87,7 +128,7 @@ describe('the Uptime module\'s page: what it reads', () => {
 
   it('every write is behind canManage on the page', () => {
     const page = readFileSync(join(DIR, 'UptimeModulePage.tsx'), 'utf8')
-    for (const mount of ['<CheckDialog', '<DeleteCheckDialog']) {
+    for (const mount of ['<CheckDialog', '<DeleteCheckDialog', '<StatusPageDialog']) {
       const at = page.indexOf(mount)
       expect(at, mount).toBeGreaterThan(-1)
       expect(page.slice(Math.max(0, at - 40), at), `${mount} is behind canManage`).toMatch(/canManage &&/)

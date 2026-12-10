@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(h.search) }))
 vi.mock('@/lib/swr/dashboard', () => ({
+  // The first-visit gate's live read (components/setup-flow/first-visit.tsx): asked with the setup flow's beta only.
+  useInstallStatus: () => ({ data: undefined }),
   useSite: () => ({ data: { id: 's', domain: 'example.com', timezone: 'Europe/Oslo', visitor_views_enabled: true }, mutate: vi.fn() }),
   useDataWindow: () => ({ from: '2026-01-01' }),
   useVisitorsList: () => h.list,

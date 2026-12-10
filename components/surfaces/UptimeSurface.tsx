@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { useCan } from '@/lib/auth/permissions'
 import { InstrumentOffState } from '@/components/ui/InstrumentOffState'
 import { useSite, useUptimeStatus, useUptimeIncidents, useUptimeChecks, useDataWindow } from '@/lib/swr/dashboard'
+import { useLastDefined } from '@/lib/hooks/useLastDefined'
 import { updateSite } from '@/lib/api/sites'
 import type { UptimeIncident, UptimeMonitor, UptimeStatusResponse } from '@/lib/api/uptime'
 import { formatRelativeTime } from '@/lib/utils/formatDate'
@@ -38,6 +39,8 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { canWrite, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { NotShared } from '@/components/public/states'
 import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
+import UptimeEmpty from '@/components/uptime/UptimeEmpty'
+import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 import dynamic from 'next/dynamic'
 import { useFeature } from '@/lib/features'
@@ -271,6 +274,8 @@ function UptimePage({ scope }: { scope: SiteScope }) {
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
   // Before the site's first event, in a team with the beta, monitoring starts by itself: the off state says so.
   const startsAtFirstEvent = useStartsAtFirstEvent(site)
+  // The setup flow's beta: that state is drawn on the page's skeleton (look E1, components/ui/SkeletonNote).
+  const e1 = useSetupFlowBeta()
   const dataWindow = useDataWindow(siteId, 'uptime')
   const { period, dateRange, periodReady, picker } = useUrlDateRange({
     surface: 'uptime',
@@ -301,9 +306,13 @@ function UptimePage({ scope }: { scope: SiteScope }) {
   const { data: incidentsData, error: incidentsError } = useUptimeIncidents(siteId, apiRange.start, apiRange.end, allPeriod)
   const [toggling, setToggling] = useState(false)
 
-  // * Single monitor from the auto-managed uptime system
-  const monitor = uptimeData?.monitors?.[0]?.monitor ?? null
-  const overallStatus = uptimeData?.status ?? 'operational'
+  // * Single monitor from the auto-managed uptime system. The monitor and its status right now are the site's, not the
+  // * range's: a new range re-reads the figures (the panel's own reads show their loading shapes) while the page keeps
+  // * who is being watched, instead of falling to "Setting up the monitor…" for the wait (08-12-2026). The range's own
+  // * figure here (`utc_days_before`) is read from the live answer only.
+  const statusShown = useLastDefined(uptimeData, siteId)
+  const monitor = statusShown?.monitors?.[0]?.monitor ?? null
+  const overallStatus = statusShown?.status ?? 'operational'
   // The stretch the monitor cannot see the site right now, if any: it carries the reason the note explains.
   const unseenNow = incidentsData?.incidents?.find((i) => i.ended_at == null && i.status === 'inconclusive')
 
@@ -338,7 +347,9 @@ function UptimePage({ scope }: { scope: SiteScope }) {
   // that has not started. A member's page has the same instant and shows its set-up note
   // for it; that is left as it was.
   const awaitingView = publicView && !periodReady
-  const showSkeleton = useMinimumLoading((isLoading || awaitingView) && !uptimeData)
+  // The whole-page skeleton is for the first answer only: after it, a new range keeps the page and its picker, and the
+  // parts that wait show their own loading shapes.
+  const showSkeleton = useMinimumLoading((isLoading || awaitingView) && !statusShown)
   const fadeClass = useSkeletonFade(showSkeleton)
 
   if (showSkeleton) return <UptimeSkeleton />
@@ -395,6 +406,7 @@ function UptimePage({ scope }: { scope: SiteScope }) {
             icon={<Heartbeat />}
             title="Uptime monitoring turns on by itself"
             line={`As soon as ${site.domain} sends its first event, Pulse starts checking https://${site.domain} every 5 minutes and emails you if it goes down.`}
+            skeleton={e1 ? (note) => <UptimeEmpty note={note} /> : undefined}
           />
         </div>
       )
@@ -469,6 +481,7 @@ function UptimePage({ scope }: { scope: SiteScope }) {
               period={period}
               apiPeriod={allPeriod}
               incidents={incidentsError ? undefined : incidentsData?.incidents}
+              incidentsLoading={!incidentsData && !incidentsError}
               timezone={site?.timezone ?? null}
               utcDaysBefore={uptimeData?.utc_days_before}
               publicView={publicView}

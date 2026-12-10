@@ -24,7 +24,16 @@ import {
   leftOutRouteStandIns,
   ROUTE_STAND_INS,
 } from '../scripts/community-edition.mjs'
-import { rewriteCommunitySpecifiers, sourceFiles, WALK_SKIPS, writeCommunityTree } from '../scripts/community-tree.mjs'
+import {
+  filesReachingRefused,
+  importsOf,
+  resolveSpecifier,
+  rewriteCommunitySpecifiers,
+  rewriteStandInSpecifiers,
+  sourceFiles,
+  WALK_SKIPS,
+  writeCommunityTree,
+} from '../scripts/community-tree.mjs'
 
 const ROOT = join(__dirname, '..')
 
@@ -297,6 +306,133 @@ describe('the Community Edition tree (scripts/community-tree.mjs)', () => {
   })
 })
 
+describe('the Community Edition tree without the Cloud-only packages (scripts/community-tree.mjs)', () => {
+  const STAND_INS = { '@ciphera-net/pulse-oauth': 'lib/ce/shims/pulse-oauth.ts' }
+
+  it('names the stand-in wherever the package is imported, loaded or mocked, and nowhere else', () => {
+    const src = [
+      "import { a } from '@ciphera-net/pulse-oauth'",
+      'export type { B } from "@ciphera-net/pulse-oauth"',
+      "const m = await import('@ciphera-net/pulse-oauth')",
+      "vi.mock('@ciphera-net/pulse-oauth', () => ({}))",
+      "const STAND = { '@ciphera-net/pulse-oauth': 'lib/ce/shims/pulse-oauth.ts' }",
+      "import { c } from '@ciphera-net/pulse-oauth/sub'",
+      '// it lives in @ciphera-net/pulse-oauth',
+    ].join('\n')
+    expect(rewriteStandInSpecifiers(src, STAND_INS).split('\n')).toEqual([
+      "import { a } from '@/lib/ce/shims/pulse-oauth'",
+      'export type { B } from "@/lib/ce/shims/pulse-oauth"',
+      "const m = await import('@/lib/ce/shims/pulse-oauth')",
+      "vi.mock('@/lib/ce/shims/pulse-oauth', () => ({}))",
+      "const STAND = { '@ciphera-net/pulse-oauth': 'lib/ce/shims/pulse-oauth.ts' }",
+      "import { c } from '@ciphera-net/pulse-oauth/sub'",
+      '// it lives in @ciphera-net/pulse-oauth',
+    ])
+  })
+
+  it('reads every way a file names a module, and which of them load nothing', () => {
+    const src = [
+      "import a, { b as c } from './a'",
+      "import type { T } from './t'",
+      "export type { U } from '@/u'",
+      "export * as ns from '../ns'",
+      "import './side.css'",
+      "export default function f() { return 1 }",
+      "const lazy = () => import('@/lazy')",
+      "const req = require('pkg/sub')",
+    ].join('\n')
+    expect(importsOf(src)).toEqual([
+      { specifier: './a', typeOnly: false },
+      { specifier: './t', typeOnly: true },
+      { specifier: '@/u', typeOnly: true },
+      { specifier: '../ns', typeOnly: false },
+      { specifier: './side.css', typeOnly: false },
+      { specifier: '@/lazy', typeOnly: false },
+      { specifier: 'pkg/sub', typeOnly: false },
+    ])
+  })
+
+  it('resolves @/ and relative specifiers to tree files, index files and .js to .ts included', () => {
+    const files = new Set(['lib/a.ts', 'lib/b/index.tsx', 'lib/c.tsx', 'app/x/page.tsx'])
+    expect(resolveSpecifier(files, 'app/x/page.tsx', '@/lib/a')).toBe('lib/a.ts')
+    expect(resolveSpecifier(files, 'app/x/page.tsx', '@/lib/b')).toBe('lib/b/index.tsx')
+    expect(resolveSpecifier(files, 'lib/a.ts', './c.js')).toBe('lib/c.tsx')
+    expect(resolveSpecifier(files, 'lib/b/index.tsx', '../a')).toBe('lib/a.ts')
+    expect(resolveSpecifier(files, 'lib/a.ts', 'react')).toBeNull()
+    expect(resolveSpecifier(files, 'lib/a.ts', './missing')).toBeNull()
+  })
+
+  it('follows every file that loads a refused package or a left-out path back to the start, and no type-only import', () => {
+    const texts = new Map([
+      ['lib/auth/login.ts', "import { start } from '@ciphera-net/tessera'"],
+      ['lib/auth/vector.ts', "import { v } from '@ciphera-net/auth/vectors'"],
+      ['lib/auth/flow.ts', "import { x } from './login'"],
+      ['components/SignIn.tsx', "import { flow } from '@/lib/auth/flow'"],
+      ['components/Paid.tsx', "import { analyst } from '@/lib/api/analyst'"],
+      ['lib/types-only.ts', "import type { Session } from '@ciphera-net/tessera'"],
+      ['lib/uses-types.ts', "import type { T } from '@/lib/auth/login'"],
+      ['lib/free.ts', "import { y } from './plain'"],
+      ['lib/plain.ts', 'export const y = 1'],
+      ['lib/__tests__/login.test.ts', "vi.mock('@ciphera-net/auth/vault-store')"],
+      ['lib/__tests__/types.test.ts', "import type { VaultKey } from '@ciphera-net/tessera'"],
+      ['lib/__tests__/plain.test.ts', "import { y } from '../plain'"],
+    ])
+    const reached = filesReachingRefused(texts, { leftOut: new Set(['lib/api/analyst.ts']) })
+    expect([...reached].sort()).toEqual([
+      'components/Paid.tsx',
+      'components/SignIn.tsx',
+      'lib/__tests__/login.test.ts',
+      'lib/__tests__/types.test.ts',
+      'lib/auth/flow.ts',
+      'lib/auth/login.ts',
+      'lib/auth/vector.ts',
+    ])
+  })
+
+  /** A made-up checkout under git, for writeCommunityTree. */
+  const repoWith = (files: Record<string, string>) => {
+    const root = mkdtempSync(join(tmpdir(), 'ce-tree-cloud-'))
+    for (const [rel, body] of Object.entries(files)) {
+      mkdirSync(join(root, rel, '..'), { recursive: true })
+      writeFileSync(join(root, rel), body)
+    }
+    execFileSync('git', ['init', '-q'], { cwd: root })
+    return root
+  }
+
+  it('writes the tree with the stand-in named and without what only Cloud can load', () => {
+    const root = repoWith({
+      'lib/ce/shims/pulse-oauth.ts': 'export const isSiteHost = () => true',
+      'lib/setup/chosen-site.ts': "import { isSiteHost } from '@ciphera-net/pulse-oauth'",
+      'lib/auth/tessera/login.ts': "import { start } from '@ciphera-net/tessera'",
+      'lib/auth/flow.ts': "import { start } from './tessera/login'",
+      'app/page.tsx': "import { isSiteHost } from '@/lib/setup/chosen-site'",
+    })
+    const out = mkdtempSync(join(tmpdir(), 'ce-tree-cloud-out-'))
+    try {
+      writeCommunityTree(root, out)
+      expect(readFileSync(join(out, 'lib/setup/chosen-site.ts'), 'utf8')).toBe("import { isSiteHost } from '@/lib/ce/shims/pulse-oauth'")
+      expect(existsSync(join(out, 'lib/auth/tessera/login.ts'))).toBe(false)
+      expect(existsSync(join(out, 'lib/auth/flow.ts'))).toBe(false)
+      expect(readFileSync(join(out, 'app/page.tsx'), 'utf8')).toBe("import { isSiteHost } from '@/lib/setup/chosen-site'")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(out, { recursive: true, force: true })
+    }
+  })
+
+  it('stops, naming the file, when a file it keeps still imports a refused package for its types', () => {
+    const root = repoWith({ 'lib/crypto/names.ts': "import type { VaultOps } from '@ciphera-net/tessera'\nexport const n = 1" })
+    const out = mkdtempSync(join(tmpdir(), 'ce-tree-cloud-out-'))
+    try {
+      expect(() => writeCommunityTree(root, out)).toThrow(/lib\/crypto\/names\.ts/)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+      rmSync(out, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('LEFT_OUT, the paths the Community Edition leaves out', () => {
   it('names only paths that exist, so a renamed paid file cannot quietly stop being left out', () => {
     for (const path of [...LEFT_OUT.paid, ...LEFT_OUT.cloud]) expect(existsSync(join(ROOT, path)), path).toBe(true)
@@ -315,6 +451,14 @@ describe('LEFT_OUT, the paths the Community Edition leaves out', () => {
       expect(isLeftOut(rel), rel).toBe(false)
     }
   })
+
+  it('leaves out the public status page, its feed and its badge with the rest of Uptime monitoring', () => {
+    for (const rel of ['app/status/[name]/page.tsx', 'app/status/[name]/feed.xml/route.ts', 'app/status/[name]/badge.svg/route.ts', 'lib/api/statusPage.ts', 'lib/status-page/publicRead.ts']) {
+      expect(isLeftOut(rel), rel).toBe(true)
+    }
+    // The files that only name the route load nothing of the feature, and stay.
+    for (const rel of ['lib/auth/appRoutes.ts', 'middleware.ts', 'app/layout-content.tsx']) expect(isLeftOut(rel), rel).toBe(false)
+  })
 })
 
 describe('leftOutRouteStandIns', () => {
@@ -328,13 +472,14 @@ describe('leftOutRouteStandIns', () => {
     writeFileSync(join(dir, path), 'export {}\n')
   }
 
-  it("maps a left-out route's page, layout and error boundary to their stand-ins, and nothing else", () => {
+  it("maps a left-out route's page, layout, error boundary and route handler to their stand-ins, and nothing else", () => {
     dir = mkdtempSync(join(tmpdir(), 'ce-routes-'))
     file('app/switch/page.tsx')
     file('app/switch/layout.tsx')
     file('app/switch/helper.ts')
     file('app/demo/[[...page]]/page.tsx')
     file('app/demo/error.tsx')
+    file('app/status/[name]/feed.xml/route.ts')
     file('app/login/page.tsx')
     const map = leftOutRouteStandIns(dir)
     expect(Object.fromEntries([...map].map(([from, to]) => [from.slice(dir.length + 1), to.slice(dir.length + 1)]))).toEqual({
@@ -342,7 +487,15 @@ describe('leftOutRouteStandIns', () => {
       'app/switch/layout.tsx': ROUTE_STAND_INS.layout,
       'app/demo/[[...page]]/page.tsx': ROUTE_STAND_INS.page,
       'app/demo/error.tsx': ROUTE_STAND_INS.error,
+      'app/status/[name]/feed.xml/route.ts': ROUTE_STAND_INS.route,
     })
+  })
+
+  it("answers every method of a left-out route handler with 404", async () => {
+    const standIn = await import('../lib/ce/routes/not-found-route')
+    for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const) {
+      expect(standIn[method]().status, method).toBe(404)
+    }
   })
 
   it('refuses a kind of route file it has no stand-in for', () => {
@@ -361,6 +514,7 @@ describe('leftOutRouteStandIns', () => {
   it('on this repository, sends every left-out route file to a stand-in that exists', () => {
     const map = leftOutRouteStandIns(ROOT)
     expect(map.get(join(ROOT, 'app/switch/page.tsx'))).toBe(join(ROOT, ROUTE_STAND_INS.page))
+    expect(map.get(join(ROOT, 'app/status/[name]/badge.svg/route.ts'))).toBe(join(ROOT, ROUTE_STAND_INS.route))
     for (const [, to] of map) expect(existsSync(to), to).toBe(true)
   })
 })

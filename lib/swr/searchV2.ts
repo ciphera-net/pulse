@@ -9,7 +9,9 @@ import {
   type SearchKeywordsV2, type SearchListV2, type SearchOverviewV2, type SearchQueryV2,
 } from '@/lib/api/searchV2'
 
-const config = { ...dashboardSWRConfig, keepPreviousData: true }
+// No old answer stays on screen while a new one loads: a new range, filter or tab shows the blocks' loading shapes
+// (08-12-2026; lib/swr/__tests__/no-old-answer.test.tsx).
+const config = dashboardSWRConfig
 
 /** The key's part every read shares: null while the page has no range to ask for, so nothing is fetched. */
 const keyOf = (q: SearchQueryV2 | null) => (q && q.start && q.end ? [q.start, q.end, q.type, searchFiltersParam(q.filters)] : null)

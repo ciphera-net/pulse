@@ -198,10 +198,12 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
             <Plus size={16} weight="regular" className="opacity-60" aria-hidden="true" />
             <span><HighlightMatch text="New site" query={search} /></span>
           </CommandItem>
-          <CommandItem value="action-integrations" onSelect={() => go('/integrations')}>
-            <Plugs size={16} weight="regular" className="opacity-60" aria-hidden="true" />
-            <span><HighlightMatch text="Browse integrations" query={search} /></span>
-          </CommandItem>
+          {hasFeature('guides') && (
+            <CommandItem value="action-integrations" onSelect={() => go('/integrations')}>
+              <Plugs size={16} weight="regular" className="opacity-60" aria-hidden="true" />
+              <span><HighlightMatch text="Browse integrations" query={search} /></span>
+            </CommandItem>
+          )}
           {/* D43: opens Settings → Billing for anyone who may see that tab
               (same gate as "Billing & Subscription" in the Settings group
               below) — a member without the permission keeps going to the

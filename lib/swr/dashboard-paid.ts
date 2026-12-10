@@ -49,7 +49,6 @@ export function useUptimeStatus(siteId: string, start?: string, end?: string, pe
       ...dashboardSWRConfig,
       refreshInterval: 30 * 1000,
       dedupingInterval: 10 * 1000,
-      keepPreviousData: true,
     }
   )
 }
@@ -64,7 +63,6 @@ export function useUptimeIncidents(siteId: string, start: string, end: string, p
       ...dashboardSWRConfig,
       refreshInterval: 60 * 1000,
       dedupingInterval: 10 * 1000,
-      keepPreviousData: true,
     }
   )
 }
@@ -80,7 +78,6 @@ export function useUptimeResponseTimes(siteId: string, monitorId: string | undef
       ...dashboardSWRConfig,
       refreshInterval: 60 * 1000,
       dedupingInterval: 10 * 1000,
-      keepPreviousData: true,
     }
   )
 }
@@ -96,7 +93,6 @@ export function useUptimeChecks(siteId: string, monitorId: string | undefined, l
       ...dashboardSWRConfig,
       refreshInterval: 30 * 1000,
       dedupingInterval: 10 * 1000,
-      keepPreviousData: true,
     }
   )
 }
@@ -118,7 +114,7 @@ export function useBunnyOverview(siteId: string, startDate: string, endDate: str
     siteId, 'demo',
     (siteKey) => siteId && startDate && endDate ? ['bunnyOverview', siteKey, period ?? '', startDate, endDate] : null,
     (ref) => fetchers.bunnyOverview(ref, startDate, endDate, period),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -128,7 +124,7 @@ export function useBunnyDailyStats(siteId: string, startDate: string, endDate: s
     siteId, 'demo',
     (siteKey) => siteId && startDate && endDate ? ['bunnyDailyStats', siteKey, period ?? '', startDate, endDate] : null,
     (ref) => fetchers.bunnyDailyStats(ref, startDate, endDate, period),
-    { ...dashboardSWRConfig, keepPreviousData: true }
+    { ...dashboardSWRConfig }
   )
 }
 
@@ -141,7 +137,7 @@ export function useBunnyRegions(siteId: string, startDate: string, endDate: stri
     siteId, 'demo',
     (siteKey) => siteId && startDate && endDate ? ['bunnyRegions', siteKey, period ?? '', startDate, endDate] : null,
     (ref) => fetchers.bunnyRegions(ref, startDate, endDate, period),
-    { ...dashboardSWRConfig, keepPreviousData: true, dedupingInterval: 60 * 1000 }
+    { ...dashboardSWRConfig, dedupingInterval: 60 * 1000 }
   )
 }
 
@@ -161,7 +157,6 @@ export function useBunnyLive(siteId: string) {
     (ref) => fetchers.bunnyLive(ref),
     {
       ...dashboardSWRConfig,
-      keepPreviousData: true,
       dedupingInterval: 60 * 1000,
       refreshInterval: 60 * 1000,
       revalidateOnFocus: true,
@@ -195,7 +190,7 @@ export function usePerformanceLatest(siteId: string) {
     siteId, 'demo',
     (siteKey) => siteId ? ['performanceLatest', siteKey] : null,
     (ref) => fetchers.performanceLatest(ref),
-    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true }
+    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000 }
   )
 }
 
@@ -205,6 +200,6 @@ export function usePerformanceHistory(siteId: string, strategy: 'mobile' | 'desk
     siteId, 'demo',
     (siteKey) => siteId ? ['performanceHistory', siteKey, strategy, days] : null,
     (ref) => fetchers.performanceHistory(ref, strategy, days),
-    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000, keepPreviousData: true }
+    { ...dashboardSWRConfig, refreshInterval: 60 * 1000, dedupingInterval: 10 * 1000 }
   )
 }

@@ -8,7 +8,9 @@ import { SeenDetails, partsOf, summaryOf, failedNote } from '../Seen'
 //   - the steps lie end to end on one time axis, in round 9's names, the failed one with what went wrong in its place;
 //   - the line under them says how long the request took, or how it ended;
 //   - an answer's raw form (status line, headers, body) stays behind "Show the raw answer" until asked for;
-//   - when nothing came back there is no toggle: the steps are all there is.
+//   - when nothing came back there is no toggle: the steps are all there is;
+//   - when an answer came back and the runner drew the page, round 7's picture (framed by the address, where and when)
+//     stands in the steps' place, and the steps join the raw answer behind its toggle; never a picture without an answer.
 
 const TIMEOUT = 'request failed: Get "https://x.test/": context deadline exceeded'
 const REFUSED = 'request failed: dial tcp 203.0.113.7:443: connect: connection refused'
@@ -57,7 +59,7 @@ describe('the steps', () => {
 
 describe('what the checker saw, in the popup', () => {
   it('keeps an answer\'s raw form behind its toggle', () => {
-    render(<SeenDetails seen={answered} error="unexpected status code: 502 (expected 200)" timeoutSeconds={30} />)
+    render(<SeenDetails seen={answered} error="unexpected status code: 502 (expected 200)" timeoutSeconds={30} address="https://x.test/" caption="Geneva, 14:02" />)
     expect(document.querySelectorAll('[data-timing-step]')).toHaveLength(5)
     expect(screen.queryByText('HTTP/1.1 502 Bad Gateway')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show the raw answer' }))
@@ -65,16 +67,40 @@ describe('what the checker saw, in the popup', () => {
     expect(screen.getByText('nginx')).toBeTruthy()
     expect(screen.getByText(/<title>502 Bad Gateway<\/title>/)).toBeTruthy()
     expect(screen.getByText('Pulse keeps the first 2 KB of an answer.')).toBeTruthy()
+    // Without a picture the steps stay where they are: never drawn twice.
+    expect(document.querySelector('[data-seen-steps]')).toBeNull()
+    expect(document.querySelector('[data-seen-picture]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Hide the raw answer' }))
     expect(screen.queryByText('HTTP/1.1 502 Bad Gateway')).toBeNull()
   })
 
   it('shows the steps alone when nothing came back, the failed one with its note', () => {
-    render(<SeenDetails seen={timedOut} error={TIMEOUT} timeoutSeconds={30} />)
+    render(<SeenDetails seen={timedOut} error={TIMEOUT} timeoutSeconds={30} address="https://x.test/" caption="Geneva, 14:02" />)
     expect(screen.queryByRole('button', { name: /raw answer/ })).toBeNull()
     const failed = document.querySelector('[data-timing-failed]')
     expect(failed?.getAttribute('data-timing-step')).toBe('wait')
     expect(failed?.textContent).toContain('no answer in 30 s')
     expect(screen.getByText('Pulse stopped waiting after 30 seconds.')).toBeTruthy()
+  })
+
+  // MUST FAIL ON: the steps drawn beside the picture (round 7 puts them behind the toggle); the picture without its
+  // frame's address and time; a picture drawn for a check that got no answer.
+  it('shows the picture of the page it got in the steps\' place, the steps behind the toggle with the raw answer', () => {
+    const pic = 'data:image/webp;base64,UklGRg=='
+    render(<SeenDetails seen={{ ...answered, picture: pic, picture_width: 1350, picture_height: 940 }} error="unexpected status code: 502 (expected 200)" timeoutSeconds={30} address="https://x.test/" caption="Geneva, 14:02" />)
+    const frame = document.querySelector('[data-seen-picture]')
+    expect(frame?.querySelector('figcaption')?.textContent).toBe('https://x.test/Geneva, 14:02')
+    expect(frame?.querySelector('img')?.getAttribute('src')).toBe(pic)
+    expect(frame?.querySelector('img')?.getAttribute('alt')).toBe('The page the checker got when the incident began')
+    expect(document.querySelectorAll('[data-timing-step]')).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Show the raw answer' }))
+    expect(screen.getByText('HTTP/1.1 502 Bad Gateway')).toBeTruthy()
+    expect(document.querySelectorAll('[data-seen-steps] [data-timing-step]')).toHaveLength(5)
+  })
+
+  it('draws no picture when nothing came back, whatever was kept', () => {
+    render(<SeenDetails seen={{ ...timedOut, picture: 'data:image/webp;base64,UklGRg==' }} error={TIMEOUT} timeoutSeconds={30} address="https://x.test/" caption="Geneva, 14:02" />)
+    expect(document.querySelector('[data-seen-picture]')).toBeNull()
+    expect(document.querySelectorAll('[data-timing-step]')).toHaveLength(4)
   })
 })
