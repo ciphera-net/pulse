@@ -282,28 +282,23 @@
     border-color: rgb(var(--white) / 0.08);
     box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   }
-  /* * A tooltip or an info pop-up of Facet's that the app has NOT marked (Facet 0.25.7, where every pop-up of
-   * Facet's is glass). Facet draws those two dark in every theme (`.facet-glass-dark`: a fixed dark fill under its
-   * fixed light grey text), because its own greys do not follow the theme. Pulse's greys do, so on the light page an
-   * unmarked one would be a dark panel under dark text. This gives it the theme's fill and hairline, as the marked
-   * ones above have, solid and without Facet's blur (R54); the shadow is Facet's own, the same value. */
+  /* * A tooltip or an info pop-up of Facet's that the app has NOT marked. Facet draws those two dark in every
+   * theme (`.facet-glass-dark`: a fixed dark fill under its fixed light grey text), because its own greys do not
+   * follow the theme. Pulse's greys do, so on the light page an unmarked one would be a dark panel under dark text.
+   * This gives it the theme's fill and hairline, as the marked ones above have; the shadow is Facet's own, the same
+   * value. */
   html:root .facet-glass-dark {
     background-color: rgb(var(--popover));
     border-color: rgb(var(--white) / 0.08);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
-  /* * Facet's other pop-ups are solid here too, in the popover colour (R54). Facet 0.25.9 draws each with a live
-   * blur: `.facet-glass` on a Select's list, the account menu, the switcher, a toast; `.facet-glass-layer` on a
-   * Modal, the settings dialog and the phone drawer, its fill on ::before. `html:root` outweighs Facet's one
-   * class. The test named above reads Facet's installed sheet and fails on a blurred rule of Facet's that this
-   * sheet does not switch off, so a Facet update that adds one shows. Once Facet drops its blur in a release of
-   * its own, this rule and the backdrop lines of the one above go. */
+  /* * Facet's other pop-ups, in the popover colour and fully opaque (R54): `.facet-glass` on a Select's list, the
+   * account menu, the switcher, a toast; `.facet-glass-layer` on a Modal, the settings dialog and the phone drawer,
+   * its fill on ::before. Facet 0.25.10 draws them so itself and with no blur; this rule stays so that a background
+   * utility the app passes to one of them cannot make it see-through again (`html:root` outweighs a utility, which
+   * loads after Facet's sheet). lib/ui/__tests__/no-live-blur.test.ts fails when a Facet release blurs again. */
   html:root .facet-glass,
   html:root .facet-glass-layer::before {
     background-color: rgb(var(--popover));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
   /* * Its hairline: the ink at 8%, which a menu gets from lib/dashboard/frame.tsx (`panelSurface`). And a menu's
    * shadow (Tailwind's shadow-lg, to the value): Facet's own is drawn for a solid panel on a dark page, half

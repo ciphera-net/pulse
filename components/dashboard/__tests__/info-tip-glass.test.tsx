@@ -129,9 +129,9 @@ describe('the stylesheet gives the panel the menus\' surface on every page', () 
     const body = rules[0][1]
     expect(body).toContain('background-color: rgb(var(--popover));')
     expect(body).toContain('border-color: rgb(var(--white) / 0.08);')
-    // Facet's blur is switched off (R54); the shadow stays facet's own (the same value as the menus').
-    expect(body).toContain('-webkit-backdrop-filter: none;')
-    expect(body).toContain('backdrop-filter: none;')
+    // Facet 0.25.10 draws it without a blur (R54), so there is none to switch off here; lib/ui/__tests__/
+    // no-live-blur.test.ts fails if a Facet release brings one back. The shadow stays facet's own (the menus' value).
+    expect(body).not.toContain('backdrop-filter')
     expect(body).not.toContain('box-shadow')
   })
 })
