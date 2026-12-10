@@ -24,7 +24,6 @@ import {
   type SubscriptionDetails,
 } from '@/lib/api/billing'
 import { useCan } from '@/lib/auth/permissions'
-import { useFeature } from '@/lib/features'
 import { useTeamState } from '@/lib/hooks/useTeamState'
 import { usePendingKeys, whilePending } from '@/lib/hold/pending'
 import { trackPaymentMethodChanged, trackPlanCancelled, trackPlanResumed } from '@/lib/welcomeAnalytics'
@@ -41,7 +40,6 @@ import {
   afterPayNow,
   afterPayNowError,
   DECLINED_PAUSE_MS,
-  PAY_NOW_FLAG,
   payNowView,
   type PayNowNotice,
   type PayNowStep,
@@ -93,8 +91,6 @@ export default function BillingPage() {
   const cancelWaiting = usePendingKeys().has(CANCEL_KEY)
   const [dialog, setDialog] = React.useState<'method' | 'cancel' | null>(null)
   const [resuming, setResuming] = React.useState(false)
-  // "Pay now" (beta, R164): off until /me says the team has it, so the page never shows it on a guess.
-  const payNowOn = useFeature(PAY_NOW_FLAG) === true
   const [payNotice, setPayNotice] = React.useState<PayNowNotice | null>(null)
   const [paying, setPaying] = React.useState(false)
 
@@ -181,9 +177,9 @@ export default function BillingPage() {
   const status = planLine(sub, state, { manage, alone, now })
   const paid = isPaid(state)
   const pastDue = state === 'past_due'
-  // R231, R232: with the beta, the owner's past-due line says what is ahead and the payment method row carries the
-  // Pay button. Without it, or for anyone else, the page is as it was.
-  const pay = payNowOn && manage && pastDue ? payNowView(sub, { now, alone, notice: payNotice, paying }) : null
+  // R231, R232: the owner's past-due line says what is ahead and the payment method row carries the Pay button. For
+  // anyone else the line is the plan's own.
+  const pay = manage && pastDue ? payNowView(sub, { now, alone, notice: payNotice, paying }) : null
   const line = pay?.line ?? status.line
   const openAmount = sub.open_amount ?? null
   const cancelling = state === 'cancelling'

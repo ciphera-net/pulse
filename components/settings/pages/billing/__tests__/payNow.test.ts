@@ -1,4 +1,4 @@
-// Pay now on Billing (beta billing-pay-now; R164, R231, R232): the line and the button for each state, and what the
+// Pay now on Billing (R164, R231, R232): the line and the button for each state, and what the
 // page does with each answer. Pure: `now` is passed in, nothing is requested.
 import { describe, it, expect } from 'vitest'
 import type { SubscriptionDetails } from '@/lib/api/billing'
@@ -194,10 +194,6 @@ describe('afterPayNowError: anything else', () => {
     }
     expect(afterPayNowError(refused('amount_changed', { open_amount: { amount_cents: 1900, currency: 'EUR' } }))).toEqual({ kind: 'reread' })
     expect(afterPayNowError(new ApiError('Conflict', 409, {}))).toEqual({ kind: 'reread' })
-  })
-
-  it('mollie_retrying is said as not started (R239: the server overrides that retry once it is live)', () => {
-    expect(afterPayNowError(refused('mollie_retrying'))).toEqual({ kind: 'error', words: PAY_NOW_NOT_STARTED })
   })
 
   it('refused before anything was charged: not started', () => {

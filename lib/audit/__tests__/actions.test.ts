@@ -113,7 +113,7 @@ describe('actionLabelFor', () => {
     expect(actionLabelFor('invite_link_created', true)).toBe('Created invite link')
   })
 
-  // Pay now on Billing (beta billing-pay-now): one row per press that charged the saved payment method or opened
+  // Pay now on Billing: one row per press that charged the saved payment method or opened
   // Mollie's checkout. Neutral: paying is not a removal.
   it('billing_pay_now_started: "Started payment of open amount", beside its billing neighbours, and neutral', () => {
     expect(actionLabelFor('billing_pay_now_started', false)).toBe('Started payment of open amount')

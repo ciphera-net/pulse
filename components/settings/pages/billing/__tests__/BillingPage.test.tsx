@@ -28,10 +28,6 @@ vi.mock('@/lib/auth/permissions', () => ({
 let mockTeamState: 'alone' | 'team' | null = 'team'
 vi.mock('@/lib/hooks/useTeamState', () => ({ useTeamState: () => mockTeamState }))
 
-// The team's betas come from /me (useFeature); here only Pay now's, off unless a test turns it on.
-let mockPayNowBeta = false
-vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'billing-pay-now' ? mockPayNowBeta : false) }))
-
 vi.mock('@/lib/api/billing', () => ({
   // No offer unless a test sets one (PUL-105).
   getBillingOffer: vi.fn().mockResolvedValue(null),
@@ -183,7 +179,6 @@ beforeEach(() => {
   mockSubscriptionError = undefined
   mockCanManage = true
   mockTeamState = 'team'
-  mockPayNowBeta = false
   lastOnSave = undefined
   mockPush.mockClear()
   mockMutate.mockReset().mockResolvedValue(undefined)
@@ -929,7 +924,7 @@ describe('an offer (PUL-105: A3 while it is open, C1 once paid)', () => {
   })
 })
 
-describe('Pay now (beta billing-pay-now; R164, R231, R232)', () => {
+describe('Pay now (R164, R231, R232)', () => {
   const MOLLIE = 'https://www.mollie.com/checkout/select-method/7UhSN1zuXS'
   const HERE = 'https://pulse.ciphera.net/settings/organization/billing'
   const realLocation = window.location
@@ -953,7 +948,6 @@ describe('Pay now (beta billing-pay-now; R164, R231, R232)', () => {
 
   beforeEach(() => {
     vi.setSystemTime(new Date('2026-12-09T03:00:00Z'))
-    mockPayNowBeta = true
     mockSubscription = { ...pastDue }
     realRequest.mockClear()
     vi.stubGlobal('fetch', realRequest)
@@ -978,36 +972,7 @@ describe('Pay now (beta billing-pay-now; R164, R231, R232)', () => {
     return plan
   }
 
-  describe('the beta off', () => {
-    it('the page is exactly as before, whatever the read carries', async () => {
-      mockPayNowBeta = false
-      const before = renderPage()
-      const planBefore = (await settled()).outerHTML
-      const sectionsBefore = [...document.querySelectorAll('[data-kit-section]')].map((s) => s.getAttribute('data-kit-section'))
-      before.unmount()
-
-      // The same team, read by a server without Pay now's fields: the page main draws.
-      mockSubscription = { ...business, subscription_status: 'past_due', next_charge_on: null, payment_failed_at: '2026-12-08T04:35:28Z' }
-      renderPage()
-      const planMain = (await settled()).outerHTML
-      expect(planBefore).toBe(planMain)
-      expect([...document.querySelectorAll('[data-kit-section]')].map((s) => s.getAttribute('data-kit-section'))).toEqual(sectionsBefore)
-      expect(line()).toBe(MAIN_OWNER_LINE)
-      expect(payButton()).toBeNull()
-      expect(within(row('payment')!).getAllByRole('button').map((b) => b.textContent)).toEqual(['Update payment method'])
-    })
-
-    it('a payment being processed changes nothing either', async () => {
-      mockPayNowBeta = false
-      mockSubscription = { ...pastDue, payment_processing: true, pay_now_available: false, next_try_at: '2026-12-10T04:35:28Z' }
-      renderPage()
-      await settled()
-      expect(line()).toBe(MAIN_OWNER_LINE)
-      expect(payButton()).toBeNull()
-    })
-  })
-
-  describe('the beta on: the line and the button (R231, R232 P2)', () => {
+  describe('the line and the button (R231, R232 P2)', () => {
     it('no try ahead (the board case): the line, and "Pay €15.00 now" right before Update payment method, the same button', async () => {
       renderPage()
       await settled()
@@ -1187,16 +1152,6 @@ describe('Pay now (beta billing-pay-now; R164, R231, R232)', () => {
       }
       expect(toast.error).not.toHaveBeenCalled()
       expect(toast.info).not.toHaveBeenCalled()
-      expect(window.location.href).toBe(HERE)
-    })
-
-    it('a 409 mollie_retrying: said as not started, the plan read again, the button back on (R239)', async () => {
-      vi.mocked(billingApi.payNow).mockRejectedValue(new ApiError('Conflict', 409, { error: 'Retrying.', code: 'mollie_retrying' }))
-      await press()
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(PAY_NOW_NOT_STARTED))
-      await waitFor(() => expect(mockMutate).toHaveBeenCalled())
-      await waitFor(() => expect(payButton()!.disabled).toBe(false))
-      expect(updateButton().disabled).toBe(false)
       expect(window.location.href).toBe(HERE)
     })
 

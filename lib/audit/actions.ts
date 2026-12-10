@@ -31,7 +31,7 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * `admin_offer_made` and `admin_offer_withdrawn` are one row each time Ciphera makes the team an offer (a price agreed
  * with it, accepted at checkout) or withdraws one, from Warden (02-12-2026, PUL-105).
  * `billing_pay_now_started` is one row per press of Pay now on Billing that charged the saved payment method or
- * opened Mollie's checkout for the open amount (beta `billing-pay-now`, R164).
+ * opened Mollie's checkout for the open amount (R164).
  * `AuditAction` is derived from this list, and `ACTION_LABELS` below closes
  * with `satisfies Record<AuditAction, string>`, so a future action added to
  * either without a label fails to build.

@@ -100,7 +100,7 @@ export interface SubscriptionDetails {
    *  cost and what each renewal costs. Absent at the price list. */
   agreed_price?: AgreedPrice | null
   /*
-   * "Pay now" (beta `billing-pay-now`, pulse-backend migration 321). Sent for a PAST-DUE team only, read from its
+   * "Pay now" (pulse-backend migration 321). Sent for a PAST-DUE team only, read from its
    * billing row and never from Mollie; absent for every other team and from an older server. The failure's own date is
    * payment_failed_at above.
    */
@@ -140,8 +140,7 @@ export type PayNowResult =
 
 /**
  * The `code` of a Pay now's 409, when nothing was charged: not past due, cancelling, no open amount, a payment of the
- * open amount already at Mollie, a different open amount (the answer carries the current `open_amount`), or Mollie still
- * retrying the renewal itself. A 502 carries `mollie_unavailable` (nothing charged) or `mollie_unclear` (Mollie may have
+ * open amount already at Mollie, or a different open amount (the answer carries the current `open_amount`). A 502 carries `mollie_unavailable` (nothing charged) or `mollie_unclear` (Mollie may have
  * created the payment).
  */
 export type PayNowRefusalCode =
@@ -150,7 +149,6 @@ export type PayNowRefusalCode =
   | 'no_open_amount'
   | 'payment_in_progress'
   | 'amount_changed'
-  | 'mollie_retrying'
 
 export type PayNowErrorCode = 'mollie_unavailable' | 'mollie_unclear'
 

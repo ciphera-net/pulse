@@ -65,7 +65,7 @@ export async function getPaymentMethodUpdate(): Promise<{ state: PaymentMethodUp
 }
 
 /**
- * "Pay now" (beta `billing-pay-now`): pays a past-due team's open amount with its saved payment method, or answers with
+ * "Pay now": pays a past-due team's open amount with its saved payment method, or answers with
  * Mollie's checkout for it. `amount` is the open amount the page shows (the Billing read's `open_amount`), sent as it
  * came: the server charges nothing unless Mollie states the same amount now. A 409 (nothing charged), 400, 403, 500 or
  * 502 throws an ApiError carrying the answer's `code`; the server waits up to 8 s for a card to settle, within the
