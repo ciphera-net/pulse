@@ -99,9 +99,15 @@ export function uptimeMinIntervalSeconds(planId: string | null | undefined): num
   return uptimeOnFree(planId) ? 300 : 60
 }
 
-/** The places a check may run from (owner ruling R40, five places): Geneva on free, all five otherwise. */
+/**
+ * The places a check may run from (owner ruling R40, five places): Geneva on free, all five otherwise. Two constant
+ * lists, so a page hands the same list on every render: a new list each render made an open add check popup start
+ * over (09-12-2026).
+ */
+const UPTIME_PLACES_FREE: readonly string[] = Object.freeze(['gva'])
+const UPTIME_PLACES_ALL: readonly string[] = Object.freeze(['gva', 'fra', 'lon', 'iad', 'sin'])
 export function uptimePlacesFor(planId: string | null | undefined): readonly string[] {
-  return uptimeOnFree(planId) ? ['gva'] : ['gva', 'fra', 'lon', 'iad', 'sin']
+  return uptimeOnFree(planId) ? UPTIME_PLACES_FREE : UPTIME_PLACES_ALL
 }
 
 /** How many places one check may name: one on free (Geneva), three of the five otherwise (R33 over R40). */

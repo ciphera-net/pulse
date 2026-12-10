@@ -8,7 +8,7 @@ import type { UptimeMonitor } from '@/lib/api/uptime'
 //   - what the server refuses is shown where it belongs: under the field it names, or in the foot for the whole check,
 //     a plan limit with the way to the plans;
 //   - an edit sends the whole check, keeping what the popup does not show (its expected answer, timeout, places, and
-//     whether it runs), and says Save;
+//     whether it runs), and says Save; a check keeps its kind (no kind tiles in Edit check);
 //   - a word on a page and an API check (phase 2) take their text beside the address, send it as the check's settings,
 //     send nothing until it is filled in, show the server's refusal under it, and an edit holds it;
 //   - a heartbeat (phase 3, round 6) asks no address: it shows the address its job calls before it is saved, sends its
@@ -19,7 +19,8 @@ import type { UptimeMonitor } from '@/lib/api/uptime'
 //   - from where (phase 4, R40): round 6's five places as toggles; a new check starts from Geneva, Frankfurt and
 //     Virginia on Business; a press past the plan's places or its three says the server's own words at once (the plan's
 //     with the way to the plans, the three's without: no plan has more); the last place never goes off; the places go
-//     out in round 6's order, and an edit keeps the check's own.
+//     out in round 6's order, and an edit keeps the check's own; a page render with a new list of the same places keeps
+//     what was typed.
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
@@ -168,7 +169,8 @@ describe('a word on a page and an API check', () => {
     const wordCheck: UptimeMonitor = { ...MONITOR, kind: 'keyword', config: { word: 'Pay now' } }
     updated.mockResolvedValue(wordCheck)
     const onSaved = open({ editing: wordCheck })
-    expect(screen.getByRole('radio', { name: /Word on a page/ }).getAttribute('aria-checked')).toBe('true')
+    // The kind is held, not offered: no kind tiles in Edit check, and the word check's own field.
+    expect(screen.queryByRole('radiogroup', { name: 'What to check' })).toBeNull()
     expect((screen.getByLabelText('Must say') as HTMLInputElement).value).toBe('Pay now')
     fireEvent.change(screen.getByLabelText('Must say'), { target: { value: 'Place order' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -321,6 +323,16 @@ describe('the edit', () => {
       name: 'Checkout page', kind: 'page', url: 'https://example.com/checkout', places: ['gva'], check_interval_seconds: 900,
       expected_status_code: 204, timeout_seconds: 10, enabled: false,
     })
+  })
+
+  it("keeps a check's kind: Edit check shows no kind tiles, and the kind goes back as it was", async () => {
+    updated.mockResolvedValue(MONITOR)
+    const onSaved = open({ editing: { ...MONITOR, kind: 'keyword', config: { word: 'Pay now' } } })
+    expect(screen.queryByRole('radiogroup', { name: 'What to check' })).toBeNull()
+    expect(document.querySelector('[data-form-kind]')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(updated).toHaveBeenCalledWith('site-1', 'm1', expect.objectContaining({ kind: 'keyword', config: { word: 'Pay now' } }))
   })
 })
 
@@ -517,6 +529,18 @@ describe('from where (phase 4, owner ruling R40)', () => {
   const ALL = ['gva', 'fra', 'lon', 'iad', 'sin']
   const place = (id: string) => document.querySelector(`[data-form-place="${id}"]`) as HTMLElement
   const pressed = () => ALL.map((id) => place(id).getAttribute('aria-pressed'))
+
+  it('keeps what was typed when the page draws again with a new list of the same places', () => {
+    const props = { open: true, onClose: () => {}, siteId: 'site-1', domain: 'example.com', planMinInterval: 60, onSaved: vi.fn(), planMaxPlaces: 3 }
+    const { rerender } = render(<CheckDialog {...props} planPlaces={[...ALL]} />)
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Checkout' } })
+    fireEvent.click(place('iad'))
+    expect(pressed()).toEqual(['true', 'true', 'false', 'false', 'false'])
+    // A background refresh of the page: the same places, in a new list.
+    rerender(<CheckDialog {...props} planPlaces={[...ALL]} />)
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Checkout')
+    expect(pressed()).toEqual(['true', 'true', 'false', 'false', 'false'])
+  })
 
   it('starts a new check from Geneva, Frankfurt and Virginia on Business, and sends the places in round 6\'s order', async () => {
     created.mockResolvedValue({ ...MONITOR, id: 'new' })
