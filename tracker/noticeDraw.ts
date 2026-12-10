@@ -10,8 +10,8 @@
 // *     scripts store nothing, and this file keeps that true);
 // *   - its own shadow root, so the site's styles cannot reach it and it cannot reach the site's.
 // * The times are drawn in the VISITOR's time zone. Three looks, the site's choice (R22): top (a bar across the top, in
-// * the page's flow; the default), bottom (a bar along the bottom), corner (a card in the corner). A status page link
-// * (R4: the one link a notice may carry) joins with the status page's own release.
+// * the page's flow; the default), bottom (a bar along the bottom), corner (a card in the corner). Its one link (R4) is
+// * "Status page", to the site's published status page, when the site owner asks for it (round 8).
 
 /** A notice's text, at most this many characters (R4; the server and its table hold the same). */
 export const NOTICE_TEXT_LIMIT = 120
@@ -24,8 +24,20 @@ export interface NoticeData {
   startMs: number
   endMs: number
   text: string
+  /** The site's status page (R4's one link): an https address the server answers, or null for none. */
+  statusUrl?: string | null
   /** Now, for the preview's "the evening before"; the visitor's clock otherwise. */
   now?: number
+}
+
+/** The link's address, if it is one a notice may carry: https only (never a script or a page-relative address). */
+export function noticeLinkHref(url: unknown): string | null {
+  if (typeof url !== 'string' || !url.startsWith('https://')) return null
+  try {
+    return new URL(url).protocol === 'https:' ? url : null
+  } catch {
+    return null
+  }
 }
 
 const CSS = [
@@ -39,11 +51,16 @@ const CSS = [
   '.c{appearance:none;border:0;background:transparent;color:#a3a3a3;width:32px;height:32px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}',
   '.c:hover{color:#fafafa}',
   '.c:focus-visible{outline:2px solid #fd5e0f;outline-offset:2px}',
+  // * The one link (round 8): underlined in the notice's grey, white under the pointer.
+  '.l{color:#fafafa;text-decoration:underline;text-decoration-color:#737373;text-underline-offset:3px;white-space:nowrap}',
+  '.l:hover{text-decoration-color:#fafafa}',
+  '.l:focus-visible{outline:2px solid #fd5e0f;outline-offset:2px}',
   // * A card in the corner: fixed, so the page under it never moves.
   '.corner{position:fixed;right:16px;bottom:16px;z-index:2147483000;width:340px;max-width:calc(100vw - 24px);border:1px solid #2a2a2a;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:14px 8px 14px 16px;display:flex;gap:10px}',
   '.corner .ic{margin-top:2px;color:#a3a3a3}',
   '.corner .b{flex:1;min-width:0;display:grid;gap:2px}',
   '.corner .x{margin-top:4px}',
+  '.corner .l{margin-top:6px;justify-self:start}',
   '.corner .c{margin:-6px 0 0 0}',
   // * A bar along the bottom: fixed too. A bar across the top: in the page's flow, so the page moves down by its height.
   '.bottom,.top{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 52px 10px 16px;position:relative}',
@@ -112,10 +129,18 @@ export function drawNotice(host: HTMLElement, data: NoticeData, opts: { look?: u
   const icon = el('span', 'ic')
   icon.innerHTML = WRENCH
   const body = el('div', 'b')
+  // * The preview draws the link with no address of its own (the popup does not navigate anywhere).
+  const href = preview && data.statusUrl ? '#' : noticeLinkHref(data.statusUrl)
+  let link: HTMLAnchorElement | null = null
+  if (href) {
+    link = el('a', 'l', 'Status page') as HTMLAnchorElement
+    link.href = href
+  }
   if (look === 'corner') {
     body.appendChild(el('span', 't', title))
     body.appendChild(el('span', 'w', when))
     if (text) body.appendChild(el('span', 'x', text))
+    if (link) body.appendChild(link)
   } else {
     const line = el('span', '')
     line.appendChild(el('span', 't', title))
@@ -124,6 +149,10 @@ export function drawNotice(host: HTMLElement, data: NoticeData, opts: { look?: u
     if (text) {
       line.appendChild(document.createTextNode(' '))
       line.appendChild(el('span', 'x', text))
+    }
+    if (link) {
+      line.appendChild(document.createTextNode(' '))
+      line.appendChild(link)
     }
     body.appendChild(line)
   }

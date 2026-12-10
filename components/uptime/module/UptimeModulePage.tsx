@@ -270,7 +270,8 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
 
   // ── The public status page (phase 6): its settings, read when its popup opens ──
   const [statusOpen, setStatusOpen] = useState(false)
-  const statusPage = useUptimeStatusPage(siteId, canManage && statusOpen)
+  // Read when its popup opens, and when the maintenance popup does: a notice links to the page once it is published.
+  const statusPage = useUptimeStatusPage(siteId, canManage && (statusOpen || planOpen || !!windowEditing))
   const reloadStatusPage = statusPage.mutate
   const statusSaved = useCallback((view: UptimeStatusPageView) => {
     toast.success(view.page.published ? 'Status page published.' : 'Status page saved.')
@@ -488,6 +489,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           checks={checkInfos}
           editing={windowEditing}
           onChanged={maintenanceChanged}
+          statusPublished={statusPage.data?.page.published}
         />
       )}
     </DashboardFrameProvider>
