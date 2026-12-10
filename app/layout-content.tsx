@@ -6,10 +6,11 @@ import { useAuth } from '@/lib/auth/context'
 import { useOnlineStatus } from '@/lib/hooks/useOnlineStatus'
 import { usePathname } from 'next/navigation'
 import DashboardChrome from '@/components/dashboard/DashboardChrome'
+import DashboardConnecting from '@/components/dashboard/DashboardConnecting'
 import { ErrorBoundary } from '@/components/error-boundary'
 import VersionToast from '@/components/VersionToast'
 import SessionTakeover from '@/components/auth/SessionTakeover'
-import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute } from '@/lib/auth/appRoutes'
+import { isAuthedAppRoute, isPublicSiteRoute, isReportRoute, isStandaloneRoute, isStatusPageRoute } from '@/lib/auth/appRoutes'
 import { ActiveSiteProvider } from '@/components/settings/active-site'
 import ThemeSync from '@/components/theme/ThemeSync'
 import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
@@ -61,6 +62,12 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
+  // * A site's public status page (the Uptime module's phase 6): its own whole page for every visitor, decided by the
+  // * path alone like the public site views above, so its HTML is the same whoever looks.
+  if (isStatusPageRoute(pathname)) {
+    return <>{children}</>
+  }
+
   // * Session being actively restored (transient-failure retry loop) on an app
   // * route: give the wait a face instead of a blank frame.
   if (isAppRoute && auth.loading && auth.recovering) {
@@ -74,10 +81,14 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
     return <SessionTakeover state="signed-out" />
   }
 
-  // While auth is loading on an authed-only chrome page, render nothing to
-  // prevent a flash of the public header.
+  // * While auth is loading on an authed-only chrome page: the dashboard's quiet
+  // * outline, never the public header and never a blank page. This branch used
+  // * to render nothing, and when the API's first answers were late (10 s, then
+  // * 30 s more on the retry) every signed-in load stayed black for that long
+  // * (08-12-2026: 08-12-2026-sites-blank-page.md). After 3 s it says it is still
+  // * connecting (PUL-110).
   if (auth.loading && (isSitePage || isCheckoutPage || isDashboardPage)) {
-    return null
+    return <DashboardConnecting />
   }
 
   // Authenticated dashboard pages (site pages, home, settings):

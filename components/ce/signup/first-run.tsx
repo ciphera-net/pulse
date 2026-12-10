@@ -87,7 +87,10 @@ function SiteTabs({ site, rim = false }: { site: ChosenSite; rim?: boolean }) {
  * told to rise. `last` is the last picture that came, kept while the device goes down so its screen never empties on
  * the way out.
  */
-function useSitePicture(site: ChosenSite | null): { now: SitePicture; last: { src: string; host: string } | null } {
+function useSitePicture(
+  site: ChosenSite | null,
+  setupCode: string | null,
+): { now: SitePicture; last: { src: string; host: string } | null } {
   const [got, setGot] = useState<{ ticket: string; host: string; src: string | null } | null>(null)
   const ticket = site?.reached ? (site.picture ?? null) : null
   const host = site?.host ?? ''
@@ -96,6 +99,7 @@ function useSitePicture(site: ChosenSite | null): { now: SitePicture; last: { sr
     let alive = true
     void loadSitePicture(ticket, {
       fetch: window.fetch.bind(window),
+      setupCode,
       sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
       now: () => Date.now(),
       alive: () => alive,
@@ -110,7 +114,7 @@ function useSitePicture(site: ChosenSite | null): { now: SitePicture; last: { sr
     return () => {
       alive = false
     }
-  }, [ticket, host])
+  }, [ticket, host, setupCode])
   return { now: sitePicture(site, got), last: got?.src ? { src: got.src, host: got.host } : null }
 }
 
@@ -119,9 +123,9 @@ function useSitePicture(site: ChosenSite | null): { now: SitePicture; last: { sr
  * device: the horizon stands in the window's lower third, as on ciphera.net. Exported for its test
  * (the sign-up page's rise test, in id-frontend), which draws it from the two fields it reads.
  */
-export function Scene({ flow }: { flow: Pick<FirstRunFlow, 'stage' | 'chosen'> }) {
+export function Scene({ flow }: { flow: Pick<FirstRunFlow, 'stage' | 'chosen' | 'setupCode'> }) {
   const opening = flow.stage === 'site'
-  const picture = useSitePicture(flow.chosen)
+  const picture = useSitePicture(flow.chosen, flow.setupCode)
   // The rise starts a quarter of a second after the step and the picture are both there, never in the same frame as
   // the step's own arrival: the sheet lands first, then the device comes up behind it. Going back to the site step
   // takes it down at once.

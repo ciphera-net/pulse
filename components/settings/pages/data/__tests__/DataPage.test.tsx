@@ -19,9 +19,16 @@ const h = vi.hoisted(() => ({
   bunny: {} as Record<string, unknown>,
   site: { data: undefined as unknown, error: undefined as unknown, mutate: vi.fn() },
   statusSiteIds: [] as string[],
+  // The setup flow's beta (null: /me has not answered) and the site's live install status, which the setup module
+  // reads for the import section (components/setup-flow/import-gate.ts). Today's tests run without the beta.
+  beta: false as boolean | null,
+  install: undefined as unknown,
+  installError: undefined as unknown,
+  installAsked: [] as (string | undefined)[],
 }))
 
 vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => h.perms[p] ?? false }))
+vi.mock('@/lib/features', () => ({ useSettledFeature: () => h.beta, useFeature: () => h.beta }))
 
 const mutateGSC = vi.fn().mockResolvedValue(undefined)
 const mutateBing = vi.fn().mockResolvedValue(undefined)
@@ -41,6 +48,10 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useBunnyStatus: (id: string) => {
     h.statusSiteIds.push(id)
     return { data: { connected: false }, error: undefined, isLoading: false, mutate: mutateBunny, ...h.bunny }
+  },
+  useInstallStatus: (id: string | undefined) => {
+    h.installAsked.push(id)
+    return { data: id ? h.install : undefined, error: id ? h.installError : undefined, isLoading: false, available: true, mutate: vi.fn() }
   },
 }))
 vi.mock('@/lib/hooks/useDisplayZone', () => ({ useDisplayZone: () => ({ zone: 'Europe/Brussels' }) }))
@@ -138,6 +149,9 @@ vi.mock('@ciphera-net/facet-hold', async () => (await import('@/lib/hold/__tests
 
 import DataPage from '../DataPage'
 import { problemLine, exportErrorText, agoText } from '../words'
+import { addScriptHref } from '@/components/setup-flow/flag'
+import { useInstallScriptAction } from '@/components/monitoring/StartsAtFirstEvent'
+import { BETA_WAIT_MS } from '@/components/settings/pages/general/AddressRow'
 import { toast } from '@ciphera-net/facet'
 import { ApiError } from '@/lib/api/client'
 import { resetDeferred, commitLast, deferred } from '@/lib/hold/__tests__/facetHoldStandIn'
@@ -196,7 +210,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   resetDeferred()
-  h.perms = { 'integrations.manage': true, 'analytics.export': true }
+  // An admin's rights (the Data page reads these three; sites.edit only for the first-visit button).
+  h.perms = { 'integrations.manage': true, 'analytics.export': true, 'sites.edit': true }
   h.sources = { sources: [GA4, PLAUSIBLE, MATOMO] }
   h.sourcesError = null
   h.slot = { existing_import: null }
@@ -205,6 +220,10 @@ beforeEach(() => {
   h.bunny = {}
   h.site = { data: SITE, error: undefined, mutate: vi.fn() }
   h.statusSiteIds = []
+  h.beta = false
+  h.install = undefined
+  h.installError = undefined
+  h.installAsked = []
   getImportSlot.mockReset().mockImplementation(async () => h.slot)
   deleteImport.mockReset().mockResolvedValue(undefined)
   getGSCAuthURL.mockReset().mockResolvedValue({ auth_url: 'https://accounts.google.com/o/oauth2/auth' })
@@ -466,6 +485,215 @@ describe('DataPage: import history', () => {
     renderPage()
     expect(await screen.findByText("Couldn't load the import tools")).toBeTruthy()
     expect(screen.getByText('Nothing about your data has changed.')).toBeTruthy()
+  })
+})
+
+describe('DataPage: import history before the first visit (setup flow beta, R185, R186)', () => {
+  const LINE = "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
+  const NEVER = { ...SITE, install_status: 'never_installed' }
+  const SOURCE_NAMES = ['Google Analytics', 'Plausible', 'Matomo']
+
+  /** A link to the setup, by its approved label, inside the Import history section. */
+  const addScript = () => within(section('Import history')).queryByRole('link', { name: 'Add the script' })
+  const sourcesShown = () => SOURCE_NAMES.filter((name) => within(section('Import history')).queryByText(name) !== null)
+
+  it('with the beta, before the first visit: the line and the button stand in for the sources, with no footnote', async () => {
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await screen.findByText('Import history')
+    const s = section('Import history')
+    // The heading, the approved line in the section's own line, and the button at its right.
+    expect(s.querySelector('h2')?.textContent).toBe('Import history')
+    expect(s.querySelector('header p')?.textContent).toBe(LINE)
+    const link = addScript()
+    expect(link).not.toBeNull()
+    expect(link!.closest('[data-kit-aside]')).not.toBeNull()
+    expect(link!.getAttribute('href')).toBe('/sites/site-1')
+    // No source, no row, no footnote: the section is its heading alone (no hairlines either).
+    expect(sourcesShown()).toEqual([])
+    expect(s.querySelector('[data-kit-row]')).toBeNull()
+    expect(document.querySelector('[data-data-import-note]')).toBeNull()
+    expect(s.querySelector(':scope > div')).toBeNull()
+    expect(s.textContent).not.toContain('Pulse imports the days before it started measuring this site')
+    expect(s.textContent).not.toContain("Bring this site's history from another analytics tool.")
+    // The rest of the page is today's.
+    expect([...document.querySelectorAll('[data-kit-section]')].map((x) => x.getAttribute('data-kit-section'))).toEqual([
+      'Connected services',
+      'Import history',
+      'Export',
+    ])
+    expect(h.installAsked).toContain('site-1')
+  })
+
+  it('the Google window landing with ?ga4=first_visit_required: the line once, and the code scrubbed', async () => {
+    // The callback refuses a new GA4 import before the first visit and lands here; the section already says why.
+    window.history.replaceState({}, '', '/settings/site/integrations?ga4=first_visit_required')
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await screen.findByText('Import history')
+    expect(screen.getAllByText(LINE)).toHaveLength(1)
+    expect(addScript()).not.toBeNull()
+    expect(window.location.search).toBe('')
+  })
+
+  it('the button opens what every add-the-script pointer opens with the beta (the setup on the site dashboard)', async () => {
+    h.beta = true
+    h.perms = { ...h.perms, 'sites.edit': true }
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    function Pointer() {
+      return <a data-pointer="" href={useInstallScriptAction('site-1')?.href} />
+    }
+    renderPage()
+    await screen.findByText('Import history')
+    render(<Pointer />)
+    const pointer = document.querySelector('[data-pointer]')!.getAttribute('href')
+    expect(pointer).toBe(addScriptHref('site-1'))
+    expect(addScript()!.getAttribute('href')).toBe(pointer)
+  })
+
+  it('with the beta, after the first visit: the sources and the footnote, as today', async () => {
+    h.beta = true
+    h.site = { data: { ...SITE, install_status: 'active' }, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'active' }
+    renderPage()
+    await screen.findByText('Import history')
+    await within(section('Import history')).findByText('Plausible')
+    expect(sourcesShown()).toEqual(SOURCE_NAMES)
+    expect(addScript()).toBeNull()
+    expect(within(section('Import history')).queryByText(LINE)).toBeNull()
+    expect(document.querySelector('[data-data-import-note]')).not.toBeNull()
+  })
+
+  it('the live install status wins over the site record, as on the dashboard', async () => {
+    h.beta = true
+    // The record still says never installed; the live read has the first visit.
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'stalled' }
+    renderPage()
+    await within(await screen.findByText('Import history').then(() => section('Import history'))).findByText('Plausible')
+    expect(addScript()).toBeNull()
+  })
+
+  it('without the beta, before the first visit: unchanged, and the install status is never asked for', async () => {
+    h.beta = false
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await within(await screen.findByText('Import history').then(() => section('Import history'))).findByText('Plausible')
+    expect(sourcesShown()).toEqual(SOURCE_NAMES)
+    expect(addScript()).toBeNull()
+    expect(within(section('Import history')).getByText("Bring this site's history from another analytics tool. Imported days are marked as imported on the dashboard and in exports.")).toBeTruthy()
+    // Non-vacuous: the page asked the hook, never for the site.
+    expect(h.installAsked.length).toBeGreaterThan(0)
+    expect(h.installAsked.every((id) => id === undefined)).toBe(true)
+  })
+
+  it('a site that already holds an import keeps its row, Details and Delete: only a new import waits', async () => {
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    h.slot = { existing_import: imported() }
+    renderPage()
+    const record = await screen.findByTestId('import-record')
+    expect(within(record).getByRole('button', { name: 'Details' })).toBeTruthy()
+    expect(within(record).getByRole('button', { name: 'Delete imported data' })).toBeTruthy()
+    expect(within(section('Import history')).getByText('One import per site. Delete this one to import from another tool.')).toBeTruthy()
+    expect(addScript()).toBeNull()
+    expect(within(section('Import history')).queryByText(LINE)).toBeNull()
+  })
+
+  // The button follows the add-the-script pointers' rule, `sites.edit` (the install banner, useInstallScriptAction, the
+  // sites card), never the import's own right: each case below holds one of the two without the other.
+  it('a member who cannot edit the site reads the line without the button', async () => {
+    h.perms = { 'integrations.manage': false, 'analytics.export': true }
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await screen.findByText('Import history')
+    const s = section('Import history')
+    expect(s.querySelector('header p')?.textContent).toBe(LINE)
+    expect(addScript()).toBeNull()
+    expect(s.querySelector('[data-kit-aside]')).toBeNull()
+    expect(within(s).queryAllByRole('link')).toHaveLength(0)
+    expect(within(s).queryAllByRole('button')).toHaveLength(0)
+    expect(sourcesShown()).toEqual([])
+    expect(document.querySelector('[data-data-import-note]')).toBeNull()
+  })
+
+  it('without sites.edit there is no button, even with the right to import', async () => {
+    h.perms = { 'integrations.manage': true, 'analytics.export': true }
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await screen.findByText('Import history')
+    expect(section('Import history').querySelector('header p')?.textContent).toBe(LINE)
+    expect(addScript()).toBeNull()
+    expect(sourcesShown()).toEqual([])
+  })
+
+  it('an editor gets the line and the button, even without the right to import', async () => {
+    h.perms = { 'sites.edit': true, 'integrations.manage': false, 'analytics.export': true }
+    h.beta = true
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    h.install = { install_status: 'never_installed' }
+    renderPage()
+    await screen.findByText('Import history')
+    expect(section('Import history').querySelector('header p')?.textContent).toBe(LINE)
+    expect(addScript()!.getAttribute('href')).toBe('/sites/site-1')
+    expect(sourcesShown()).toEqual([])
+  })
+
+  it('while the install status is not known: the loading state, then the answer', async () => {
+    h.beta = true
+    // A record with no status, and a live read that has not answered.
+    h.site = { data: SITE, error: undefined, mutate: vi.fn() }
+    h.install = undefined
+    const view = renderPage()
+    await waitFor(() => expect(getImportSlot).toHaveBeenCalled())
+    // Long after the page's own reads have answered (the other tests draw within a few ms).
+    await new Promise((r) => setTimeout(r, 300))
+    // Non-vacuous: the page's own loading state stands there, and nothing of the section is claimed.
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
+    expect(document.querySelector('[data-kit-section="Import history"]')).toBeNull()
+    expect(screen.queryByText(LINE)).toBeNull()
+    expect(screen.queryByText('Plausible')).toBeNull()
+    h.install = { install_status: 'never_installed' }
+    view.rerender(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <DataPage siteId="site-1" />
+      </SWRConfig>,
+    )
+    await waitFor(() => expect(section('Import history').querySelector('header p')?.textContent).toBe(LINE))
+  })
+
+  it('while the betas are not known: the loading state, then today’s section once the wait is over', async () => {
+    h.beta = null
+    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
+    renderPage()
+    await waitFor(() => expect(getImportSlot).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
+    expect(document.querySelector('[data-kit-section="Import history"]')).toBeNull()
+    expect(screen.queryByText(LINE)).toBeNull()
+    await within(await screen.findByText('Import history', undefined, { timeout: BETA_WAIT_MS + 3000 }).then(() => section('Import history'))).findByText('Plausible')
+    expect(addScript()).toBeNull()
+    expect(h.installAsked.every((id) => id === undefined)).toBe(true)
+  })
+
+  it('when no read can tell the status: today’s section, never a page that waits forever', async () => {
+    h.beta = true
+    h.site = { data: SITE, error: undefined, mutate: vi.fn() }
+    h.installError = new Error('boom')
+    renderPage()
+    await within(await screen.findByText('Import history').then(() => section('Import history'))).findByText('Plausible')
+    expect(addScript()).toBeNull()
   })
 })
 

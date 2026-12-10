@@ -25,6 +25,11 @@ export type Feature =
   | 'support'
   /** A team's switch for beta features: Cloud only (the Community Edition's betas are fixed by each release). */
   | 'betas'
+  /**
+   * Pulse's guides and answers on its public site (the integration guides at /integrations, the FAQ at /faq): Cloud
+   * only. A Community Edition server does not serve those pages, and the guides show Cloud's tag.
+   */
+  | 'guides'
 
 /** Cloud has every feature. A Feature added above and not listed here fails the type-check. */
 const PRESENT: Record<Feature, true> = {
@@ -37,8 +42,17 @@ const PRESENT: Record<Feature, true> = {
   billing: true,
   support: true,
   betas: true,
+  guides: true,
 }
 
 export function hasFeature(feature: Feature): boolean {
   return PRESENT[feature] === true
 }
+
+/**
+ * The credit the dashboard owes the source of the places it shows (countries, regions, cities), shown beside them by
+ * components/dashboard/GeoCredit.tsx; null when it owes none. Cloud shows none: the credit is the Community
+ * Edition's, whose image carries DB-IP's database (community/lib/edition.ts).
+ */
+export type GeoCredit = { label: string; href: string }
+export const GEO_CREDIT: GeoCredit | null = null

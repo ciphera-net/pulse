@@ -99,7 +99,60 @@ export interface SubscriptionDetails {
   /** The price agreed with this team, when its subscription was created by accepting an offer: what its first period
    *  cost and what each renewal costs. Absent at the price list. */
   agreed_price?: AgreedPrice | null
+  /*
+   * "Pay now" (beta `billing-pay-now`, pulse-backend migration 321). Sent for a PAST-DUE team only, read from its
+   * billing row and never from Mollie; absent for every other team and from an older server. The failure's own date is
+   * payment_failed_at above.
+   */
+  /** What the failed renewal tried to take, VAT included: the amount "Pay {amount} now" pays. Null while the server
+   *  does not know it yet (its billing pass fills it within the hour for a team that was past due before it stored
+   *  one). */
+  open_amount?: OpenAmount | null
+  /** When Pulse next tries the failed renewal again (RFC 3339); absent while no try is ahead. */
+  next_try_at?: string
+  /** When the team moves to the free plan without a payment (RFC 3339): day 14 after the failure. */
+  dunning_ends_at?: string
+  /** True while a payment of the open amount is at Mollie (a Pay now's or one of Pulse's tries): a direct debit takes
+   *  days. */
+  payment_processing?: boolean
+  /** True when the team's owner may press "Pay {amount} now", as far as the billing row tells. The route checks it all
+   *  again when it is pressed, and asks Mollie what the row cannot tell. */
+  pay_now_available?: boolean
 }
+
+/** An amount in cents, VAT included, with its currency: the Billing read's open_amount, and the body of a Pay now. */
+export interface OpenAmount {
+  amount_cents: number
+  currency: string
+}
+
+/**
+ * POST /api/billing/pay-now's 200: what came of the payment. `paid`: the plan is restored. `processing`: charged and
+ * not settled yet (a direct debit). `failed`: the saved payment method was declined, and Mollie's checkout for the open
+ * amount opens at `checkout_url` (absent when it could not be opened). `checkout`: there is no saved payment method
+ * that can be charged, so the checkout opens at once. Refusals and errors are not 200s: see PayNowRefusalCode.
+ */
+export type PayNowResult =
+  | { state: 'paid' }
+  | { state: 'processing' }
+  | { state: 'failed'; checkout_url?: string }
+  | { state: 'checkout'; checkout_url: string }
+
+/**
+ * The `code` of a Pay now's 409, when nothing was charged: not past due, cancelling, no open amount, a payment of the
+ * open amount already at Mollie, a different open amount (the answer carries the current `open_amount`), or Mollie still
+ * retrying the renewal itself. A 502 carries `mollie_unavailable` (nothing charged) or `mollie_unclear` (Mollie may have
+ * created the payment).
+ */
+export type PayNowRefusalCode =
+  | 'not_past_due'
+  | 'cancelling'
+  | 'no_open_amount'
+  | 'payment_in_progress'
+  | 'amount_changed'
+  | 'mollie_retrying'
+
+export type PayNowErrorCode = 'mollie_unavailable' | 'mollie_unclear'
 
 /** An accepted offer's prices, in EUR cents (each with Belgian VAT and without, as the catalog carries them). */
 export interface AgreedPrice {

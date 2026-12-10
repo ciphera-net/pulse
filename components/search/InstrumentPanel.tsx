@@ -31,6 +31,7 @@ import {
   type MetricKey,
   type SeriesPoint,
 } from './searchMetrics'
+import { SkeletonLine } from '@/components/skeletons'
 
 // ---------------------------------------------------------------------------
 // The Search Console instrument — a rail of KPI rows beside a stack of strips,
@@ -319,7 +320,11 @@ export function InstrumentCore({
                     lower is better
                   </span>
                 )}
-                {series.length === 0 ? null : key === 'position' && !hasPositionSeries ? (
+                {/* The days on their way (a first load, or a new range: no old answer is kept since 08-12-2026): the strip's
+                    loading shape, never an empty strip. */}
+                {isLoading && series.length === 0 ? (
+                  <div className="absolute inset-0 px-4 py-2" aria-hidden="true" data-strip-loading=""><SkeletonLine className="h-full w-full" /></div>
+                ) : series.length === 0 ? null : key === 'position' && !hasPositionSeries ? (
                   <div className="flex h-full items-center px-4">
                     <p className="text-xs text-neutral-500">
                       Daily position lands with the next Search Console sync.

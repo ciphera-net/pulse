@@ -15,7 +15,7 @@ import type { Integration } from '@/lib/integrations'
 import type { FlowSite } from './data'
 import { HorizonScene, type HorizonReach } from './horizon'
 import { fade, lift } from './motion'
-import { CheckRows, RouteBody, RouteIcon, RouteLabel, Seen, useCheckView } from './routes'
+import { CheckRows, PHONE_TABS, RouteBody, RouteIcon, RouteLabel, Seen, useCheckView } from './routes'
 import { ROUTES, type Route, type SetupFlow } from './state'
 import { DashboardPeek } from './peek'
 import { Device, FootScene, GLASS_PANEL, GLASS_SURFACE, Ground, LiveDot, PANE, PulseBrand, SHEET_SHADOW, SiteIcon, SiteTabs } from './scene'
@@ -27,16 +27,13 @@ import { Device, FootScene, GLASS_PANEL, GLASS_SURFACE, Ground, LiveDot, PANE, P
  */
 export const SETUP_REACH: HorizonReach = { left: 4200, right: 3200, up: 6000, down: 4200 }
 
-const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-neutral-300 [&_svg]:h-5 [&_svg]:w-5'
+/** A route card's icon tile: 40 px, its icon 20 px in the cards' grey. */
+export const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-neutral-300 [&_svg]:h-5 [&_svg]:w-5'
 const TITLE = 'text-balance font-display text-[2rem] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[2.25rem]'
-// On a phone the three route tabs share the sheet's width, each with its icon above its word (R120): Facet's Switcher
-// has no full-width mode, so its segments are reached through the class it passes to its track.
-const PHONE_TABS =
-  'max-sm:flex max-sm:w-full max-sm:[&>button]:h-auto max-sm:[&>button]:min-w-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-1 max-sm:[&>button]:py-2.5'
 // One size down on a phone (R120).
 const SHEET_TITLE = 'text-balance font-display text-[1.5rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[1.875rem]'
 // The question's answers on a phone: by their titles alone, so a step lower than the wide sheet's rows (R58).
-const PHONE_CHOICE =
+export const PHONE_CHOICE =
   'flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange'
 // Under the phone's send button: where the link goes, or what kept it from going.
 const SEND_LINE = 'mt-2.5 text-pretty break-words text-center text-sm text-neutral-400'
@@ -89,14 +86,18 @@ export interface Leave {
  * The head of a setup screen: the brand, and the way into the app. Shown at every width, so a phone is never left
  * without a way out; 16 px from a phone's edges, as the sheet below it (R120). On a phone the way out is a finger high
  * (44 px) with its words where they were: the padding that makes it so is taken back by an equal negative margin.
+ * Without a way out it holds the brand alone: the question before the setup (HeardFrom.tsx, R172) has "Skip" as its
+ * one way past.
  */
-export function SceneHeader({ leave, leaveLabel }: Pick<Leave, 'leave' | 'leaveLabel'>) {
+export function SceneHeader({ leave, leaveLabel }: { leave?: Leave['leave']; leaveLabel?: Leave['leaveLabel'] }) {
   return (
     <header className="relative z-20 flex items-center justify-between gap-6 px-4 py-4 sm:px-10 sm:py-6">
       <PulseBrand />
-      <button type="button" onClick={leave} className="shrink-0 text-sm text-neutral-400 hover:text-white max-sm:-my-3 max-sm:py-3" data-leave="">
-        {leaveLabel}
-      </button>
+      {leave && (
+        <button type="button" onClick={leave} className="shrink-0 text-sm text-neutral-400 hover:text-white max-sm:-my-3 max-sm:py-3" data-leave="">
+          {leaveLabel}
+        </button>
+      )}
     </header>
   )
 }

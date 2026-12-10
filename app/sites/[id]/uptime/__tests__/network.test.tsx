@@ -36,6 +36,8 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('@/components/skeletons', () => ({
   UptimeSkeleton: () => <div data-testid="uptime-skeleton" />,
+  // The panel's and the incidents table's loading pieces (08-12-2026).
+  SkeletonLine: ({ className = '' }: { className?: string }) => <div className={`skeleton ${className}`} />,
   useMinimumLoading: (v: boolean) => v,
   useSkeletonFade: () => '',
 }))

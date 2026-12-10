@@ -10,6 +10,7 @@ import { useImportSources } from '@/lib/import/useImportSources'
 import { ga4CallbackMessage, type ImportMessage } from '@/lib/import/messages'
 import type { SourceId } from '@/lib/import/source-display'
 import { useImportSlot } from '@/components/settings/import/useImportSlot'
+import { useImportWaitsForFirstVisit } from '@/components/setup-flow/import-gate'
 import SettingsLoadingState from '@/components/settings/SettingsLoadingState'
 import { KitPage, KitRow, KitRows, KitSection } from '@/components/settings/kit/Kit'
 import { ConnectedServices } from './ConnectedServices'
@@ -55,6 +56,9 @@ function useCallbackCodes(): ImportMessage | null {
 export default function DataPage({ siteId }: { siteId: string }) {
   const canManage = useCan('integrations.manage')
   const canExport = useCan('analytics.export')
+  // Who gets "Add the script" before the first visit: people who can edit the site, the check the add-the-script
+  // pointers hide on (the install banner, useInstallScriptAction, the sites card).
+  const canEditSite = useCan('sites.edit')
   const { data: site, error: siteError, mutate: mutateSite } = useSite(siteId)
   const [retryingSite, setRetryingSite] = useState(false)
   // A member's page has no services, so their status is never asked for.
@@ -68,6 +72,9 @@ export default function DataPage({ siteId }: { siteId: string }) {
   const discovery = sources.find((s) => s.flow === 'upload')?.id ?? null
   const [localUpload, setLocalUpload] = useState<SourceId | null>(null)
   const slot = useImportSlot(siteId, discovery, { localUpload: localUpload !== null })
+  // Before the site's first visit a new import waits for it (R185, R186). The setup module decides, from its beta and
+  // the site's install status; this page asks no flag itself (no-beta.test.ts). `null` while either is on its way.
+  const importWaits = useImportWaitsForFirstVisit(siteId, site, !!siteError)
 
   const ga4Notice = useCallbackCodes()
 
@@ -75,6 +82,8 @@ export default function DataPage({ siteId }: { siteId: string }) {
     (canManage && (gsc.isLoading || bing.isLoading || bunny?.isLoading)) ||
     sourcesState.status === 'loading' ||
     (sourcesState.status === 'available' && slot.status === 'loading') ||
+    // The import section claims nothing (sources, or the line about the first visit) until that answer is in.
+    (sourcesState.status === 'available' && slot.status === 'ready' && importWaits === null) ||
     (canExport && !site && !siteError)
   if (loading) return <SettingsLoadingState rows={6} />
 
@@ -111,6 +120,8 @@ export default function DataPage({ siteId }: { siteId: string }) {
         localUpload={localUpload}
         onLocalUpload={setLocalUpload}
         ga4Notice={ga4Notice}
+        waitsForFirstVisit={importWaits === true}
+        canEditSite={canEditSite}
       />
     )
   }

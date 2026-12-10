@@ -1,8 +1,21 @@
 import apiRequest, { type SendOptions } from './client'
-import type { SubscriptionDetails, CatalogPrice, PriceCatalog, VATResult } from './billing-types'
+import type { SubscriptionDetails, CatalogPrice, OpenAmount, PayNowResult, PriceCatalog, VATResult } from './billing-types'
 // * The subscription's and the price catalog's shapes live in ./billing-types, which every edition compiles: the readers
 // * of a team's plan run in the Community Edition too, where a team has none (lib/swr/dashboard-cloud.ts).
-export type { TaxID, SubscriptionStatus, SubscriptionDetails, AgreedPrice, CatalogPrice, CatalogTier, PriceCatalog, VATResult } from './billing-types'
+export type {
+  TaxID,
+  SubscriptionStatus,
+  SubscriptionDetails,
+  AgreedPrice,
+  CatalogPrice,
+  CatalogTier,
+  PriceCatalog,
+  VATResult,
+  OpenAmount,
+  PayNowResult,
+  PayNowRefusalCode,
+  PayNowErrorCode,
+} from './billing-types'
 
 /** An open offer made to this team (GET /api/billing/offer): a plan, size and interval at a first-period price and a
  *  renewal price, accepted at checkout until `accept_by` (a calendar date, "YYYY-MM-DD", inclusive). */
@@ -49,6 +62,20 @@ export type PaymentMethodUpdateState = 'updated' | 'pending' | 'failed' | 'none'
 
 export async function getPaymentMethodUpdate(): Promise<{ state: PaymentMethodUpdateState }> {
   return apiRequest<{ state: PaymentMethodUpdateState }>('/api/billing/payment-method-update')
+}
+
+/**
+ * "Pay now" (beta `billing-pay-now`): pays a past-due team's open amount with its saved payment method, or answers with
+ * Mollie's checkout for it. `amount` is the open amount the page shows (the Billing read's `open_amount`), sent as it
+ * came: the server charges nothing unless Mollie states the same amount now. A 409 (nothing charged), 400, 403, 500 or
+ * 502 throws an ApiError carrying the answer's `code`; the server waits up to 8 s for a card to settle, within the
+ * client's 30 s for a write.
+ */
+export async function payNow(amount: OpenAmount): Promise<PayNowResult> {
+  return apiRequest<PayNowResult>('/api/billing/pay-now', {
+    method: 'POST',
+    body: JSON.stringify({ amount_cents: amount.amount_cents, currency: amount.currency }),
+  })
 }
 
 export interface CancelSubscriptionParams {

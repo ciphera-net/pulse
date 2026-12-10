@@ -51,6 +51,17 @@ export interface FirstRunFlow {
   invited: boolean
   /** The invited team's name, once the server has answered for the code; null until then and for good on no answer. */
   team: string | null
+  /**
+   * The setup code from the address the first run was opened with (lib/ce/signup/setup-code.ts), sent with each of its
+   * calls. Null for an invited person, who needs none, and for a page opened without one.
+   */
+  setupCode: string | null
+  /**
+   * The first account cannot be made from this page: it was opened without the right setup code, or the server refused
+   * the code it had. Both steps then say so in the ruled sentence (WORDS.setupCode) until the address setup.sh printed
+   * is opened. Never for an invited person.
+   */
+  codeRefused: boolean
 
   // The site step.
   site: string

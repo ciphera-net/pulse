@@ -64,6 +64,9 @@ steps:
       # LEFT_OUT; plan D12): a route each module calls is first found in the module (the control), then in no bundle.
       - "grep -qF '/uptime/incidents?' lib/api/uptime.ts"
       - "if grep -rqF '/uptime/incidents?' .next/static .next/server; then echo 'uptime monitoring in the community build' >&2; exit 1; fi"
+      # The public status page's server read: its routes (app/status/) load their stand-ins in the community build.
+      - "grep -qF '/api/v1/status-pages/' lib/status-page/publicRead.ts"
+      - "if grep -rqF '/api/v1/status-pages/' .next/static .next/server; then echo 'the public status page in the community build' >&2; exit 1; fi"
       - "grep -qF '/barry/conversations' lib/api/analyst.ts"
       - "if grep -rqF '/barry/conversations' .next/static .next/server; then echo 'the AI analyst in the community build' >&2; exit 1; fi"
       - "grep -qF '/report-schedules/summary' lib/api/reports.ts"

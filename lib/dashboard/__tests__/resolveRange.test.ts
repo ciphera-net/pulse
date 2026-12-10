@@ -5,7 +5,7 @@ const CLIENT_30D = { start: '2026-07-22', end: '2026-08-20' }
 const SERVER_TODAY = { start: '2026-08-20', end: '2026-08-20' }
 
 describe('resolveDashboardRange', () => {
-  // 🔴 THE REGRESSION. themodestyhouse.com, 20-08-2026: the Campaigns card
+  // 🔴 THE REGRESSION, reported 20-08-2026: the Campaigns card
   // showed `reddit` (last seen 9 days earlier) and `copilot.com` (6 days)
   // while the picker said "Today". Only a THIRTY-day window contains both,
   // and DEFAULT_PERIOD is '30' — the value useUrlDateRange reports on the

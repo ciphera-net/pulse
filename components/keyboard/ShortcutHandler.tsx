@@ -115,7 +115,7 @@ export function ShortcutHandler({
           router.push('/sites')
           return
         }
-        if (key === 'i') {
+        if (key === 'i' && hasFeature('guides')) {
           e.preventDefault()
           router.push('/integrations')
           return

@@ -24,6 +24,8 @@ import { MetricInfoTip, buildExample } from '@/components/dashboard/MetricInfoTi
 import { pairPreviousSeries } from '@/lib/dashboard/previousSeries'
 import type { MetricType } from '@/lib/dashboard/metrics'
 import { useDashboardFrame } from '@/lib/dashboard/frame'
+import { useEmptyFacts } from '@/lib/dashboard/emptyFacts'
+import { GhostFigure } from '@/components/ui/ghost'
 
 // ---------------------------------------------------------------------------
 // The command deck — Direction C's headline device (dashboard overhaul Phase 2,
@@ -236,6 +238,10 @@ export default function CommandDeck({
   layout,
 }: CommandDeckProps) {
   const frame = useDashboardFrame()
+  // The whole dashboard with nothing to show, with the setup flow's beta (look E1, EmptyFacts.look): the deck is drawn
+  // as a skeleton under the page's one note. Each figure is a bar under its name and line, without its change or its
+  // trace; the chart is its empty state's plot. The selected metric keeps its mark.
+  const ghost = useEmptyFacts().look === 'ghost'
   // A widget's layout (DeckLayout); without one, 'side' and a chart: the page's deck.
   const rail = layout?.rail ?? 'side'
   const besideChart = rail === 'side' && layout?.chart !== 'none'
@@ -374,7 +380,7 @@ export default function CommandDeck({
               {/* The ghost trace: grey at rest, orange on hover, orange while
                   active — the pre-deck tile sparkline, restored (owner pick
                   S4, 19-08-2026). Sits at z-0 under the z-10 content. */}
-              <RailSparkline
+              {!ghost && <RailSparkline
                 // chartData, not the raw payload: the mini must plot the SAME
                 // series the big chart plots — incl. pages_per_visit divided
                 // by VISITS (migration-164 rule), never re-derived per person.
@@ -385,7 +391,7 @@ export default function CommandDeck({
                 // Mirror the big chart's missing-as-zero rule (its VisxArea
                 // flag below) — the mini must draw the shape the chart draws.
                 missingAsZero={plotsMissingAsZero(m.key)}
-              />
+              />}
               {selected && (
                 <motion.span
                   data-deck-active-line=""
@@ -399,17 +405,19 @@ export default function CommandDeck({
                   <span className={cn('truncate text-[13px]', selected ? 'text-brand-ink' : 'text-neutral-400', rail === 'one' && 'invisible')} data-deck-row-label="">
                     {m.label}
                   </span>
-                  <RailDelta change={m.change} invert={m.isNegative} />
+                  {!ghost && <RailDelta change={m.change} invert={m.isNegative} />}
                 </div>
-                {m.value == null
-                  ? <span className={figure('font-semibold text-neutral-600')}>—</span>
-                  : m.isCount
-                    ? (
-                        <CompactNumber value={m.value} className={figure('font-semibold tabular-nums text-white')}>
-                          <AnimatedNumber value={m.value} format={m.format as (v: number) => string} />
-                        </CompactNumber>
-                      )
-                    : <AnimatedNumber value={m.value} format={m.format as (v: number) => string} className={figure('font-semibold tabular-nums text-white')} />}
+                {ghost
+                  ? <GhostFigure className={rail === 'one' ? 'mt-3 h-6' : undefined} />
+                  : m.value == null
+                    ? <span className={figure('font-semibold text-neutral-600')}>—</span>
+                    : m.isCount
+                      ? (
+                          <CompactNumber value={m.value} className={figure('font-semibold tabular-nums text-white')}>
+                            <AnimatedNumber value={m.value} format={m.format as (v: number) => string} />
+                          </CompactNumber>
+                        )
+                      : <AnimatedNumber value={m.value} format={m.format as (v: number) => string} className={figure('font-semibold tabular-nums text-white')} />}
                 <span className="mt-0.5 block truncate text-[11px] text-neutral-500" data-deck-row-context="">
                   {m.context}
                   {railImported && IMPORT_MERGED_METRICS.has(m.key) && ' · incl. imported days'}
@@ -439,7 +447,7 @@ export default function CommandDeck({
                 "Previous period" entry is also the switch that hides it. The
                 previous dates are not repeated here — the tooltip names the
                 previous day of every bucket. */}
-            {hasPrevSeries && (
+            {hasPrevSeries && !ghost && (
               // md:mr-4: the 16 px the bucket picker's slot left after the legend, kept when the picker went
               // (16-11-2026), so the legend stays where it was.
               <div className="order-last flex w-full items-center gap-4 md:order-none md:ml-auto md:mr-4 md:w-auto">
@@ -481,6 +489,7 @@ export default function CommandDeck({
                   icon={<ChartLine />}
                   kind="visits"
                   fresh="Visitors are drawn here from the first visit on."
+                  shape="chart"
                   className="py-0"
                 />
               </div>
