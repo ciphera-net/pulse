@@ -224,6 +224,52 @@ export function leftOutRouteStandIns(root) {
 }
 
 /**
+ * A route file's address, as a rewrite's source: `app/sites/[id]/uptime/page.tsx` is `/sites/:id/uptime`. A route group
+ * adds nothing, `[x]` is `:x`, `[...x]` is `:x+` and `[[...x]]` is `:x*`. Null for a file with no address of its own (a
+ * layout, an error boundary) and for one in a folder Next does not route (private `_x`, a parallel slot `@x`). A literal
+ * segment with a character the source syntax would read stops the build, so it can never become a wrong pattern.
+ */
+export function routeAddress(rel) {
+  const parts = rel.split('/')
+  const kind = parts.at(-1)?.match(ROUTE_FILE)?.[1]
+  if (parts[0] !== 'app' || (kind !== 'page' && kind !== 'route')) return null
+  const segments = []
+  for (const segment of parts.slice(1, -1)) {
+    if (/^\(.+\)$/.test(segment)) continue
+    if (segment.startsWith('_') || segment.startsWith('@')) return null
+    const optionalCatchAll = segment.match(/^\[\[\.\.\.(\w+)\]\]$/)
+    const catchAll = segment.match(/^\[\.\.\.(\w+)\]$/)
+    const dynamic = segment.match(/^\[(\w+)\]$/)
+    if (optionalCatchAll) segments.push(`:${optionalCatchAll[1]}*`)
+    else if (catchAll) segments.push(`:${catchAll[1]}+`)
+    else if (dynamic) segments.push(`:${dynamic[1]}`)
+    else if (/^[A-Za-z0-9._~-]+$/.test(segment)) segments.push(segment)
+    else throw new Error(`${rel}: the segment ${segment} cannot be written as a rewrite's source`)
+  }
+  return `/${segments.join('/')}`
+}
+
+/**
+ * The addresses of the left-out routes' pages and route handlers in this checkout, sorted. In this repository's
+ * community build each such page loads a stand-in that calls notFound(); under a layout that draws its page only once
+ * the session is known in the browser (the site's, the setup flow's), Next has already answered 200 by then, so the
+ * page read "Page not found" with a 200 (measured 10-12-2026). next.config.ts rewrites these addresses to one no route
+ * has, so the router answers 404 first, as in the Community Edition's own tree, where these routes do not exist and
+ * this list is empty.
+ */
+export function leftOutRouteAddresses(root) {
+  const addresses = new Set()
+  for (const path of leftOutRouteStandIns(root).keys()) {
+    const address = routeAddress(relative(root, path).split(sep).join('/'))
+    if (address !== null) addresses.add(address)
+  }
+  return [...addresses].sort()
+}
+
+/** Where a left-out address is rewritten to: an address no route can have (a folder named `_x` is never routed). */
+export const LEFT_OUT_DESTINATION = '/_left-out'
+
+/**
  * The community build's whole resolution table: every community/ replacement and every left-out route's stand-in.
  * The two can never name the same file (a community/ file never replaces a left-out one).
  */

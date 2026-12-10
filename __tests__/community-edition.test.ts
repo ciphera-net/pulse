@@ -21,8 +21,11 @@ import {
   CommunityReplacementPlugin,
   isLeftOut,
   LEFT_OUT,
+  LEFT_OUT_DESTINATION,
+  leftOutRouteAddresses,
   leftOutRouteStandIns,
   ROUTE_STAND_INS,
+  routeAddress,
 } from '../scripts/community-edition.mjs'
 import {
   filesReachingRefused,
@@ -536,6 +539,47 @@ describe('leftOutRouteStandIns', () => {
     expect(map.get(join(ROOT, 'app/switch/page.tsx'))).toBe(join(ROOT, ROUTE_STAND_INS.page))
     expect(map.get(join(ROOT, 'app/status/[name]/badge.svg/route.ts'))).toBe(join(ROOT, ROUTE_STAND_INS.route))
     for (const [, to] of map) expect(existsSync(to), to).toBe(true)
+  })
+})
+
+describe('leftOutRouteAddresses: a left-out route answers 404 in the community build', () => {
+  it("writes a page's or a route handler's address as a rewrite's source, and nothing for the other route files", () => {
+    expect(routeAddress('app/sites/[id]/uptime/page.tsx')).toBe('/sites/:id/uptime')
+    expect(routeAddress('app/demo/[[...page]]/page.tsx')).toBe('/demo/:page*')
+    expect(routeAddress('app/(group)/docs/[...slug]/page.tsx')).toBe('/docs/:slug+')
+    expect(routeAddress('app/status/[name]/feed.xml/route.ts')).toBe('/status/:name/feed.xml')
+    expect(routeAddress('app/switch/layout.tsx')).toBeNull()
+    expect(routeAddress('app/switch/error.tsx')).toBeNull()
+    expect(routeAddress('app/_parts/page.tsx')).toBeNull()
+    expect(routeAddress('app/@modal/page.tsx')).toBeNull()
+  })
+
+  it('stops on a folder name it cannot write, never a wrong pattern', () => {
+    expect(() => routeAddress('app/a(b)/page.tsx')).toThrow(/cannot be written as a rewrite's source/)
+  })
+
+  it("on this repository, names every left-out page's address and no free one", () => {
+    const addresses = leftOutRouteAddresses(ROOT)
+    for (const address of ['/sites/:id/uptime', '/sites/:id/cdn', '/sites/:id/performance', '/sites/:id/analyst', '/sites/:id/search', '/setup/plan', '/switch', '/demo/:page*', '/status/:name/badge.svg']) {
+      expect(addresses, address).toContain(address)
+    }
+    for (const address of ['/sites/:id', '/sites/:id/pages', '/sites/:id/funnels', '/setup/site', '/login']) expect(addresses, address).not.toContain(address)
+  })
+
+  it('rewrites to an address no route can have', () => {
+    expect(LEFT_OUT_DESTINATION.startsWith('/_')).toBe(true)
+    expect(existsSync(join(ROOT, 'app', LEFT_OUT_DESTINATION.slice(1)))).toBe(false)
+  })
+
+  it('has none in a tree without the left-out routes, as the Community Edition ships', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ce-addresses-'))
+    try {
+      mkdirSync(join(dir, 'app/sites/[id]'), { recursive: true })
+      writeFileSync(join(dir, 'app/sites/[id]/page.tsx'), 'export {}\n')
+      expect(leftOutRouteAddresses(dir)).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

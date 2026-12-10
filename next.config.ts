@@ -6,6 +6,8 @@ import {
   communityCacheVersion,
   communityResolution,
   CommunityReplacementPlugin,
+  LEFT_OUT_DESTINATION,
+  leftOutRouteAddresses,
   PACKAGE_STAND_INS,
   REFUSED_PACKAGES,
 } from './scripts/community-edition.mjs'
@@ -19,6 +21,9 @@ if (EDITION === 'community' && process.env.TURBOPACK) {
 }
 // * Its resolution table: every community/ replacement, and every left-out route's stand-in (LEFT_OUT, ROUTE_STAND_INS).
 const COMMUNITY_REPLACEMENTS = EDITION === 'community' ? communityResolution(process.cwd()) : new Map<string, string>()
+// * And the left-out routes' addresses, which answer 404 as in the Community Edition's own tree (rewrites() below; none
+// * in that tree, and none in Cloud).
+const LEFT_OUT_ADDRESSES = EDITION === 'community' ? leftOutRouteAddresses(process.cwd()) : []
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -502,6 +507,17 @@ const nextConfig: NextConfig = {
       // via the registry's docsSlug.
     ]
   },
+  // * The community build's left-out routes answer 404 (scripts/community-edition.mjs, leftOutRouteAddresses). Each one's
+  // * page here is a stand-in that calls notFound(), which a layout drawing its page only in the browser (the site's,
+  // * the setup flow's) turned into "Page not found" with a 200. Rewritten before the router looks, to an address no
+  // * route has, the request gets the router's own 404, as in the Community Edition's tree, where the route is absent.
+  ...(LEFT_OUT_ADDRESSES.length > 0
+    ? {
+        async rewrites() {
+          return { beforeFiles: LEFT_OUT_ADDRESSES.map((source) => ({ source, destination: LEFT_OUT_DESTINATION })), afterFiles: [], fallback: [] }
+        },
+      }
+    : {}),
 }
 
 export default withPWA(nextConfig)
