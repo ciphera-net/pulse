@@ -20,7 +20,8 @@ import { rememberReturnTarget } from '@/lib/auth/return-target'
 import { initiateOAuthFlow } from '@/lib/api/oauth'
 import { PanelRow, PanelRows, EmptyRow } from '@/components/settings/panels'
 import { AppMark } from '@/components/connect/AppMark'
-import { cdnUrl } from '@/lib/cdn'
+import { ConnectFrame as Frame, ConnectLoading, PulseMark, leaveFor } from '@/components/connect/frame'
+import { WordPressConnect } from '@/components/connect/WordPressConnect'
 import { logger } from '@/lib/utils/logger'
 import { trackSignedUp } from '@/lib/welcomeAnalytics'
 
@@ -38,6 +39,10 @@ import { trackSignedUp } from '@/lib/welcomeAnalytics'
  * Standalone (no shell), exempt from the onboarding wall, and never framed
  * (frame-ancestors 'none', T3). A workspace switch here does NOT navigate: the
  * pending request lives in this URL, and leaving would strand the assistant.
+ *
+ * `?wordpress=<id>` is read FIRST: the WordPress plugin's request gets its own
+ * card (components/connect/WordPressConnect.tsx) in the same frame, and this
+ * consent is untouched by it.
  */
 
 // * The server's request ids are 128-bit base32 (T2). Anything else is not a
@@ -64,34 +69,6 @@ function isExpired(err: unknown): boolean {
 function serverMessage(err: unknown, fallback: string): string {
   const m = err instanceof ApiError ? err.data?.message : undefined
   return typeof m === 'string' && m ? m : fallback
-}
-
-/** Go back to the assistant. The URL is built server-side; refuse any non-web scheme anyway. */
-function leaveFor(redirect: string): boolean {
-  try {
-    const u = new URL(redirect)
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false
-    window.location.assign(u.toString())
-    return true
-  } catch {
-    return false
-  }
-}
-
-function PulseMark() {
-  // eslint-disable-next-line @next/next/no-img-element -- the same CDN mark the sidebar renders
-  return <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="Pulse" className="h-9 w-9 shrink-0 object-contain" />
-}
-
-function Frame({ mark, children }: { mark: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-950 p-4">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center justify-center gap-3">{mark}</div>
-        <section className="rounded-none border border-border bg-card">{children}</section>
-      </div>
-    </div>
-  )
 }
 
 function PairMark({ req }: { req: ConnectRequest }) {
@@ -329,14 +306,7 @@ function ConnectContent() {
 
   // ── Loading ───────────────────────────────────────────────────────────────
   if (load.kind === 'loading' || authLoading || (load.kind === 'ready' && !teamKnown)) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-neutral-950">
-        <div className="flex flex-col items-center gap-3">
-          <Spinner className="h-6 w-6 text-neutral-500" />
-          <p className="text-sm text-neutral-500">Loading the connection request&hellip;</p>
-        </div>
-      </div>
-    )
+    return <ConnectLoading />
   }
 
   // ── Signed out (the middleware normally sends a signed-out visitor to /login first) ──
@@ -501,7 +471,14 @@ export default function ConnectPage() {
         </div>
       }
     >
-      <ConnectContent />
+      <ConnectRoute />
     </Suspense>
   )
+}
+
+/** Which card the address asks for: a WordPress plugin's request (`wordpress`, read first) or an assistant's (`request`). */
+function ConnectRoute() {
+  const wordpress = useSearchParams().get('wordpress')
+  if (wordpress !== null) return <WordPressConnect value={wordpress} />
+  return <ConnectContent />
 }

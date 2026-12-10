@@ -82,6 +82,11 @@ vi.mock('@ciphera-net/facet', async (importOriginal) => ({
 // The other sections have their own hooks and tests.
 vi.mock('../TrackingScriptSection', () => ({ TrackingScriptSection: () => null }))
 vi.mock('../KeptOutSection', () => ({ KeptOutSection: () => null }))
+vi.mock('../ConnectionsSection', () => ({
+  useSiteConnections: () => ({ list: { status: 'ready', connections: [] }, reload: vi.fn() }),
+  useConnectionsSettled: () => true,
+  ConnectionsSection: () => null,
+}))
 vi.mock('@/components/sites/DeleteSiteModal', () => ({ default: () => null }))
 vi.mock('@/components/settings/unified/ResetDataModal', () => ({ default: () => null }))
 

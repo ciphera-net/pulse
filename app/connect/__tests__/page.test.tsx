@@ -43,6 +43,11 @@ const h = vi.hoisted(() => {
     teamState: 'team' as 'alone' | 'team' | null,
     // Whether the server has answered; false = still loading.
     teamSettled: true,
+    // The page's query; each test may set it.
+    search: '',
+    // A WordPress plugin's request (step 6), which the page reads before `request`.
+    getWordPressPreview: vi.fn(),
+    getWordPressRequest: vi.fn(),
   }
 })
 
@@ -50,7 +55,7 @@ const REQ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: h.push }),
-  useSearchParams: () => new URLSearchParams(`request=${REQ}`),
+  useSearchParams: () => new URLSearchParams(h.search),
 }))
 vi.mock('@/lib/auth/context', () => ({
   useAuth: () => ({ user: h.user, loading: h.authLoading, refresh: h.refresh }),
@@ -63,6 +68,11 @@ vi.mock('@/lib/api/connect', () => ({
   getConnectRequest: h.getConnectRequest,
   approveConnectRequest: h.approveConnectRequest,
   denyConnectRequest: h.denyConnectRequest,
+  getWordPressPreview: h.getWordPressPreview,
+  getWordPressRequest: h.getWordPressRequest,
+  approveWordPressRequest: vi.fn(),
+  cancelWordPressRequest: vi.fn(),
+  outcomeChangedRequest: () => null,
 }))
 vi.mock('@/lib/api/organization', () => ({
   getUserOrganizations: h.getUserOrganizations,
@@ -118,7 +128,9 @@ const assign = vi.fn()
 
 beforeEach(() => {
   for (const f of [h.push, h.getConnectRequest, h.approveConnectRequest, h.denyConnectRequest, h.getUserOrganizations, h.ensureDefaultOrganization,
-    h.listSites, h.switchOrganizationSession, h.rememberReturnTarget, h.initiateOAuthFlow, h.toastError, h.trackSignedUp, assign]) f.mockReset()
+    h.listSites, h.switchOrganizationSession, h.rememberReturnTarget, h.initiateOAuthFlow, h.toastError, h.trackSignedUp, assign,
+    h.getWordPressPreview, h.getWordPressRequest]) f.mockReset()
+  h.search = `request=${REQ}`
   h.user = { id: 'u1', email: 'me@x', org_id: 'org_a' }
   h.authLoading = false
   h.teamState = 'team'
@@ -299,6 +311,37 @@ describe('/connect', () => {
     expect(h.rememberReturnTarget).toHaveBeenCalledWith(`/connect?request=${REQ}`)
     expect(h.initiateOAuthFlow).toHaveBeenCalled()
     expect(h.getConnectRequest).not.toHaveBeenCalled()
+  })
+})
+
+// ─── A WordPress plugin's request (step 6): read before `request`, its own card in the same frame ───
+describe('/connect?wordpress=', () => {
+  it('reads `wordpress` first: the consent is never read, and Pulse not taking connections gets its card', async () => {
+    h.search = `request=${REQ}&wordpress=unavailable`
+    render(<ConnectPage />)
+    expect(await screen.findByText('Pulse is not taking new connections right now')).toBeTruthy()
+    expect(h.getConnectRequest).not.toHaveBeenCalled()
+    expect(h.getWordPressRequest).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+  })
+
+  it('reads a WordPress request for the session, and the beta off is that same card', async () => {
+    const id = 'abcdefghijklmnopqrstuvwxyz'
+    h.search = `wordpress=${id}`
+    h.getWordPressRequest.mockResolvedValue({
+      host: 'example.com', return_host: 'example.com', team: { id: 'org_a', name: 'Ciphera' }, outcome: 'not_available', site_id: null, limit: null,
+    })
+    render(<ConnectPage />)
+    expect(await screen.findByText('Pulse is not taking new connections right now')).toBeTruthy()
+    expect(h.getWordPressRequest).toHaveBeenCalledWith(id)
+    expect(h.getConnectRequest).not.toHaveBeenCalled()
+  })
+
+  it('the consent is untouched without `wordpress`', async () => {
+    render(<ConnectPage />)
+    expect(await screen.findByRole('heading', { name: /Claude wants to read your Pulse Analytics/ })).toBeTruthy()
+    expect(h.getWordPressRequest).not.toHaveBeenCalled()
+    expect(h.getWordPressPreview).not.toHaveBeenCalled()
   })
 })
 

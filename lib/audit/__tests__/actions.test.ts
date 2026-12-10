@@ -56,11 +56,13 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
       'site_soft_deleted', 'site_timezone_changed', 'site_visitor_views_disabled', 'site_visitor_views_enabled',
       'subscription_cancel_at_period_end', 'subscription_canceled_immediate', 'subscription_plan_changed',
       'subscription_resumed',
+      'wordpress_connected', 'wordpress_disconnected',
     ]
     // 60 since 02-12-2026: the two offer actions (admin_offer_made, admin_offer_withdrawn). 59 since 05-12-2026:
     // site_privacy_signals_changed moved to history when the Do Not Track / GPC toggles were removed. 60 again with
-    // billing_pay_now_started (Pay now on Billing, beta billing-pay-now).
-    expect(writtenToday).toHaveLength(60)
+    // billing_pay_now_started (Pay now on Billing, beta billing-pay-now). 62 with pulse-backend's WordPress
+    // connection (one row when a site's plugin connection is made, one when it ends).
+    expect(writtenToday).toHaveLength(62)
     // History only (10): no code writes these any more, but production still
     // holds rows carrying them.
     const historyOnly = [
