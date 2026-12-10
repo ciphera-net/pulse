@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom'
+import type { ReactNode, ReactPortal } from 'react'
+
 /**
  * The overlay chrome shared by every settings dialog.
  *
@@ -24,6 +27,21 @@
  * unreachable, which is why the bug looked like "the modal is too big" rather
  * than "the modal cannot be scrolled to the top".
  */
+
+/**
+ * Where a settings dialog is drawn: as a child of <body>, never inside the page. Every dialog wraps its overlay in it.
+ *
+ * 🔴 A dialog drawn inside the page is laid out by the page. AccountPage renders its dialogs as the last children of
+ * KitPage, a `space-y-12` stack, so each overlay took the stack's `margin-top: 48px`, and on a `fixed inset-0` box a
+ * top margin moves the top edge: the backdrop started 48 px down and the top bar stayed bright behind the recovery
+ * phrase (measured 10-12-2026 in Chrome: overlay top 48, margin-top 48px, parent KitPage; 0 once portaled). A
+ * transform, filter or containment on any page wrapper would do the same in another way, by becoming the overlay's
+ * containing block. Under <body> the overlay's only box is the window.
+ */
+export function ModalLayer({ children }: { children: ReactNode }): ReactPortal | null {
+  // A dialog only opens after a click, so `document` exists; the guard keeps a server render from throwing.
+  return typeof document === 'undefined' ? null : createPortal(children, document.body)
+}
 
 /** The fixed backdrop. Owns SCROLLING. Must never centre its child. */
 export const MODAL_SCROLL_CLASS = 'fixed inset-0 z-[100] overflow-y-auto bg-black/70'

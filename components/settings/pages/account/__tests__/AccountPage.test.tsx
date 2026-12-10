@@ -427,6 +427,24 @@ describe('AccountPage', () => {
     expect(toast.error).toHaveBeenCalledWith("Couldn't remove the passkey. Try again.")
   })
 
+  // Drawn inside KitPage (a space-y-12 stack), each overlay took a 48 px top margin and its backdrop started 48 px
+  // down, leaving the top bar bright behind the phrase. Under <body> the overlay covers the whole window.
+  it('draws the recovery and passkey dialogs under <body>, outside the page', async () => {
+    api.getRecoveryStatus.mockResolvedValue({ enrolled: false })
+    renderPage()
+    fireEvent.click(await within(section('Recovery')).findByRole('button', { name: 'Set up phrase' }))
+    const recovery = await screen.findByRole('dialog', { name: 'Set up a recovery phrase' })
+    expect(recovery.parentElement).toBe(document.body)
+    expect(recovery.closest('[data-kit]')).toBeNull()
+    fireEvent.click(within(recovery).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Set up a recovery phrase' })).toBeNull())
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add passkey' }))
+    const passkey = await screen.findByRole('dialog', { name: 'Add a passkey' })
+    expect(passkey.parentElement).toBe(document.body)
+    expect(passkey.closest('[data-kit]')).toBeNull()
+  })
+
   it('the recovery phrase: Not set up leads, and the prompt asks once when it was never dismissed', async () => {
     api.getRecoveryStatus.mockResolvedValue({ enrolled: false })
     h.dismissed = 'no'
