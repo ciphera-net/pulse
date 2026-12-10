@@ -89,36 +89,25 @@ describe('no live blur in the app\'s code (R53, R54)', () => {
   })
 })
 
-describe('Facet\'s blurs are switched off, and its pop-ups drawn solid, until Facet ships without them', () => {
+describe('Facet draws no live blur either (Facet 0.25.10 and later)', () => {
   const facetCss = readFileSync(createRequire(join(ROOT, 'package.json')).resolve('@ciphera-net/facet/styles'), 'utf8')
   const ours = rules(read('styles/globals.css'))
 
-  /** Every selector of Facet's that carries a live blur. */
-  const blurred = [...new Set(rules(facetCss).filter((r) => blurs(r.body)).flatMap((r) => r.selectors))]
-
-  it('finds Facet\'s blurred surfaces in its installed sheet (control: the list is not empty while Facet blurs)', () => {
-    // Facet 0.25.9 blurs these three. When a Facet release drops its blur this list empties, and so may the
-    // switch-offs in styles/globals.css (the test below then has nothing to check).
-    if (blurred.length === 0) return
-    expect(blurred).toEqual(expect.arrayContaining(['.facet-glass', '.facet-glass-layer::before', '.facet-glass-dark']))
+  it('finds a blurred rule in a sheet, and passes one switched off (control)', () => {
+    const sample = rules('.a { backdrop-filter: blur(40px) saturate(1.5); }\n.b { -webkit-backdrop-filter: blur(4px); }\n.c { backdrop-filter: none; }')
+    expect(sample.filter((r) => blurs(r.body)).flatMap((r) => r.selectors)).toEqual(['.a', '.b'])
   })
 
-  it.each(['.facet-glass', '.facet-glass-layer::before', '.facet-glass-dark'])('%s, should Facet blur it', (selector) => {
-    if (!blurred.includes(selector)) return
-    const mine = ours.filter((r) => r.selectors.includes(`html:root ${selector}`))
-    expect(mine.length, `styles/globals.css must switch ${selector} off behind html:root`).toBeGreaterThan(0)
-    const body = mine.map((r) => r.body).join('\n')
-    expect(body).toContain('-webkit-backdrop-filter: none;')
-    expect(body).toContain('backdrop-filter: none;')
-    // Solid, in the popover colour: Facet's fill lets the page through at 75 to 82%.
-    expect(body).toContain('background-color: rgb(var(--popover));')
+  it('no rule of Facet\'s installed sheet blurs, so a Facet release that brings one back fails here', () => {
+    const blurred = [...new Set(rules(facetCss).filter((r) => blurs(r.body)).flatMap((r) => r.selectors))]
+    expect(blurred).toEqual([])
   })
 
-  it('every blurred rule of Facet\'s is switched off in styles/globals.css, a new one included', () => {
-    const missing = blurred.filter((selector) => {
-      const body = ours.filter((r) => r.selectors.includes(`html:root ${selector}`)).map((r) => r.body).join('\n')
-      return !(body.includes('-webkit-backdrop-filter: none;') && body.includes('backdrop-filter: none;'))
-    })
-    expect(missing).toEqual([])
+  it.each(['.facet-glass', '.facet-glass-layer::before', '.facet-glass-dark'])('%s is drawn in the popover colour, opaque', (selector) => {
+    // Facet 0.25.10 draws .facet-glass and .facet-glass-layer::before so itself, and .facet-glass-dark in a fixed
+    // dark fill; styles/globals.css keeps all three in the theme's popover colour behind html:root, which also
+    // outweighs a background utility passed to one of them.
+    const body = ours.filter((r) => r.selectors.includes(`html:root ${selector}`)).map((r) => r.body).join('\n')
+    expect(body, `styles/globals.css must fill ${selector} behind html:root`).toContain('background-color: rgb(var(--popover));')
   })
 })
