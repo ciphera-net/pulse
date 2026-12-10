@@ -36,10 +36,16 @@ let meTeam: Record<string, unknown> = { id: 'o1' }
 vi.mock('@/lib/api/me', () => ({ getMe: () => Promise.resolve({ user_id: 'u1', teams: [meTeam], default_team_id: 'o1' }) }))
 
 type Pending = { planId: string; interval: string; limit: number } | null
+type TestSite = { id: string; domain: string; created_at?: string; install_status?: string; first_event_at?: string | null }
 let pendingPlan: Pending = null
-let site: { id: string; domain: string } | null = { id: 's1', domain: 'example.com' }
+// The setup's site. Its first visit is in unless a test says otherwise: the sheet as the setup's last step (R130).
+let site: TestSite | null = { id: 's1', domain: 'example.com', install_status: 'active' }
 const completeStep = vi.fn()
 vi.mock('@/lib/setup/context', () => ({ useSetup: () => ({ pendingPlan, site, completeStep }) }))
+// The team's sites, as the setup context reads them (the same key): the sheet reads the newest when the setup holds none.
+let sitesList: TestSite[] = []
+let sitesLoading = false
+vi.mock('@/lib/swr/sites', () => ({ useSites: () => ({ sites: sitesList, isLoading: sitesLoading }) }))
 let role = 'owner'
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role } }) }))
 
@@ -132,7 +138,9 @@ const realLocation = window.location
 beforeEach(() => {
   search = new URLSearchParams()
   pendingPlan = null
-  site = { id: 's1', domain: 'example.com' }
+  site = { id: 's1', domain: 'example.com', install_status: 'active' }
+  sitesList = []
+  sitesLoading = false
   subscription = { subscription_status: '', plan_id: 'free' }
   subscriptionLoading = false
   team = { name: 'Northwind Studio' }
@@ -377,13 +385,14 @@ describe('the last step of the onboarding', () => {
     expect(completeOnboarding).toHaveBeenCalledWith('o1')
   })
 
-  it('a team with no site yet: nothing waits under the sheet, its home opens, and the onboarding flag is not written', async () => {
+  it('a team with no site yet: nothing waits under the sheet, adding the site comes next, and the onboarding flag is not written', async () => {
+    // The setup is still ahead (R251): its next screen opens, as after a confirmed payment ("Add your site").
     site = null
     const { container } = draw()
     expect(container.querySelector('.ob-peek')).toBeNull()
     expect(container.querySelector('[data-sheet-scene="dashboard"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
-    expect(push).toHaveBeenCalledWith('/')
+    expect(push).toHaveBeenCalledWith('/setup/site')
     expect(completeOnboarding).not.toHaveBeenCalled()
   })
 
@@ -613,5 +622,126 @@ describe('the words', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
     expect(container.textContent).not.toMatch(/[–—‘’“”]/)
+  })
+})
+
+// R251 (10-12-2026): a person who chose a paid plan meets the sheet right after sign-up, before adding the site and the
+// install. The sheet is then not the setup's last step: nothing waits under it, and whatever the person chooses, the
+// setup goes on where a confirmed payment's next step would.
+describe('the sheet before the rest of the setup (R251)', () => {
+  const SITE_ID = '0b7c2f4e-9a1d-4c3b-8e5f-2a6d9c1b7e30'
+  const WAITING: TestSite = { id: 's1', domain: 'example.com', install_status: 'never_installed', first_event_at: null }
+  beforeEach(() => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    search = new URLSearchParams('plan=business&interval=year&limit=100000')
+    site = { ...WAITING }
+    meTeam = { id: 'o1', setup_completed_at: null }
+  })
+
+  it('arrives with the plan brought chosen, and nothing waits under it', async () => {
+    const { container } = draw()
+    expect(plans().getByRole('radio', { name: /Business/ }).getAttribute('aria-checked')).toBe('true')
+    await rowPriced(container, '€190.00 a year')
+    expect(screen.getByRole('button', { name: 'Proceed to payment' })).toBeTruthy()
+    expect(container.querySelector('.ob-peek')).toBeNull()
+    expect(container.querySelector('[data-sheet-scene="dashboard"]')).toBeNull()
+    expect(prefetch).not.toHaveBeenCalledWith('/sites/s1')
+  })
+
+  it('pays through the checkout as at the end of the setup, back to the setup\'s own return', async () => {
+    subscription = { subscription_status: '', ...FILLED }
+    Object.defineProperty(window, 'location', { value: { href: '' }, writable: true })
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.example/pay' })
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }))
+    })
+    expect(createCheckoutSession).toHaveBeenCalledTimes(1)
+    expect(createCheckoutSession.mock.calls[0][0]).toMatchObject({ plan_id: 'business', interval: 'year', limit: 100000, return_to: 'setup' })
+    expect(window.location.href).toBe('https://checkout.example/pay')
+    // Paying records nothing here: the server records the step when the payment is confirmed.
+    expect(completeSetup).not.toHaveBeenCalled()
+    expect(completeStep).not.toHaveBeenCalledWith('plan')
+  })
+
+  it('"Continue for free" goes on with the setup, the script for the site that waits, and finishes the step on the server', async () => {
+    draw()
+    // /me's answer arrives first (the server publishes the step's own fact).
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    fireEvent.click(plans().getByRole('radio', { name: /Personal/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
+    expect(push).toHaveBeenCalledWith('/setup/install')
+    expect(push).not.toHaveBeenCalledWith('/sites/s1')
+    // The step is passed, in this visit and on the server, so the sheet after the first visit never comes (R146).
+    expect(completeStep).toHaveBeenCalledWith('plan')
+    expect(completeSetup).toHaveBeenCalledWith('o1')
+    expect(completeOnboarding).toHaveBeenCalledWith('o1')
+    // A plain move: nothing waits under the sheet to rise from.
+    expect(rise.mock.calls[0][1]).toBeNull()
+  })
+
+  it('"Continue for free" with no site yet goes on to adding it; the onboarding flag waits for the site', async () => {
+    site = null
+    draw()
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    fireEvent.click(plans().getByRole('radio', { name: /Personal/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
+    expect(push).toHaveBeenCalledWith('/setup/site')
+    expect(completeSetup).toHaveBeenCalledWith('o1')
+    expect(completeOnboarding).not.toHaveBeenCalled()
+  })
+
+  it('the header\'s "Go to the dashboard" counts as the same choice and opens the dashboard, with a plain move', async () => {
+    draw()
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the dashboard' }))
+    expect(push).toHaveBeenCalledWith('/sites/s1')
+    expect(rise.mock.calls[0][1]).toBeNull()
+    expect(completeSetup).toHaveBeenCalledWith('o1')
+    expect(completeStep).toHaveBeenCalledWith('plan')
+  })
+
+  it('back from a payment that did not go through, or from Mollie\'s page, the setup still goes on after it', async () => {
+    // "Try again" on the return sheet opens /setup/plan with the plan; Mollie's cancel address brings the plan back too.
+    for (const query of ['plan=business&interval=year&limit=100000', 'canceled=true&plan=business&interval=year&limit=100000']) {
+      search = new URLSearchParams(query)
+      push.mockClear()
+      const { unmount } = draw()
+      expect(plans().getByRole('radio', { name: /Business/ }).getAttribute('aria-checked')).toBe('true')
+      fireEvent.click(plans().getByRole('radio', { name: /Personal/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
+      expect(push).toHaveBeenCalledWith('/setup/install')
+      unmount()
+    }
+  })
+
+  it("reads the team's newest site while the setup holds none yet, and waits for the sites to know the step ahead", async () => {
+    site = null
+    sitesLoading = true
+    const first = draw()
+    expect(screen.getByTestId('loading')).toBeTruthy()
+    expect(first.container.querySelector('[data-sheet]')).toBeNull()
+    first.unmount()
+    sitesLoading = false
+    sitesList = [
+      { id: 'old', domain: 'old.example', created_at: '2026-11-01T00:00:00Z', install_status: 'active' },
+      { id: 'new', domain: 'new.example', created_at: '2026-12-10T08:00:00Z', install_status: 'never_installed', first_event_at: null },
+    ]
+    draw()
+    fireEvent.click(plans().getByRole('radio', { name: /Personal/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
+    expect(push).toHaveBeenCalledWith('/setup/install')
+  })
+
+  it('a sheet whose address names its site is the setup\'s last step, as before (R130), and waits for no list', async () => {
+    search = new URLSearchParams(`site=${SITE_ID}`)
+    pendingPlan = null
+    sitesLoading = true
+    const { container } = draw()
+    expect(container.querySelector('.ob-peek')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue for free' }))
+    expect(push).toHaveBeenCalledWith(`/sites/${SITE_ID}`)
   })
 })
