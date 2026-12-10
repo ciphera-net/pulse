@@ -22,7 +22,7 @@
 //
 // Opened on a check (`editing`), the same popup changes it, as the maintenance popup changes a window (owner ruling R21):
 // its title says so, its fields hold the check and the foot saves. Its Pause and Delete are on the page's actions line
-// (R34), not in the popup.
+// (R34), not in the popup. A check keeps its kind: Edit check shows no kind tiles (the server refuses a change).
 // The whole check is sent (the server's PATCH takes it as the popup holds it): its expected answer, timeout, places
 // and whether it runs are kept as they are.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -276,9 +276,15 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, pl
   const [alertErrors, setAlertErrors] = useState<Partial<Record<UptimeAlertKind | 'email', string>>>({})
   const [added, setAdded] = useState<UptimeMonitor | null>(null)
 
+  // The plan's places by their content: the form starts over only when the places themselves change, never because a
+  // page handed a new list with the same places (each background refresh of the page did, and wiped what was typed:
+  // 09-12-2026).
+  const placesKey = planPlaces ? planPlaces.join(',') : null
+
   // Each time it opens: the check it changes, or an empty form at the plan's shortest interval (every minute on
   // Business, as the round drew it).
   useEffect(() => {
+    const plan = placesKey ? placesKey.split(',') : null
     if (!open) return
     setKind(((editing?.kind as UptimeCheckKind | undefined) || 'page'))
     setName(editing?.name ?? '')
@@ -293,7 +299,7 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, pl
     setToken(editing?.heartbeat_token || newHeartbeatToken())
     setWarn(typeof editing?.config?.warn === 'number' ? String(editing.config.warn) : '14')
     setEvery(String(editing?.kind === 'heartbeat' ? (planMinInterval ?? 300) : (editing?.check_interval_seconds ?? planMinInterval ?? 300)))
-    setPlaces(editing?.places && editing.places.length > 0 ? (editing.places as UptimePlace[]) : startingPlaces(planPlaces, planMaxPlaces))
+    setPlaces(editing?.places && editing.places.length > 0 ? (editing.places as UptimePlace[]) : startingPlaces(plan, planMaxPlaces))
     setPlacesLimit(null)
     setRefusal(null)
     setSaving(false)
@@ -302,7 +308,7 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, pl
     setAlertsLoadFailed(false)
     setAdded(null)
     setStoredAlerts(editing ? undefined : null)
-  }, [open, planMinInterval, planPlaces, planMaxPlaces, editing])
+  }, [open, planMinInterval, placesKey, planMaxPlaces, editing])
 
   // An edited check's alerts, read each time the popup opens on it.
   useEffect(() => {
@@ -443,7 +449,9 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, pl
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5" data-form-body="">
             <section className="space-y-3" data-form-part="what">
               <p className={HEAD}>What to check</p>
-              {KINDS.length > 1 && <KindTiles kind={kind} onKind={setKind} />}
+              {/* A check keeps its kind: the tiles are Add check's alone. Choosing one in Edit check turned the check
+                  itself into another kind, its history with it (09-12-2026); the server refuses that too. */}
+              {KINDS.length > 1 && !editing && <KindTiles kind={kind} onKind={setKind} />}
               <div className={`space-y-3 border bg-white/[0.02] p-4 ${LINE}`} data-form-card="what">
                 <Field id="check-name" label="Name" error={errorOf('name')}>
                   <Input id="check-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={NAME_HINT[kind] ?? 'Home page'} maxLength={100} icon={<TextAa className="h-4 w-4" aria-hidden="true" />} className="pl-10" aria-invalid={!!errorOf('name')} />

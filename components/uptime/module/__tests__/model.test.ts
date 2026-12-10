@@ -236,6 +236,11 @@ describe('uptime\'s plan limits (owner rulings R33 and R40), as the server holds
         .toEqual([10, 60, ['gva', 'fra', 'lon', 'iad', 'sin'], 3])
     }
   })
+
+  it('hands the same list of places on every call, so an open popup never starts over on a page render', () => {
+    expect(uptimePlacesFor('business')).toBe(uptimePlacesFor('team'))
+    expect(uptimePlacesFor('free')).toBe(uptimePlacesFor(null))
+  })
 })
 
 // Phase 4 (R40): each place's own figures, from the hourly read's summaries. MUST FAIL ON: a place's uptime counting
