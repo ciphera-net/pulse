@@ -63,6 +63,19 @@ export const LEFT_OUT = {
     'components/surfaces/CdnSurface.tsx',
     'lib/api/bunny.ts',
     'lib/utils/bunnyDatacenter.ts',
+    // Search Console and Bing (paid like CDN monitoring since 10-12-2026): the Search page, its surface and its widget,
+    // and their reads.
+    'app/sites/[id]/search/',
+    'components/search/',
+    'components/surfaces/SearchSurface.tsx',
+    'lib/api/gsc.ts',
+    'lib/api/bing.ts',
+    'lib/api/searchV2.ts',
+    'lib/swr/searchV2.ts',
+    // The Data page's connected services (Search Console, Bing and Bunny CDN) and their logos: the page reaches them
+    // through its edition seam (components/settings/pages/data/edition.tsx).
+    'components/settings/pages/data/ConnectedServices.tsx',
+    'components/settings/pages/data/serviceLogos.tsx',
     // Growth reports and scheduled email reports.
     'app/r/',
     'components/reports/',

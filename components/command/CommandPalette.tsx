@@ -51,13 +51,13 @@ const ALL_SITE_PAGES = [
   { label: 'Journeys', path: '/journeys', icon: Path, shortcut: 'g j' },
   { label: 'Visitors', path: '/visitors', icon: UsersThree, shortcut: 'g v' },
   { label: 'Funnels', path: '/funnels', icon: Funnel, shortcut: 'g f' },
-  { label: 'Search', path: '/search', icon: MagnifyingGlass, shortcut: 'g s' },
+  { label: 'Search', path: '/search', icon: MagnifyingGlass, shortcut: 'g s', feature: 'search' },
   { label: 'CDN', path: '/cdn', icon: CloudArrowUp, shortcut: 'g c', feature: 'cdn' },
   { label: 'Uptime', path: '/uptime', icon: Heartbeat, shortcut: 'g u', feature: 'uptime' },
   { label: 'Performance', path: '/performance', icon: Gauge, shortcut: 'g r', feature: 'performance' },
 ] as const
 
-// * The pages of this edition: uptime, page speed and CDN only where it has them (lib/edition).
+// * The pages of this edition: Search, uptime, page speed and CDN only where it has them (lib/edition).
 const SITE_PAGES = ALL_SITE_PAGES.filter((page) => !('feature' in page) || hasFeature(page.feature))
 
 interface CommandPaletteProps {

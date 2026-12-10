@@ -3,13 +3,15 @@
  * D12) and Cloud's own parts (plan §9) are absent; their code is left out of the build (scripts/community-edition.mjs,
  * LEFT_OUT), and the lists that link to them ask here first.
  */
-export type Feature = 'analyst' | 'uptime' | 'performance' | 'cdn' | 'reports' | 'audit' | 'billing' | 'support' | 'betas' | 'guides'
+export type Feature = 'analyst' | 'uptime' | 'performance' | 'cdn' | 'search' | 'reports' | 'audit' | 'billing' | 'support' | 'betas' | 'guides'
 
 const ABSENT: ReadonlySet<Feature> = new Set<Feature>([
   'analyst',
   'uptime',
   'performance',
   'cdn',
+  // Search Console and Bing are paid like CDN monitoring (since 10-12-2026).
+  'search',
   'reports',
   'audit',
   'billing',

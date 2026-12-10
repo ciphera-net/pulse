@@ -73,6 +73,13 @@ steps:
       - "if grep -rqF '/report-schedules/summary' .next/static .next/server; then echo 'scheduled reports in the community build' >&2; exit 1; fi"
       - "grep -qF '/integrations/bunny/status' lib/api/bunny.ts"
       - "if grep -rqF '/integrations/bunny/status' .next/static .next/server; then echo 'CDN monitoring in the community build' >&2; exit 1; fi"
+      # Search Console and Bing, paid like CDN monitoring since 10-12-2026: the Search page's reads and both statuses.
+      - "grep -qF '/integrations/gsc/status' lib/api/gsc.ts"
+      - "if grep -rqF '/integrations/gsc/status' .next/static .next/server; then echo 'Search Console in the community build' >&2; exit 1; fi"
+      - "grep -qF '/gsc/v2/index' lib/api/searchV2.ts"
+      - "if grep -rqF '/gsc/v2/index' .next/static .next/server; then echo 'the Search page in the community build' >&2; exit 1; fi"
+      - "grep -qF '/integrations/bing/status' lib/api/bing.ts"
+      - "if grep -rqF '/integrations/bing/status' .next/static .next/server; then echo 'Bing in the community build' >&2; exit 1; fi"
       - "grep -qF '/api/billing/subscription' lib/api/billing.ts"
       - "if grep -rqF '/api/billing/subscription' .next/static .next/server; then echo 'billing in the community build' >&2; exit 1; fi"
       - "grep -qF '/api/audit?' lib/api/audit.ts"

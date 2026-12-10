@@ -15,6 +15,8 @@ export type Feature =
   | 'performance'
   /** CDN monitoring (Bunny). */
   | 'cdn'
+  /** Search Console and Bing, and every number from them: paid in the self-hosted editions since 10-12-2026. */
+  | 'search'
   /** Growth reports and scheduled email reports. */
   | 'reports'
   /** The team's audit log. */
@@ -37,6 +39,7 @@ const PRESENT: Record<Feature, true> = {
   uptime: true,
   performance: true,
   cdn: true,
+  search: true,
   reports: true,
   audit: true,
   billing: true,

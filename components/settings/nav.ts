@@ -64,6 +64,15 @@ function teamLine(): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}.`
 }
 
+/**
+ * The Data page's line: the services it connects in this edition, then imports and exports (Cloud: "Search Console,
+ * Bing, Bunny CDN, imports and exports."; an edition with none of them: "Imports and exports.").
+ */
+function dataLine(): string {
+  const services = [...(hasFeature('search') ? ['Search Console', 'Bing'] : []), ...(hasFeature('cdn') ? ['Bunny CDN'] : [])]
+  return services.length > 0 ? `${services.join(', ')}, imports and exports.` : 'Imports and exports.'
+}
+
 const ALL_SETTINGS_PAGES: SettingsPage[] = [
   { key: 'general', label: 'General', href: '/settings/site/general', description: "Your site's name, timezone and tracking script.", icon: GearSix, site: true, requires: 'sites.edit', absorbs: ['/settings/site/monitoring', '/settings/site/bot-spam'] },
   // Events (R69, 17-11-2026): the page that gives an event its name. It was called Goals, a goal being exactly that:
@@ -75,7 +84,7 @@ const ALL_SETTINGS_PAGES: SettingsPage[] = [
   { key: 'sharing', label: 'Sharing', href: '/settings/site/visibility', description: hasFeature('reports') ? 'Your public dashboard, growth reports and scheduled emails.' : 'Your public dashboard.', icon: ShareNetwork, site: true, absorbs: [] },
   { key: 'privacy', label: 'Privacy', href: '/settings/site/privacy', description: 'Visitor views, how long data is kept, and text for your privacy policy.', icon: ShieldCheck, site: true, requires: 'sites.edit', absorbs: [] },
   // Members read an import's status here (R23, carried over in round 6); the services stay with owners and admins.
-  { key: 'data', label: 'Data', href: '/settings/site/integrations', description: hasFeature('cdn') ? 'Search Console, Bing, Bunny CDN, imports and exports.' : 'Search Console, Bing, imports and exports.', icon: Database, site: true, absorbs: ['/settings/site/import', '/settings/site/export'] },
+  { key: 'data', label: 'Data', href: '/settings/site/integrations', description: dataLine(), icon: Database, site: true, absorbs: ['/settings/site/import', '/settings/site/export'] },
   { key: 'team', label: 'Team', href: '/settings/organization/members', description: teamLine(), icon: UsersThree, site: false, absorbs: ['/settings/organization/general', '/settings/organization/roles', '/settings/organization/beta', '/settings/organization/audit'] },
   { key: 'billing', label: 'Billing', href: '/settings/organization/billing', description: 'Your plan, events, invoices and payment.', icon: CreditCard, site: false, requires: 'billing.view', absorbs: [], feature: 'billing' },
   { key: 'developers', label: 'Developers', href: '/settings/organization/api-keys', description: 'API keys and AI assistants that read your stats.', icon: Code, site: false, requires: 'integrations.manage', absorbs: ['/settings/organization/mcp'] },
