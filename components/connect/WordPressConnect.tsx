@@ -354,7 +354,7 @@ function RequestCard({ id }: { id: string }) {
   const signUp = (host: string) => {
     rememberReturnTarget(`/connect?wordpress=${encodeURIComponent(id)}`)
     // * The sign-up page opens with the address looked up, and the callback adds the site to the new team.
-    void initiateSignupFlow('/auth/callback', { site: host })
+    void initiateSignupFlow('/auth/callback', { site: host, from: 'wordpress' })
   }
 
   const signIn = () => {

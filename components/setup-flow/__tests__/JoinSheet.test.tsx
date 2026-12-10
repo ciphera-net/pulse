@@ -322,7 +322,7 @@ describe('signed out', () => {
     expect(h.initiateSignupFlow).toHaveBeenCalledTimes(1)
     expect(h.rememberReturnTarget).toHaveBeenCalledWith('/join/abc123')
     // The invitation's code goes along, so the sign-up page skips its website question.
-    expect(h.initiateSignupFlow).toHaveBeenCalledWith(undefined, { invite: 'abc123' })
+    expect(h.initiateSignupFlow).toHaveBeenCalledWith(undefined, { invite: 'abc123', from: 'invite' })
   })
 
   it('a link that cannot be used leads to Pulse\'s front page', async () => {
