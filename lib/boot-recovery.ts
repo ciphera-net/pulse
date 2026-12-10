@@ -101,23 +101,24 @@ export function bootMessageLight(classes: string, deviceLight: boolean): boolean
 }
 
 /**
- * The message's colours: ground, line, hairline, ink, muted, crumb, second link, brand ink, glass, the phone bar's
- * card, the blocks' fade, and the colour scheme. Production's tokens for each theme (compiled CSS, 27-11-2026).
+ * The message's colours: ground, line, hairline, ink, muted, crumb, second link, brand ink, the plate (the pop-up
+ * colour, solid since R54 on 10-12-2026: no blur behind it), the phone bar's card, the blocks' fade, and the colour
+ * scheme. Production's tokens for each theme (compiled CSS, 27-11-2026).
  */
 export type BootPalette = { g: string; l: string; h: string; i: string; m: string; c: string; k: string; b: string; s: string; d: string; o: string; cs: string }
 
 /** The palette for the page's theme. Self-contained (embedded with toString), as is everything below it. */
 export function bootMessagePalette(light: boolean): BootPalette {
   return light
-    ? { g: 'rgb(244,244,244)', l: 'rgb(226,226,226)', h: 'rgba(10,10,10,0.08)', i: 'rgb(10,10,10)', m: 'rgb(82,82,82)', c: 'rgb(105,105,105)', k: 'rgb(38,38,38)', b: 'rgb(194,65,12)', s: 'rgba(255,255,255,0.82)', d: 'rgb(255,255,255)', o: '0.9', cs: 'light' }
-    : { g: 'rgb(10,10,10)', l: 'rgb(38,38,38)', h: 'rgba(255,255,255,0.08)', i: 'rgb(255,255,255)', m: 'rgb(163,163,163)', c: 'rgb(115,115,115)', k: 'rgb(212,212,212)', b: 'rgb(253,94,15)', s: 'rgba(15,15,15,0.75)', d: 'rgb(15,15,15)', o: '0.75', cs: 'dark' }
+    ? { g: 'rgb(244,244,244)', l: 'rgb(226,226,226)', h: 'rgba(10,10,10,0.08)', i: 'rgb(10,10,10)', m: 'rgb(82,82,82)', c: 'rgb(105,105,105)', k: 'rgb(38,38,38)', b: 'rgb(194,65,12)', s: 'rgb(255,255,255)', d: 'rgb(255,255,255)', o: '0.9', cs: 'light' }
+    : { g: 'rgb(10,10,10)', l: 'rgb(38,38,38)', h: 'rgba(255,255,255,0.08)', i: 'rgb(255,255,255)', m: 'rgb(163,163,163)', c: 'rgb(115,115,115)', k: 'rgb(212,212,212)', b: 'rgb(253,94,15)', s: 'rgb(15,15,15)', d: 'rgb(15,15,15)', o: '0.75', cs: 'dark' }
 }
 
 /**
  * The message's look as one element's HTML: the ONE source of it (08-12-2026, PUL-110). Option A as approved on the
  * round 2 board: the app's frame drawn quiet (the rail's logo; the header's sidebar toggle and "Pulse"; the bordered
  * panel holding the dashboard's blocks as empty outlines, all measured on production /demo at 1440x1000; a header bar
- * on phones) and SiteCard's waiting plate in the middle: the pop-up glass, an orange dot, the title, the caption,
+ * on phones) and SiteCard's waiting plate in the middle: the pop-up surface, an orange dot, the title, the caption,
  * Reload and Status page. With no words (`w` null) it is the frame alone. The frame is hidden from screen readers; the
  * plate is the alert.
  *
@@ -146,7 +147,7 @@ export function bootMessageHtml(id: string, state: string, p: BootPalette, F: st
   const link = 'font:500 12px/16px ' + F + ';background-color:transparent;border:0;padding:0;cursor:pointer;text-decoration:none;color:'
   const plate = w
     ? '<div role="alert" data-plate style="max-width:320px;box-sizing:border-box;padding:16px 20px;text-align:center;background-color:' + p.s +
-      ';-webkit-backdrop-filter:blur(40px) saturate(1.5);backdrop-filter:blur(40px) saturate(1.5);border:1px solid ' + p.h + '">' +
+      ';border:1px solid ' + p.h + '">' +
       '<p style="margin:0;display:inline-flex;align-items:center;gap:8px;font:600 14px/20px ' + F + ';color:' + p.i + '">' +
       '<span aria-hidden="true" style="flex:none;width:6px;height:6px;border-radius:9999px;background-color:rgb(253,94,15)"></span><span data-title>' + esc(w[0]) + '</span></p>' +
       '<p data-body style="margin:4px 0 0;font:400 12px/16px ' + F + ';color:' + p.m + '">' + esc(w[1]) +

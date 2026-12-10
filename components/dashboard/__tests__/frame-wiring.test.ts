@@ -141,26 +141,29 @@ describe('glass lives in the stylesheet, on tokens both themes define', () => {
     expect(own).not.toContain('backdrop-filter')
   })
 
-  it('makes the toolbar band the page\'s only blur, on a layer of its own (R64)', () => {
+  it('draws the toolbar band solid in the page colour, with no blur (R53, R54)', () => {
     // A rule's body: from its selector to the first closing brace after it.
     const body = (selector: string) => {
       const at = css.indexOf(`${selector} {`)
       expect(at, selector).toBeGreaterThanOrEqual(0)
       return css.slice(at, css.indexOf('}', at))
     }
-    // The blocks keep their see-through fill and drop the blur that drew nothing over the flat page (the band's
-    // one-frame flicker on macOS in Low Power Mode was a blur over blurs).
+    // The blocks keep their see-through fill over the flat page, which no blur samples (R64).
     expect(body('.glass-block::before')).toContain('background-color: rgb(var(--card) / var(--glass-block))')
     expect(body('.glass-block::before')).not.toContain('backdrop-filter')
-    expect(body('.glass-band')).toContain('backdrop-filter: blur(24px) saturate(1.5);')
-    expect(body('.glass-band')).toContain('transform: translateZ(0);')
+    // The band: the page's own colour, opaque. Its blur flickered on macOS in Low Power Mode (15-11 and 09-12-2026),
+    // and its own GPU layer only existed for that blur.
+    expect(body('.glass-band')).toContain('background-color: rgb(var(--background));')
+    expect(body('.glass-band')).not.toContain('backdrop-filter')
+    expect(body('.glass-band')).not.toContain('transform')
   })
 
-  it('gives each theme its own fill for each recipe', () => {
-    for (const token of ['--glass-block', '--glass-band', '--glass-panel']) {
-      // Once in dark's :root, once in the light class and once in the match-system block.
-      expect(css.match(new RegExp(`${token}: 0\\.\\d+;`, 'g'))?.length, token).toBe(3)
-    }
+  it('gives each theme its own fill for a block, and no see-through token for the band or a pop-up', () => {
+    // Once in dark's :root, once in the light class and once in the match-system block.
+    expect(css.match(/--glass-block: 0\.\d+;/g)?.length).toBe(3)
+    // The band and the pop-ups are solid (R54): a token that let them through would be a way back to see-through.
+    expect(css).not.toMatch(/--glass-band\b/)
+    expect(css).not.toMatch(/--glass-panel\b/)
   })
 
   it('draws its hairlines in the ink, which follows the theme', () => {
