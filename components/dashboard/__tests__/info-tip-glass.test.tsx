@@ -13,8 +13,9 @@ import * as names from '@/lib/ui/popupSurface'
 // Three things make "every page" true, and each is pinned here:
 //   - one file of the app draws facet's InfoTip, so there is one place to say what its panel is;
 //   - that file gives every panel one class;
-//   - the stylesheet turns that class into glass, with the menus' own declaration, behind `html:root`: it matches
-//     every page and weighs enough to beat facet's solid fill (one utility class, later in the sheet).
+//   - the stylesheet turns that class into the menus' surface, with the menus' own declaration, behind `html:root`:
+//     it matches every page and weighs enough to beat facet's fill (one utility class, later in the sheet). Since
+//     10-12-2026 that surface is solid, with no blur (R53, R54).
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), 'utf8')
 
@@ -80,16 +81,16 @@ describe('one file of the app draws facet\'s InfoTip', () => {
   })
 })
 
-describe('the stylesheet makes the panel glass on every page', () => {
+describe('the stylesheet gives the panel the menus\' surface on every page', () => {
   const css = read('styles/globals.css')
 
   it('with the menus\' own declaration: one rule for the menu, the pop-up and the small tooltip, so they cannot drift', () => {
     const shared = css.match(/\n  \.glass-panel,\n  html:root \.info-tip-panel,\n  html:root \.tooltip-panel \{\n([^}]*)\}/)
     expect(shared).not.toBeNull()
     const body = shared?.[1] ?? ''
-    expect(body).toContain('background-color: rgb(var(--popover) / var(--glass-panel));')
-    expect(body).toContain('backdrop-filter: blur(40px) saturate(1.5);')
-    expect(body).toContain('-webkit-backdrop-filter: blur(40px) saturate(1.5);')
+    // Solid, in the popover colour, with no blur (R54: a live blur flickered on macOS in Low Power Mode).
+    expect(body).toContain('background-color: rgb(var(--popover));')
+    expect(body).not.toContain('backdrop-filter')
     // No second, separate definition of the menus' glass anywhere.
     expect(css.match(/\.glass-panel\b[^{]*\{/g)).toHaveLength(1)
   })
@@ -120,16 +121,17 @@ describe('the stylesheet makes the panel glass on every page', () => {
     expect(panelSurface(true)).toBe('glass-panel border border-white/[0.08]')
   })
 
-  it('a facet tooltip or info pop-up the app has not marked takes the theme\'s fill and hairline too', () => {
+  it('a facet tooltip or info pop-up the app has not marked takes the theme\'s fill and hairline too, solid', () => {
     // Facet 0.25.7 draws those two dark in every theme. Pulse's greys follow the theme, so on the light page an
     // unmarked one would be a dark panel under dark text: one rule, on facet's own class, with the marked ones' values.
     const rules = [...css.matchAll(/\n  html:root \.facet-glass-dark \{\n([^}]*)\}/g)]
     expect(rules).toHaveLength(1)
     const body = rules[0][1]
-    expect(body).toContain('background-color: rgb(var(--popover) / var(--glass-panel));')
+    expect(body).toContain('background-color: rgb(var(--popover));')
     expect(body).toContain('border-color: rgb(var(--white) / 0.08);')
-    // The blur and the shadow stay facet's own (the same values as the menus'), so the rule names neither.
-    expect(body).not.toContain('backdrop-filter')
+    // Facet's blur is switched off (R54); the shadow stays facet's own (the same value as the menus').
+    expect(body).toContain('-webkit-backdrop-filter: none;')
+    expect(body).toContain('backdrop-filter: none;')
     expect(body).not.toContain('box-shadow')
   })
 })
