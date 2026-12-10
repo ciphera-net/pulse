@@ -231,7 +231,7 @@ export function Header() {
                   </button>
                 </Button>
                 <Button asChild>
-                  <button type="button" onClick={() => initiateSignupFlow()}>
+                  <button type="button" onClick={() => initiateSignupFlow(undefined, { from: 'header' })}>
                     Get started
                   </button>
                 </Button>
@@ -305,7 +305,7 @@ export function Header() {
                 </button>
               </Button>
               <Button className="w-full" asChild>
-                <button type="button" onClick={() => initiateSignupFlow()}>
+                <button type="button" onClick={() => initiateSignupFlow(undefined, { from: 'header' })}>
                   Get started
                 </button>
               </Button>

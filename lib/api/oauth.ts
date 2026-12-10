@@ -1,5 +1,5 @@
 import { ID_URL } from './client'
-import { track } from '@/lib/pulse'
+import { track, type SignupFrom } from '@/lib/pulse'
 import {
   initiateOAuthFlow as kickoffLogin,
   initiateSignupFlow as kickoffSignup,
@@ -31,9 +31,20 @@ export async function initiateOAuthFlow(redirectPath = '/auth/callback') {
  * `site` is a site the visitor named before signing up (a bare host). The
  * package adds it to the sign-up URL when it is one and leaves it out when it
  * is anything else, so a caller may pass a URL parameter here as it found it.
- * `invite` is a team invite code: the sign-up page then skips its website question and
+ * `from` names the page the sign-up started on (a fixed word, see SignupFrom) and goes along with
+ * `signup_flow_started`. `invite` is a team invite code: the sign-up page then skips its website question and
  * hands the code back, and the package leaves out anything that is not a code.
  */
-export async function initiateSignupFlow(redirectPath = '/auth/callback', options: { site?: string; invite?: string } = {}) {
-  return kickoffSignup({ idUrl: ID_URL, redirectPath, onStart: track, site: options.site, invite: options.invite })
+export async function initiateSignupFlow(
+  redirectPath = '/auth/callback',
+  options: { site?: string; invite?: string; from?: SignupFrom } = {},
+) {
+  const { from } = options
+  return kickoffSignup({
+    idUrl: ID_URL,
+    redirectPath,
+    onStart: (event) => (from ? track(event, { from }) : track(event)),
+    site: options.site,
+    invite: options.invite,
+  })
 }

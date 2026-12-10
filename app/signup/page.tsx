@@ -18,7 +18,7 @@ export default function SignupPage() {
     // * page prerenders, and the hook would need a Suspense boundary for a value
     // * only this effect uses.
     const site = new URLSearchParams(window.location.search).get('site') ?? undefined
-    initiateSignupFlow('/auth/callback', { site })
+    initiateSignupFlow('/auth/callback', { site, from: 'signup' })
   }, [])
 
   return (
