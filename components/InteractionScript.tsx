@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import Script from 'next/script'
 import { usePathname, useSelectedLayoutSegments } from 'next/navigation'
 import { isInteractionCaptureRoute } from '@/lib/auth/appRoutes'
-import { isAnyStatusRoute } from '@/lib/status-page/host'
+import { isAnyStatusRoute } from '@/lib/status-domain'
 
 /**
  * Interaction capture — the optional companion (11-09-2026). Records the label

@@ -5,7 +5,7 @@ import { usePathname, useSelectedLayoutSegments } from 'next/navigation'
 import Script from 'next/script'
 import { isFramed } from '@/lib/scope/embed'
 import { isSecretPath } from '@/lib/secret-routes'
-import { isStatusDomainRoute } from '@/lib/status-page/host'
+import { isStatusDomainRoute } from '@/lib/status-domain'
 
 /**
  * Pulse's own tracking tag (pulse.ciphera.net, tracked by Pulse), loaded in a top-level

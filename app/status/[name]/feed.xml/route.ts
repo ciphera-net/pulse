@@ -1,7 +1,7 @@
 import { env } from '@/lib/env'
 import { statusModel } from '@/components/uptime/status/model'
 import { statusFeed } from '@/components/uptime/status/feed'
-import { statusHostOf } from '@/lib/status-page/host'
+import { statusHostOf } from '@/lib/status-domain'
 import { readStatusRequest, statusRequestOf } from '@/lib/status-page/publicRead'
 
 // The status page's feed, /status/<name>/feed.xml (its Subscribe button): RSS 2.0 of what the page says happened. The

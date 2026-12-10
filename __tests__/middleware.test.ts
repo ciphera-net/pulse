@@ -458,7 +458,7 @@ describe('middleware — an address that is no page of this app (10-11-2026)', (
 })
 
 
-// A site's status page on the site's own domain (R25; lib/status-page/host.ts). The status pull zone sets
+// A site's status page on the site's own domain (R25; lib/status-domain.ts). The status pull zone sets
 // X-Pulse-Status-Host to the hostname the visitor asked for.
 //
 // MUST FAIL ON: the page, its feed or its badge not served from the status routes there; the badge's look lost on the

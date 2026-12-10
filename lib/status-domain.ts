@@ -7,6 +7,10 @@
 // the marketing app, never here).
 //
 // Plan: Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md, "Phase 6's design", bullet "The site's own domain".
+//
+// A neutral module, outside lib/status-page/ (which the Community Edition leaves out, scripts/community-edition.mjs):
+// the middleware and the app-wide parts (the layout, the interaction script, the own tracker, the service worker) are
+// free code and read it.
 
 /** The header the status pull zone's edge rule sets: `X-Pulse-Status-Host: {{hostname}}`. */
 export const STATUS_HOST_HEADER = 'x-pulse-status-host'

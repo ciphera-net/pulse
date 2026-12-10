@@ -1,7 +1,7 @@
 import { isStatusBadgeLook } from '@/lib/api/statusPage'
 import { statusModel } from '@/components/uptime/status/model'
 import { badgeSvg } from '@/components/uptime/status/badge'
-import { statusHostOf } from '@/lib/status-page/host'
+import { statusHostOf } from '@/lib/status-domain'
 import { readStatusRequest, statusRequestOf } from '@/lib/status-page/publicRead'
 
 // The status page's badge, /status/<name>/badge.svg?look=figure|words|days (owner ruling R26; the look the site chose

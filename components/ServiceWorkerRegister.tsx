@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { usePathname, useSelectedLayoutSegments } from 'next/navigation'
 import { isFramed } from '@/lib/scope/embed'
-import { isStatusDomainRoute } from '@/lib/status-page/host'
+import { isStatusDomainRoute } from '@/lib/status-domain'
 
 type WorkboxWindow = Window & { workbox?: { register: () => Promise<unknown> } }
 

@@ -15,7 +15,7 @@ import { ActiveSiteProvider } from '@/components/settings/active-site'
 import ThemeSync from '@/components/theme/ThemeSync'
 import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
 import { PublicChrome } from '@/components/layout/PublicChrome'
-import { isAnyStatusRoute } from '@/lib/status-page/host'
+import { isAnyStatusRoute } from '@/lib/status-domain'
 
 function LayoutInner({ children }: { children: React.ReactNode }) {
   const auth = useAuth()

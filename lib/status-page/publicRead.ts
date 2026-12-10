@@ -28,7 +28,7 @@ export async function readPublicStatusPage(name: string): Promise<PublicStatusPa
 }
 
 /**
- * The same read by the site's own domain for the page (R25; lib/status-page/host.ts), which answers only while that
+ * The same read by the site's own domain for the page (R25; lib/status-domain.ts), which answers only while that
  * domain is live: the page served on the site's own domain.
  */
 export async function readPublicStatusPageByHost(host: string): Promise<PublicStatusPage | null> {

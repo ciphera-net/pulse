@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import StatusPublicPage from '@/components/uptime/status/StatusPublicPage'
-import { statusHostOf } from '@/lib/status-page/host'
+import { statusHostOf } from '@/lib/status-domain'
 import { readStatusRequest, statusRequestOf } from '@/lib/status-page/publicRead'
 
 // pulse.ciphera.net/status/<the site's domain> (owner ruling R41): a site's public status page (beta uptime-module,
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic'
 
 type Props = { params: Promise<{ name: string }> }
 
-// On the site's own domain (R25; lib/status-page/host.ts) the middleware rewrites the visitor's `/` here with the
+// On the site's own domain (R25; lib/status-domain.ts) the middleware rewrites the visitor's `/` here with the
 // domain as the name, and the page is read by that domain; its feed is then /feed.xml on the same domain.
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const req = statusRequestOf((await params).name, statusHostOf(await headers()))

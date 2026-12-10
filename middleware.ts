@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { AUTHED_HOME } from '@/lib/routes'
-import { STATUS_DOMAIN_PATHS, statusHostOf } from '@/lib/status-page/host'
+import { STATUS_DOMAIN_PATHS, statusHostOf } from '@/lib/status-domain'
 
 // 🔑 THE MARKETING PAGES ARE NOT HERE (B7, 06-10-2026). Since the split they render in
 // ciphera-net/pulse-website, which the Ingress sends `/`, the marketing pages, the
@@ -168,7 +168,7 @@ const STAGING_HOSTS: ReadonlySet<string> = new Set([
 ])
 const STAGING_ROBOTS = 'User-agent: *\nDisallow: /\n'
 
-// * A site's status page on the site's own domain (R25; lib/status-page/host.ts): the page, its feed and its badge are
+// * A site's status page on the site's own domain (R25; lib/status-domain.ts): the page, its feed and its badge are
 // * served from the status routes under the visitor's own address, and every other address on that domain is a plain
 // * 404, sessions, sign-in and the app included. GET and HEAD only: the app's own server actions (a session read the
 // * page's providers make) get the 404 too, and treat it as "signed out".
