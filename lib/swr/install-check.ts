@@ -14,11 +14,16 @@ import { getInstallCheck, startInstallCheck, type InstallCheckState } from '@/li
  * server; callers offer the button only to people who have it.
  */
 export function useInstallCheck(siteId: string, enabled = true) {
-  const { data: check, mutate } = useSWR<InstallCheckState>(
-    enabled && siteId ? ['install-check', siteId] : null,
-    () => getInstallCheck(siteId),
-    { refreshInterval: (latest) => (latest?.status === 'running' ? 2000 : 0), revalidateOnFocus: false },
-  )
+  const key = enabled && siteId ? ['install-check', siteId] : null
+  const read = () => getInstallCheck(siteId)
+  const { data: check, mutate } = useSWR<InstallCheckState>(key, read, { revalidateOnFocus: false })
+  // While a check runs, the same read again every 2 s, from a second hook on the same key (one cache, and requests
+  // deduplicated). Its cadence is a number decided from the answer above, so it changes only when a check starts or
+  // ends. SWR restarts a read's polling timer whenever `refreshInterval` changes, and the function passed here before
+  // was a new one on every render: a screen that renders every second (the setup screen's countdown) started the
+  // 2-second wait over each time, and a running check was never read again. A function made once would not do either:
+  // its answer of 0 between checks stops SWR's timer for good, and nothing would start it again for the next check.
+  useSWR<InstallCheckState>(key, read, { refreshInterval: check?.status === 'running' ? 2000 : 0, revalidateOnFocus: false })
   const [starting, setStarting] = useState(false)
   const run = useCallback(async () => {
     setStarting(true)
