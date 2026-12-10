@@ -474,7 +474,7 @@ function SiteBlock({ add }: { add: AddSite }) {
               data-add-site-picture=""
             />
             <span
-              className="absolute left-3 top-3 flex items-center gap-2 border border-white/[0.1] bg-black/70 px-2.5 py-1.5 text-xs font-medium text-neutral-100 backdrop-blur"
+              className="absolute left-3 top-3 flex items-center gap-2 border border-white/[0.1] bg-black px-2.5 py-1.5 text-xs font-medium text-neutral-100"
               data-add-site-chip=""
             >
               <SiteFavicon domain={host} name={target?.name} size={14} />

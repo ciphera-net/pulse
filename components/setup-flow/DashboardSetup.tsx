@@ -168,7 +168,7 @@ function SitePicture({ w }: { w: FlowWiring }) {
           {/* eslint-disable-next-line @next/next/no-img-element -- a data URI, as the scroll card and the setup screen draw it */}
           <img src={preview} alt={`The home page of ${site.domain}`} className="absolute inset-0 h-full w-full object-cover object-top" />
           {/* On the picture in both themes, so it keeps the dark palette (`dark-ground`), as the site cards' chips do. */}
-          <span className="dark-ground absolute left-3 top-3 flex items-center gap-2 border border-white/[0.1] bg-black/70 px-2.5 py-1.5 text-xs font-medium text-neutral-100 backdrop-blur">
+          <span className="dark-ground absolute left-3 top-3 flex items-center gap-2 border border-white/[0.1] bg-black px-2.5 py-1.5 text-xs font-medium text-neutral-100">
             <SiteFavicon domain={site.domain} name={site.name} size={14} />
             {site.domain}
           </span>

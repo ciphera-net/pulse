@@ -1,18 +1,11 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
 import { SettingsIcon } from '@ciphera-net/facet'
 import type { Site, SiteOverview } from '@/lib/api/sites'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { FleetSparkline } from '@/components/sites/FleetSparkline'
-import {
-  LIGHT_CAPTURE_LUMINANCE,
-  activeSiteHref,
-  sampleDisplayedBandLuminance,
-  useFaviconTint,
-  useInView,
-} from '@/components/sites/cardParts'
+import { activeSiteHref, useFaviconTint, useInView } from '@/components/sites/cardParts'
 import { RailDelta } from '@/components/funnels/FunnelRail'
 import { CompactNumber } from '@/components/ui/compact-number'
 import { SkeletonBar } from '@/components/skeletons'
@@ -59,8 +52,8 @@ export function sevenDayFigures(overview: SiteOverview): { visitors: number; pre
 /** Where "Read the docs" goes: the install guide, as from the dashboard's install banner (one label, one place). */
 const INSTALL_GUIDE = docsUrl('script-installation')
 
-/** The app's pop-up glass (`.glass-panel`: 0.75 over a 40 px blur, saturate 1.5) on the dark ground's colour. */
-const POPUP_GLASS = 'bg-neutral-950/75 backdrop-blur-[40px] backdrop-saturate-150'
+/** The app's pop-up surface (`.glass-panel`, solid since R54, 10-12-2026) on the dark ground's colour. */
+const POPUP_GLASS = 'bg-neutral-950'
 
 export interface SiteCardProps {
   site: Site
@@ -74,18 +67,18 @@ export interface SiteCardProps {
  * A site on the Your Sites page (24-11-2026, R125 to R127, every team since 30-11-2026; plan
  * Pulse/docs/plans/23-11-2026-your-sites-page-overhaul-plan.md). Today's picture card with round 1's fixes:
  *
- * - The site's own picture fills the card and runs under the band that holds its name and figure. The band is the
- *   app's glass: the toolbar band's recipe (`.glass-band`: the page colour at 0.6 over a 24 px blur, saturate 1.5,
- *   its own GPU layer), its hairline on top where it meets the picture. It is written out on the dark ground's own
- *   colour (`neutral-950` under `dark-ground`, the dark page colour) instead of the class, because `.glass-band` and
- *   `.glass-panel` fill with the page's THEME colour, and these cards are dark in both themes (the 14-11-2026 pick):
- *   in the light theme the class drew white text on pale glass. Over a light picture the band keeps more of its own
- *   colour, so the grey address and label stay readable (measured: white text on the 0.6 band over white is 5:1, the
- *   grey text 2:1; at 0.86 the grey is 5.5:1).
+ * - The site's own picture fills the card and ends at the band that holds its name and figure. The band is the
+ *   toolbar band's recipe (`.glass-band`), solid like every glass surface since R54 (10-12-2026: a live blur flickers
+ *   on macOS in Low Power Mode), its hairline on top where it meets the picture. It is written out on the dark
+ *   ground's own colour (`neutral-950` under `dark-ground`, the dark page colour) instead of the class, because
+ *   `.glass-band` and `.glass-panel` fill with the page's THEME colour, and these cards are dark in both themes (the
+ *   14-11-2026 pick): in the light theme the class drew white text on a pale band. Until R54 the band let the picture
+ *   through, and kept more of its own colour over a light one so the grey text stayed readable; solid, it reads the
+ *   same over any picture.
  * - The 7-day line runs along the picture's foot, above the band, so it never crosses a name or a number.
  * - The figure is visitors over the last 7 days with the change against the 7 before, on the number's line (R127).
- * - A state that needs a look is an orange dot and a word on the app's pop-up glass; a site that never sent an event
- *   says so on a plate of the same glass, clear of its picture's own text.
+ * - A state that needs a look is an orange dot and a word on the app's pop-up surface; a site that never sent an event
+ *   says so on a plate of the same surface, clear of its picture's own text.
  * - The gear shows on every touch screen (no hover there), and on hover or focus elsewhere.
  *
  * The band, the plate and the chip sit on the dark picture in both themes, so they carry `dark-ground`.
@@ -98,7 +91,6 @@ export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
   const activeTeam = useActiveTeam()
   const ownTeam = !activeTeam || !site.organization_id || site.organization_id === activeTeam
   const { data: preview } = usePagePreview(inView && ownTeam ? site.id : '')
-  const [lightPicture, setLightPicture] = useState(false)
   const canEditSite = useCan('sites.edit')
 
   const neverInstalled = overview?.install_status === 'never_installed'
@@ -124,10 +116,6 @@ export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
         <img
           src={preview.screenshot}
           alt=""
-          onLoad={(e) => {
-            const luma = sampleDisplayedBandLuminance(e.currentTarget)
-            if (luma !== null && luma > LIGHT_CAPTURE_LUMINANCE) setLightPicture(true)
-          }}
           className={`absolute inset-0 h-full w-full object-cover object-top ${
             stalled || neverInstalled ? 'grayscale-[.55] brightness-[.5]' : 'brightness-[.92]'
           }`}
@@ -182,12 +170,10 @@ export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
         )}
       </div>
 
-      {/* The band: who the site is, and its figure. Glass over the picture, more of its own colour over a light one. */}
+      {/* The band: who the site is, and its figure, solid at the picture's foot (R54). */}
       <div
-        data-site-band={lightPicture ? 'light' : 'dark'}
-        className={`dark-ground pointer-events-none relative z-20 flex items-center gap-3 border-t border-white/[0.08] px-4 py-3 backdrop-blur-[24px] backdrop-saturate-150 transform-gpu ${
-          lightPicture ? 'bg-neutral-950/[0.86]' : 'bg-neutral-950/60'
-        }`}
+        data-site-band=""
+        className="dark-ground pointer-events-none relative z-20 flex items-center gap-3 border-t border-white/[0.08] bg-neutral-950 px-4 py-3"
       >
         <span className="grid h-[30px] w-[30px] flex-none place-items-center border border-neutral-800 bg-neutral-800/90">
           <SiteFavicon domain={site.domain} name={site.name} size={18} />
