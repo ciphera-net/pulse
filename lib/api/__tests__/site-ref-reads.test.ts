@@ -109,6 +109,11 @@ const READS: ReadCase[] = [
   { name: 'uptime.getMonitorChecks', call: (s) => uptime.getMonitorChecks(s, 'm1', 50), rest: '/uptime/monitors/m1/checks?limit=50' },
   // The new Uptime page's incident popup: the checks inside a window, on the same route.
   { name: 'uptime.getMonitorChecksBetween', call: (s) => uptime.getMonitorChecksBetween(s, 'm1', '2026-10-01T00:00:00Z', '2026-10-01T01:00:00Z'), rest: '/uptime/monitors/m1/checks?from=2026-10-01T00%3A00%3A00Z&to=2026-10-01T01%3A00%3A00Z&limit=200' },
+  // The new Uptime page's own reads, served to the demo since the module's release (14-12-2026): what the checker saw
+  // (the incident popup), a domain expiry check's registration, and the site's planned work (the Maintenance tab).
+  { name: 'uptime.getUptimeCheckSeen', call: (s) => uptime.getUptimeCheckSeen(s, 'm1', 'c1'), rest: '/uptime/monitors/m1/checks/c1/seen' },
+  { name: 'uptime.getUptimeDomain', call: (s) => uptime.getUptimeDomain(s, 'm1'), rest: '/uptime/monitors/m1/domain' },
+  { name: 'uptime.getUptimeMaintenance', call: (s) => uptime.getUptimeMaintenance(s), rest: '/uptime/maintenance' },
 
   { name: 'performance.getPerformanceConfig', call: (s) => performance.getPerformanceConfig(s), rest: '/performance/config' },
   { name: 'performance.getPerformanceLatest', call: (s) => performance.getPerformanceLatest(s), rest: '/performance/latest' },
@@ -157,12 +162,6 @@ const MEMBER_ONLY_READS: Array<{ name: string; call: (id: string) => Promise<unk
   { name: 'visitors.getVisitEvents', call: (id) => visitors.getVisitEvents(id, 'v1', 'k1', { startDate: D1, endDate: D2 }), rest: `/visitors/v1/visits/k1/events?${RANGE}` },
   // The new Visitors page's strip (beta, 20-11-2026): a member read like the roster's.
   { name: 'visitors.getVisitorsSummary', call: (id) => visitors.getVisitorsSummary(id, { startDate: D1, endDate: D2 }), rest: `/visitors/summary?${RANGE}` },
-  // The new Uptime page's incident popup (beta, phase 2): what the checker saw, a member read behind the beta.
-  { name: 'uptime.getUptimeCheckSeen', call: (id) => uptime.getUptimeCheckSeen(id, 'm1', 'c1'), rest: '/uptime/monitors/m1/checks/c1/seen' },
-  // The new Uptime page's planned work (beta, phase 5): a member read behind the beta.
-  { name: 'uptime.getUptimeMaintenance', call: (id) => uptime.getUptimeMaintenance(id), rest: '/uptime/maintenance' },
-  // The new Uptime page's domain expiry check (beta, phase 3): the registration Pulse read, a member read behind the beta.
-  { name: 'uptime.getUptimeDomain', call: (id) => uptime.getUptimeDomain(id, 'm1'), rest: '/uptime/monitors/m1/domain' },
   // A check's alerts (beta, phase 7): its email choice and destinations, read by the add check popup behind canManage.
   { name: 'uptime.getUptimeAlerts', call: (id) => uptime.getUptimeAlerts(id, 'm1'), rest: '/uptime/monitors/m1/alerts' },
 ]
@@ -251,10 +250,6 @@ describe('a read with no public route refuses a public ref at compile time', () 
     void goals.createGoal(ref, { name: 'n', event_name: 'e' })
     // @ts-expect-error a write: a funnel is created by a member only
     void funnels.createFunnel(ref, { name: 'n', description: '', steps: [] })
-    // @ts-expect-error member-only: what the checker saw is not public
-    void uptime.getUptimeCheckSeen(ref, 'm1', 'c1')
-    // @ts-expect-error member-only: a domain's registration as Pulse read it is not public
-    void uptime.getUptimeDomain(ref, 'm1')
     // @ts-expect-error member-only: a check's alerts (their addresses are credentials) are not public
     void uptime.getUptimeAlerts(ref, 'm1')
     // @ts-expect-error a write: a check is added by a member only
