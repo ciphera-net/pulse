@@ -43,7 +43,9 @@ export async function initiateSignupFlow(
   return kickoffSignup({
     idUrl: ID_URL,
     redirectPath,
-    onStart: (event) => (from ? track(event, { from }) : track(event)),
+    // Typed here, not only by the package: the Community Edition builds this file against a stand-in whose kickoff
+    // takes `unknown`, where an untyped parameter is an implicit any.
+    onStart: (event: 'login_flow_started' | 'signup_flow_started') => (from ? track(event, { from }) : track(event)),
     site: options.site,
     invite: options.invite,
   })
