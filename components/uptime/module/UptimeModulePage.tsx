@@ -255,6 +255,8 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     toast.success(`"${name}" ${change}.`)
     void reloadMaintenance()
   }, [reloadMaintenance])
+  // A scope with no planned-work route (a share link) gives no context, so the lists offer no Maintenance tab: a tab
+  // whose read is never made would show its loading rows forever.
   const maintenanceCtx = useMemo<MaintenanceCtx>(() => ({
     windows,
     failed: !!maintenance.error && !windows,
@@ -390,7 +392,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   return (
     <DashboardFrameProvider>
       <IncidentOpen.Provider value={openIncident}>
-      <Maintenance.Provider value={maintenanceCtx}>
+      <Maintenance.Provider value={maintenance.available === false ? null : maintenanceCtx}>
         <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" data-uptime-module="">
           <FrameToolbar>
             {picked ? (

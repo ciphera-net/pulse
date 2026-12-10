@@ -24,22 +24,25 @@ const NOT_READS: Record<string, string> = {
   useSubscription: 'the team\'s plan, a member-class read (no public route), never made under a public scope',
 }
 
-/** Direct API calls that are reads, each with its public route (lib/api/uptime.ts, through useSiteSWR in reads.ts). */
+/**
+ * Direct API calls that are reads, each with its public route (lib/api/uptime.ts, through useSiteSWR's 'demo' class in
+ * reads.ts). The last three were member reads until the module's release (14-12-2026): on /demo the Maintenance tab then
+ * waited for a read that was never made, so the demo got their routes (pulse-backend public_share_routes_paid.go).
+ */
 const DIRECT_READS: Record<string, string> = {
   getUptimeResponseTimes: 'GET /public/sites/:id/uptime/monitors/:monitorId/response-times',
   getMonitorChecks: 'GET /public/sites/:id/uptime/monitors/:monitorId/checks',
   getMonitorChecksBetween: 'GET /public/sites/:id/uptime/monitors/:monitorId/checks (with from and to)',
+  getUptimeMaintenance: 'GET /public/sites/:id/uptime/maintenance, the Maintenance tab and the status line (phase 5)',
+  getUptimeCheckSeen: 'GET /public/sites/:id/uptime/monitors/:monitorId/checks/:checkId/seen, what the checker saw (phase 2)',
+  getUptimeDomain: 'GET /public/sites/:id/uptime/monitors/:monitorId/domain, a domain expiry check\'s registration (phase 3)',
 }
 
 /**
  * Member reads, each asked through useSiteSWR's 'member' class, which is never available under a public scope: the page
- * never asks them on /demo, where they have no route.
+ * never asks them on /demo, where they have no route. None since the release; a new one is named here with its reason.
  */
-const MEMBER_READS: Record<string, string> = {
-  getUptimeMaintenance: 'GET /sites/:id/uptime/maintenance, the Maintenance tab and the status line (phase 5)',
-  getUptimeCheckSeen: 'GET /sites/:id/uptime/monitors/:monitorId/checks/:checkId/seen, what the checker saw (behind the beta)',
-  getUptimeDomain: 'GET /sites/:id/uptime/monitors/:monitorId/domain, a domain expiry check\'s registration (phase 3)',
-}
+const MEMBER_READS: Record<string, string> = {}
 
 /** Writes, each only behind `canManage`, which a public scope never has. */
 const WRITES: Record<string, string> = {
@@ -114,6 +117,18 @@ describe('the Uptime module\'s page: what it reads', () => {
     const reads = readFileSync(join(DIR, 'reads.ts'), 'utf8')
     const at = reads.indexOf('getUptimeStatusPage(')
     expect(reads.slice(reads.lastIndexOf('useSiteSWR', at), at), 'the status page settings are a member read').toMatch(/siteId, 'member',/)
+  })
+
+  it('asks each direct read through the demo class, so the demo reads it at its public route', () => {
+    const reads = readFileSync(join(DIR, 'reads.ts'), 'utf8')
+    for (const fn of Object.keys(DIRECT_READS)) {
+      const at = reads.indexOf(`${fn}(`)
+      expect(at, fn).toBeGreaterThan(-1)
+      const hook = reads.slice(reads.lastIndexOf('useSiteSWR', at), at)
+      expect(hook, `${fn} is asked through useSiteSWR(siteId, 'demo', …) with the scope's ref`).toMatch(/siteId, 'demo',/)
+      const call = reads.slice(reads.lastIndexOf('useSiteSWR', at), at + fn.length + 4)
+      expect(call, `${fn} is called with the read's ref, never the bare id`).toMatch(new RegExp(`\\(ref\\) => ${fn}\\(ref`))
+    }
   })
 
   it('asks each member read through the member class, so a public scope never asks it', () => {

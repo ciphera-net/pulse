@@ -304,12 +304,12 @@ export interface UptimeCheckSeen {
 
 /**
  * What the checker saw on one check, or null when nothing was kept for it (a check that opened no incident, or one
- * made before the checker kept them). A member read behind the beta with no public route, so it takes a plain site id
- * and the page never asks it under a public scope.
+ * made before the checker kept them). The demo reads it at its public route (pulse-backend, since the module's
+ * release on 14-12-2026), so it takes a SiteRef.
  */
-export async function getUptimeCheckSeen(siteId: string, monitorId: string, checkId: string): Promise<UptimeCheckSeen | null> {
+export async function getUptimeCheckSeen(site: SiteRef, monitorId: string, checkId: string): Promise<UptimeCheckSeen | null> {
   try {
-    return await apiRequest<UptimeCheckSeen>(`/sites/${siteId}/uptime/monitors/${monitorId}/checks/${checkId}/seen`)
+    return await apiRequest<UptimeCheckSeen>(sitePath(site, `/uptime/monitors/${monitorId}/checks/${checkId}/seen`))
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null
     throw e
@@ -341,10 +341,10 @@ export interface UptimeDomainFacts {
   warned_at: string | null
 }
 
-/** A domain expiry check's registration; null until Pulse has read it (404). A member read behind the beta. */
-export async function getUptimeDomain(siteId: string, monitorId: string): Promise<UptimeDomainFacts | null> {
+/** A domain expiry check's registration; null until Pulse has read it (404). The demo reads it at its public route. */
+export async function getUptimeDomain(site: SiteRef, monitorId: string): Promise<UptimeDomainFacts | null> {
   try {
-    return await apiRequest<UptimeDomainFacts>(`/sites/${siteId}/uptime/monitors/${monitorId}/domain`)
+    return await apiRequest<UptimeDomainFacts>(sitePath(site, `/uptime/monitors/${monitorId}/domain`))
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null
     throw e
@@ -586,11 +586,11 @@ export interface UptimeMaintenanceInput {
 }
 
 /**
- * The site's planned work: a member read behind the beta with no public route, so it takes a plain site id and the page
- * never asks it under a public scope.
+ * The site's planned work. The demo reads it at its public route (pulse-backend, since the module's release on
+ * 14-12-2026), so it takes a SiteRef.
  */
-export async function getUptimeMaintenance(siteId: string): Promise<UptimeMaintenanceList> {
-  return apiRequest<UptimeMaintenanceList>(`/sites/${siteId}/uptime/maintenance`)
+export async function getUptimeMaintenance(site: SiteRef): Promise<UptimeMaintenanceList> {
+  return apiRequest<UptimeMaintenanceList>(sitePath(site, '/uptime/maintenance'))
 }
 
 /** Plans a window (422 a refused field; 403 without uptime.manage). */

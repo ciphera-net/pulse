@@ -36,6 +36,8 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useSubscription: () => ({ data: { plan_id: 'business' } }),
 }))
 const windows = { value: [] as UptimeMaintenanceWindow[] }
+// Whether the scope may read the planned work at all (a share link has no route for it: the read is never made).
+const maintenanceAvailable = { value: true }
 // Whether the status page's settings were asked (only while its popup is open).
 const statusPageAsked = vi.fn()
 // A domain check's registration: undefined while it loads, null before the first read.
@@ -51,7 +53,9 @@ vi.mock('@/components/uptime/module/reads', () => ({
   useCheckHours: () => ({ data: hoursRead.value }),
   useCheckChecks: () => ({ data: [] }),
   useChecksBetween: () => ({ data: undefined }),
-  useUptimeMaintenance: () => ({ data: { windows: windows.value, timezone: 'Europe/Brussels' }, error: undefined, mutate: vi.fn() }),
+  useUptimeMaintenance: () => (maintenanceAvailable.value
+    ? { data: { windows: windows.value, timezone: 'Europe/Brussels' }, error: undefined, mutate: vi.fn(), available: true }
+    : { data: undefined, error: undefined, mutate: vi.fn(), available: false }),
   useUptimeStatusPage: (_site: string, enabled: boolean) => {
     statusPageAsked(enabled)
     return { data: undefined, error: undefined, mutate: vi.fn() }
@@ -116,6 +120,7 @@ beforeEach(() => {
   statusPageAsked.mockClear()
   incidentsRead.value = NO_INCIDENTS
   windows.value = []
+  maintenanceAvailable.value = true
   domainFacts.value = null
   domainAsked.mockClear()
   hoursRead.value = undefined
@@ -231,6 +236,16 @@ describe('planned work on the Uptime module\'s page', () => {
     fireEvent.click(document.querySelector('[data-row-open="w1"]')!)
     expect(screen.getByRole('heading', { name: 'Edit maintenance' })).toBeTruthy()
     expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Server move')
+  })
+
+  it('offers no Maintenance tab where the scope cannot read the planned work, instead of loading it forever', () => {
+    // A read that is never made never answers: the tab would show its loading rows for good (found before the
+    // release, when the demo had no route for it).
+    maintenanceAvailable.value = false
+    page(false)
+    expect(screen.getByRole('radio', { name: 'Incidents' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'Checks' })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: 'Maintenance' })).toBeNull()
   })
 })
 
