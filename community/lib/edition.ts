@@ -3,7 +3,19 @@
  * D12) and Cloud's own parts (plan §9) are absent; their code is left out of the build (scripts/community-edition.mjs,
  * LEFT_OUT), and the lists that link to them ask here first.
  */
-export type Feature = 'analyst' | 'uptime' | 'performance' | 'cdn' | 'search' | 'reports' | 'audit' | 'billing' | 'support' | 'betas' | 'guides'
+export type Feature =
+  | 'analyst'
+  | 'uptime'
+  | 'performance'
+  | 'cdn'
+  | 'search'
+  | 'reports'
+  | 'audit'
+  | 'billing'
+  | 'support'
+  | 'betas'
+  | 'guides'
+  | 'email'
 
 const ABSENT: ReadonlySet<Feature> = new Set<Feature>([
   'analyst',
@@ -20,6 +32,9 @@ const ABSENT: ReadonlySet<Feature> = new Set<Feature>([
   // Pulse's integration guides and FAQ live on pulse.ciphera.net: this server has no such pages, and the guides show
   // Cloud's tag (lib/setup/integrations-guide.ts has no guide here for the same reason).
   'guides',
+  // A Community Edition server sends no email (since 10-12-2026): no Notifications page, no reset or
+  // confirmation links.
+  'email',
 ])
 
 export function hasFeature(feature: Feature): boolean {

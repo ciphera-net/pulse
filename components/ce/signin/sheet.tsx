@@ -1,9 +1,9 @@
 'use client'
 
 /**
- * The page every Community Edition account sheet stands on (sign-in, a forgotten password, a new password, an email
- * change link): a copy of the Pulse sign-in's (id-frontend components/pulse-signin/sheet.tsx) without Cloud's "New to
- * Pulse? Create an account", as a Community Edition server is joined by invite.
+ * The page the Community Edition's sign-in stands on: a copy of the Pulse sign-in's (id-frontend
+ * components/pulse-signin/sheet.tsx) without Cloud's "New to Pulse? Create an account", as a Community Edition server is
+ * joined by invite.
  */
 
 import { useEffect, useState, type ReactNode, type Ref } from 'react'

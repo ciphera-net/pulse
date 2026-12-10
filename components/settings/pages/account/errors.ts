@@ -40,6 +40,11 @@ export function emailChangeErrorMessage(err: unknown): string {
   if (err instanceof Error && /no encrypted vault/i.test(err.message)) {
     return 'This account has no encrypted profile, so its address can\'t be changed here.'
   }
+  // A change made at once (the Community Edition) whose answer did not say it was made: it may have been, so the words
+  // say what to do instead of claiming that nothing changed.
+  if (err instanceof Error && /did not confirm the change/i.test(err.message)) {
+    return "The server didn't confirm the change. Reload the page to see which address your account uses."
+  }
   const status = readStatus(err)
   if (status === 429) return TOO_MANY
   if (status === 401 || status === 403) return 'That password didn\'t match. Nothing changed.'
@@ -47,6 +52,8 @@ export function emailChangeErrorMessage(err: unknown): string {
   if (status === 503) return 'Email changes aren\'t working right now. Nothing changed. Try again later.'
   if (status !== null && status >= 500) return ID_DOWN
   if (status === 400) return 'That address was refused. Nothing changed. Check it and try again.'
+  // Only a change made at once meets a taken address here (the Community Edition); Cloud's link finds it on opening.
+  if (status === 409) return 'That address is already in use on another account. Nothing changed.'
   if (isNetworkError(err)) return NO_CONNECTION
   return 'That password didn\'t match. Nothing changed.'
 }

@@ -32,6 +32,11 @@ export type Feature =
    * only. A Community Edition server does not serve those pages, and the guides show Cloud's tag.
    */
   | 'guides'
+  /**
+   * Email to the people of a team: the Notifications page and every email it switches (paid in the self-hosted
+   * editions; the Community Edition sends none since 10-12-2026).
+   */
+  | 'email'
 
 /** Cloud has every feature. A Feature added above and not listed here fails the type-check. */
 const PRESENT: Record<Feature, true> = {
@@ -46,6 +51,7 @@ const PRESENT: Record<Feature, true> = {
   support: true,
   betas: true,
   guides: true,
+  email: true,
 }
 
 export function hasFeature(feature: Feature): boolean {

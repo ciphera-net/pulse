@@ -302,7 +302,7 @@ describe('AccountPage', () => {
   })
 
   it('changes the email: password, then a link, then the waiting row with its two buttons', async () => {
-    crypto.emailChange.mockResolvedValue(undefined)
+    crypto.emailChange.mockResolvedValue({ kind: 'link_sent' })
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Change email' }))
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.com' } })

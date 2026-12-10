@@ -292,10 +292,12 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
             <DeviceMobile size={16} weight="regular" className="opacity-60" aria-hidden="true" />
             <span><HighlightMatch text="Devices" query={search} /></span>
           </CommandItem>
-          <CommandItem value="settings-account-notifications" onSelect={() => go('/settings/account/notifications')}>
-            <Bell size={16} weight="regular" className="opacity-60" aria-hidden="true" />
-            <span><HighlightMatch text="Notification Preferences" query={search} /></span>
-          </CommandItem>
+          {hasFeature('email') && (
+            <CommandItem value="settings-account-notifications" onSelect={() => go('/settings/account/notifications')}>
+              <Bell size={16} weight="regular" className="opacity-60" aria-hidden="true" />
+              <span><HighlightMatch text="Notification Preferences" query={search} /></span>
+            </CommandItem>
+          )}
         </CommandGroup>
       </CommandList>
     </CommandDialog>

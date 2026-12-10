@@ -22,8 +22,8 @@ import { COMMUNITY_ONLY_ROUTES } from '../scripts/community-edition.mjs'
 const ROOT = process.cwd()
 const APP = join(ROOT, 'app')
 const ROUTE_FILE = /^(page|route)\.(tsx|ts|jsx|js)$/
-// The Community Edition's own account pages: in Cloud each is a "not found" stub, so Cloud's edge never routes them
-// here (scripts/community-edition.mjs, COMMUNITY_ONLY_ROUTES).
+// The routes only the Community Edition serves: in Cloud each is a "not found" stub, so Cloud's edge never routes them
+// here (scripts/community-edition.mjs, COMMUNITY_ONLY_ROUTES; none since 10-12-2026).
 const COMMUNITY_ONLY = new Set(COMMUNITY_ONLY_ROUTES.map((path: string) => path.replace(/^app\//, '').replace(/\/$/, '')))
 const OPTIONAL_CATCH_ALL = /^\[\[\.\.\..+\]\]$/
 

@@ -90,7 +90,7 @@ const ALL_SETTINGS_PAGES: SettingsPage[] = [
   { key: 'developers', label: 'Developers', href: '/settings/organization/api-keys', description: 'API keys and AI assistants that read your stats.', icon: Code, site: false, requires: 'integrations.manage', absorbs: ['/settings/organization/mcp'] },
   { key: 'account', label: 'Account', href: '/settings/account/profile', description: 'Your profile, sign-in and devices.', icon: UserCircle, site: false, absorbs: ['/settings/account/security', '/settings/account/devices'] },
   // Its own page since R41 ("move all email/notifications to a seperate tab"), on today's route.
-  { key: 'notifications', label: 'Notifications', href: '/settings/account/notifications', description: 'Which emails you get.', icon: BellRinging, site: false, absorbs: [] },
+  { key: 'notifications', label: 'Notifications', href: '/settings/account/notifications', description: 'Which emails you get.', icon: BellRinging, site: false, absorbs: [], feature: 'email' },
 ]
 
 /** The settings pages of this edition: a page of a feature it does not have is not listed (lib/edition). */
