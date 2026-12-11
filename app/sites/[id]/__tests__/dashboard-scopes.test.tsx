@@ -19,7 +19,7 @@
 // makes is on the record; the cards are prop-capturing stubs (their own files test them,
 // components/dashboard/__tests__/public-scope-cards.test.tsx renders the real ones).
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { render, act, screen, fireEvent } from '@testing-library/react'
+import { render, act, screen, fireEvent, within } from '@testing-library/react'
 import React from 'react'
 import type { DashboardData } from '@/lib/api/stats'
 import type { SiteScope } from '@/lib/scope/SiteScope'
@@ -80,8 +80,13 @@ vi.mock('@ciphera-net/facet', async (importOriginal) => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }))
 vi.mock('@/components/skeletons', () => ({
-  // Records the props it was handed: the one skeleton takes none.
-  DashboardSkeleton: (props: Record<string, unknown>) => <div data-testid="skeleton" data-props={Object.keys(props).join(',')} />,
+  // Records the props it was handed: the one skeleton takes none, but the line under its toolbar while the server
+  // prepares the range, which it draws.
+  DashboardSkeleton: (props: Record<string, unknown>) => (
+    <div data-testid="skeleton" data-props={Object.keys(props).join(',')}>
+      {props.waiting as React.ReactNode}
+    </div>
+  ),
   useMinimumLoading: (v: boolean) => v,
   useSkeletonFade: () => '',
 }))
@@ -126,6 +131,7 @@ vi.mock('@/components/dashboard/filter/search/FiltersBox', () => ({
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => <div data-testid="install-banner" /> }))
 
 import DashboardSurface from '@/components/surfaces/DashboardSurface'
+import { toast } from '@ciphera-net/facet'
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────────
 const SITE = {
@@ -655,5 +661,65 @@ describe('the member keeps the reassurance on a failed load', () => {
     expect(
       screen.getByText('The analytics request failed (HTTP 500). Your data is intact.'),
     ).toBeTruthy()
+  })
+})
+
+// A new site's longer range in its first minutes: the server answers 503 range_preparing while it prepares it
+// (lib/api/rangePreparing.ts). The page keeps its loading look, says what it waits for, and fills in by itself.
+describe('a range the server is still preparing', () => {
+  const preparing = () =>
+    Object.assign(new Error('Service unavailable'), {
+      status: 503,
+      data: { error: 'This range is still being prepared. Try again in a moment.', code: 'range_preparing', retryAfter: 15 },
+    })
+  const line = () => document.querySelector('[data-range-preparing]')
+
+  it.each([
+    ['12m', 'the last 12 months'],
+    ['3m', 'the last 3 months'],
+    ['all', "all of this site's history"],
+    ['30', 'this range'],
+  ])('keeps the skeleton with one line under its toolbar for period=%s, and no error card or toast', async (period, words) => {
+    mockSearchParams = new URLSearchParams(`period=${period}`)
+    dashboardState = { error: preparing() }
+    await mount(memberScope('site-1'))
+    expect(within(screen.getByTestId('skeleton')).getByRole('status')).toHaveTextContent(
+      `Getting ${words} ready. On a new site this takes about two minutes, and the page fills in by itself.`,
+    )
+    expect(line()?.querySelector('.bg-brand-orange')).not.toBeNull()
+    expect(screen.queryByText("Couldn't load the dashboard")).toBeNull()
+    expect(screen.queryByText('Retry')).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('fills in when the data arrives, and the line goes', async () => {
+    mockSearchParams = new URLSearchParams('period=12m')
+    dashboardState = { error: preparing() }
+    const view = await mount(memberScope('site-1'))
+    expect(line()).not.toBeNull()
+    dashboardState = { data: payload({ start: '2025-10-21', end: '2026-10-20' }) }
+    view.rerender(<SiteScopeProvider scope={memberScope('site-1')}><DashboardSurface /></SiteScopeProvider>)
+    await act(async () => {})
+    expect(screen.getByTestId('deck')).toBeTruthy()
+    expect(line()).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the line while the read is asked again, and says a different failure as one', async () => {
+    mockSearchParams = new URLSearchParams('period=12m')
+    dashboardState = { error: preparing() }
+    const view = await mount(memberScope('site-1'))
+    const rerender = () => view.rerender(<SiteScopeProvider scope={memberScope('site-1')}><DashboardSurface /></SiteScopeProvider>)
+    // SWR keeps the error beside a retry in flight: the page is loading and still says why.
+    h.useDashboard.mockImplementation(() => ({ data: undefined, isLoading: true, error: preparing(), mutate: refetchDashboard }))
+    rerender()
+    await act(async () => {})
+    expect(line()).not.toBeNull()
+    h.useDashboard.mockImplementation(() => ({ data: undefined, isLoading: false, error: Object.assign(new Error('boom'), { status: 500 }), mutate: refetchDashboard }))
+    rerender()
+    await act(async () => {})
+    expect(line()).toBeNull()
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
+    expect(toast.error).toHaveBeenCalledWith('Failed to load dashboard analytics')
   })
 })

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { FRAME_CARD, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { SkeletonLine } from './primitives'
 
@@ -66,7 +67,11 @@ function Block({ tabs, shares, wide = false }: { tabs: number; shares: number[];
   )
 }
 
-export function DashboardFrameSkeleton({ className = '' }: { className?: string }) {
+/**
+ * `waiting`: one line under the toolbar saying what the page waits for (a range the server is still preparing,
+ * components/dashboard/RangePreparingLine.tsx). Without it, the skeleton alone.
+ */
+export function DashboardFrameSkeleton({ className = '', waiting }: { className?: string; waiting?: ReactNode }) {
   return (
     <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8 ${className}`}>
       {/* The toolbar: the live count, then the filter and the range at the right (two lines on a phone). */}
@@ -78,6 +83,7 @@ export function DashboardFrameSkeleton({ className = '' }: { className?: string 
           <SkeletonLine className="h-10 w-[257px] max-w-full" />
         </div>
       </div>
+      {waiting}
 
       <div className="flex flex-col gap-3">
         {/* The chart: the rail of five tiles and the plot, 502 px. */}

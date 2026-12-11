@@ -65,6 +65,8 @@ import { postEmbedReady } from '@/lib/scope/embed'
 import { dashboardCapabilities, type DashboardCapabilities } from '@/lib/dashboard/capabilities'
 import { isLockedShare, liveListKeyMatcher } from '@/lib/dashboard/publicView'
 import { isOtherTeamError } from '@/lib/api/siteErrors'
+import { isRangePreparing } from '@/lib/api/rangePreparing'
+import { RangePreparingLine } from '@/components/dashboard/RangePreparingLine'
 import { SetupInPlace, useDashboardSetup } from '@/components/setup-flow/DashboardSetup'
 
 
@@ -293,6 +295,10 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
     // strings without losing the thing that makes it live.
     rollingMinutes ?? undefined,
   )
+  // A new site's longer range in its first minutes: the server is still preparing it (lib/api/rangePreparing.ts). No
+  // failure to show: the page keeps its loading look with one line saying what it waits for, and the read is asked
+  // again after the answer's Retry-After (lib/swr/config.ts) until data or another answer arrives.
+  const preparing = !dashboard && isRangePreparing(dashboardError)
 
   // Server-resolved date range is the single source of truth for period-based queries.
   // null while loading — all downstream consumers must gate on this being non-null.
@@ -520,9 +526,10 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // Show error toast on fetch failure. Never for a site from another of the reader's teams: the site layout replaces
   // this page with the other-team state for that error, so a toast over it reads as a second fault (02-12-2026: it
   // showed beside "This site is in <team>" when this page's request, which the realtime view sends without waiting
-  // for the site record, was refused before the layout's).
+  // for the site record, was refused before the layout's). Nor for a range the server is still preparing: that is no
+  // failure, and the page says what it waits for instead.
   useEffect(() => {
-    if (dashboardError && !isOtherTeamError(dashboardError)) {
+    if (dashboardError && !isOtherTeamError(dashboardError) && !isRangePreparing(dashboardError)) {
       toast.error('Failed to load dashboard analytics')
     }
   }, [dashboardError])
@@ -545,8 +552,9 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // `!periodReady` counts as loading. With the request suppressed SWR reports
   // isLoading:false for a null key, so without this the page would drop
   // straight past the skeleton into a body with no range — a blank dashboard
-  // instead of an honest loading state.
-  const showSkeleton = useMinimumLoading(!periodReady || (dashboardLoading && !dashboard))
+  // instead of an honest loading state. A range the server is still preparing
+  // is loading too, retries and all, so the skeleton holds without a blink.
+  const showSkeleton = useMinimumLoading(!periodReady || (dashboardLoading && !dashboard) || preparing)
   const fadeClass = useSkeletonFade(showSkeleton)
 
   // The hero frames /demo over a capture of it and swaps the capture for the frame only
@@ -677,6 +685,13 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
         {lockedShareCard}
       </div>
     )
+  }
+
+  // A range the server is still preparing: the skeleton, with the line under its toolbar saying what the page waits
+  // for. Asked from its first render, ahead of the skeleton gate: the minimum-loading state follows it one render
+  // later, and that render must not draw the error card.
+  if (preparing) {
+    return <DashboardSkeleton waiting={<RangePreparingLine period={period} />} />
   }
 
   if (showSkeleton) {

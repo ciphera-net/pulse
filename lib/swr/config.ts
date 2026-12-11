@@ -1,4 +1,5 @@
 import { toast } from '@ciphera-net/facet'
+import { isRangePreparing, rangePreparingRetryMs } from '@/lib/api/rangePreparing'
 
 // * Standard SWR config for dashboard data
 export const dashboardSWRConfig = {
@@ -28,6 +29,13 @@ export const dashboardSWRConfig = {
   errorRetryInterval: 5000,
   // * Don't retry on 429 (rate limit) or 401/403 (auth) — retrying makes it worse
   onErrorRetry: (error: any, _key: string, _config: any, revalidate: any, { retryCount }: { retryCount: number }) => {
+    // * A range the server is still preparing (a new site's longer range in its first minutes) is no failure: it is
+    // * asked again after the answer's Retry-After for as long as the server says so, until data or another answer
+    // * arrives, never capped at the three tries below (lib/api/rangePreparing.ts).
+    if (isRangePreparing(error)) {
+      setTimeout(() => revalidate({ retryCount }), rangePreparingRetryMs(error))
+      return
+    }
     if (error?.status === 429) {
       const retryAfter = error?.data?.retryAfter
       const message = retryAfter

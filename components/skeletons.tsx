@@ -113,8 +113,8 @@ export function ChartSkeleton() {
  * everyone, and public pages draw the frame too). Today's shape and the stylesheet's choice between the two are
  * gone with it.
  */
-export function DashboardSkeleton() {
-  return <DashboardFrameSkeleton />
+export function DashboardSkeleton({ waiting }: { waiting?: React.ReactNode }) {
+  return <DashboardFrameSkeleton waiting={waiting} />
 }
 
 // ─── Journeys page skeleton ─────────────────────────────────
