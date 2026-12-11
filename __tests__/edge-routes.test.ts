@@ -28,8 +28,9 @@ const COMMUNITY_ONLY = new Set(COMMUNITY_ONLY_ROUTES.map((path: string) => path.
 const OPTIONAL_CATCH_ALL = /^\[\[\.\.\..+\]\]$/
 
 /** Files the build writes into public/ that git does not hold: next-pwa's worker and its runtime (the name carries a
- *  hash, and sw.js cannot install without it), the build id, and the import worker (scripts/build-worker.mjs). */
-const BUILD_GENERATED = ['sw.js', 'workbox-*.js', 'build-id.json', 'workers/']
+ *  hash, and sw.js cannot install without it), the build id, the edition's web manifest (scripts/web-manifest.mjs),
+ *  and the import worker (scripts/build-worker.mjs). */
+const BUILD_GENERATED = ['sw.js', 'workbox-*.js', 'build-id.json', 'manifest.json', 'workers/']
 /** Name families with one pattern each: the tracker's companion files, the app icons, the workbox runtime. */
 const FAMILIES: Array<[string, string]> = [['script', '.js'], ['icon-', '.png'], ['workbox-', '.js']]
 

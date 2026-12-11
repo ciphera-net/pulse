@@ -11,6 +11,7 @@ import {
   PACKAGE_STAND_INS,
   REFUSED_PACKAGES,
 } from './scripts/community-edition.mjs'
+import { webManifestText } from './scripts/web-manifest.mjs'
 
 // * The edition this build is for (Community Edition plan, §19): `PULSE_EDITION=community` makes the community
 // * build, in which a file under community/ replaces the file at the same path (scripts/community-edition.mjs).
@@ -260,6 +261,9 @@ const DEMO_CSP = buildCsp("'self'")
 
 const BUILD_ID = Date.now().toString()
 writeFileSync('public/build-id.json', JSON.stringify({ buildId: BUILD_ID }))
+// * The web manifest of the edition being built (scripts/web-manifest.mjs): its name differs by edition and both editions
+// * serve it from public/, so it is written here for each build rather than kept in git.
+writeFileSync('public/manifest.json', webManifestText(EDITION))
 
 const nextConfig: NextConfig = {
   env: {
