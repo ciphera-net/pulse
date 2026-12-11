@@ -16,12 +16,13 @@ const h = vi.hoisted(() => ({
   emailChange: vi.fn(),
   getPending: vi.fn(),
   refresh: vi.fn(),
+  logout: vi.fn(),
   toastSuccess: vi.fn(),
 }))
 vi.mock('@/lib/auth/tessera/email-change', () => ({ performEmailChangeRequest: h.emailChange }))
 vi.mock('@/lib/api/user', () => ({ getPendingEmailChange: h.getPending, cancelEmailChange: vi.fn(), resendEmailChangeLink: vi.fn() }))
 vi.mock('@/lib/auth/context', () => ({
-  useAuth: () => ({ user: { id: 'u-1', org_id: 'o-1', email: 'old@example.com', display_name: 'Ada' }, refresh: h.refresh }),
+  useAuth: () => ({ user: { id: 'u-1', org_id: 'o-1', email: 'old@example.com', display_name: 'Ada' }, refresh: h.refresh, logout: h.logout }),
 }))
 vi.mock('@/lib/api/avatar', () => ({ regenerateAvatarSeed: vi.fn() }))
 vi.mock('@/lib/team-names/hooks', () => ({ useTeamNames: () => ({ state: 'open' }), useTeamNamesActions: () => null }))
@@ -52,6 +53,7 @@ beforeEach(() => {
   h.emailChange.mockReset()
   h.getPending.mockReset()
   h.refresh.mockReset()
+  h.logout.mockReset()
   h.toastSuccess.mockReset()
 })
 
@@ -75,7 +77,10 @@ describe('Profile in the Community Edition', () => {
     // The row shows the address the server answered, not the one typed.
     expect(await screen.findByText('new@example.com')).toBeInTheDocument()
     expect(h.toastSuccess).toHaveBeenCalledWith('Your email address is now new@example.com.')
+    // The server keeps the session that made the change (every other one ends), so this page stays signed in: it reads
+    // the session again for the new address and never signs out.
     expect(h.refresh).toHaveBeenCalled()
+    expect(h.logout).not.toHaveBeenCalled()
     expect(screen.queryByText(/link/i)).toBeNull()
     expect(screen.queryByText(/inbox/i)).toBeNull()
     expect(document.querySelector('[data-account-email-pending]')).toBeNull()
