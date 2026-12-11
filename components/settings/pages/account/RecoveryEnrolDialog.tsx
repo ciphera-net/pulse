@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { Button, Input, RecoveryPhraseDisplay } from '@ciphera-net/facet'
 import { enrolRecoveryIdentity } from '@/lib/auth/tessera/recovery-enrol'
-import { MODAL_SCROLL_CLASS, MODAL_CENTER_CLASS, MODAL_PANEL_CLASS } from '@/components/settings/modalChrome'
+import { ModalLayer, MODAL_SCROLL_CLASS, MODAL_CENTER_CLASS, MODAL_PANEL_CLASS } from '@/components/settings/modalChrome'
 import { recoveryEnrolErrorMessage } from './errors'
 
 /**
@@ -97,61 +97,63 @@ export function useRecoveryEnrolDialog(): {
   }, [pending, close])
 
   const modal = pending ? (
-    <div className={MODAL_SCROLL_CLASS} role="dialog" aria-modal="true" aria-label="Set up a recovery phrase">
-      <div className={MODAL_CENTER_CLASS}>
-        <div className={MODAL_PANEL_CLASS}>
-          {phrase ? (
-            <RecoveryPhraseDisplay phrase={phrase} recoveryAvailable confirmation="acknowledge" onConfirmed={onConfirmed} />
-          ) : (
-            <>
-              <h2 className="text-lg font-semibold text-foreground">Set up a recovery phrase</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                You get 24 words to write down. If you forget your password, they&apos;re the only way to set a new one:
-                Ciphera can&apos;t reset it for you. Enter the email and password you sign in with.
-              </p>
-              {replacing && (
-                <p className="mt-2 text-sm text-muted-foreground">Your old phrase stops working once the new one is made.</p>
-              )}
-              <form onSubmit={onSubmit} className="mt-5 space-y-4">
-                <div className="space-y-1.5">
-                  <label htmlFor="account-recovery-email" className="block text-sm font-medium text-foreground">Sign-in email</label>
-                  <Input
-                    id="account-recovery-email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    autoFocus
-                    required
-                    disabled={busy}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="account-recovery-password" className="block text-sm font-medium text-foreground">Password</label>
-                  <Input
-                    id="account-recovery-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
-                    required
-                    disabled={busy}
-                  />
-                </div>
-                {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-                <div className="flex gap-2 pt-1">
-                  <Button type="submit" disabled={busy || !email.trim() || !password}>
-                    {busy ? 'Setting up…' : 'Create phrase'}
-                  </Button>
-                  <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>
-                </div>
-              </form>
-            </>
-          )}
+    <ModalLayer>
+      <div className={MODAL_SCROLL_CLASS} role="dialog" aria-modal="true" aria-label="Set up a recovery phrase">
+        <div className={MODAL_CENTER_CLASS}>
+          <div className={MODAL_PANEL_CLASS}>
+            {phrase ? (
+              <RecoveryPhraseDisplay phrase={phrase} recoveryAvailable confirmation="acknowledge" onConfirmed={onConfirmed} />
+            ) : (
+              <>
+                <h2 className="text-lg font-semibold text-foreground">Set up a recovery phrase</h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  You get 24 words to write down. If you forget your password, they&apos;re the only way to set a new one:
+                  Ciphera can&apos;t reset it for you. Enter the email and password you sign in with.
+                </p>
+                {replacing && (
+                  <p className="mt-2 text-sm text-muted-foreground">Your old phrase stops working once the new one is made.</p>
+                )}
+                <form onSubmit={onSubmit} className="mt-5 space-y-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="account-recovery-email" className="block text-sm font-medium text-foreground">Sign-in email</label>
+                    <Input
+                      id="account-recovery-email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      autoFocus
+                      required
+                      disabled={busy}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="account-recovery-password" className="block text-sm font-medium text-foreground">Password</label>
+                    <Input
+                      id="account-recovery-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
+                      required
+                      disabled={busy}
+                    />
+                  </div>
+                  {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+                  <div className="flex gap-2 pt-1">
+                    <Button type="submit" disabled={busy || !email.trim() || !password}>
+                      {busy ? 'Setting up…' : 'Create phrase'}
+                    </Button>
+                    <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </ModalLayer>
   ) : null
 
   return { requestRecoveryEnrol, modal }

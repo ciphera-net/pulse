@@ -7,6 +7,7 @@ import { ArrowCounterClockwise, Prohibit } from '@phosphor-icons/react'
 import { useAuth } from '@/lib/auth/context'
 import { setup2FA, verify2FA, disable2FA, regenerateRecoveryCodes, type Setup2FAResponse } from '@/lib/api/2fa'
 import { KitDialogTitle } from '@/components/settings/kit/Kit'
+import { ModalLayer } from '@/components/settings/modalChrome'
 import { ACCOUNT_WORDS } from './account-words'
 
 type Dialog = 'enable' | 'disable' | 'regenerate' | 'codes' | null
@@ -142,7 +143,8 @@ export function useTwoFactor() {
   }
 
   const dialogs = (
-    <>
+    // Drawn under <body>: inside the page, KitPage's 48 px section spacing moved each backdrop's top edge down.
+    <ModalLayer>
       <Modal isOpen={dialog === 'enable'} onClose={close} title="Turn on two-factor authentication">
         {setup && (
           <form onSubmit={verify} className="space-y-4">
@@ -243,7 +245,7 @@ export function useTwoFactor() {
           </div>
         </div>
       </Modal>
-    </>
+    </ModalLayer>
   )
 
   return {
