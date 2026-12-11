@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup, screen } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { ModalLayer, MODAL_SCROLL_CLASS } from '../modalChrome'
 
 /**
@@ -25,6 +26,10 @@ describe('ModalLayer', () => {
     const dialog = screen.getByRole('dialog', { name: 'Set up a recovery phrase' })
     expect(dialog.parentElement).toBe(document.body)
     expect(dialog.closest('[data-kit]')).toBeNull()
+  })
+
+  it('draws nothing on the server, so a layer rendered while the page hydrates matches what the server sent', () => {
+    expect(renderToString(<ModalLayer><div role="dialog" aria-label="A dialog" /></ModalLayer>)).toBe('')
   })
 
   it('takes nothing from the stack: the page keeps only its own children', () => {

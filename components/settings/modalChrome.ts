@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
 import type { ReactNode, ReactPortal } from 'react'
+import { useIsClient } from '@/components/public/useIsClient'
 
 /**
  * The overlay chrome shared by every settings dialog.
@@ -29,7 +30,8 @@ import type { ReactNode, ReactPortal } from 'react'
  */
 
 /**
- * Where a settings dialog is drawn: as a child of <body>, never inside the page. Every dialog wraps its overlay in it.
+ * Where a settings dialog is drawn: as a child of <body>, never inside the page. Every dialog wraps its overlay in it,
+ * and so do Account's two-factor dialogs (Facet's Modal and facet-hold's HoldDialog, which draw in place).
  *
  * 🔴 A dialog drawn inside the page is laid out by the page. AccountPage renders its dialogs as the last children of
  * KitPage, a `space-y-12` stack, so each overlay took the stack's `margin-top: 48px`, and on a `fixed inset-0` box a
@@ -39,8 +41,10 @@ import type { ReactNode, ReactPortal } from 'react'
  * containing block. Under <body> the overlay's only box is the window.
  */
 export function ModalLayer({ children }: { children: ReactNode }): ReactPortal | null {
-  // A dialog only opens after a click, so `document` exists; the guard keeps a server render from throwing.
-  return typeof document === 'undefined' ? null : createPortal(children, document.body)
+  // False on the server and while the page hydrates, so a layer rendered then matches the server's nothing; true on
+  // every later render, so a dialog opened by a click is drawn at once.
+  const client = useIsClient()
+  return client ? createPortal(children, document.body) : null
 }
 
 /** The fixed backdrop. Owns SCROLLING. Must never centre its child. */

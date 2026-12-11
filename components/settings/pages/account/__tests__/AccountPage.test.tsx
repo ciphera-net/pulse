@@ -429,20 +429,40 @@ describe('AccountPage', () => {
 
   // Drawn inside KitPage (a space-y-12 stack), each overlay took a 48 px top margin and its backdrop started 48 px
   // down, leaving the top bar bright behind the phrase. Under <body> the overlay covers the whole window.
+  /** Drawn under <body> through ModalLayer: outside what the page rendered, and outside KitPage. */
+  const outsideThePage = (dialog: HTMLElement, page: HTMLElement) => {
+    expect(page.contains(dialog)).toBe(false)
+    expect(document.body.contains(dialog)).toBe(true)
+    expect(dialog.closest('[data-kit]')).toBeNull()
+  }
+
   it('draws the recovery and passkey dialogs under <body>, outside the page', async () => {
     api.getRecoveryStatus.mockResolvedValue({ enrolled: false })
-    renderPage()
+    const { container } = renderPage()
     fireEvent.click(await within(section('Recovery')).findByRole('button', { name: 'Set up phrase' }))
     const recovery = await screen.findByRole('dialog', { name: 'Set up a recovery phrase' })
     expect(recovery.parentElement).toBe(document.body)
-    expect(recovery.closest('[data-kit]')).toBeNull()
+    outsideThePage(recovery, container)
     fireEvent.click(within(recovery).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Set up a recovery phrase' })).toBeNull())
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add passkey' }))
     const passkey = await screen.findByRole('dialog', { name: 'Add a passkey' })
     expect(passkey.parentElement).toBe(document.body)
-    expect(passkey.closest('[data-kit]')).toBeNull()
+    outsideThePage(passkey, container)
+  })
+
+  it('draws the two-factor dialogs under <body> too: Turn on, and the hold to turn off', async () => {
+    api.setup2FA.mockResolvedValue({ secret: 'ABC', qr_code: 'data:image/png;base64,x' })
+    const off = renderPage()
+    fireEvent.click(await within(section('Sign-in and security')).findByRole('button', { name: 'Turn on' }))
+    outsideThePage(await screen.findByRole('dialog', { name: 'Turn on two-factor authentication' }), off.container)
+    off.unmount()
+
+    h.user = { id: 'u1', email: 'ada@example.com', totp_enabled: true }
+    const on = renderPage()
+    fireEvent.click(await within(section('Sign-in and security')).findByRole('button', { name: 'Turn off' }))
+    outsideThePage(await screen.findByRole('dialog'), on.container)
   })
 
   it('the recovery phrase: Not set up leads, and the prompt asks once when it was never dismissed', async () => {
