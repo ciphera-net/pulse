@@ -87,9 +87,24 @@ describe('/start/plan', () => {
     render(<StartPlanPage />)
     await waitFor(() => expect(h.rememberReturnTarget).toHaveBeenCalledWith('/setup/org?plan=business'))
     expect(h.initiateSignupFlow).toHaveBeenCalledTimes(1)
-    expect(h.initiateSignupFlow).toHaveBeenCalledWith(undefined, { from: 'start-plan' })
+    // The sign-up page names the plan chosen (R261): parsePlanQuery's three values, nothing else.
+    expect(h.initiateSignupFlow).toHaveBeenCalledWith(undefined, {
+      from: 'start-plan',
+      plan: { plan: 'business', interval: 'month', limit: 10000 },
+    })
     expect(h.push).not.toHaveBeenCalled()
     expect(h.replace).not.toHaveBeenCalledWith(expect.stringContaining('/setup'))
+  })
+
+  it('anonymous: hands the sign-up only the validated plan, whatever else the address carries', async () => {
+    mockSearch = 'plan=business&interval=year&limit=250000&site=example.com&utm_source=newsletter&client_id=other'
+    h.resolvePlanDestination.mockResolvedValue({ kind: 'signup', returnTarget: '/setup/org?plan=business&interval=year&limit=250000' })
+    render(<StartPlanPage />)
+    await waitFor(() => expect(h.initiateSignupFlow).toHaveBeenCalledTimes(1))
+    expect(h.initiateSignupFlow).toHaveBeenCalledWith(undefined, {
+      from: 'start-plan',
+      plan: { plan: 'business', interval: 'year', limit: 250000 },
+    })
   })
 
   it('signed in, subscription still loading: waits rather than deciding on an unknown status', async () => {
