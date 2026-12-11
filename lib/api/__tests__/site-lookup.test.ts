@@ -69,6 +69,13 @@ describe('parseSiteLookup', () => {
       site_id: '33333333-3333-4333-8333-333333333333',
     })
     expect(parseSiteLookup({ host: 'binned.com', add: 'pending_deletion' })).toEqual({ add: 'pending_deletion', host: 'binned.com' })
+    // R262: the team's own binned site, named when the asker's role sees it, so the screen can offer to restore it.
+    expect(parseSiteLookup({ host: 'binned.com', add: 'pending_deletion', site_id: '44444444-4444-4444-8444-444444444444' })).toEqual({
+      add: 'pending_deletion',
+      host: 'binned.com',
+      site_id: '44444444-4444-4444-8444-444444444444',
+    })
+    expect(parseSiteLookup({ host: 'binned.com', add: 'pending_deletion', site_id: '' })).toEqual({ add: 'pending_deletion', host: 'binned.com' })
     expect(parseSiteLookup({ host: 'theirs.com', add: 'taken' })).toEqual({ add: 'taken', host: 'theirs.com' })
     expect(parseSiteLookup({ host: 'example.com', add: 'limit', limit: { sites: 5, agreed: false } })).toEqual({
       add: 'limit',

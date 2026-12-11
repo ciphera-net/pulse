@@ -13,6 +13,10 @@
 //
 // The field, the wait, "could not open" and the found card are the sign-up page's own (id-frontend
 // components/pulse-signup/site.tsx), in the app's blocks instead of its glass.
+//
+// An address whose site is in the team's own bin offers "Restore it" (R255, words R262) to a person who may edit
+// sites and whose role sees that site (the look-up then names its id): one press restores it and opens its page.
+// Anyone else keeps the way to the sites, where the bin is.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Browser, Check, CircleNotch, Globe, Stack } from '@phosphor-icons/react'
@@ -23,13 +27,13 @@ import { AGREED_LIMIT_NOTICE } from '@/lib/site-limit'
 import { hasFeature } from '@/lib/edition'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { fetchSitePicture, lookupSite, type SiteLookup, type SitePicture } from '@/lib/api/site-lookup'
-import { createSite } from '@/lib/api/sites'
+import { createSite, restoreSite } from '@/lib/api/sites'
 import { siteCreateError } from '@/lib/api/siteErrors'
 import { useCan } from '@/lib/auth/permissions'
 import { getIntegration } from '@/lib/integrations'
 import { addable, limitLines, typedHost, type Look } from '@/lib/setup/add-site'
 import type { SiteHandoff } from '@/lib/setup/chosen-site'
-import { useSitesCache } from '@/lib/swr/sites'
+import { useRefreshSiteLists, useSitesCache } from '@/lib/swr/sites'
 import { getFilterValueIcon } from '@/lib/utils/icons'
 import { browserTimeZone, timezoneGroupsFor } from '@/lib/utils/timezones'
 import { trackSiteCreatedFromDashboard } from '@/lib/welcomeAnalytics'
@@ -63,6 +67,8 @@ interface AddSite {
   target: { host: string; name: string } | null
   timezone: string
   adding: boolean
+  /** A site from the bin is being restored (R262): the field waits, and its page opens when it is back. */
+  restoring: boolean
   error: string | null
   type: (value: string) => void
   submit: (e: FormEvent) => void
@@ -72,11 +78,13 @@ interface AddSite {
   change: () => void
   setTimezone: (tz: string) => void
   create: () => void
+  restore: (siteId: string, host: string) => void
 }
 
 function useAddSite(): AddSite {
   const router = useRouter()
   const { addSite } = useSitesCache()
+  const refreshSiteLists = useRefreshSiteLists()
   const [typed, setTyped] = useState('')
   const [look, setLook] = useState<Look>({ kind: 'idle' })
   const [kept, setKept] = useState(false)
@@ -86,6 +94,7 @@ function useAddSite(): AddSite {
   const [chosenZone, setTimezone] = useState<string | null>(null)
   const timezone = chosenZone ?? deviceZone
   const [adding, setAdding] = useState(false)
+  const [restoring, setRestoring] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Each look is numbered: an answer for an address the person has typed over or looked at again is dropped.
   const run = useRef(0)
@@ -116,6 +125,7 @@ function useAddSite(): AddSite {
     target,
     timezone,
     adding,
+    restoring,
     error,
     type: (value) => {
       run.current++
@@ -126,12 +136,12 @@ function useAddSite(): AddSite {
     },
     submit: (e) => {
       e.preventDefault()
-      if (look.kind !== 'looking' && !adding) void lookUp(typed)
+      if (look.kind !== 'looking' && !adding && !restoring) void lookUp(typed)
     },
     // A pasted address is looked at at once, as on the sign-up page. Text with a space in it is pasted as it is.
     paste: (e) => {
       const text = e.clipboardData.getData('text').trim()
-      if (!text || /\s/.test(text) || adding) return
+      if (!text || /\s/.test(text) || adding || restoring) return
       e.preventDefault()
       setTyped(text)
       void lookUp(text)
@@ -162,6 +172,23 @@ function useAddSite(): AddSite {
           setAdding(false)
         })
     },
+    restore: (siteId, host) => {
+      if (restoring || adding) return
+      setRestoring(true)
+      setError(null)
+      restoreSite(siteId).then(
+        async () => {
+          // Back among the team's sites: both lists are read again first, so the site menu and the home page show it,
+          // then its page opens. A list that fails to load here is read again on its own later; the site stays restored.
+          await refreshSiteLists().catch(() => undefined)
+          router.push(`/sites/${siteId}`)
+        },
+        () => {
+          setError(`Pulse could not restore ${host} just now. Try again in a moment.`)
+          setRestoring(false)
+        },
+      )
+    },
   }
 }
 
@@ -181,7 +208,7 @@ function AddressField({ add }: { add: AddSite }) {
           onChange={(e) => add.type(e.target.value)}
           onPaste={add.paste}
           autoFocus
-          disabled={add.adding}
+          disabled={add.adding || add.restoring}
           placeholder="yoursite.com"
           inputMode="url"
           autoCapitalize="off"
@@ -191,7 +218,7 @@ function AddressField({ add }: { add: AddSite }) {
           className="h-full text-lg md:text-lg"
         />
         <InputGroupAddon align="inline-end" className="!mr-0 pr-[5px]">
-          <Button type="submit" disabled={looking || add.adding} aria-label="Look up this site" className="h-11 w-11 rounded-none p-0 [&_svg]:size-5">
+          <Button type="submit" disabled={looking || add.adding || add.restoring} aria-label="Look up this site" className="h-11 w-11 rounded-none p-0 [&_svg]:size-5">
             {looking ? <CircleNotch className="animate-spin" /> : <ArrowRight weight="bold" />}
           </Button>
         </InputGroupAddon>
@@ -243,6 +270,7 @@ const OUTLINE = 'h-10 rounded-none px-4 text-sm font-medium'
 /** What the look says, under the field. */
 function Answer({ add }: { add: AddSite }) {
   const canBilling = useCan('billing.view')
+  const canRestore = useCan('sites.edit')
   const { look } = add
   if (look.kind === 'idle') return null
   if (look.kind === 'looking') {
@@ -267,10 +295,10 @@ function Answer({ add }: { add: AddSite }) {
       </Note>
     )
   }
-  return <Answered add={add} answer={look.answer} canBilling={canBilling} />
+  return <Answered add={add} answer={look.answer} canBilling={canBilling} canRestore={canRestore} />
 }
 
-function Answered({ add, answer, canBilling }: { add: AddSite; answer: SiteLookup; canBilling: boolean }) {
+function Answered({ add, answer, canBilling, canRestore }: { add: AddSite; answer: SiteLookup; canBilling: boolean; canRestore: boolean }) {
   switch (answer.add) {
     case 'invalid':
       return (
@@ -286,7 +314,26 @@ function Answered({ add, answer, canBilling }: { add: AddSite; answer: SiteLooku
           </Button>
         </Note>
       )
-    case 'pending_deletion':
+    case 'pending_deletion': {
+      // R262: restored in one press, where the look-up named the site (the asker's role sees it) and the person may
+      // edit sites (the restore route's permission).
+      const siteId = answer.site_id
+      if (siteId && canRestore) {
+        return (
+          <Note lead={`${answer.host} is in your bin.`} line="You deleted it recently. Restore it to get its history back, or add another address.">
+            <Button
+              variant="outline"
+              onClick={() => add.restore(siteId, answer.host)}
+              disabled={add.restoring}
+              isLoading={add.restoring}
+              className={OUTLINE}
+              data-add-restore=""
+            >
+              Restore it
+            </Button>
+          </Note>
+        )
+      }
       return (
         <Note lead={`${answer.host} is in your bin.`} line="You deleted it recently. You can restore it from your sites, or add another address.">
           <Button asChild variant="outline" className={OUTLINE}>
@@ -294,6 +341,7 @@ function Answered({ add, answer, canBilling }: { add: AddSite; answer: SiteLooku
           </Button>
         </Note>
       )
+    }
     case 'taken':
       return <Note lead={`${answer.host} is already on Pulse in another team.`} line="Ask an admin of that team for a seat, or add another address." />
     case 'limit': {
