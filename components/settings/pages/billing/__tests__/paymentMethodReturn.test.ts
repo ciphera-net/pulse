@@ -2,7 +2,7 @@
 // update, and says only that. A fake clock that the fake sleep moves forward, so a minute of asking runs at once.
 import { describe, it, expect, vi } from 'vitest'
 import type { PaymentMethodUpdateState } from '@/lib/api/billing'
-import { checkPaymentMethodUpdate, CHECK_TIMING, RETURN_WORDS } from '../paymentMethodReturn'
+import { checkPaymentMethodUpdate, CHECK_TIMING, RETURN_WORDS, updatedReturn } from '../paymentMethodReturn'
 
 function harness(answers: (PaymentMethodUpdateState | Error | string)[]) {
   let t = 0
@@ -95,6 +95,25 @@ describe('checkPaymentMethodUpdate', () => {
     expect(RETURN_WORDS.cancelled).toBe('Payment method not changed.')
     for (const words of [RETURN_WORDS.failed, RETURN_WORDS.notConfirmed, RETURN_WORDS.couldntCheck]) {
       expect(words).toMatch(/(Try again|check again)\.$/)
+    }
+  })
+})
+
+describe('updatedReturn: what the page says once the server answers updated', () => {
+  it('the plan restored with the payment: the plan is active again, as a success', () => {
+    expect(updatedReturn('plan_restored')).toEqual({ words: 'Payment received. Your plan is active again.', tone: 'success' })
+  })
+
+  it('paid with nothing restored: says so and that it is being checked, never as a success', () => {
+    expect(updatedReturn('paid_not_restored')).toEqual({
+      words: 'Payment received, but your plan could not be restored. We are checking it and will email you.',
+      tone: 'info',
+    })
+  })
+
+  it('a plain change, no outcome (an older server) or one this build does not know: today\'s line, no claim about the plan', () => {
+    for (const outcome of ['method_updated', undefined, null, 'plan_restored_later', 42]) {
+      expect(updatedReturn(outcome)).toEqual({ words: 'Payment method updated', tone: 'success' })
     }
   })
 })
