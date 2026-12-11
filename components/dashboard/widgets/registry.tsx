@@ -6,14 +6,13 @@
 import { cloneElement, isValidElement, type ComponentType, type ReactElement, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { ArrowSquareIn, Broadcast, CalendarDots, ChartLine, Hash, CardsThree, CursorClick, Desktop, GlobeHemisphereWest, Robot } from '@phosphor-icons/react'
-import { FunnelIcon, SearchIcon } from '@ciphera-net/facet'
+import { FunnelIcon } from '@ciphera-net/facet'
 import ContentStats from '@/components/dashboard/ContentStats'
 import Sources from '@/components/dashboard/Sources'
 import Audience from '@/components/dashboard/Locations'
 import TechSpecs from '@/components/dashboard/TechSpecs'
 import ConversionBlock from '@/components/dashboard/bottom/ConversionBlock'
 import WeekHeat from '@/components/dashboard/bottom/WeekHeat'
-import { SearchTile } from '@/components/dashboard/bottom/OverviewTiles'
 import { paidWidgets } from '@/components/dashboard/edition'
 import type { DeckLayout } from '@/components/dashboard/CommandDeck'
 import type { DashboardData } from '@/lib/api/stats'
@@ -225,11 +224,7 @@ export const WIDGETS: WidgetDef[] = [
     id: 'week', name: 'When people come', blurb: 'Visits by weekday and hour, as a heat map.', icon: CalendarDots, group: 'blocks', sizes: ['l', 'xl'], size: 'l', shown: bottomShown,
     render: (c) => <WeekHeat siteId={c.siteId} dateRange={c.dateRange} filters={c.filtersParam || undefined} />,
   },
-  {
-    id: 'search', name: 'Search clicks', blurb: 'Clicks from Google, impressions and average position.', icon: SearchIcon, group: 'pages', sizes: ['s', 'm'], size: 's', shown: bottomShown,
-    render: (c) => <SearchTile siteId={c.siteId} dateRange={c.dateRange} />,
-  },
-  ...paid('uptime', 'performance'),
+  ...paid('search', 'uptime', 'performance'),
   {
     id: 'funnels', name: 'Funnels', blurb: 'One funnel of your choice: how many make it from the first step to the last.', icon: FunnelIcon, group: 'pages', sizes: ['s', 'm'], size: 's', shown: bottomShown, multi: true,
     render: (c, _size, placed) => <FunnelsTile siteId={c.siteId} dateRange={c.dateRange} period={c.period} filters={c.filtersParam || undefined} funnelId={placed?.funnel} />,

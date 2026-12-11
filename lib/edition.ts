@@ -15,6 +15,8 @@ export type Feature =
   | 'performance'
   /** CDN monitoring (Bunny). */
   | 'cdn'
+  /** Search Console and Bing, and every number from them: paid in the self-hosted editions since 10-12-2026. */
+  | 'search'
   /** Growth reports and scheduled email reports. */
   | 'reports'
   /** The team's audit log. */
@@ -30,6 +32,11 @@ export type Feature =
    * only. A Community Edition server does not serve those pages, and the guides show Cloud's tag.
    */
   | 'guides'
+  /**
+   * Email to the people of a team: the Notifications page and every email it switches (paid in the self-hosted
+   * editions; the Community Edition sends none since 10-12-2026).
+   */
+  | 'email'
 
 /** Cloud has every feature. A Feature added above and not listed here fails the type-check. */
 const PRESENT: Record<Feature, true> = {
@@ -37,12 +44,14 @@ const PRESENT: Record<Feature, true> = {
   uptime: true,
   performance: true,
   cdn: true,
+  search: true,
   reports: true,
   audit: true,
   billing: true,
   support: true,
   betas: true,
   guides: true,
+  email: true,
 }
 
 export function hasFeature(feature: Feature): boolean {
@@ -56,3 +65,9 @@ export function hasFeature(feature: Feature): boolean {
  */
 export type GeoCredit = { label: string; href: string }
 export const GEO_CREDIT: GeoCredit | null = null
+
+/**
+ * The edition's name in the dashboard's logo, under "Pulse" (picked on 10-12-2026: stacked, in the app's grey); null
+ * in Cloud, whose logo says "Pulse" alone. components/PulseWordmark.tsx draws it.
+ */
+export const EDITION_CAPTION: string | null = null

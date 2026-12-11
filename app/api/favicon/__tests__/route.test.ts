@@ -348,13 +348,13 @@ describe('GET /api/favicon in the Community Edition', () => {
     else process.env.FAVICON_UPSTREAM_URL = REAL_ENV
   })
 
-  it('without an icon service: a quiet 404 for the dashboard and the glyph for an email, asking no one', async () => {
+  it('without an icon service: a quiet 404 for the dashboard and for an email (the free edition sends none), asking no one', async () => {
     const GET = await loadRoute(undefined)
     const dash = await GET(req('?domain=github.com&sz=32'))
     expect(dash.status).toBe(404)
     const mail = await GET(req('?domain=github.com&sz=32&fallback=email'))
-    expect(mail.status).toBe(302)
-    expect(mail.headers.get('location')).toBe('/assets/email/summary-source-32x32.png')
+    expect(mail.status).toBe(404)
+    expect(mail.headers.get('location')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(errorSpy).not.toHaveBeenCalled()
     const bad = await GET(req('?domain=not a domain&sz=999'))

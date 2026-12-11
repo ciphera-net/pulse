@@ -49,6 +49,10 @@ steps:
       # (its SWR key), and Cloud's sealing code (a literal only lib/team-names/reconcile.ts holds) is not.
       - grep -rq ce-team-people .next/static
       - "if grep -rq team_names/open_failed .next/static .next/server; then echo 'Cloud team-names sealing in the community build' >&2; exit 1; fi"
+      # The web manifest the build wrote for this edition (scripts/web-manifest.mjs, next.config.ts): its name, never
+      # Cloud's.
+      - grep -qF 'Pulse Community Edition' public/manifest.json
+      - "if grep -qF 'Pulse Analytics' public/manifest.json; then echo 'Cloud name in the community web manifest' >&2; exit 1; fi"
       # The Cloud-only packages (@ciphera-net/auth, @ciphera-net/tessera) are refused at resolution
       # (scripts/community-edition.mjs), and the output shows it: a literal each package holds, and tessera's
       # WebAssembly. Each is first found in the package itself (the control: a literal the package renamed would make
@@ -73,6 +77,13 @@ steps:
       - "if grep -rqF '/report-schedules/summary' .next/static .next/server; then echo 'scheduled reports in the community build' >&2; exit 1; fi"
       - "grep -qF '/integrations/bunny/status' lib/api/bunny.ts"
       - "if grep -rqF '/integrations/bunny/status' .next/static .next/server; then echo 'CDN monitoring in the community build' >&2; exit 1; fi"
+      # Search Console and Bing, paid like CDN monitoring since 10-12-2026: the Search page's reads and both statuses.
+      - "grep -qF '/integrations/gsc/status' lib/api/gsc.ts"
+      - "if grep -rqF '/integrations/gsc/status' .next/static .next/server; then echo 'Search Console in the community build' >&2; exit 1; fi"
+      - "grep -qF '/gsc/v2/index' lib/api/searchV2.ts"
+      - "if grep -rqF '/gsc/v2/index' .next/static .next/server; then echo 'the Search page in the community build' >&2; exit 1; fi"
+      - "grep -qF '/integrations/bing/status' lib/api/bing.ts"
+      - "if grep -rqF '/integrations/bing/status' .next/static .next/server; then echo 'Bing in the community build' >&2; exit 1; fi"
       - "grep -qF '/api/billing/subscription' lib/api/billing.ts"
       - "if grep -rqF '/api/billing/subscription' .next/static .next/server; then echo 'billing in the community build' >&2; exit 1; fi"
       - "grep -qF '/api/audit?' lib/api/audit.ts"

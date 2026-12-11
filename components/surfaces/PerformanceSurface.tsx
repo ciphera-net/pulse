@@ -38,6 +38,7 @@ import PerformanceEmpty from '@/components/performance/PerformanceEmpty'
 import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 import { MONITORING_DEFAULT_FLAG } from '@/lib/monitoringDefaultBeta'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 type Strategy = 'mobile' | 'desktop'
 
@@ -300,7 +301,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
     : latestForStrategy
 
   useEffect(() => {
-    if (site?.domain) document.title = `Performance · ${site.domain} | Pulse`
+    if (site?.domain) document.title = tabTitle(`Performance · ${site.domain}`)
   }, [site?.domain])
 
   useEffect(() => {

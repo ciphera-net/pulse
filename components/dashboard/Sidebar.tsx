@@ -24,6 +24,7 @@ import { NAV_GROUPS, SETTINGS_ITEM, publicNavGroups, type IconWeight, type NavGr
 import { Badge } from '@ciphera-net/facet'
 import { SidebarTooltip } from './SidebarTooltip'
 import { SidebarFoot } from './SidebarFoot'
+import { PulseWordmark } from '@/components/PulseWordmark'
 import { hasFeature } from '@/lib/edition'
 
 const EXPANDED = 256
@@ -298,14 +299,14 @@ function HomeSiteLink({
 
 /** The mark and the name, inside a link the caller owns: a member's goes home, a public page's out to the marketing site. */
 function SidebarLogoMark({ collapsed }: { collapsed: boolean }) {
+  // The name fades with the sidebar, and the edition's caption under it (PulseWordmark) fades with it.
+  const fade = `transition-opacity duration-fast ${collapsed ? 'opacity-0' : 'opacity-100'} ease-apple`
   return (
     <>
       <span className="w-9 h-9 flex items-center justify-center shrink-0">
         <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="Pulse" className="w-9 h-9 shrink-0 object-contain group-hover:scale-105 transition-transform duration-base ease-apple" />
       </span>
-      <span className={`text-xl font-bold text-white tracking-tight group-hover:text-brand-ink whitespace-nowrap transition-opacity duration-fast ${collapsed ? 'opacity-0' : 'opacity-100'} ease-apple`}>
-        Pulse
-      </span>
+      <PulseWordmark className={`text-xl font-bold text-white tracking-tight group-hover:text-brand-ink whitespace-nowrap ${fade}`} captionClassName={fade} />
     </>
   )
 }
@@ -383,14 +384,17 @@ function SidebarContent({
       {/* Nav Groups */}
       {siteId ? (
         <SidebarNav activeKey={activeKey} collapsed={c}>
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((group, index) => (
             <div key={group.label}>
               <NavGroupHeading label={group.label} collapsed={c} />
               <div className="space-y-0.5">
                 {group.items.filter(shown).map((item) => (
                   <NavLink key={item.label} item={item} siteId={siteId} collapsed={c} onClick={isMobile ? onMobileClose : undefined} pendingHref={pendingHref} onNavigate={onNavigate} />
                 ))}
-                {group.label === 'Infrastructure' && canEdit && siteId && (
+                {/* Site Settings ends the site's menu: the last item of the last group listed. That is Infrastructure
+                    in Cloud, and Analytics (after Funnels) in an edition with none of Infrastructure's pages, whose
+                    group is then not listed (siteNav.ts). */}
+                {index === NAV_GROUPS.length - 1 && canEdit && siteId && (
                   <NavLink item={SETTINGS_ITEM} siteId={siteId} collapsed={c} onClick={isMobile ? onMobileClose : undefined} pendingHref={pendingHref} onNavigate={onNavigate} />
                 )}
               </div>

@@ -6,9 +6,12 @@ import {
   communityCacheVersion,
   communityResolution,
   CommunityReplacementPlugin,
+  LEFT_OUT_DESTINATION,
+  leftOutRouteAddresses,
   PACKAGE_STAND_INS,
   REFUSED_PACKAGES,
 } from './scripts/community-edition.mjs'
+import { webManifestText } from './scripts/web-manifest.mjs'
 
 // * The edition this build is for (Community Edition plan, §19): `PULSE_EDITION=community` makes the community
 // * build, in which a file under community/ replaces the file at the same path (scripts/community-edition.mjs).
@@ -19,6 +22,9 @@ if (EDITION === 'community' && process.env.TURBOPACK) {
 }
 // * Its resolution table: every community/ replacement, and every left-out route's stand-in (LEFT_OUT, ROUTE_STAND_INS).
 const COMMUNITY_REPLACEMENTS = EDITION === 'community' ? communityResolution(process.cwd()) : new Map<string, string>()
+// * And the left-out routes' addresses, which answer 404 as in the Community Edition's own tree (rewrites() below; none
+// * in that tree, and none in Cloud).
+const LEFT_OUT_ADDRESSES = EDITION === 'community' ? leftOutRouteAddresses(process.cwd()) : []
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -255,6 +261,9 @@ const DEMO_CSP = buildCsp("'self'")
 
 const BUILD_ID = Date.now().toString()
 writeFileSync('public/build-id.json', JSON.stringify({ buildId: BUILD_ID }))
+// * The web manifest of the edition being built (scripts/web-manifest.mjs): its name differs by edition and both editions
+// * serve it from public/, so it is written here for each build rather than kept in git.
+writeFileSync('public/manifest.json', webManifestText(EDITION))
 
 const nextConfig: NextConfig = {
   env: {
@@ -502,6 +511,17 @@ const nextConfig: NextConfig = {
       // via the registry's docsSlug.
     ]
   },
+  // * The community build's left-out routes answer 404 (scripts/community-edition.mjs, leftOutRouteAddresses). Each one's
+  // * page here is a stand-in that calls notFound(), which a layout drawing its page only in the browser (the site's,
+  // * the setup flow's) turned into "Page not found" with a 200. Rewritten before the router looks, to an address no
+  // * route has, the request gets the router's own 404, as in the Community Edition's tree, where the route is absent.
+  ...(LEFT_OUT_ADDRESSES.length > 0
+    ? {
+        async rewrites() {
+          return { beforeFiles: LEFT_OUT_ADDRESSES.map((source) => ({ source, destination: LEFT_OUT_DESTINATION })), afterFiles: [], fallback: [] }
+        },
+      }
+    : {}),
 }
 
 export default withPWA(nextConfig)

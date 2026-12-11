@@ -7,30 +7,28 @@
 //     still be added.
 
 import type { ReactNode } from 'react'
-import { FunnelIcon, SearchIcon } from '@ciphera-net/facet'
+import { FunnelIcon } from '@ciphera-net/facet'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { FRAME_SURFACE } from '@/lib/dashboard/frame'
 import { memberScope, scopeHref, useOptionalSiteScope, type SitePage } from '@/lib/scope/SiteScope'
-import { useFunnels, useGSCStatus } from '@/lib/swr/dashboard'
+import { useFunnels } from '@/lib/swr/dashboard'
 import { PAID_SETUP, PAID_SETUP_HOOKS, paidSetupAction } from '@/components/dashboard/edition'
 
 /** A widget's set-up step: the page it is taken on, and the words the tile and the gallery say. */
 export interface SetupEntry { page: SitePage; icon: ReactNode; title: string; line: string; action: string; needs: string }
 
-// * The paid pages' entries (uptime, CDN, page speed) come from the dashboard's edition seam: the Community Edition has
-// * none.
+// * The paid pages' entries (Search Console, uptime, CDN, page speed) come from the dashboard's edition seam: the
+// * Community Edition has none.
 export const SETUP: Record<string, SetupEntry> = {
-  search: { page: 'search', icon: <SearchIcon />, title: 'No Search Console yet', line: 'Connect it to see the clicks Google sends this site.', action: 'Connect Search Console', needs: 'This site has not connected Search Console yet. The widget shows how to connect it.' },
   funnels: { page: 'funnels', icon: <FunnelIcon />, title: 'No funnels yet', line: 'A funnel shows how many visitors get from one step to the next.', action: 'Create a funnel', needs: 'This site has no funnel yet. The widget shows how to create one.' },
   ...PAID_SETUP,
 }
 
 /** True when the widget's page is not set up, false when it is, null while that is not known yet. */
-function useGsc(siteId: string) { const { data } = useGSCStatus(siteId); return data ? !data.connected : null }
 function useFun(siteId: string) { const { data } = useFunnels(siteId); return data ? data.length === 0 : null }
 export type SetupRange = { start: string; end: string; period?: string }
 type Range = SetupRange
-const HOOKS: Record<string, (siteId: string, range?: Range) => boolean | null> = { search: useGsc, funnels: useFun, ...PAID_SETUP_HOOKS }
+const HOOKS: Record<string, (siteId: string, range?: Range) => boolean | null> = { funnels: useFun, ...PAID_SETUP_HOOKS }
 
 /** Renders `children(unset)` for a widget that has a setup step; nothing for one that has none. */
 export function SetupState({ id, siteId, range, children }: { id: string; siteId: string; range?: Range; children: (unset: boolean) => React.ReactNode }) {

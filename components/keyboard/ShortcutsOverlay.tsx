@@ -30,14 +30,14 @@ const ALL_NAVIGATION: ShortcutRow[] = [
   { keys: ['g', 'j'], label: 'Journeys' },
   { keys: ['g', 'v'], label: 'Visitors' },
   { keys: ['g', 'f'], label: 'Funnels' },
-  { keys: ['g', 's'], label: 'Search' },
+  { keys: ['g', 's'], label: 'Search', feature: 'search' },
   { keys: ['g', 'c'], label: 'CDN', feature: 'cdn' },
   { keys: ['g', 'u'], label: 'Uptime', feature: 'uptime' },
   { keys: ['g', 'r'], label: 'Performance', feature: 'performance' },
   { keys: ['g', 'i'], label: 'Integrations', feature: 'guides' },
 ]
 
-// * The rows of this edition: uptime, page speed and CDN only where it has them (lib/edition).
+// * The rows of this edition: Search, uptime, page speed and CDN only where it has them (lib/edition).
 export const NAVIGATION: ShortcutRow[] = ALL_NAVIGATION.filter((row) => !row.feature || hasFeature(row.feature))
 
 // The date menu's rows in its own order, each with the letter its cap shows (lib/keyboard/shortcuts.ts). A row with

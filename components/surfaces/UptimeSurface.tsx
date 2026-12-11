@@ -44,6 +44,7 @@ import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 import dynamic from 'next/dynamic'
 import { useFeature } from '@/lib/features'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // Loaded only for a team with the beta: today's page and its bundle carry none of the new page's code.
 const UptimeModulePage = dynamic(() => import('@/components/uptime/module/UptimeModulePage'), { loading: () => <UptimeSkeleton /> })
@@ -338,7 +339,7 @@ function UptimePage({ scope }: { scope: SiteScope }) {
   }
 
   useEffect(() => {
-    if (site?.domain) document.title = `Uptime · ${site.domain} | Pulse`
+    if (site?.domain) document.title = tabTitle(`Uptime · ${site.domain}`)
   }, [site?.domain])
 
   // The status request is not made until the view's range is known (`periodReady`), so

@@ -3,6 +3,7 @@
 // site's two tabs on the device's top edge. The values are that page's, to the character. What stands at the foot of
 // the question is the empty dashboard (R55); the lab's other feet were options of that round and are not here.
 import type { CSSProperties, ReactNode } from 'react'
+import { PulseWordmark } from '@/components/PulseWordmark'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { cdnUrl } from '@/lib/cdn'
 import { HORIZON_CSS, HorizonLight, HorizonScene, type HorizonReach } from './horizon'
@@ -24,12 +25,13 @@ export const PANE = 'border border-white/[0.08] bg-white/[0.04]'
 
 export const SCENE_STYLES = FLOW_KEYFRAMES + HORIZON_CSS
 
+/** The icon and "Pulse", with the edition's name under it (components/PulseWordmark.tsx). */
 export function PulseBrand({ iconClass = 'h-8', textClass = 'text-lg' }: { iconClass?: string; textClass?: string }) {
   return (
     <span className="flex w-fit items-center gap-2.5">
       {/* eslint-disable-next-line @next/next/no-img-element -- the brand's fixed CDN asset, as the setup layout draws it */}
       <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="" className={`${iconClass} w-auto`} />
-      <span className={`${textClass} font-bold tracking-tight text-white`}>Pulse</span>
+      <PulseWordmark className={`${textClass} font-bold tracking-tight text-white`} />
     </span>
   )
 }

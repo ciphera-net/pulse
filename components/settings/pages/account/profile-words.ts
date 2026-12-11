@@ -16,11 +16,19 @@ export interface ProfileWords {
   /** The section's line otherwise; none where there is no vault. */
   lineDefault: string | undefined
   nameNotice: string
+  /**
+   * Whether an email change finishes from a link sent to the new address (Cloud), or is made at once after the password
+   * check (the Community Edition, which sends no email). Without links no change ever waits, so none is asked about.
+   */
+  emailByLink: boolean
+  /** The email form's button, and its words while the change is on its way. */
+  emailSubmit: string
+  emailSubmitting: string
   emailNotice: string
-  /** After a waiting change was confirmed or expired elsewhere. */
-  emailResolved: string
-  /** Under a waiting change: the current address is warned too. */
-  pendingWarned: string
+  /** After a waiting change was confirmed or expired elsewhere; none where a change is made at once. */
+  emailResolved: string | undefined
+  /** Under a waiting change: the current address is warned too; none where a change is made at once. */
+  pendingWarned: string | undefined
 }
 
 export const PROFILE_WORDS: ProfileWords = {
@@ -31,6 +39,9 @@ export const PROFILE_WORDS: ProfileWords = {
   lineDefault:
     "Your name and email are stored encrypted, and only you can unlock them. Ciphera's mail service keeps its own encrypted copy of your address to send you email.",
   nameNotice: NAMES_WORDS.notice,
+  emailByLink: true,
+  emailSubmit: 'Send link',
+  emailSubmitting: 'Sending…',
   emailNotice: NAMES_WORDS.emailNotice,
   emailResolved: 'That change was confirmed or it expired. Unlock to see your address.',
   pendingWarned: "Ciphera ID also emails your current address, in case it wasn't you.",

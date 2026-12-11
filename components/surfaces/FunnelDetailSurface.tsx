@@ -37,6 +37,7 @@ import { useCan } from '@/lib/auth/permissions'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { canWrite, scopeHref, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { useFeature } from '@/lib/features'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ---------------------------------------------------------------------------
 // Funnel detail (31-08 overhaul, "tall columns"): ONE panel carries the
@@ -258,7 +259,7 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
   )
 
   useEffect(() => {
-    document.title = funnel ? `${funnel.name} · Funnels | Pulse` : 'Funnels | Pulse'
+    document.title = tabTitle(funnel ? `${funnel.name} · Funnels` : 'Funnels')
   }, [funnel])
 
   // * The back link carries the RANGE only — never ?step= or ?filters=. Those

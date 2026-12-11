@@ -66,7 +66,13 @@ export default function ProfileSection() {
   const [unlocking, setUnlocking] = useState(false)
   const [unlockError, setUnlockError] = useState<string | null>(null)
 
-  const [emailChange, setEmailChange] = useState<EmailChangeState>({ kind: 'unknown' })
+  // Where a change is made at once (PROFILE_WORDS.emailByLink false: the Community Edition), no change ever waits, so the
+  // row starts idle and nothing is asked about one.
+  const [emailChange, setEmailChange] = useState<EmailChangeState>(
+    PROFILE_WORDS.emailByLink ? { kind: 'unknown' } : { kind: 'idle' },
+  )
+  // The address a change made at once moved to, as the server answered it: shown before the session's profile catches up.
+  const [changedEmail, setChangedEmail] = useState<string | null>(null)
   // Null means "untouched: show the address we know", which an empty box could not say.
   const [newEmail, setNewEmail] = useState<string | null>(null)
   const [emailPassword, setEmailPassword] = useState('')
@@ -175,7 +181,7 @@ export default function ProfileSection() {
   }, [refresh])
 
   useEffect(() => {
-    if (!user) return
+    if (!user || !PROFILE_WORDS.emailByLink) return
     void readPending()
   }, [user, readPending])
 
@@ -189,7 +195,7 @@ export default function ProfileSection() {
     return () => clearInterval(id)
   }, [emailChange.kind, readPending])
 
-  const displayedEmail = unlockedPII?.email ?? user?.email ?? ''
+  const displayedEmail = changedEmail ?? unlockedPII?.email ?? user?.email ?? ''
   const emailFieldValue = newEmail ?? displayedEmail
   const emailIsDirty =
     emailFieldValue.trim().length > 0 && emailFieldValue.trim().toLowerCase() !== displayedEmail.trim().toLowerCase()
@@ -204,21 +210,28 @@ export default function ProfileSection() {
     setSendingLink(true)
     setEmailError(null)
     try {
-      await performEmailChangeRequest({ newEmail: emailFieldValue, password: emailPassword })
-      const sentTo = emailFieldValue.trim().toLowerCase()
+      const outcome = await performEmailChangeRequest({ newEmail: emailFieldValue, password: emailPassword })
       setNewEmail(null)
       setEmailResolvedNote(false)
       setEmailEditing(false)
-      // The fact is measured (a 200), the horizon comes from the next re-read rather than a copied TTL.
-      setEmailChange({ kind: 'pending', expiresAt: null, newEmail: sentTo })
-      toast.success('Link sent. Open it at the new address to finish.')
+      if (outcome.kind === 'changed') {
+        // Made at once (no link: the Community Edition): the row shows the address the server holds now, and the
+        // session's profile is read again so the rest of the app shows it too.
+        setChangedEmail(outcome.email)
+        toast.success(`Your email address is now ${outcome.email}.`)
+        void refresh()
+      } else {
+        // The fact is measured (a 200), the horizon comes from the next re-read rather than a copied TTL.
+        setEmailChange({ kind: 'pending', expiresAt: null, newEmail: emailFieldValue.trim().toLowerCase() })
+        toast.success('Link sent. Open it at the new address to finish.')
+      }
     } catch (err) {
       setEmailError(emailChangeErrorMessage(err))
     } finally {
       setEmailPassword('')
       setSendingLink(false)
     }
-  }, [sendingLink, emailIsDirty, emailFieldValue, emailPassword])
+  }, [sendingLink, emailIsDirty, emailFieldValue, emailPassword, refresh])
 
   const handleCancelPending = useCallback(async () => {
     if (pendingBusy) return
@@ -479,7 +492,7 @@ export default function ProfileSection() {
                 control={
                   <>
                     <Button type="submit" variant="outline" size="sm" disabled={sendingLink || !emailIsDirty || !emailPassword}>
-                      {sendingLink ? 'Sending…' : 'Send link'}
+                      {sendingLink ? PROFILE_WORDS.emailSubmitting : PROFILE_WORDS.emailSubmit}
                     </Button>
                     {/* Never gated on what is typed: it is the way back to the collapsed row. */}
                     <Button

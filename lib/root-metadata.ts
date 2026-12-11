@@ -8,6 +8,8 @@ import { shareCardImages, shareCardTwitter } from '@/lib/og'
 // * canonical) resolves against. Kept as a constant so the OG/Twitter blocks
 // * and metadataBase never drift apart.
 const SITE_URL = 'https://pulse.ciphera.net'
+/** The product's name in Cloud's metadata: each page title's suffix and a card's site (the Community Edition's differs). */
+export const SITE_NAME = 'Pulse Analytics'
 // * Brand-led title (owner decision, 21-09-2026: "Pulse Analytics"). Used as the default
 // * <title> and as the OG/Twitter title; child routes set a bare page name and
 // * the template appends the brand — see `title` below.
@@ -19,7 +21,7 @@ export const rootMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: SITE_TITLE,
-    template: '%s | Pulse Analytics',
+    template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
   keywords: ['analytics', 'privacy', 'web analytics', 'ciphera', 'GDPR'],
@@ -46,7 +48,7 @@ export const rootMetadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     url: SITE_URL,
-    siteName: 'Pulse Analytics',
+    siteName: SITE_NAME,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     images: shareCardImages('home'),

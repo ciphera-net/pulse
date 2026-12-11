@@ -112,9 +112,11 @@ export function ChartSkeleton() {
  * The dashboard's skeleton: the new frame's shape, for every reader since 15-11-2026 (the members' dashboard went to
  * everyone, and public pages draw the frame too). Today's shape and the stylesheet's choice between the two are
  * gone with it.
+ *
+ * `cardsOnly`: the cards' part alone, under a page's real toolbar (components/skeleton/DashboardFrameSkeleton.tsx).
  */
-export function DashboardSkeleton() {
-  return <DashboardFrameSkeleton />
+export function DashboardSkeleton({ cardsOnly = false }: { cardsOnly?: boolean }) {
+  return <DashboardFrameSkeleton cardsOnly={cardsOnly} />
 }
 
 // ─── Journeys page skeleton ─────────────────────────────────

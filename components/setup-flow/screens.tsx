@@ -5,7 +5,7 @@
 // while the install check looks by itself. The lab's b.tsx and c.tsx (Pulse/docs/data/02-12-2026-onboarding-flow-lab/
 // lab/) with the site's own values. The dashboard's rise is part 4: here "Open the dashboard" leaves for it. On a
 // phone the question is a sheet of its own that offers to email the link to this step (part 7, R58): the lab's
-// phone.tsx, option 2.
+// phone.tsx, option 2. An edition that sends no email hands the link over its own way there (./edition).
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button, Switcher } from '@ciphera-net/facet'
 import { CaretRight, Check } from '@phosphor-icons/react'
@@ -13,8 +13,10 @@ import { sendSetupLink, type SetupLinkAnswer } from '@/lib/api/setup-link'
 import { useAuth } from '@/lib/auth/context'
 import type { Integration } from '@/lib/integrations'
 import type { FlowSite } from './data'
+import { PhoneLinkHandOff } from './edition'
 import { HorizonScene, type HorizonReach } from './horizon'
 import { fade, lift } from './motion'
+import { PHONE_SEND_BUTTON, SEND_LINE } from './phone'
 import { CheckRows, PHONE_TABS, RouteBody, RouteIcon, RouteLabel, Seen, useCheckView } from './routes'
 import { ROUTES, type Route, type SetupFlow } from './state'
 import { DashboardPeek } from './peek'
@@ -35,8 +37,6 @@ const SHEET_TITLE = 'text-balance font-display text-[1.5rem] font-semibold leadi
 // The question's answers on a phone: by their titles alone, so a step lower than the wide sheet's rows (R58).
 export const PHONE_CHOICE =
   'flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange'
-// Under the phone's send button: where the link goes, or what kept it from going.
-const SEND_LINE = 'mt-2.5 text-pretty break-words text-center text-sm text-neutral-400'
 
 /** The three answers to the question, each with its icon (R43). */
 export function choices(platform: Integration | null): { route: Route; title: string; line: string }[] {
@@ -144,7 +144,9 @@ function faultLine(fault: SendFault): string {
  * The question on a phone (R58, "The phone asks first"; its words R123 and R124): the last step is a script in the
  * site's code, quicker on a computer, so the sheet leads with emailing the person a link back here and keeps the three
  * answers under it by their titles. After a send it says where the link went and sends it once more on request, and
- * "Go on here" brings the sheet back. Only below `sm`: the wide sheet is the question everywhere else.
+ * "Go on here" brings the sheet back. Only below `sm`: the wide sheet is the question everywhere else. An edition that
+ * sends no email (the Community Edition) draws its own way to the computer in the button's place (PhoneLinkHandOff,
+ * ./edition), and the sheet never leaves its first state.
  */
 function PhoneQuestion({ site, flow, onLinkEmailed }: { site: FlowSite; flow: SetupFlow; onLinkEmailed?: () => void }) {
   const address = useLinkAddress()
@@ -249,17 +251,24 @@ function PhoneQuestion({ site, flow, onLinkEmailed }: { site: FlowSite; flow: Se
             </p>
           </div>
           <div className="mt-7" style={fade(380, 60)}>
-            <Button onClick={send} isLoading={sending} className="h-12 w-full rounded-none text-[15px] font-semibold" data-phone-send="">
-              Email me the link
-            </Button>
-            {fault ? (
-              <p role="alert" className={SEND_LINE} data-phone-fault="">
-                {faultLine(fault)}
-              </p>
+            {PhoneLinkHandOff ? (
+              // An edition that sends no email: the phone's share menu, or a copy of the link (./edition).
+              <PhoneLinkHandOff siteId={site.id} />
             ) : (
-              <p className={SEND_LINE} data-phone-to="">
-                {address === undefined ? '\u00a0' : goesTo(address)}
-              </p>
+              <>
+                <Button onClick={send} isLoading={sending} className={PHONE_SEND_BUTTON} data-phone-send="">
+                  Email me the link
+                </Button>
+                {fault ? (
+                  <p role="alert" className={SEND_LINE} data-phone-fault="">
+                    {faultLine(fault)}
+                  </p>
+                ) : (
+                  <p className={SEND_LINE} data-phone-to="">
+                    {address === undefined ? '\u00a0' : goesTo(address)}
+                  </p>
+                )}
+              </>
             )}
             <p id={orLabel} className="mb-3 mt-8 text-sm text-neutral-400">
               Or go on here
