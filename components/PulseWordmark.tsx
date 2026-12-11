@@ -2,7 +2,8 @@ import { EDITION_CAPTION } from '@/lib/edition'
 
 /**
  * The logo's words on one line, where a lockup has room for one line only (the loading screen's title, Facet's
- * LoadingOverlay): "Pulse", or "Pulse Community Edition" in that edition.
+ * LoadingOverlay): "Pulse", or "Pulse Community Edition" in that edition. A site page's tab title ends with it too
+ * (lib/utils/tabTitle.ts).
  */
 export const PULSE_TITLE = EDITION_CAPTION === null ? 'Pulse' : `Pulse ${EDITION_CAPTION}`
 

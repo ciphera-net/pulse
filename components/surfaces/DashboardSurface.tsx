@@ -68,6 +68,7 @@ import { isOtherTeamError } from '@/lib/api/siteErrors'
 import { isRangePreparing } from '@/lib/api/rangePreparing'
 import { RangePreparingLine } from '@/components/dashboard/RangePreparingLine'
 import { SetupInPlace, useDashboardSetup } from '@/components/setup-flow/DashboardSetup'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 
 
@@ -549,7 +550,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   }, [dashboard, markUpdated])
 
   useEffect(() => {
-    if (site?.domain) document.title = `${displayDomain(site)} | Pulse`
+    if (site?.domain) document.title = tabTitle(displayDomain(site))
   }, [site?.domain])
 
   // Skip the minimum-loading skeleton when SWR already has cached data

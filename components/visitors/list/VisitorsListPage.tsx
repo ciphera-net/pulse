@@ -37,6 +37,7 @@ import type { VisitorLinks } from './OpenedVisitor'
 import { NAME_AN_EVENT_HREF } from './day'
 import VisitorsEmpty from './VisitorsEmpty'
 import { noVisitsNote, useFirstVisitGate } from '@/components/setup-flow/first-visit'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ---------------------------------------------------------------------------
 // The Visitors page (look C, rulings R98 to R116, 18 to 20-11-2026; every team's since 23-11-2026;
@@ -119,7 +120,7 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
-    if (site?.domain) document.title = `Visitors · ${displayDomain(site)} | Pulse`
+    if (site?.domain) document.title = tabTitle(`Visitors · ${displayDomain(site)}`)
   }, [site])
 
   // The range as today's page builds it: the visitors data window, realtime as the dashboard's mode from the orb.
