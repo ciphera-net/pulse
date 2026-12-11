@@ -36,6 +36,7 @@ import type { VisitRow, VisitorRange } from '@/lib/api/visitors'
 import { SkeletonBar } from '@/components/skeletons'
 import { GeoCredit } from '@/components/dashboard/GeoCredit'
 import { GEO_CREDIT } from '@/lib/edition'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ─── The visitor page (approved design §9a, "The visitor page") ─────
 //
@@ -96,7 +97,7 @@ export default function VisitorDetailPage() {
     data?.site_timezone || visitsData?.site_timezone || site?.timezone || SITE_TIMEZONE_FALLBACK
 
   useEffect(() => {
-    document.title = `${name} · Visitors | Pulse`
+    document.title = tabTitle(`${name} · Visitors`)
   }, [name])
 
   const visits = visitsData?.visits ?? []

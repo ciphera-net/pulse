@@ -22,6 +22,7 @@ import { toCdnSeries, statusMix, cdnDayLabel } from '@/components/cdn/cdnMetrics
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { CdnConnectNote } from '@/components/cdn/CdnEmpty'
 import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ---------------------------------------------------------------------------
 // SCOPE (PUL-34 Phase 2). The page reads its site from the SiteScope, never from the
@@ -107,7 +108,7 @@ function CDNPage() {
 
   useEffect(() => {
     const domain = site?.domain
-    document.title = domain ? `CDN · ${domain} | Pulse` : 'CDN | Pulse'
+    document.title = tabTitle(domain ? `CDN · ${domain}` : 'CDN')
   }, [site?.domain])
 
   // A DEAD status check is a failure, stated as one — `undefined + error`

@@ -26,7 +26,7 @@ export const DEFAULT_LAYOUT: Placed[] = [
   { id: 'events', size: 'xl' },
   { id: 'conversion', size: 'l' },
   { id: 'week', size: 'l' },
-  { id: 'search', size: 's' },
+  ...(hasFeature('search') ? [{ id: 'search', size: 's' as const }] : []),
   ...(hasFeature('uptime') ? [{ id: 'uptime', size: 's' as const }] : []),
   ...(hasFeature('performance') ? [{ id: 'performance', size: 'm' as const }] : []),
 ]

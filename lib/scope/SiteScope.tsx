@@ -47,8 +47,8 @@ export interface SiteScope {
   fidelity: ScopeFidelity
 }
 
-/** The pages a member's site has in this edition: uptime, page speed and CDN only where the edition has them. */
-const PAGE_FEATURE: Partial<Record<SitePage, Feature>> = { performance: 'performance', uptime: 'uptime', cdn: 'cdn' }
+/** The pages a member's site has in this edition: Search, uptime, page speed and CDN only where the edition has them. */
+const PAGE_FEATURE: Partial<Record<SitePage, Feature>> = { performance: 'performance', uptime: 'uptime', cdn: 'cdn', search: 'search' }
 const MEMBER_PAGES: readonly SitePage[] = SITE_PAGES.filter((page) => {
   const feature = PAGE_FEATURE[page]
   return !feature || hasFeature(feature)

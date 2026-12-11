@@ -19,7 +19,7 @@
 // makes is on the record; the cards are prop-capturing stubs (their own files test them,
 // components/dashboard/__tests__/public-scope-cards.test.tsx renders the real ones).
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { render, act, screen, fireEvent } from '@testing-library/react'
+import { render, act, screen, fireEvent, within } from '@testing-library/react'
 import React from 'react'
 import type { DashboardData } from '@/lib/api/stats'
 import type { SiteScope } from '@/lib/scope/SiteScope'
@@ -80,7 +80,8 @@ vi.mock('@ciphera-net/facet', async (importOriginal) => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }))
 vi.mock('@/components/skeletons', () => ({
-  // Records the props it was handed: the one skeleton takes none.
+  // Records the props it was handed: the whole skeleton takes none, and the cards' part alone takes `cardsOnly` (under
+  // the real toolbar, while the server prepares the range).
   DashboardSkeleton: (props: Record<string, unknown>) => <div data-testid="skeleton" data-props={Object.keys(props).join(',')} />,
   useMinimumLoading: (v: boolean) => v,
   useSkeletonFade: () => '',
@@ -126,6 +127,7 @@ vi.mock('@/components/dashboard/filter/search/FiltersBox', () => ({
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => <div data-testid="install-banner" /> }))
 
 import DashboardSurface from '@/components/surfaces/DashboardSurface'
+import { toast } from '@ciphera-net/facet'
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────────
 const SITE = {
@@ -655,5 +657,213 @@ describe('the member keeps the reassurance on a failed load', () => {
     expect(
       screen.getByText('The analytics request failed (HTTP 500). Your data is intact.'),
     ).toBeTruthy()
+  })
+})
+
+// A new site's longer range in its first minutes: the server answers 503 range_preparing while it prepares it
+// (lib/api/rangePreparing.ts). The page keeps its toolbar, says what it waits for, and fills in by itself; after ten
+// minutes of those answers for one read it stops asking and says the read failed (lib/swr/dashboard-range-wait.ts).
+describe('a range the server is still preparing', () => {
+  const preparing = () =>
+    Object.assign(new Error('Service unavailable'), {
+      status: 503,
+      data: { error: 'This range is still being prepared. Try again in a moment.', code: 'range_preparing', retryAfter: 15 },
+    })
+  const line = () => document.querySelector('[data-range-preparing]')
+  const toolbar = () => screen.getByTestId('frame-toolbar')
+  const rangeButton = () => within(toolbar()).getByRole('button', { name: /^Date range:/ })
+  const rerender = (view: Awaited<ReturnType<typeof mount>>) =>
+    view.rerender(<SiteScopeProvider scope={memberScope('site-1')}><DashboardSurface /></SiteScopeProvider>)
+  const TEN_MINUTES = 10 * 60 * 1000
+  const advance = async (ms: number) => {
+    await act(async () => {
+      vi.advanceTimersByTime(ms)
+    })
+  }
+  /** Whether a useDashboard call asks anything: a read handed no range has a null key and sends nothing. */
+  const asks = (c: DashboardCall) => Boolean(c.period || (c.start && c.end) || c.minutes != null)
+
+  beforeEach(() => {
+    // As SWR answers: a read with a null key has no data and no error.
+    h.useDashboard.mockImplementation((siteId: string, start: string, end: string, interval?: string, filters?: string, period?: string, minutes?: number) => {
+      const call = { siteId, start, end, interval, filters, period, minutes }
+      dashboardCalls.push(call)
+      if (!asks(call)) return { data: undefined, isLoading: false, error: undefined, mutate: refetchDashboard }
+      return {
+        data: dashboardState.data,
+        isLoading: !dashboardState.data && !dashboardState.error,
+        error: dashboardState.error,
+        mutate: refetchDashboard,
+      }
+    })
+  })
+
+  it.each([
+    ['12m', 'the last 12 months'],
+    ['3m', 'the last 3 months'],
+    ['all', "all of this site's history"],
+    ['30', 'this range'],
+  ])('keeps the toolbar, with the line under it and the cards\' skeleton below, for period=%s, and no error card or toast', async (period, words) => {
+    mockSearchParams = new URLSearchParams(`period=${period}`)
+    dashboardState = { error: preparing() }
+    await mount(memberScope('site-1'))
+    // The real controls, not their placeholders: the range, the filters, the live count.
+    expect(rangeButton()).toBeTruthy()
+    expect(within(toolbar()).getByTestId('search-filter')).toBeTruthy()
+    expect(within(toolbar()).getByTestId('filters-box')).toBeTruthy()
+    expect(toolbar().querySelector('[data-live-orb]')).not.toBeNull()
+    expect(line()).toHaveTextContent(`Getting ${words} ready. On a new site this takes about two minutes, and the page fills in by itself.`)
+    expect(line()?.getAttribute('role')).toBe('status')
+    expect(line()?.querySelector('.bg-brand-orange')).not.toBeNull()
+    // The cards' skeleton alone: the whole one would draw its toolbar's placeholders under the real toolbar.
+    const skeleton = screen.getByTestId('skeleton')
+    expect(skeleton.getAttribute('data-props')).toBe('cardsOnly')
+    expect(screen.getAllByTestId('skeleton')).toHaveLength(1)
+    // In that order: the toolbar, the line, the skeleton.
+    expect(toolbar().compareDocumentPosition(line()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(line()!.compareDocumentPosition(skeleton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText("Couldn't load the dashboard")).toBeNull()
+    expect(screen.queryByText('Retry')).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('lets another range be picked while it waits: the picker writes it, and the page reads the new range', async () => {
+    mockSearchParams = new URLSearchParams('period=12m')
+    dashboardState = { error: preparing() }
+    const view = await mount(memberScope('site-1'))
+    fireEvent.click(rangeButton())
+    fireEvent.click(document.querySelector('[data-row="7"]') as HTMLButtonElement)
+    expect(mockReplace).toHaveBeenCalledWith('/scope-under-test?period=7', { scroll: false })
+    // The address moves, and the new range answers.
+    mockSearchParams = new URLSearchParams('period=7')
+    dashboardState = { data: payload({ start: '2026-10-14', end: '2026-10-20' }) }
+    rerender(view)
+    await act(async () => {})
+    expect(last().period).toBe('7d')
+    expect(screen.getByTestId('deck')).toBeTruthy()
+    expect(line()).toBeNull()
+  })
+
+  it('fills in when the data arrives, and the line goes', async () => {
+    mockSearchParams = new URLSearchParams('period=12m')
+    dashboardState = { error: preparing() }
+    const view = await mount(memberScope('site-1'))
+    expect(line()).not.toBeNull()
+    dashboardState = { data: payload({ start: '2025-10-21', end: '2026-10-20' }) }
+    rerender(view)
+    await act(async () => {})
+    expect(screen.getByTestId('deck')).toBeTruthy()
+    expect(line()).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the line while the read is asked again, and says a different failure as one', async () => {
+    mockSearchParams = new URLSearchParams('period=12m')
+    dashboardState = { error: preparing() }
+    const view = await mount(memberScope('site-1'))
+    // SWR keeps the error beside a retry in flight: the page is loading and still says why.
+    h.useDashboard.mockImplementation(() => ({ data: undefined, isLoading: true, error: preparing(), mutate: refetchDashboard }))
+    rerender(view)
+    await act(async () => {})
+    expect(line()).not.toBeNull()
+    h.useDashboard.mockImplementation(() => ({ data: undefined, isLoading: false, error: Object.assign(new Error('boom'), { status: 500 }), mutate: refetchDashboard }))
+    rerender(view)
+    await act(async () => {})
+    expect(line()).toBeNull()
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
+    expect(toast.error).toHaveBeenCalledWith('Failed to load dashboard analytics')
+  })
+
+  // The last 12 months is read by its dates, All time by its period token: the page stops asking either way.
+  it.each([['12m'], ['all']])('stops after ten minutes of those answers (period=%s): it asks no more, and says the read failed with Retry, under the toolbar', async (period) => {
+    mockSearchParams = new URLSearchParams(`period=${period}`)
+    dashboardState = { error: preparing() }
+    await mount(memberScope('site-1'))
+    expect(asks(last())).toBe(true)
+    expect(period === 'all' ? last().period : last().start).toBeTruthy()
+    await advance(TEN_MINUTES - 1)
+    expect(line()).not.toBeNull()
+    expect(asks(last())).toBe(true)
+    expect(screen.queryByText("Couldn't load the dashboard")).toBeNull()
+
+    await advance(1)
+    expect(line()).toBeNull()
+    expect(screen.queryByTestId('skeleton')).toBeNull()
+    // Today's error card for that read, and the toolbar, so another range is one pick away.
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
+    expect(screen.getByText('The analytics request failed (HTTP 503). Your data is intact.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+    expect(rangeButton()).toBeTruthy()
+    expect(toolbar().compareDocumentPosition(screen.getByText("Couldn't load the dashboard")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // It asks no more: the read is handed no range, so its key is null and nothing is sent.
+    expect(asks(last())).toBe(false)
+    const calls = dashboardCalls.length
+    await advance(TEN_MINUTES)
+    expect(dashboardCalls.slice(calls).every((c) => !asks(c))).toBe(true)
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('starts over on Retry: it asks again, says what it waits for, and waits another ten minutes', async () => {
+    mockSearchParams = new URLSearchParams('period=12m')
+    dashboardState = { error: preparing() }
+    await mount(memberScope('site-1'))
+    const first = last()
+    await advance(TEN_MINUTES)
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await act(async () => {})
+    expect(last()).toEqual(first)
+    expect(line()).toHaveTextContent('Getting the last 12 months ready.')
+    expect(screen.queryByText("Couldn't load the dashboard")).toBeNull()
+    await advance(TEN_MINUTES - 1)
+    expect(line()).not.toBeNull()
+    await advance(1)
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
+    expect(asks(last())).toBe(false)
+  })
+
+  it('starts over on another range, and on coming back to the one it stopped on', async () => {
+    mockSearchParams = new URLSearchParams('period=12m')
+    dashboardState = { error: preparing() }
+    const view = await mount(memberScope('site-1'))
+    await advance(TEN_MINUTES)
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
+
+    mockSearchParams = new URLSearchParams('period=3m')
+    rerender(view)
+    await act(async () => {})
+    expect(asks(last())).toBe(true)
+    expect(line()).toHaveTextContent('Getting the last 3 months ready.')
+    expect(screen.queryByText("Couldn't load the dashboard")).toBeNull()
+
+    mockSearchParams = new URLSearchParams('period=12m')
+    rerender(view)
+    await act(async () => {})
+    expect(asks(last())).toBe(true)
+    expect(line()).toHaveTextContent('Getting the last 12 months ready.')
+    expect(screen.queryByText("Couldn't load the dashboard")).toBeNull()
+  })
+
+  it('counts answers in a row only: another answer in between starts the ten minutes again', async () => {
+    mockSearchParams = new URLSearchParams('period=12m')
+    dashboardState = { error: preparing() }
+    const view = await mount(memberScope('site-1'))
+    await advance(6 * 60 * 1000)
+    // Another answer: a failure, stated as one.
+    dashboardState = { error: Object.assign(new Error('boom'), { status: 500 }) }
+    rerender(view)
+    await act(async () => {})
+    expect(screen.getByText('The analytics request failed (HTTP 500). Your data is intact.')).toBeTruthy()
+    // Then the range is being prepared again: ten minutes from here, not from the first answer.
+    dashboardState = { error: preparing() }
+    rerender(view)
+    await act(async () => {})
+    await advance(6 * 60 * 1000)
+    expect(line()).not.toBeNull()
+    expect(screen.queryByText("Couldn't load the dashboard")).toBeNull()
+    await advance(4 * 60 * 1000)
+    expect(screen.getByText('The analytics request failed (HTTP 503). Your data is intact.')).toBeTruthy()
   })
 })

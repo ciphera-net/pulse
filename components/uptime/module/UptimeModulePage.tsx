@@ -56,6 +56,7 @@ import { DomainCard, ExpiryNow } from './DomainCard'
 import { SlowHeat } from './SlowHeat'
 import { CouldntCheckNote, StatusNow, WorkNow } from './status'
 import { StatusTiles } from './StatusTiles'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 /** The tiles always show the last 90 site days, as status.ciphera.net's do (round 4); the blocks keep the page's range. */
 const TILE_DAYS = 90
@@ -293,7 +294,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
 
   useEffect(() => {
     if (!site.domain) return
-    document.title = picked ? `${picked.check.name} · Uptime · ${site.domain} | Pulse` : `Uptime · ${site.domain} | Pulse`
+    document.title = tabTitle(picked ? `${picked.check.name} · Uptime · ${site.domain}` : `Uptime · ${site.domain}`)
   }, [site.domain, picked])
 
   // ── What the page draws ──

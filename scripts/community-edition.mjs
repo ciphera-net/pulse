@@ -63,6 +63,19 @@ export const LEFT_OUT = {
     'components/surfaces/CdnSurface.tsx',
     'lib/api/bunny.ts',
     'lib/utils/bunnyDatacenter.ts',
+    // Search Console and Bing (paid like CDN monitoring since 10-12-2026): the Search page, its surface and its widget,
+    // and their reads.
+    'app/sites/[id]/search/',
+    'components/search/',
+    'components/surfaces/SearchSurface.tsx',
+    'lib/api/gsc.ts',
+    'lib/api/bing.ts',
+    'lib/api/searchV2.ts',
+    'lib/swr/searchV2.ts',
+    // The Data page's connected services (Search Console, Bing and Bunny CDN) and their logos: the page reaches them
+    // through its edition seam (components/settings/pages/data/edition.tsx).
+    'components/settings/pages/data/ConnectedServices.tsx',
+    'components/settings/pages/data/serviceLogos.tsx',
     // Growth reports and scheduled email reports.
     'app/r/',
     'components/reports/',
@@ -78,6 +91,9 @@ export const LEFT_OUT = {
     // The team's audit log.
     'components/settings/pages/team/ActivityLogSection.tsx',
     'lib/api/audit.ts',
+    // Email (paid in the self-hosted editions; the Community Edition sends none since 10-12-2026): the Notifications
+    // page and every email switch on it. Its tab is the account tabs' edition seam (app/settings/account/[tab]/).
+    'components/settings/pages/notifications/',
   ],
   cloud: [
     // Billing and plans.
@@ -109,11 +125,15 @@ export const LEFT_OUT = {
 const LEFT_OUT_PATHS = [...LEFT_OUT.paid, ...LEFT_OUT.cloud]
 
 /**
- * Routes only the Community Edition serves: its own account pages. Each has a Cloud file at its path, because a
- * community/ file must replace one, and Cloud's answers "not found" (Cloud's accounts are Ciphera ID's). Cloud's edge
- * therefore never routes them to this app (__tests__/edge-routes.test.ts leaves them out).
+ * Routes only the Community Edition serves. Each has a Cloud file at its path, because a community/ file must replace
+ * one, and Cloud's answers "not found". Cloud's edge therefore never routes them to this app
+ * (__tests__/edge-routes.test.ts leaves them out). None since 10-12-2026: the account pages that worked through an
+ * emailed link (a forgotten password, a new password, an email change) went with the edition's email, as a Community
+ * Edition server sends none.
+ *
+ * @type {string[]}
  */
-export const COMMUNITY_ONLY_ROUTES = ['app/confirm-email/', 'app/forgot-password/', 'app/reset-password/']
+export const COMMUNITY_ONLY_ROUTES = []
 
 /** True when `rel` (a path relative to the repository root, with forward slashes) is left out of the CE. */
 export function isLeftOut(rel) {
@@ -205,6 +225,52 @@ export function leftOutRouteStandIns(root) {
   walk(join(root, 'app'))
   return out
 }
+
+/**
+ * A route file's address, as a rewrite's source: `app/sites/[id]/uptime/page.tsx` is `/sites/:id/uptime`. A route group
+ * adds nothing, `[x]` is `:x`, `[...x]` is `:x+` and `[[...x]]` is `:x*`. Null for a file with no address of its own (a
+ * layout, an error boundary) and for one in a folder Next does not route (private `_x`, a parallel slot `@x`). A literal
+ * segment with a character the source syntax would read stops the build, so it can never become a wrong pattern.
+ */
+export function routeAddress(rel) {
+  const parts = rel.split('/')
+  const kind = parts.at(-1)?.match(ROUTE_FILE)?.[1]
+  if (parts[0] !== 'app' || (kind !== 'page' && kind !== 'route')) return null
+  const segments = []
+  for (const segment of parts.slice(1, -1)) {
+    if (/^\(.+\)$/.test(segment)) continue
+    if (segment.startsWith('_') || segment.startsWith('@')) return null
+    const optionalCatchAll = segment.match(/^\[\[\.\.\.(\w+)\]\]$/)
+    const catchAll = segment.match(/^\[\.\.\.(\w+)\]$/)
+    const dynamic = segment.match(/^\[(\w+)\]$/)
+    if (optionalCatchAll) segments.push(`:${optionalCatchAll[1]}*`)
+    else if (catchAll) segments.push(`:${catchAll[1]}+`)
+    else if (dynamic) segments.push(`:${dynamic[1]}`)
+    else if (/^[A-Za-z0-9._~-]+$/.test(segment)) segments.push(segment)
+    else throw new Error(`${rel}: the segment ${segment} cannot be written as a rewrite's source`)
+  }
+  return `/${segments.join('/')}`
+}
+
+/**
+ * The addresses of the left-out routes' pages and route handlers in this checkout, sorted. In this repository's
+ * community build each such page loads a stand-in that calls notFound(); under a layout that draws its page only once
+ * the session is known in the browser (the site's, the setup flow's), Next has already answered 200 by then, so the
+ * page read "Page not found" with a 200 (measured 10-12-2026). next.config.ts rewrites these addresses to one no route
+ * has, so the router answers 404 first, as in the Community Edition's own tree, where these routes do not exist and
+ * this list is empty.
+ */
+export function leftOutRouteAddresses(root) {
+  const addresses = new Set()
+  for (const path of leftOutRouteStandIns(root).keys()) {
+    const address = routeAddress(relative(root, path).split(sep).join('/'))
+    if (address !== null) addresses.add(address)
+  }
+  return [...addresses].sort()
+}
+
+/** Where a left-out address is rewritten to: an address no route can have (a folder named `_x` is never routed). */
+export const LEFT_OUT_DESTINATION = '/_left-out'
 
 /**
  * The community build's whole resolution table: every community/ replacement and every left-out route's stand-in.

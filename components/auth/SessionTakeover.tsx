@@ -22,6 +22,7 @@
 
 import { useEffect, useMemo } from 'react'
 import { usePathname } from 'next/navigation'
+import { PulseWordmark } from '@/components/PulseWordmark'
 import { cdnUrl } from '@/lib/cdn'
 import { reportClientEvent } from '@/lib/utils/clientEvents'
 import { useAuth } from '@/lib/auth/context'
@@ -95,7 +96,7 @@ export default function SessionTakeover({ state }: { state: TakeoverState }) {
         <div className="flex items-center gap-3 pt-9 px-10">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="" className="w-[30px] h-[30px] object-contain" />
-          <span className="text-[17px] font-bold text-neutral-100">Pulse</span>
+          <PulseWordmark className="text-[17px] font-bold text-neutral-100" />
         </div>
         <div className="flex-1 flex flex-col justify-center px-10 pb-10">
           <p className="text-[40px] leading-[1.12] font-bold tracking-[-0.025em] text-neutral-100 m-0">
@@ -112,7 +113,7 @@ export default function SessionTakeover({ state }: { state: TakeoverState }) {
       <div className="lg:hidden flex items-center gap-3 pt-8 px-8">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="" className="w-[26px] h-[26px] object-contain" />
-        <span className="text-base font-bold text-neutral-100">Pulse</span>
+        <PulseWordmark className="text-base font-bold text-neutral-100" />
       </div>
 
       {/* action column */}

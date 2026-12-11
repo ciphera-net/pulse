@@ -1,12 +1,14 @@
 // * The Data page's parts that only some editions have, in the Community Edition (replaces components/settings/pages/
-// * data/edition.tsx): no Bunny CDN. CDN monitoring is paid (plan D12); Search Console and Bing stay.
-import type { EditionService, StatusRead } from '@/components/settings/pages/data/ConnectedServices'
+// * data/edition.tsx): none. Search Console, Bing and Bunny CDN are paid (plan D12; Search Console and Bing since
+// * 10-12-2026), so the page has no Connected services section and no line about them.
+import type { ComponentType } from 'react'
 
-export type EditionServiceStatus = never
+/** Never made here: there is no service to read. Declared so the Data page builds against this file. */
+export interface ServiceReads {
+  isLoading: boolean
+}
 
-/** The section's line: the services it brings numbers from. */
-export const SERVICES_LINE = 'Bring numbers from Google and Bing into your dashboard.'
+/** There is no service to read. */
+export const useServiceReads: (siteId: string) => ServiceReads | null = () => null
 
-export const useBunnyRead: (siteId: string) => StatusRead<never> | null = () => null
-
-export const BUNNY: EditionService<never, never> | null = null
+export const ServicesSection: ComponentType<{ siteId: string; reads: ServiceReads }> | null = null
