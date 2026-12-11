@@ -384,14 +384,17 @@ function SidebarContent({
       {/* Nav Groups */}
       {siteId ? (
         <SidebarNav activeKey={activeKey} collapsed={c}>
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((group, index) => (
             <div key={group.label}>
               <NavGroupHeading label={group.label} collapsed={c} />
               <div className="space-y-0.5">
                 {group.items.filter(shown).map((item) => (
                   <NavLink key={item.label} item={item} siteId={siteId} collapsed={c} onClick={isMobile ? onMobileClose : undefined} pendingHref={pendingHref} onNavigate={onNavigate} />
                 ))}
-                {group.label === 'Infrastructure' && canEdit && siteId && (
+                {/* Site Settings ends the site's menu: the last item of the last group listed. That is Infrastructure
+                    in Cloud, and Analytics (after Funnels) in an edition with none of Infrastructure's pages, whose
+                    group is then not listed (siteNav.ts). */}
+                {index === NAV_GROUPS.length - 1 && canEdit && siteId && (
                   <NavLink item={SETTINGS_ITEM} siteId={siteId} collapsed={c} onClick={isMobile ? onMobileClose : undefined} pendingHref={pendingHref} onNavigate={onNavigate} />
                 )}
               </div>
