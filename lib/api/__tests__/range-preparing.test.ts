@@ -1,7 +1,8 @@
 /**
  * A range the server is still preparing (lib/api/rangePreparing.ts): a new site's longer range in its first minutes
  * answers 503 with `Retry-After: 15` and `{"code": "range_preparing"}`. The client keeps the wait it names, and every
- * dashboard read asks again after it for as long as the server says so (lib/swr/config.ts), never capped like an error.
+ * dashboard read asks again after it for as long as the server says so (lib/swr/config.ts), never capped like an error,
+ * one ask per read at a time (lib/swr/__tests__/range-preparing-one-loop.behavior.test.tsx drives it through SWR).
  * Fetch is stubbed: no request leaves the test.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -81,9 +82,11 @@ describe('the API client', () => {
 })
 
 describe('the dashboard reads ask again while the range is prepared', () => {
-  const retry = (error: unknown, retryCount: number) => {
+  // What SWR hands onErrorRetry: the read's key, its config (which carries its cache), and the options of the ask that
+  // failed, `dedupe: true` included ("when retrying, deduplication is always enabled").
+  const retry = (error: unknown, retryCount: number, key = 'key', config: unknown = {}) => {
     const revalidate = vi.fn()
-    dashboardSWRConfig.onErrorRetry(error, 'key', {}, revalidate, { retryCount })
+    dashboardSWRConfig.onErrorRetry(error, key, config, revalidate, { retryCount, dedupe: true })
     return revalidate
   }
 
@@ -93,12 +96,51 @@ describe('the dashboard reads ask again while the range is prepared', () => {
     vi.advanceTimersByTime(19_999)
     expect(revalidate).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
-    expect(revalidate).toHaveBeenCalledWith({ retryCount: 1 })
+    expect(revalidate).toHaveBeenCalledWith({ retryCount: 1, dedupe: true })
     // Past the three tries an error gets, a range still being prepared is still asked again, 15 s apart by default.
     const later = retry(preparing(), 12)
     vi.advanceTimersByTime(15_000)
-    expect(later).toHaveBeenCalledWith({ retryCount: 12 })
+    expect(later).toHaveBeenCalledWith({ retryCount: 12, dedupe: true })
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps SWR\'s dedupe on every ask, so an ask that comes due beside a request in flight joins it', () => {
+    vi.useFakeTimers()
+    // Even where the options it was handed carry none (an older SWR, a direct call).
+    const revalidate = vi.fn()
+    dashboardSWRConfig.onErrorRetry(preparing(), 'bare', {}, revalidate, { retryCount: 2 })
+    vi.advanceTimersByTime(15_000)
+    expect(revalidate).toHaveBeenCalledWith({ retryCount: 2, dedupe: true })
+    const failed = retry({ status: 500 }, 1, 'other')
+    vi.advanceTimersByTime(10_000)
+    expect(failed).toHaveBeenCalledWith({ retryCount: 1, dedupe: true })
+  })
+
+  it('asks a read once for its latest answer: an older answer\'s ask is dropped, never made beside it', () => {
+    vi.useFakeTimers()
+    const cache = new Map()
+    // The read's own loop scheduled an ask; five seconds later another revalidation (a return to the tab) met the
+    // same answer.
+    const first = retry(preparing(), 1, 'read-a', { cache })
+    vi.advanceTimersByTime(5_000)
+    const second = retry(preparing(), 1, 'read-a', { cache })
+    vi.advanceTimersByTime(10_000)
+    expect(first).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(5_000)
+    expect(second).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(60_000)
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps reads apart: another key, or the same key in another cache, has an ask of its own', () => {
+    vi.useFakeTimers()
+    const cache = new Map()
+    const a = retry(preparing(), 1, 'read-a', { cache })
+    const b = retry(preparing(), 1, 'read-b', { cache })
+    const elsewhere = retry(preparing(), 1, 'read-a', { cache: new Map() })
+    vi.advanceTimersByTime(15_000)
+    for (const ask of [a, b, elsewhere]) expect(ask).toHaveBeenCalledTimes(1)
   })
 
   it('leaves any other failure to the rules it had: three tries, none for a rate limit or a refused session', () => {
