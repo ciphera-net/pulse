@@ -43,6 +43,7 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from '@/components/ui/command'
+import { DATA_SERVICES } from '@/components/settings/nav'
 import { hasFeature } from '@/lib/edition'
 
 const ALL_SITE_PAGES = [
@@ -250,7 +251,8 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
               <span><HighlightMatch text="Bot & Spam Filtering" query={search} /></span>
             </CommandItem>
           )}
-          {canIntegrations && (
+          {/* Only where the Data page connects a service in this edition (none in the Community Edition). */}
+          {canIntegrations && DATA_SERVICES.length > 0 && (
             <CommandItem value="settings-site-integrations" onSelect={() => go('/settings/site/integrations')}>
               <Plugs size={16} weight="regular" className="opacity-60" aria-hidden="true" />
               <span><HighlightMatch text="Integrations" query={search} /></span>
@@ -274,7 +276,8 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
               <span><HighlightMatch text="Billing & Subscription" query={search} /></span>
             </CommandItem>
           )}
-          {canAuditView && !alone && (
+          {/* Only where the edition keeps an activity log (none in the Community Edition). */}
+          {canAuditView && !alone && hasFeature('audit') && (
             <CommandItem value="settings-org-audit" onSelect={() => go('/settings/organization/audit')}>
               <ClockCounterClockwise size={16} weight="regular" className="opacity-60" aria-hidden="true" />
               <span><HighlightMatch text="Audit Log" query={search} /></span>

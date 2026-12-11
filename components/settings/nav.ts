@@ -65,12 +65,21 @@ function teamLine(): string {
 }
 
 /**
+ * The services the Data page connects in this edition (its integrations): Search Console and Bing, and Bunny CDN, in
+ * Cloud; none in the Community Edition, where all three are paid. The command palette lists Integrations only where
+ * there is one.
+ */
+export const DATA_SERVICES: readonly string[] = [
+  ...(hasFeature('search') ? ['Search Console', 'Bing'] : []),
+  ...(hasFeature('cdn') ? ['Bunny CDN'] : []),
+]
+
+/**
  * The Data page's line: the services it connects in this edition, then imports and exports (Cloud: "Search Console,
  * Bing, Bunny CDN, imports and exports."; an edition with none of them: "Imports and exports.").
  */
 function dataLine(): string {
-  const services = [...(hasFeature('search') ? ['Search Console', 'Bing'] : []), ...(hasFeature('cdn') ? ['Bunny CDN'] : [])]
-  return services.length > 0 ? `${services.join(', ')}, imports and exports.` : 'Imports and exports.'
+  return DATA_SERVICES.length > 0 ? `${DATA_SERVICES.join(', ')}, imports and exports.` : 'Imports and exports.'
 }
 
 const ALL_SETTINGS_PAGES: SettingsPage[] = [
