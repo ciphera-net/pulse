@@ -78,6 +78,8 @@ describe('CommandPalette settings entries, alone and team', () => {
     expect(screen.getByText('Team Settings')).toBeTruthy()
     expect(screen.getByText('Team Members')).toBeTruthy()
     expect(screen.getByText('Audit Log')).toBeTruthy()
+    // The Data page's connected services, in Cloud.
+    expect(screen.getByText('Integrations')).toBeTruthy()
     expect(screen.queryByText('Invite people')).toBeNull()
     expect(screen.queryByText(/Organization Settings|Workspace Notifications/)).toBeNull()
   })

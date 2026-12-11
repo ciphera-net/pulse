@@ -14,6 +14,7 @@ import apiRequest, {
 } from '@/lib/api/client'
 import { LoadingOverlay, useSessionSync, SessionExpiryWarning, useSessionRefresh } from '@ciphera-net/facet'
 import { cdnUrl } from '@/lib/cdn'
+import { PULSE_TITLE } from '@/components/PulseWordmark'
 import { logoutAction, getSessionAction, setActiveTeamAction } from '@/app/actions/auth'
 import { getUserOrganizations, getOrganization, ensureDefaultOrganization } from '@/lib/api/organization'
 import { trackSignedUp } from '@/lib/welcomeAnalytics'
@@ -1083,7 +1084,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ user, vaultState, loading, hadPriorSession, recovering, login, logout, refresh, refreshSession }}>
-      {isLoggingOut && <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />}
+      {isLoggingOut && <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title={PULSE_TITLE} />}
       {/* On app routes the takeover IS the expired surface — the modal would be
           a second voice over it. It stays for marketing routes. */}
       <SessionExpiryWarning

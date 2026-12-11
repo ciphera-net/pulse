@@ -677,8 +677,10 @@ async function apiRequest<T>(
 
     const errorBody = await response.json().catch(() => ({}))
 
-    // * Capture Retry-After header on 429 so callers can show precise timing
-    if (response.status === 429) {
+    // * Capture Retry-After header on 429 so callers can show precise timing, and on 503 so a read the server is not
+    // * ready to answer yet (a range it is still preparing, lib/api/rangePreparing.ts) is asked again when it says.
+    // * The API is on another origin in Cloud, where the header is readable only if the API exposes it.
+    if (response.status === 429 || response.status === 503) {
       const retryAfter = response.headers.get('Retry-After')
       if (retryAfter) {
         errorBody.retryAfter = parseInt(retryAfter, 10)

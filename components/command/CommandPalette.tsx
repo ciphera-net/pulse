@@ -43,6 +43,7 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from '@/components/ui/command'
+import { DATA_SERVICES } from '@/components/settings/nav'
 import { hasFeature } from '@/lib/edition'
 
 const ALL_SITE_PAGES = [
@@ -51,13 +52,13 @@ const ALL_SITE_PAGES = [
   { label: 'Journeys', path: '/journeys', icon: Path, shortcut: 'g j' },
   { label: 'Visitors', path: '/visitors', icon: UsersThree, shortcut: 'g v' },
   { label: 'Funnels', path: '/funnels', icon: Funnel, shortcut: 'g f' },
-  { label: 'Search', path: '/search', icon: MagnifyingGlass, shortcut: 'g s' },
+  { label: 'Search', path: '/search', icon: MagnifyingGlass, shortcut: 'g s', feature: 'search' },
   { label: 'CDN', path: '/cdn', icon: CloudArrowUp, shortcut: 'g c', feature: 'cdn' },
   { label: 'Uptime', path: '/uptime', icon: Heartbeat, shortcut: 'g u', feature: 'uptime' },
   { label: 'Performance', path: '/performance', icon: Gauge, shortcut: 'g r', feature: 'performance' },
 ] as const
 
-// * The pages of this edition: uptime, page speed and CDN only where it has them (lib/edition).
+// * The pages of this edition: Search, uptime, page speed and CDN only where it has them (lib/edition).
 const SITE_PAGES = ALL_SITE_PAGES.filter((page) => !('feature' in page) || hasFeature(page.feature))
 
 interface CommandPaletteProps {
@@ -250,7 +251,8 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
               <span><HighlightMatch text="Bot & Spam Filtering" query={search} /></span>
             </CommandItem>
           )}
-          {canIntegrations && (
+          {/* Only where the Data page connects a service in this edition (none in the Community Edition). */}
+          {canIntegrations && DATA_SERVICES.length > 0 && (
             <CommandItem value="settings-site-integrations" onSelect={() => go('/settings/site/integrations')}>
               <Plugs size={16} weight="regular" className="opacity-60" aria-hidden="true" />
               <span><HighlightMatch text="Integrations" query={search} /></span>
@@ -274,7 +276,8 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
               <span><HighlightMatch text="Billing & Subscription" query={search} /></span>
             </CommandItem>
           )}
-          {canAuditView && !alone && (
+          {/* Only where the edition keeps an activity log (none in the Community Edition). */}
+          {canAuditView && !alone && hasFeature('audit') && (
             <CommandItem value="settings-org-audit" onSelect={() => go('/settings/organization/audit')}>
               <ClockCounterClockwise size={16} weight="regular" className="opacity-60" aria-hidden="true" />
               <span><HighlightMatch text="Audit Log" query={search} /></span>
@@ -292,10 +295,12 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
             <DeviceMobile size={16} weight="regular" className="opacity-60" aria-hidden="true" />
             <span><HighlightMatch text="Devices" query={search} /></span>
           </CommandItem>
-          <CommandItem value="settings-account-notifications" onSelect={() => go('/settings/account/notifications')}>
-            <Bell size={16} weight="regular" className="opacity-60" aria-hidden="true" />
-            <span><HighlightMatch text="Notification Preferences" query={search} /></span>
-          </CommandItem>
+          {hasFeature('email') && (
+            <CommandItem value="settings-account-notifications" onSelect={() => go('/settings/account/notifications')}>
+              <Bell size={16} weight="regular" className="opacity-60" aria-hidden="true" />
+              <span><HighlightMatch text="Notification Preferences" query={search} /></span>
+            </CommandItem>
+          )}
         </CommandGroup>
       </CommandList>
     </CommandDialog>

@@ -1,5 +1,5 @@
-// * The Notifications page's parts that only some editions have (Community Edition plan, D12). The Community Edition's
-// * build replaces this file with community/components/settings/pages/notifications/edition.tsx.
+// * The Notifications page's parts that only some editions have (Community Edition plan, D12). The Community Edition
+// * has no Notifications page at all, as it sends no email (scripts/community-edition.mjs, LEFT_OUT, since 10-12-2026).
 import type { ComponentType } from 'react'
 import { ReportsAndInvoices } from './ReportsAndInvoices'
 

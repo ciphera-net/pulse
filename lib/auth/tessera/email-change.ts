@@ -41,12 +41,19 @@ export interface EmailChangeRequestOptions {
 }
 
 /**
+ * What the request did: a link went to the new address (here, always), or the address changed at once (the Community
+ * Edition, whose server sends no email: community/lib/auth/tessera/email-change.ts), with the address the server holds.
+ */
+export type EmailChangeOutcome = { kind: 'link_sent' } | { kind: 'changed'; email: string }
+
+/**
  * Stage 1 of the two-stage email change: prove the password, re-seal the vault
  * under the new address, and ask id-backend to mail a confirmation link to it.
  *
  * NOTHING ABOUT THE ACCOUNT CHANGES HERE. On success a link is in the new
- * mailbox and a warning is in the old one; the address moves only when somebody
- * opens that link (id-frontend `/confirm-email`, stage 2).
+ * mailbox and a warning is in the old one, and the answer is `link_sent`; the
+ * address moves only when somebody opens that link (id-frontend
+ * `/confirm-email`, stage 2).
  *
  * 🔴 THIS REPLACES A BRANCH THAT WAS WRONG THREE WAYS, deleted in the same
  * change (`ReauthModal`'s `op: 'email'`, gone with the modal itself):
@@ -87,7 +94,7 @@ export interface EmailChangeRequestOptions {
  * with and the address mail reaches cannot disagree — the lockout guard the old
  * branch also had, kept.
  */
-export async function performEmailChangeRequest(opts: EmailChangeRequestOptions): Promise<void> {
+export async function performEmailChangeRequest(opts: EmailChangeRequestOptions): Promise<EmailChangeOutcome> {
   await ensureTessera()
 
   // Normalised ONCE. The estate's blind index lowercases and trims
@@ -157,4 +164,5 @@ export async function performEmailChangeRequest(opts: EmailChangeRequestOptions)
     // succeeded or not.
     void handle
   }
+  return { kind: 'link_sent' }
 }

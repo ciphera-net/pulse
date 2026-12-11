@@ -4,14 +4,14 @@
  * The Community Edition's sign-in (Community Edition plan §18, block 2 A, as the owner picked it on 07-12-2026): a copy
  * of the Pulse sign-in (id-frontend components/pulse-signin/signin-page.tsx) with only the Community Edition's
  * differences: no Ciphera ID line, no "Create an account" (people join a server by invite), no account chooser, and the
- * code screen names Pulse (the authenticator entry reads "Pulse (host)"). "Forgot password?" stays on every server; its
- * page says what to do when the server cannot send email.
+ * code screen names Pulse (the authenticator entry reads "Pulse (host)"). A Community Edition server sends no email, so
+ * there is no "Forgot password?" link and no reset by email: the form's last line says to ask the server's admin, who
+ * resets it (since 10-12-2026).
  *
  * The two fields keep the shared page's names, `email` and `password`: the scripted sign-ins the team's checks run fill
  * `#email` and `#password`.
  */
 
-import Link from 'next/link'
 import { At, Eye, EyeSlash, Key, Lock, Fingerprint } from '@phosphor-icons/react'
 import { Button } from '@ciphera-net/facet'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ce/ui/input-group'
@@ -31,8 +31,9 @@ function Or() {
 }
 
 /**
- * The email and password, "Forgot password?", the button and, under "or", the passkey. The two fields keep the old
- * page's names, `email` and `password`: the scripted sign-ins the team's checks run fill `#email` and `#password`. The fields are `required` and
+ * The email and password, the button and, under "or", the passkey, then what to do about a forgotten password. The two
+ * fields keep the old page's names, `email` and `password`: the scripted sign-ins the team's checks run fill `#email`
+ * and `#password`. The fields are `required` and
  * the browser checks them before the sign-in starts, as the old page had it: the sign-in's hook has no empty-field
  * check of its own, and an empty form would cost a slow key derivation and a call for nothing.
  */
@@ -64,8 +65,8 @@ function PasswordForm({ s }: { s: CeSignIn }) {
           </InputGroup>
         </div>
         <div>
-          {/* The label row stands above the field while the field comes first in the tab order, before "Forgot
-              password?", as on the old page. */}
+          {/* The label stands above the field in a reversed column, as on the old page, where the field came first in
+              the tab order before "Forgot password?". */}
           <div className="flex flex-col-reverse">
             <InputGroup>
               <InputGroupAddon align="inline-start">
@@ -98,14 +99,6 @@ function PasswordForm({ s }: { s: CeSignIn }) {
               <label htmlFor="password" className="block text-sm font-medium text-neutral-200">
                 Password
               </label>
-              {/* Block 2 A: the link stays on every server; its page says what to do when the server cannot send email. */}
-              <Link
-                href="/forgot-password"
-                className="rounded-none text-sm text-neutral-400 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-brand-orange/40"
-                data-si-forgot=""
-              >
-                Forgot password?
-              </Link>
             </div>
           </div>
           {error && <SheetError>{error}</SheetError>}
@@ -130,6 +123,11 @@ function PasswordForm({ s }: { s: CeSignIn }) {
           {s.passkeyLoading ? 'Waiting for your passkey' : 'Sign in with a passkey'}
         </span>
       </Button>
+      {/* The ruled line (10-12-2026), in the sheet's quiet text: the server sends no reset link, and its admin resets a
+          forgotten password. */}
+      <p className="text-center text-sm text-neutral-400" data-si-forgot="">
+        {"Forgot your password? Ask your server's admin to reset it."}
+      </p>
     </form>
   )
 }

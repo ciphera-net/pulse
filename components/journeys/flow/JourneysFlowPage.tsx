@@ -32,6 +32,7 @@ import FlowChart from './FlowChart'
 import JourneysEmpty from './JourneysEmpty'
 import { noVisitsNote, useFirstVisitGate } from '@/components/setup-flow/first-visit'
 import { entryOnlyTotal, sliceFlow } from './flowMath'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ---------------------------------------------------------------------------
 // The Journeys page (every team's since 23-11-2026, a beta from 18-11; rulings R87 to
@@ -74,7 +75,7 @@ export default function JourneysFlowPage({ siteId }: { siteId: string }) {
   const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
-    if (site?.domain) document.title = `Journeys · ${displayDomain(site)} | Pulse`
+    if (site?.domain) document.title = tabTitle(`Journeys · ${displayDomain(site)}`)
   }, [site])
 
   // The view, like every other page's, answered against Journeys' own data window: it ends YESTERDAY (the paths are

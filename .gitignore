@@ -3,6 +3,9 @@
 # auto-generated
 /lib/integration-guides.gen.ts
 /public/build-id.json
+# The web manifest: next.config.ts writes it for the edition it builds (scripts/web-manifest.mjs), since Cloud and the
+# Community Edition name the app differently and both serve public/ as it is.
+/public/manifest.json
 # The import worker, built by `npm run build:worker` (prebuild). Build output on
 # purpose: Next serves public/ from its own image, so committing it could only
 # ever let the file drift from the source it was built from.

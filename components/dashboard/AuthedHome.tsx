@@ -3,6 +3,7 @@
 import { LoadingOverlay } from '@ciphera-net/facet'
 import { useAuth } from '@/lib/auth/context'
 import { cdnUrl } from '@/lib/cdn'
+import { PULSE_TITLE } from '@/components/PulseWordmark'
 import HomeDashboard from '@/components/dashboard/HomeDashboard'
 
 // * The authenticated home (the site list / last-site entry point). Previously
@@ -15,7 +16,7 @@ export default function AuthedHome() {
   const { user, loading } = useAuth()
 
   if (loading || !user || !user.org_id) {
-    return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" portal={false} />
+    return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title={PULSE_TITLE} portal={false} />
   }
 
   return <HomeDashboard />

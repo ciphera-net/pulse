@@ -14,6 +14,7 @@ import type { ReactNode } from 'react'
 import { LoadingOverlay } from '@ciphera-net/facet'
 import DashboardChrome from '@/components/dashboard/DashboardChrome'
 import { ActiveSiteProvider } from '@/components/settings/active-site'
+import { PULSE_TITLE } from '@/components/PulseWordmark'
 import { cdnUrl } from '@/lib/cdn'
 import { useSettledFeature } from '@/lib/features'
 import { SETUP_FLOW_FLAG } from './flag'
@@ -25,7 +26,7 @@ export function inAppSetupRoute(pathname: string): boolean {
 
 export function SetupInAppFrame({ children }: { children: ReactNode }) {
   const on = useSettledFeature(SETUP_FLOW_FLAG)
-  if (on === null) return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
+  if (on === null) return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title={PULSE_TITLE} />
   if (!on) return <>{children}</>
   return (
     <ActiveSiteProvider>

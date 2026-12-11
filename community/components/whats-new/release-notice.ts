@@ -6,6 +6,7 @@ import { useMemo } from 'react'
 import useSWR from 'swr'
 import apiRequest from '@/lib/api/client'
 import { useAuth } from '@/lib/auth/context'
+import { useIsServerAdmin } from '@/lib/ce/server-admin'
 import type { ReleaseNotice } from '@/components/whats-new/ReleaseStrip'
 
 /** GET /api/v1/ce/update. */
@@ -35,17 +36,12 @@ const HOUR = 60 * 60 * 1000
 
 /**
  * A newer release of this server, for the server's admins. Asking whether the person is one comes first (their own
- * record), so nobody else's browser ever sends a request the server refuses.
+ * record, lib/ce/server-admin.ts), so nobody else's browser ever sends a request the server refuses.
  */
 export function useReleaseNotice(): ReleaseNotice | null {
   const { user } = useAuth()
   const userId = user?.id ?? null
-  const { data: me } = useSWR(
-    userId ? ['ce-server-admin', userId] : null,
-    () => apiRequest<{ is_instance_admin?: boolean }>('/auth/user/me'),
-    { revalidateOnFocus: false },
-  )
-  const admin = me?.is_instance_admin === true
+  const admin = useIsServerAdmin()
   const { data } = useSWR(admin ? ['ce-update', userId] : null, () => apiRequest<CeUpdate>('/ce/update'), {
     revalidateOnFocus: false,
     refreshInterval: HOUR,

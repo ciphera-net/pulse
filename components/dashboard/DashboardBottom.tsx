@@ -2,8 +2,7 @@
 
 import ConversionBlock from '@/components/dashboard/bottom/ConversionBlock'
 import WeekHeat from '@/components/dashboard/bottom/WeekHeat'
-import { SearchTile } from '@/components/dashboard/bottom/OverviewTiles'
-import { PerformanceTile, UptimeTile } from '@/components/dashboard/edition'
+import { PerformanceTile, SearchTile, UptimeTile } from '@/components/dashboard/edition'
 
 // ---------------------------------------------------------------------------
 // THE BOTTOM OF THE NEW DASHBOARD (owner ruling R35 of 15-11-2026: "the pair with the three tiles", the heat map
@@ -14,7 +13,8 @@ import { PerformanceTile, UptimeTile } from '@/components/dashboard/edition'
 //
 // Both rows are rows of the frame's own column, 12 px apart like every other row of the page. Three tiles stand
 // across from 1,280 px. Under it a third of the page is too narrow for the four dials with their names, so Search
-// and Uptime share a row and Performance takes the next one.
+// and Uptime share a row and Performance takes the next one. All three are paid in the self-hosted editions, so each
+// comes from the dashboard's edition seam (components/dashboard/edition.tsx), and an edition without them has none.
 //
 // The frame draws it for a member and for the demo, and not in realtime (an instant has no week, and no funnel
 // worth a rate), nor on a share link (which is served none of these reads).
@@ -39,7 +39,7 @@ export default function DashboardBottom({ siteId, dateRange, period, prevRange, 
         <WeekHeat siteId={siteId} dateRange={dateRange} filters={filters} />
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0" data-dashboard-bottom="tiles">
-        <SearchTile siteId={siteId} dateRange={dateRange} />
+        {SearchTile && <SearchTile siteId={siteId} dateRange={dateRange} />}
         {UptimeTile && <UptimeTile siteId={siteId} dateRange={dateRange} period={period} />}
         {PerformanceTile && <PerformanceTile siteId={siteId} />}
       </div>

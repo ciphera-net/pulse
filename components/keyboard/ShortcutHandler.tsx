@@ -27,8 +27,8 @@ const ALL_SITE_KEYS: Record<string, SitePage> = {
   r: 'pagespeed',
 }
 
-// * The keys of this edition: uptime, page speed and CDN only where it has them (lib/edition).
-const KEY_FEATURE: Partial<Record<SitePage, Feature>> = { cdn: 'cdn', uptime: 'uptime', pagespeed: 'performance' }
+// * The keys of this edition: Search, uptime, page speed and CDN only where it has them (lib/edition).
+const KEY_FEATURE: Partial<Record<SitePage, Feature>> = { search: 'search', cdn: 'cdn', uptime: 'uptime', pagespeed: 'performance' }
 export const SITE_KEY_MAP: Record<string, SitePage> = Object.fromEntries(
   Object.entries(ALL_SITE_KEYS).filter(([, page]) => {
     const feature = KEY_FEATURE[page]
