@@ -191,6 +191,19 @@ export function useSiteTeam(siteId: string, enabled: boolean) {
   )
 }
 
+// The install status's two cadences, made once for the life of the page. SWR
+// restarts a read's polling timer whenever its `refreshInterval` changes, and a
+// function written inside the hook is a new one on every render: a screen that
+// renders more often than the wait (the setup screen's "Looks again in N s"
+// countdown renders once a second) started the 4-second wait over each time, and
+// the status was never read again. Neither answers 0, so SWR's timer keeps going
+// and takes each next wait from the latest answer; a change of `poll` swaps the
+// function, which starts the wait over on the new cadence. Both stay functions:
+// member-reads-unchanged.golden.json records this option as one.
+const installStatusWatching = (latest?: InstallStatusResponse) =>
+  latest?.install_status !== 'active' ? 4000 : 60 * 1000
+const installStatusResting = () => 60 * 1000
+
 /**
  * Install-health for a site. Polls more eagerly while waiting for the first
  * event (so the install-flow "listening…" loop feels live), and backs off once
@@ -209,8 +222,7 @@ export function useInstallStatus(siteId: string | undefined, options?: { poll?: 
       // While actively watching for the first event, poll every 4s; otherwise
       // refresh on the slow cadence. The consumer flips `poll` on when the panel
       // is open and the install is not yet active.
-      refreshInterval: (latest) =>
-        poll && latest?.install_status !== 'active' ? 4000 : 60 * 1000,
+      refreshInterval: poll ? installStatusWatching : installStatusResting,
       dedupingInterval: 2000,
     }
   )

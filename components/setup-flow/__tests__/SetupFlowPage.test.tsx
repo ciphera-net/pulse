@@ -7,9 +7,17 @@ import type { ReactNode } from 'react'
 // from the app's reads. The screens are stand-ins that keep the props they are given; their own tests draw them.
 const push = vi.fn()
 const prefetch = vi.fn()
+const replaced = vi.fn()
 let search = new URLSearchParams()
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push, prefetch, replace: (to: string) => (search = new URLSearchParams(to.split('?')[1] ?? '')) }),
+  useRouter: () => ({
+    push,
+    prefetch,
+    replace: (to: string) => {
+      replaced(to)
+      search = new URLSearchParams(to.split('?')[1] ?? '')
+    },
+  }),
   useSearchParams: () => search,
   usePathname: () => '/setup/install',
 }))
@@ -18,9 +26,11 @@ type TestSite = { id: string; domain: string; name: string; site_key?: string; d
 const SITE: TestSite = { id: 's1', domain: 'example.com', name: 'Example', site_key: '0123456789abcdef', detected_framework: 'nextjs', created_at: '2026-12-04T00:00:00Z', uptime_enabled: false }
 let site: TestSite | null = SITE
 let pendingPlan: { planId: string; interval: string; limit: number } | null = null
+// The steps this visit's setup has passed (the plan step: a choice on the sheet, or a confirmed payment).
+let passed: string[] = []
 const setSite = vi.fn()
 const completeStep = vi.fn()
-vi.mock('@/lib/setup/context', () => ({ useSetup: () => ({ site, setSite, pendingPlan, completeStep }) }))
+vi.mock('@/lib/setup/context', () => ({ useSetup: () => ({ site, setSite, pendingPlan, completeStep, completedSteps: new Set(passed) }) }))
 
 let sitesLoading = false
 const addSite = vi.fn()
@@ -96,7 +106,7 @@ vi.mock('@/lib/api/organization', () => ({
 }))
 const reported = vi.fn()
 vi.mock('@/lib/utils/clientEvents', () => ({ reportClientEvent: (...a: unknown[]) => reported(...a) }))
-vi.mock('@ciphera-net/facet', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@ciphera-net/facet', () => ({ toast: { success: vi.fn(), error: vi.fn() }, LoadingOverlay: () => <div data-testid="loading" /> }))
 
 // The two screens keep what they were given.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -139,6 +149,7 @@ beforeEach(() => {
   search = new URLSearchParams()
   site = { ...SITE }
   pendingPlan = null
+  passed = []
   sitesLoading = false
   flag = true
   canEdit = true
@@ -150,7 +161,7 @@ beforeEach(() => {
   question = null
   setupScreen = null
   heard = null
-  for (const f of [push, prefetch, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, saveHeardFrom, reported, ...Object.values(tracked)]) f.mockReset()
+  for (const f of [push, prefetch, replaced, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, saveHeardFrom, reported, ...Object.values(tracked)]) f.mockReset()
   completeOnboarding.mockResolvedValue(undefined)
   saveHeardFrom.mockResolvedValue(undefined)
   detectFramework.mockResolvedValue({ framework: 'wordpress' })
@@ -205,10 +216,13 @@ describe('SetupFlowPage', () => {
     expect(completeStep).toHaveBeenCalledWith('install')
     expect(push).toHaveBeenCalledWith('/setup/done')
   })
-  it('leaves for the checkout a person came for, with the plan kept', () => {
+  it('leaves for the checkout a person came for, with the plan kept, when they are not the team\'s owner', () => {
+    // The team's owner pays before the setup (R251, below); an admin keeps today's way, and the sheet sends them on.
+    role = 'admin'
     pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
     search = new URLSearchParams('plan=business&interval=year&limit=100000&route=self')
     draw()
+    expect(replaced).not.toHaveBeenCalled()
     expect(setupScreen.leaveLabel).toBe('Continue to checkout')
     expect(setupScreen.openLabel).toBe('Continue to checkout')
     act(() => setupScreen.leave())
@@ -244,17 +258,6 @@ describe('SetupFlowPage', () => {
     expect(tracked.completed).not.toHaveBeenCalled()
     expect(completeOnboarding).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalledWith('/sites/s1')
-  })
-  it('with a plan picked before sign-up, the open button opens the same sheet with that plan', async () => {
-    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
-    status = { install_status: 'active' }
-    search = new URLSearchParams('plan=business&interval=year&limit=100000&route=self')
-    draw()
-    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
-    await act(async () => setupScreen.open())
-    expect(push).toHaveBeenCalledWith('/setup/plan?plan=business&interval=year&limit=100000&site=s1')
-    expect(completeStep).not.toHaveBeenCalledWith('done')
-    expect(tracked.completed).not.toHaveBeenCalled()
   })
   const risesStraight = async () => {
     status = { install_status: 'active' }
@@ -488,5 +491,95 @@ describe('SetupFlowPage: how did you hear about Pulse?', () => {
     expect(queryByTestId('setup')).toBeNull()
     act(() => heard.onSkip())
     expect(getByTestId('setup')).toBeTruthy()
+  })
+})
+
+// R251 (10-12-2026): a person who chose a paid plan pays right after sign-up, before adding the site and the install. The
+// guard sends an arrival straight to the sheet; this page sends the team's owner on after "How did you hear about
+// Pulse?", or at once when the address brings the plan here.
+describe('SetupFlowPage: a person who chose a paid plan pays first (R251)', () => {
+  const BUSINESS = { planId: 'business', interval: 'year', limit: 100000 }
+  const SHEET = '/setup/plan?plan=business&interval=year&limit=100000'
+  const notAsked = () => (meTeam = { id: 'o1', features: ['setup-flow'], heard_from_asked: false })
+  beforeEach(() => {
+    pendingPlan = BUSINESS
+    search = new URLSearchParams('plan=business&interval=year&limit=100000')
+  })
+
+  it("sends the team's owner to the sheet with the plan chosen, and draws no screen of the setup", async () => {
+    const { getByTestId, queryByTestId } = openSetup()
+    await waitFor(() => expect(replaced).toHaveBeenCalledWith(SHEET))
+    expect(getByTestId('loading')).toBeTruthy()
+    expect(queryByTestId('question')).toBeNull()
+    expect(queryByTestId('setup')).toBeNull()
+    // Nothing of the setup is counted or written on the way.
+    expect(completeStep).not.toHaveBeenCalled()
+    expect(tracked.continued).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+  })
+  it('asks "How did you hear about Pulse?" first where it is asked, then opens the sheet', async () => {
+    for (const pass of ['skip', 'answer'] as const) {
+      notAsked()
+      replaced.mockClear()
+      const { getByTestId, unmount } = openSetup()
+      expect(getByTestId('heard')).toBeTruthy()
+      await act(async () => new Promise((r) => setTimeout(r, 20)))
+      expect(replaced).not.toHaveBeenCalled()
+      if (pass === 'skip') {
+        act(() => heard.onSkip())
+      } else {
+        act(() => heard.onAnswer('friend'))
+        // The thanks stands first; the sheet comes once it is done.
+        expect(replaced).not.toHaveBeenCalled()
+        act(() => heard.onDone())
+      }
+      await waitFor(() => expect(replaced).toHaveBeenCalledWith(SHEET))
+      expect(getByTestId('loading')).toBeTruthy()
+      unmount()
+    }
+  })
+  it('goes on with the setup once the plan step was passed in this visit, though the address still names the plan', async () => {
+    // Back from the sheet with Personal chosen, or from a confirmed payment.
+    passed = ['plan']
+    const { getByTestId } = openSetup()
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    expect(replaced).not.toHaveBeenCalled()
+    expect(getByTestId('question')).toBeTruthy()
+    // Nothing here leads to the checkout any more: leaving is today's.
+    expect(question.leaveLabel).toBe('Go to the dashboard')
+    act(() => question.leave())
+    expect(push).toHaveBeenCalledWith('/setup/done')
+  })
+  it('opens the dashboard at the first visit after the step was passed: the sheet never comes a second time', async () => {
+    // A server that does not publish the step's own fact: this visit's setup knows it was passed.
+    passed = ['plan']
+    status = { install_status: 'active' }
+    search = new URLSearchParams('plan=business&interval=year&limit=100000&route=self')
+    openSetup()
+    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
+    expect(setupScreen.openLabel).toBe('Open the dashboard')
+    await act(async () => setupScreen.open())
+    expect(push).toHaveBeenCalledWith('/sites/s1')
+    expect(push).not.toHaveBeenCalledWith(expect.stringMatching(/^\/setup\/plan/))
+    expect(replaced).not.toHaveBeenCalled()
+  })
+  it("never sends an admin or a member to the sheet: it is the team's owner's (R146)", async () => {
+    for (const r of ['admin', 'member']) {
+      role = r
+      const { getByTestId, unmount } = openSetup()
+      await act(async () => new Promise((res) => setTimeout(res, 20)))
+      expect(getByTestId('question')).toBeTruthy()
+      unmount()
+    }
+    expect(replaced).not.toHaveBeenCalled()
+  })
+  it('without a plan brought, the setup is as before: no sheet until the first visit (R130)', async () => {
+    pendingPlan = null
+    search = new URLSearchParams()
+    const { getByTestId } = openSetup()
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    expect(replaced).not.toHaveBeenCalled()
+    expect(getByTestId('question')).toBeTruthy()
+    expect(question.leaveLabel).toBe('Go to the dashboard')
   })
 })

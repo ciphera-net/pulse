@@ -527,6 +527,30 @@ describe('SetupDonePage with the setup flow beta (D1)', () => {
     expect(mockPush).toHaveBeenCalledWith('/setup/site')
   })
 
+  // R251: a person who paid first comes back here before the install; the setup then goes on, and the plan their address
+  // named is answered in this visit's setup, so nothing there sends them back to the sheet.
+  it('after paying first, goes back to the setup and passes the plan step in this visit, once (R251)', async () => {
+    setSearch('?from=checkout&plan=business&interval=year&limit=100000')
+    mockPendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    mockSite = { id: 'site_1', domain: 'example.com', install_status: 'never_installed', first_event_at: null }
+    getSubscription.mockResolvedValue(ACTIVE)
+    render(<SetupDonePage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to the setup' }))
+    expect(mockPush).toHaveBeenCalledWith('/setup/install')
+    expect(completeStep.mock.calls.filter(([step]) => step === 'plan')).toHaveLength(1)
+  })
+
+  it('a payment that did not go through passes no step: "Try again" reopens the sheet with the plan (R251)', async () => {
+    setSearch('?from=checkout&plan=business&interval=year&limit=100000')
+    mockPendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    mockSite = { id: 'site_1', domain: 'example.com', install_status: 'never_installed', first_event_at: null }
+    getSubscription.mockResolvedValue({ subscription_status: '', checkout_failed_at: '2026-12-10T08:00:00Z' })
+    render(<SetupDonePage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(mockPush).toHaveBeenCalledWith('/setup/plan?plan=business&interval=year&limit=100000')
+    expect(completeStep).not.toHaveBeenCalledWith('plan')
+  })
+
   it("says a failed payment in R108's words and tries again with the plan kept (finding 2)", async () => {
     setSearch('?from=checkout&plan=business&interval=year&limit=100000')
     mockPendingPlan = { planId: 'business', interval: 'year', limit: 100000 }

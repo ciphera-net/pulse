@@ -471,6 +471,37 @@ describe('Update payment method', () => {
     expect(trackPaymentMethodChanged).toHaveBeenCalledTimes(1)
   })
 
+  it('back from Mollie after paying the open amount too: the plan is active again once the server says it restored it', async () => {
+    vi.mocked(billingApi.getPaymentMethodUpdate).mockResolvedValue({ state: 'updated', outcome: 'plan_restored' })
+    await backFromMollie()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Payment received. Your plan is active again.'))
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(mockMutate).toHaveBeenCalled()
+    expect(window.location.search).toBe('')
+    expect(trackPaymentMethodChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('back from Mollie after paying when the plan could not be restored: says so and that it is being checked, not as a success', async () => {
+    vi.mocked(billingApi.getPaymentMethodUpdate).mockResolvedValue({ state: 'updated', outcome: 'paid_not_restored' })
+    await backFromMollie()
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith(
+        'Payment received, but your plan could not be restored. We are checking it and will email you.',
+      ),
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(mockMutate).toHaveBeenCalled()
+    expect(window.location.search).toBe('')
+  })
+
+  it('back from Mollie after a plain change the server names: "Payment method updated"', async () => {
+    vi.mocked(billingApi.getPaymentMethodUpdate).mockResolvedValue({ state: 'updated', outcome: 'method_updated' })
+    await backFromMollie()
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Payment method updated'))
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
   it('back from Mollie after a payment that did not go through: not changed, and what to do', async () => {
     vi.mocked(billingApi.getPaymentMethodUpdate).mockResolvedValue({ state: 'failed' })
     await backFromMollie()

@@ -57,7 +57,8 @@ function StartPlanRedirect() {
       if (cancelled) return
       if (destination.kind === 'signup') {
         rememberReturnTarget(destination.returnTarget)
-        initiateSignupFlow(undefined, { from: 'start-plan' })
+        // The sign-up page names the plan chosen (parsePlanQuery's values, and nothing else from the address).
+        initiateSignupFlow(undefined, { from: 'start-plan', plan: query })
         return
       }
       router.replace(destination.path)
