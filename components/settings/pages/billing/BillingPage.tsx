@@ -35,7 +35,7 @@ import { CancelPlanDialog } from './CancelPlanDialog'
 import { InvoicesSection } from './InvoicesSection'
 import { agreedPriceFigure, OFFER_RETURN_WORDS, offerLine } from './offer'
 import { PaymentMethodDialog } from './PaymentMethodDialog'
-import { CHECK_TIMING, checkPaymentMethodUpdate, RETURN_WORDS } from './paymentMethodReturn'
+import { CHECK_TIMING, checkPaymentMethodUpdate, RETURN_WORDS, updatedReturn } from './paymentMethodReturn'
 import {
   afterPayNow,
   afterPayNowError,
@@ -129,18 +129,28 @@ export default function BillingPage() {
     }
     if (params.get('payment_updated') !== 'true') return
     const controller = new AbortController()
-    void checkPaymentMethodUpdate(async () => (await getPaymentMethodUpdate()).state, {
+    // What the checkout did, from the answer that said `updated`: a plain change, or the open amount paid too.
+    let outcome: unknown = null
+    const read = async () => {
+      const answer = await getPaymentMethodUpdate()
+      outcome = answer.outcome ?? null
+      return answer.state
+    }
+    void checkPaymentMethodUpdate(read, {
       signal: controller.signal,
       timing: CHECK_TIMING,
       onSlow: (last) => (last === 'pending' ? toast.info(RETURN_WORDS.notConfirmed) : toast.error(RETURN_WORDS.couldntCheck)),
     }).then((result) => {
       switch (result) {
-        case 'updated':
-          toast.success(RETURN_WORDS.updated)
+        case 'updated': {
+          const said = updatedReturn(outcome)
+          if (said.tone === 'success') toast.success(said.words)
+          else toast.info(said.words)
           trackPaymentMethodChanged()
           void mutate()
           clearFlag()
           return
+        }
         case 'failed':
           toast.error(RETURN_WORDS.failed)
           clearFlag()

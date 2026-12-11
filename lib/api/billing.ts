@@ -60,8 +60,19 @@ export async function updatePaymentMethod(paymentMethod?: string): Promise<{ url
  */
 export type PaymentMethodUpdateState = 'updated' | 'pending' | 'failed' | 'none'
 
-export async function getPaymentMethodUpdate(): Promise<{ state: PaymentMethodUpdateState }> {
-  return apiRequest<{ state: PaymentMethodUpdateState }>('/api/billing/payment-method-update')
+/**
+ * What an `updated` checkout did, as the server recorded it: a plain change of the payment method, the open amount
+ * paid and the plan restored, or the open amount paid with nothing restored. A server older than this build sends none.
+ */
+export type PaymentMethodUpdateOutcome = 'method_updated' | 'plan_restored' | 'paid_not_restored'
+
+export interface PaymentMethodUpdateStatus {
+  state: PaymentMethodUpdateState
+  outcome?: PaymentMethodUpdateOutcome
+}
+
+export async function getPaymentMethodUpdate(): Promise<PaymentMethodUpdateStatus> {
+  return apiRequest<PaymentMethodUpdateStatus>('/api/billing/payment-method-update')
 }
 
 /**
