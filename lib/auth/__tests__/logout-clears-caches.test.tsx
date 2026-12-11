@@ -14,6 +14,7 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
   usePathname: () => '/',
+  useSelectedLayoutSegments: () => [],
 }))
 vi.mock('swr', () => ({ useSWRConfig: () => ({ mutate: vi.fn() }) }))
 vi.mock('@/lib/api/client', () => ({

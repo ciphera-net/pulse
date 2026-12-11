@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { isSubjectToOnboardingWall } from '@/lib/auth/permissions'
-import { useRouter, usePathname } from 'next/navigation'
+import { useRouter, usePathname, useSelectedLayoutSegments } from 'next/navigation'
 import { useSWRConfig } from 'swr'
 import apiRequest, {
   setAccessToken,
@@ -21,6 +21,7 @@ import { activateTeam, switchOrganizationSession } from '@/lib/auth/switchOrgani
 import { getMe, pickActiveTeam, teamRole } from '@/lib/api/me'
 import { listSites, type Site } from '@/lib/api/sites'
 import { logger } from '@/lib/utils/logger'
+import { isStatusDomainRoute } from '@/lib/status-domain'
 import { forgetVaultKeys, loadVaultKey } from '@/lib/auth/vault-store'
 import { openVaultWithKey } from '@/lib/auth/vault-restore'
 import { cleanupStaleStorage } from '@/lib/utils/storage-cleanup'
@@ -222,6 +223,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
+  // * A status page served on a site's own domain (R25; lib/status-domain.ts), read from the matched route: no session
+  // * exists there (Pulse's session cookies belong to Pulse's own host), and the domain answers every server action
+  // * with 404 (middleware.ts, statusDomainResponse).
+  const onStatusDomain = isStatusDomainRoute(pathname, useSelectedLayoutSegments())
   const { mutate: swrMutate } = useSWRConfig()
 
   // * Returns WHY a refresh failed, not just that it did.
@@ -580,14 +585,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const init = async () => {
         cleanupStaleStorage()
 
-        // * 1. Check server-side session (cookies)
+        // * 1. Check server-side session (cookies). Never on a status page on a site's own domain: there is no session
+        // * to find there, and Next's action client never reads the domain's 404, so the request stayed open in the
+        // * browser and the console showed a failed load on the customer's domain (measured 11-12-2026).
         let session: Awaited<ReturnType<typeof loadSession>> = null
-        try {
-          session = await loadSession()
-        } catch {
-          // * Stale build — treat as no session. The login page will redirect
-          // * to the auth service via window.location.href (full navigation),
-          // * which fetches fresh HTML/JS from the server on return.
+        if (!onStatusDomain) {
+          try {
+            session = await loadSession()
+          } catch {
+            // * Stale build — treat as no session. The login page will redirect
+            // * to the auth service via window.location.href (full navigation),
+            // * which fetches fresh HTML/JS from the server on return.
+          }
         }
 
         // * 2. If no access_token but user was previously logged in, try refresh.
