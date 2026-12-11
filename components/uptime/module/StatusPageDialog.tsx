@@ -5,21 +5,21 @@
 // Days, on the orange tabs, R20) with its preview and the code a site pastes. From the lab's
 // Pulse/docs/data/23-11-2026-uptime-page/lab/round/v10/StatusSetup.tsx.
 //
-// Not here yet, by stage (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md, "Phase 6's design", release step 3):
-// "Your own domain" (R25) comes with the connector that adds a site's hostname, so a domain is never promised before
-// Pulse can serve it. No Logo part (R30): the page shows the site's favicon, which Sigil finds by itself.
+// "Your own domain" (R25, release step 3) is ./StatusDomainCard: it saves at once and keeps the popup open. No Logo
+// part (R30): the page shows the site's favicon, which Sigil finds by itself.
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowSquareOut, Check, Globe } from '@phosphor-icons/react'
 import { Button } from '@ciphera-net/facet'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ApiError } from '@/lib/api/client'
-import { saveUptimeStatusPage, type StatusBadgeLook, type UptimeStatusPageView } from '@/lib/api/statusPage'
+import { checkUptimeStatusDomain, saveUptimeStatusPage, type StatusBadgeLook, type UptimeStatusPageView } from '@/lib/api/statusPage'
 import type { MonitorStatus, UptimeIncident, UptimeMaintenanceWindow } from '@/lib/api/uptime'
 import { previewBadge } from '@/components/uptime/status/preview'
 import { cn } from '@/lib/utils'
 import { CheckIcon } from './CheckIcon'
 import { CopyBox, ToggleRow } from './FormParts'
+import { StatusDomainCard } from './StatusDomainCard'
 import type { CheckInfo } from './model'
 
 const LINE = 'border-white/[0.08]'
@@ -63,9 +63,11 @@ export interface StatusPageDialogProps {
   incidents: readonly UptimeIncident[]
   windows: readonly UptimeMaintenanceWindow[]
   onSaved: (view: UptimeStatusPageView) => void
+  /** The page as saved by a step that keeps the popup open (the own domain's Connect, Remove and Check now). */
+  onChanged: (view: UptimeStatusPageView) => void
 }
 
-export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, view, failed, checks, monitors, incidents, windows, onSaved }: StatusPageDialogProps) {
+export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, view, failed, checks, monitors, incidents, windows, onSaved, onChanged }: StatusPageDialogProps) {
   const fresh = (): Form | null => (view ? {
     on: view.page.published,
     // A check deleted since the page was saved drops out; a page never saved shows every check.
@@ -89,7 +91,9 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
 
   const look = BADGE_LOOKS.find((l) => l.value === f?.look) ?? BADGE_LOOKS[0]
   const address = view?.address ?? ''
-  const snippet = `<a href="${address}"><img src="${address}/badge.svg?look=${look.value}" alt="Uptime" height="24"></a>`
+  // The badge links to the page on its own domain once that is connected (round 10).
+  const base = view?.domain_address || address
+  const snippet = `<a href="${base}"><img src="${base}/badge.svg?look=${look.value}" alt="Uptime" height="24"></a>`
   const preview = useMemo(() => {
     if (!f) return null
     const svg = previewBadge({ site: { ...site, timezone: tz || 'UTC' }, monitors, incidents, windows, ids: f.ids, showHistory: f.history, showMaintenance: f.maintenance, look: f.look, today, now })
@@ -109,7 +113,18 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
       setBusy(false)
     }
   }
-  const named = refusal && !['published', 'monitor_ids', 'badge_look'].includes(refusal.field) ? refusal : null
+  // The own domain's Connect and Remove save the page as the form stands, and keep the popup open.
+  const saveDomain = async (domain: string) => {
+    if (!f) return
+    setRefusal(null)
+    onChanged(await saveUptimeStatusPage(siteId, { published: f.on, monitor_ids: f.ids, show_maintenance: f.maintenance, show_history: f.history, badge_look: f.look, domain }))
+  }
+  const checkDomain = async () => {
+    const { found, view: fresh } = await checkUptimeStatusDomain(siteId)
+    onChanged(fresh)
+    return found
+  }
+  const named = refusal && !['published', 'monitor_ids', 'badge_look', 'domain'].includes(refusal.field) ? refusal : null
   const ready = !!f && f.ids.length > 0 && !busy
 
   return (
@@ -155,6 +170,11 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
                           </a>
                         )}
                       </div>
+                    </section>
+
+                    <section data-status-part="domain">
+                      <p className={HEAD}>Your own domain</p>
+                      <StatusDomainCard siteDomain={site.domain} view={view} onSave={saveDomain} onCheck={checkDomain} onOtherRefusal={setRefusal} />
                     </section>
 
                     <section data-status-part="shows">

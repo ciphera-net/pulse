@@ -229,13 +229,13 @@ function History({ m }: { m: PublicStatusModel }) {
  * The page, drawn from the server's read at the read's own instant (`generated_at`), so the page and its "Updated" time
  * agree for as long as the read is kept.
  */
-export default function StatusPublicPage({ page, name }: { page: PublicStatusPage; name: string }) {
+export default function StatusPublicPage({ page, feed }: { page: PublicStatusPage; feed: string }) {
   const m = useMemo(() => statusModel(page, Date.parse(page.generated_at)), [page])
   const lists = m.showHistory || m.showMaintenance
   return (
     <div className="min-h-screen bg-background" data-public-status-page="">
       <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6" data-public-page="hero">
-        <Header m={m} feed={`/status/${encodeURIComponent(name)}/feed.xml`} />
+        <Header m={m} feed={feed} />
         <Hero m={m} />
         <div className="space-y-8">
           {m.notices.map((n) => <Notice key={n.work.id} n={n} m={m} />)}

@@ -13,7 +13,7 @@ import StatusPublicPage from '../StatusPublicPage'
 // "Powered by Pulse" or a link into the app on the page.
 describe('the public status page', () => {
   it('draws the hero, the notices, the cards and the history', () => {
-    render(<StatusPublicPage page={fixture()} name="haldencycles.example" />)
+    render(<StatusPublicPage page={fixture()} feed="/status/haldencycles.example/feed.xml" />)
     expect(document.querySelector('[data-favicon="haldencycles.example"]')).toBeTruthy()
     expect(screen.getByText('Halden Cycles')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Checkout is down')
@@ -35,13 +35,13 @@ describe('the public status page', () => {
   })
 
   it('leaves out the history when the page hides both lists, and says a quiet three months', () => {
-    render(<StatusPublicPage page={fixture({ show_history: false, show_maintenance: false })} name="haldencycles.example" />)
+    render(<StatusPublicPage page={fixture({ show_history: false, show_maintenance: false })} feed="/status/haldencycles.example/feed.xml" />)
     expect(document.querySelector('[data-public-history]')).toBeNull()
     expect(document.querySelector('[data-public-notice]')).toBeNull()
   })
 
   it('says nothing happened when the history is empty', () => {
-    render(<StatusPublicPage page={fixture({ incidents: [], maintenance: [] })} name="haldencycles.example" />)
+    render(<StatusPublicPage page={fixture({ incidents: [], maintenance: [] })} feed="/status/haldencycles.example/feed.xml" />)
     expect(screen.getByText('Nothing happened in the last three months.')).toBeTruthy()
   })
 })

@@ -4,7 +4,7 @@ import { MotionConfig } from 'framer-motion'
 import { OfflineBanner } from '@/components/OfflineBanner'
 import { useAuth } from '@/lib/auth/context'
 import { useOnlineStatus } from '@/lib/hooks/useOnlineStatus'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSelectedLayoutSegments } from 'next/navigation'
 import DashboardChrome from '@/components/dashboard/DashboardChrome'
 import DashboardConnecting from '@/components/dashboard/DashboardConnecting'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -15,10 +15,12 @@ import { ActiveSiteProvider } from '@/components/settings/active-site'
 import ThemeSync from '@/components/theme/ThemeSync'
 import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
 import { PublicChrome } from '@/components/layout/PublicChrome'
+import { isAnyStatusRoute } from '@/lib/status-domain'
 
 function LayoutInner({ children }: { children: React.ReactNode }) {
   const auth = useAuth()
   const pathname = usePathname()
+  const segments = useSelectedLayoutSegments()
   const isOnline = useOnlineStatus()
 
   const isAuthenticated = !!auth.user
@@ -63,8 +65,9 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   // * A site's public status page (the Uptime module's phase 6): its own whole page for every visitor, decided by the
-  // * path alone like the public site views above, so its HTML is the same whoever looks.
-  if (isStatusPageRoute(pathname)) {
+  // * route alone like the public site views above, so its HTML is the same whoever looks. On the site's own domain
+  // * (R25) the visitor's path is `/` while the route that answers is /status/<host>: the matched route says so.
+  if (isStatusPageRoute(pathname) || isAnyStatusRoute(pathname, segments)) {
     return <>{children}</>
   }
 

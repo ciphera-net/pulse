@@ -276,6 +276,10 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     toast.success(view.page.published ? 'Status page published.' : 'Status page saved.')
     void reloadStatusPage(view, { revalidate: false })
   }, [reloadStatusPage])
+  // A step inside the open popup (the own domain's Connect, Remove and Check now): its view, without a toast.
+  const statusChanged = useCallback((view: UptimeStatusPageView) => {
+    void reloadStatusPage(view, { revalidate: false })
+  }, [reloadStatusPage])
   // A day with planned work says so in its label (round 8); the strip is redrawn only when it has such a day.
   const tilesRow = useMemo(() => {
     if (!picked || !windows) return picked
@@ -470,6 +474,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           incidents={tileIncidents.data?.incidents ?? []}
           windows={windows ?? []}
           onSaved={statusSaved}
+          onChanged={statusChanged}
         />
       )}
       {canManage && (

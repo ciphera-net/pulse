@@ -14,6 +14,12 @@ export const isStatusBadgeLook = (v: unknown): v is StatusBadgeLook => STATUS_BA
 
 // ─── The settings (GET and PUT /sites/:id/uptime/status-page) ────────────────────────────────────────────────────
 
+/**
+ * The site's own domain for the page (R25): none; waiting for the record (the connector looks every two minutes);
+ * live, with its certificate; failed, when Bunny refused the hostname or its certificate (the connector tries again).
+ */
+export type StatusDomainState = 'none' | 'waiting' | 'live' | 'failed'
+
 export interface UptimeStatusPageSettings {
   site_id: string
   published: boolean
@@ -22,6 +28,10 @@ export interface UptimeStatusPageSettings {
   show_maintenance: boolean
   show_history: boolean
   badge_look: StatusBadgeLook
+  /** The site's own domain for the page, null for none (absent from a server older than the domain part). */
+  domain?: string | null
+  domain_state?: StatusDomainState
+  domain_checked_at?: string | null
   /** null for a page never saved: the defaults (every check, both lists, the Figure badge). */
   updated_at: string | null
 }
@@ -32,9 +42,20 @@ export interface UptimeStatusPageView {
   address: string
   /** Whether the site may publish: its own pages have sent a pageview. */
   can_publish: boolean
+  /** The record the owner adds for the own domain: a CNAME named domain_record_name pointing at domain_target. */
+  domain_target?: string
+  domain_record_name?: string
+  /** The page's address on its own domain once that is live, '' until then. */
+  domain_address?: string
 }
 
-export type UptimeStatusPageInput = Pick<UptimeStatusPageSettings, 'published' | 'monitor_ids' | 'show_maintenance' | 'show_history' | 'badge_look'>
+export type UptimeStatusPageInput = Pick<UptimeStatusPageSettings, 'published' | 'monitor_ids' | 'show_maintenance' | 'show_history' | 'badge_look'> & {
+  /** The site's own domain for the page: absent keeps the saved one, '' removes it. */
+  domain?: string
+}
+
+/** Where a site's own domain points (R41), as the server names it. */
+export const STATUS_DOMAIN_TARGET = 'domains.pulse.ciphera.net'
 
 /** The page's settings, or its defaults when it was never saved. A member read behind the beta. */
 export async function getUptimeStatusPage(siteId: string): Promise<UptimeStatusPageView> {
@@ -44,6 +65,14 @@ export async function getUptimeStatusPage(siteId: string): Promise<UptimeStatusP
 /** Saves the page's settings whole (422 with the field and its words; 403 without uptime.manage). */
 export async function saveUptimeStatusPage(siteId: string, input: UptimeStatusPageInput): Promise<UptimeStatusPageView> {
   return apiRequest<UptimeStatusPageView>(`/sites/${siteId}/uptime/status-page`, { method: 'PUT', body: JSON.stringify(input) })
+}
+
+/**
+ * "Check now" for the site's own domain: whether Pulse finds the record now, and the page as saved (the connector may
+ * have connected it since). Only a look: the connector adds the domain on its next run, within two minutes.
+ */
+export async function checkUptimeStatusDomain(siteId: string): Promise<{ found: boolean; view: UptimeStatusPageView }> {
+  return apiRequest<{ found: boolean; view: UptimeStatusPageView }>(`/sites/${siteId}/uptime/status-page/domain-check`, { method: 'POST' })
 }
 
 // ─── The public read (GET /api/v1/status-pages/:name) ────────────────────────────────────────────────────────────

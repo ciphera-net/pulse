@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect } from 'react'
+import { usePathname, useSelectedLayoutSegments } from 'next/navigation'
 import { isFramed } from '@/lib/scope/embed'
+import { isStatusDomainRoute } from '@/lib/status-domain'
 
 type WorkboxWindow = Window & { workbox?: { register: () => Promise<unknown> } }
 
@@ -20,13 +22,16 @@ type WorkboxWindow = Window & { workbox?: { register: () => Promise<unknown> } }
  * set one up (dev, or no service-worker support), and then nothing registers, as before.
  */
 export default function ServiceWorkerRegister() {
+  // * Never on a site's own domain (a status page served there, R25): the worker would precache the dashboard and
+  // * front the site owner's domain.
+  const onStatusDomain = isStatusDomainRoute(usePathname(), useSelectedLayoutSegments())
   useEffect(() => {
-    if (isFramed()) return
+    if (isFramed() || onStatusDomain) return
     const workbox = (window as WorkboxWindow).workbox
     if (!workbox) return
     workbox.register().catch(() => {
       // As with next-pwa's own registration: no worker means no offline cache, never a broken page.
     })
-  }, [])
+  }, [onStatusDomain])
   return null
 }

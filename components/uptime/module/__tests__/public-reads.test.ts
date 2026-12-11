@@ -64,6 +64,8 @@ const WRITES: Record<string, string> = {
 const STATUS_PAGE_CALLS: Record<string, string> = {
   getUptimeStatusPage: 'GET /sites/:id/uptime/status-page, member class, when the popup opens',
   saveUptimeStatusPage: 'PUT /sites/:id/uptime/status-page, from the popup behind canManage',
+  checkUptimeStatusDomain: 'POST /sites/:id/uptime/status-page/domain-check, the own domain\'s Check now in the popup behind canManage',
+  STATUS_DOMAIN_TARGET: 'a constant, the name a site\'s own domain points at, no request',
 }
 
 /** Helpers that ask nothing of the server: a heartbeat's token, made in the browser, and the address its job calls. */

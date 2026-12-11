@@ -8,7 +8,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
 let pathname = '/demo'
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }))
+/** The matched route's segments; null derives them from the path, as a route served at its own address has them. */
+let mockSegments: string[] | null = null
+vi.mock('next/navigation', () => ({ usePathname: () => pathname, useSelectedLayoutSegments: () => mockSegments ?? pathname.split('/').filter(Boolean) }))
 type WithChildren = { children?: React.ReactNode }
 vi.mock('next/link', () => ({
   default: ({ children, href, ...rest }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a href={href} {...rest}>{children}</a>,
@@ -108,5 +110,33 @@ describe('control: everything else keeps its chrome', () => {
     auth = ANONYMOUS
     renderAt('/sites/s1')
     expect(screen.getByTestId('takeover')).toBeInTheDocument()
+  })
+})
+
+// A site's status page on the site's own domain (R25): the middleware rewrites the visitor's `/` to /status/<host>, so
+// the path the app sees is `/` while the route that answers is the status page.
+//
+// MUST FAIL ON: the page wrapped in the marketing chrome or the member shell there; Pulse's own `/` (the control) read
+// as a status page.
+describe("a status page on the site's own domain in the app layout", () => {
+  for (const [who, state] of [['anonymous', ANONYMOUS], ['signed-in', SIGNED_IN], ['still-loading', LOADING]] as const) {
+    it(`renders the page alone for a ${who} visitor`, () => {
+      auth = state
+      mockSegments = ['status', 'status.haldencycles.example']
+      try {
+        renderAt('/')
+      } finally {
+        mockSegments = null
+      }
+      expect(screen.getByTestId('page')).toBeInTheDocument()
+      for (const id of ['marketing-header', 'marketing-footer', 'member-shell', 'takeover']) {
+        expect(screen.queryByTestId(id), id).toBeNull()
+      }
+    })
+  }
+
+  it("draws Pulse's own chrome at Pulse's `/` (control)", () => {
+    renderAt('/')
+    expect(screen.queryByTestId('marketing-header')).not.toBeNull()
   })
 })
