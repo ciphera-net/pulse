@@ -205,9 +205,13 @@ describe('Reset password on Team, in the Community Edition', () => {
     await peopleReady()
     await holdForSam()
     const shown = await screen.findByText(PASSWORD)
-    // The password check for the purpose "apw", then the reset with its token, never retried by a session refresh.
+    // The password check for the purpose "apw", then the reset with its token, neither retried by a session refresh (a
+    // wrong password's 401 sent again would count twice in the sign-in limit).
     expect(asked('/auth/reauth')).toEqual([
-      { path: '/auth/reauth', init: { method: 'POST', body: JSON.stringify({ password: 'admin-pw', purpose: 'apw' }) } },
+      {
+        path: '/auth/reauth',
+        init: { method: 'POST', body: JSON.stringify({ password: 'admin-pw', purpose: 'apw' }), skipAuthRetry: true },
+      },
     ])
     expect(asked('/auth/admin/')).toEqual([
       {

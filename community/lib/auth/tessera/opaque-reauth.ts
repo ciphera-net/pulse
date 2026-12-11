@@ -41,6 +41,10 @@ async function reauth(password: string, purpose: OpaqueReauthOptions['purpose'])
     answer = await apiRequest<{ reauth_token?: string }>('/auth/reauth', {
       method: 'POST',
       body: JSON.stringify({ password, purpose: serverPurpose }),
+      // A wrong password answers 401 `wrong_password`. Without this the API client takes any 401 for an expired session:
+      // it renews the session and sends the same password again, so each wrong password counted twice in the sign-in
+      // limit and rotated the session. Cloud's password checks and this edition's password change send it too.
+      skipAuthRetry: true,
     })
   } catch (err) {
     if (err instanceof ApiError && (err.status === 401 || err.data?.code === 'invalid_credentials')) throw new InvalidCredentialsError()
