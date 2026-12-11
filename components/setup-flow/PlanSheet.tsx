@@ -7,6 +7,10 @@
 // stands right of the name Business while yearly is chosen. A team arrives with Personal chosen, or with the plan it
 // brought from the pricing page. There is no billing email (R138): invoices go to the team owner's own email (R141).
 // The lab's drawing: Pulse/docs/data/02-12-2026-onboarding-flow-lab/lab/pdi.tsx (PageP1) and lab/pdi-kit.tsx.
+//
+// The sheet is the setup's last step (R130), or, for a person who brought a paid plan, the first one after sign-up
+// (R251, pay-first.ts): then the setup is still ahead of it, nothing waits under it, and "Continue for free" goes on
+// with the setup where a confirmed payment would (setupAhead).
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
@@ -31,10 +35,26 @@ import { useSetup } from '@/lib/setup/context'
 import { preservePlanParams } from '@/lib/setup/utils'
 import { useSubscription } from '@/lib/swr/dashboard'
 import { useOrganization } from '@/lib/swr/organizations'
+import { useSites } from '@/lib/swr/sites'
 import { formatEuroCents } from '@/lib/utils/money'
 import { trackCheckoutStarted, trackPlanPicked, trackWelcomeCompleted } from '@/lib/welcomeAnalytics'
 import { DashboardPeek } from './peek'
-import { footPrice, listPrice, paysNow, periodWords, sheetSiteId, switchPath, titleCase, type Estimate, type FootPrice, type Interval } from './plan'
+import {
+  footPrice,
+  listPrice,
+  newestSite,
+  nextStepPath,
+  paysNow,
+  periodWords,
+  setupAhead,
+  sheetSiteId,
+  switchPath,
+  titleCase,
+  type Estimate,
+  type FootPrice,
+  type Interval,
+  type NextStep,
+} from './plan'
 import { useTeamSetup } from './plan-step'
 import { Part, QUIET, SHEET_PANE, SheetHead, SheetPage, StatusWords } from './sheet'
 
@@ -85,6 +105,32 @@ const METHODS = [
   { id: 'applepay', label: 'Apple Pay', icons: ['/icons/payment/applepay.svg'] },
 ]
 
+// R275: the method a payment left for Mollie with stays chosen when the person comes back (a cancel on Mollie's page,
+// or "Try again" after a payment that failed), so one press pays again. The plan comes back in the return address
+// (pulse-backend checkoutReturnURLs) and the billing details from the server (the checkout saves them first), but
+// neither carries the method, and the trip to Mollie is a full navigation that drops the sheet's state. So the tab
+// keeps it (sessionStorage: this tab only, gone when it closes), written as the payment leaves and read when a sheet
+// is drawn. A stored value is checked against today's four methods: anything else is no method.
+export const METHOD_KEY = 'pulse_setup_payment_method'
+
+/** The method this tab's last payment left with, or '' when there is none (or no storage, or not one of the four). */
+function keptMethod(): string {
+  try {
+    const id = window.sessionStorage.getItem(METHOD_KEY)
+    return METHODS.find((m) => m.id === id)?.id ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function keepMethod(method: string): void {
+  try {
+    window.sessionStorage.setItem(METHOD_KEY, method)
+  } catch {
+    // A browser that refuses storage: a person back from Mollie picks the method again, as before.
+  }
+}
+
 const PRIMARY = 'h-12 w-full rounded-none text-[15px] font-semibold'
 /** Business as a team that brought no plan first sees it: the approved sheet's own example. */
 const ARRIVAL: { interval: Interval; limit: number } = { interval: 'year', limit: 100000 }
@@ -97,18 +143,26 @@ const ARRIVAL: { interval: Interval; limit: number } = { interval: 'year', limit
  * address names the site whose dashboard comes next) its dashboard opens; from the pricing page or Settings it goes to
  * /switch with the plan it brought (finding 1). The sheet waits for the team's plan and its name, so it never draws a
  * choice it then takes back.
+ *
+ * A sheet whose address names no site may stand before the end of the setup (R251: a person who brought a paid plan
+ * pays first). It then waits for the team's sites too, to know the step still ahead: adding a site, or the script on
+ * the site that has had no visit yet.
  */
 export function PlanSheetPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { pendingPlan, site } = useSetup()
+  const { sites, isLoading: sitesLoading } = useSites()
   const owner = useIsOwner()
   const { data: subscription, isLoading: subscriptionLoading } = useSubscription()
   const { organization, isLoading: teamLoading } = useOrganization()
   const { setup, recordSetup } = useTeamSetup()
   const pays = paysNow(subscription)
   const lastStepOf = sheetSiteId(searchParams.get('site'), null)
-  const siteId = sheetSiteId(searchParams.get('site'), site)
+  // The setup's own site, else the team's newest (the setup context adopts it a render later).
+  const setupSite = site ?? newestSite(sites)
+  const siteId = sheetSiteId(searchParams.get('site'), setupSite)
+  const ahead = lastStepOf ? null : setupAhead(setupSite)
 
   useEffect(() => {
     if (!owner) router.replace(siteId ? `/sites/${siteId}` : '/')
@@ -121,27 +175,42 @@ export function PlanSheetPage() {
     recordSetup()
   }, [owner, pays, setup.done, recordSetup])
 
-  if (!owner || subscriptionLoading || teamLoading || pays) return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
-  return <PlanSheet team={organization?.name ?? null} subscription={subscription ?? null} siteId={siteId} />
+  if (!owner || subscriptionLoading || teamLoading || pays || (!lastStepOf && sitesLoading)) {
+    return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
+  }
+  return <PlanSheet team={organization?.name ?? null} subscription={subscription ?? null} siteId={siteId} ahead={ahead} />
 }
 
-function PlanSheet({ team, subscription, siteId }: { team: string | null; subscription: SubscriptionDetails | null; siteId: string | null }) {
+function PlanSheet({
+  team,
+  subscription,
+  siteId,
+  ahead,
+}: {
+  team: string | null
+  subscription: SubscriptionDetails | null
+  siteId: string | null
+  /** The step of the setup still ahead of the sheet (R251), or null when the sheet is its last step. */
+  ahead: NextStep | null
+}) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { pendingPlan, completeStep } = useSetup()
   const teamSetup = useTeamSetup()
   // The dashboard the sheet leads to: the site's (R145: it waits under the sheet and rises), or the team's home when
-  // the team has no site yet (nothing waits then, and it opens with a plain move).
+  // the team has no site yet (nothing waits then, and it opens with a plain move). With the setup still ahead (R251)
+  // nothing waits under the sheet either, and the setup's next screen opens with a plain move.
   const dashboard = siteId ? `/sites/${siteId}` : '/'
+  const waits = !!siteId && !ahead
   const peekRef = useRef<HTMLDivElement | null>(null)
   const [peekUp, setPeekUp] = useState(false)
   useEffect(() => {
-    if (!siteId) return
+    if (!waits) return
     router.prefetch(dashboard)
     // Comes up at the foot once the sheet is drawn, as the setup screen's does at the first visit.
     const frame = requestAnimationFrame(() => setPeekUp(true))
     return () => cancelAnimationFrame(frame)
-  }, [dashboard, router, siteId])
+  }, [dashboard, router, waits])
 
   // R130: a team comes with Personal chosen, or with the plan it brought from the pricing page (its size and interval).
   // A team without one sees Business as the approved sheet shows it (board version 5): yearly, at 100,000 events.
@@ -161,7 +230,8 @@ function PlanSheet({ team, subscription, siteId }: { team: string | null; subscr
   }))
   // A stored VAT ID passed the VIES check before it was stored (pulse-backend refuses to store one it did not, F-A33).
   const [verifiedVat, setVerifiedVat] = useState(() => subscription?.tax_id?.value ?? '')
-  const [method, setMethod] = useState('')
+  // The method the tab's last payment left with (R275, keptMethod), so a person back from Mollie pays again in one press.
+  const [method, setMethod] = useState(keptMethod)
   const [missing, setMissing] = useState<Field[]>([])
   const [payError, setPayError] = useState<string | null>(null)
   const [paying, setPaying] = useState(false)
@@ -242,14 +312,15 @@ function PlanSheet({ team, subscription, siteId }: { team: string | null; subscr
 
   // Leaving with Personal ("Continue for free", or the header's way out, which counts as the same choice): the
   // onboarding is finished as /setup/done finishes it (the step, the welcome counted as completed, the team's
-  // onboarding written on the server), and the dashboard rises from under the sheet (R145, R146).
-  const finish = () => {
+  // onboarding written on the server), and the dashboard rises from under the sheet (R145, R146). With the setup still
+  // ahead (R251), "Continue for free" opens its next screen (`to`) instead, as a confirmed payment's next step does.
+  const finish = (to: string = dashboard) => {
     completeStep('plan')
     completeStep('done')
     trackWelcomeCompleted(Boolean(siteId))
     teamSetup.finishOnServer({ hasSite: Boolean(siteId) })
     const frame = peekRef.current?.getBoundingClientRect()
-    void riseToDashboard(() => router.push(dashboard), frame ? { top: frame.top, left: frame.left, width: frame.width } : null)
+    void riseToDashboard(() => router.push(to), frame ? { top: frame.top, left: frame.left, width: frame.width } : null)
   }
 
   // The first empty field takes the focus once its mark is drawn: Facet's Input draws a field with an error in a box of
@@ -297,6 +368,7 @@ function PlanSheet({ team, subscription, siteId }: { team: string | null; subscr
         return_to: 'setup',
       })
       trackCheckoutStarted('setup')
+      keepMethod(method)
       window.location.href = url
     } catch (err) {
       inFlight.current = false
@@ -318,9 +390,9 @@ function PlanSheet({ team, subscription, siteId }: { team: string | null; subscr
     <SheetPage
       width={560}
       data="plan"
-      dashboard={siteId ? <DashboardPeek up={peekUp} frameRef={peekRef} /> : undefined}
+      dashboard={waits ? <DashboardPeek up={peekUp} frameRef={peekRef} /> : undefined}
       right={
-        <button type="button" onClick={finish} className={QUIET} data-sheet-leave="">
+        <button type="button" onClick={() => finish()} className={QUIET} data-sheet-leave="">
           Go to the dashboard
         </button>
       }
@@ -410,7 +482,7 @@ function PlanSheet({ team, subscription, siteId }: { team: string | null; subscr
               </p>
             </>
           ) : (
-            <Button onClick={finish} className={PRIMARY} data-sheet-free="">
+            <Button onClick={() => finish(ahead ? nextStepPath(ahead) : dashboard)} className={PRIMARY} data-sheet-free="">
               Continue for free
             </Button>
           )}

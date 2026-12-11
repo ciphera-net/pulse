@@ -20,13 +20,20 @@ vi.mock('@/lib/api/organization', () => ({ getUserOrganizations: () => Promise.r
 vi.mock('@/lib/api/sites', () => ({ listSites: () => Promise.resolve(sites) }))
 vi.mock('@/lib/setup/context', () => ({ SetupProvider: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('@/components/setup/SetupRail', () => ({ default: () => <div data-testid="rail" /> }))
-vi.mock('@/lib/welcomeAnalytics', () => ({ trackWelcomeStepView: vi.fn() }))
+const stepView = vi.fn()
+vi.mock('@/lib/welcomeAnalytics', () => ({ trackWelcomeStepView: (...a: unknown[]) => stepView(...a) }))
 vi.mock('@ciphera-net/facet', () => ({ LoadingOverlay: () => <div data-testid="loading" /> }))
 let flowOn: 'loading' | 'on' | 'off' = 'off'
 vi.mock('@/components/setup-flow/SetupFlowPage', () => ({ useSetupFlowOn: () => flowOn }))
 // The beta as /setup/org?new=1 and /setup/site read it (R83: the new team's screens in the app's own frame).
 let inApp: boolean | null = false
 vi.mock('@/lib/features', () => ({ useSettledFeature: () => inApp }))
+// R251: whether the plan sheet comes first (its rule is pay-first.ts's, tested there), and whether the team's owner is
+// asked "How did you hear about Pulse?" (heard-from.ts). Neither is due unless a test says so.
+let payFirst: { due: boolean | null; path: string | null } = { due: false, path: null }
+vi.mock('@/components/setup-flow/pay-first', () => ({ usePayFirst: () => payFirst }))
+let heardDue = false
+vi.mock('@/components/setup-flow/heard-from', () => ({ useHeardFrom: () => ({ due: heardDue, record: vi.fn() }) }))
 
 import SetupLayoutClient from '../layout-client'
 
@@ -44,7 +51,10 @@ beforeEach(() => {
   role = 'owner'
   orgs = [{ organization_id: 'o1' }]
   sites = [{ id: 's1', domain: 'example.com' }]
+  payFirst = { due: false, path: null }
+  heardDue = false
   replace.mockReset()
+  stepView.mockReset()
 })
 
 describe('the setup layout and the setup flow', () => {
@@ -264,5 +274,102 @@ describe('the setup guard keeps a plan picked before sign-up', () => {
     draw()
     await waitFor(() => expect(replace).toHaveBeenCalled())
     expect(replace).toHaveBeenCalledWith('/setup/site')
+  })
+})
+
+// R251 (10-12-2026): a person who chose a paid plan pays right after sign-up, before adding the site and the install.
+// The guard decides it where the person arrives from sign-up (/setup/org with the plan) and on the add-site step, before
+// either is drawn; the setup screen decides it after "How did you hear about Pulse?".
+describe('the setup guard sends a person who chose a paid plan to the plan sheet first', () => {
+  const PICKED = 'plan=business&interval=year&limit=250000'
+  const SHEET = '/setup/plan?' + PICKED
+  beforeEach(() => {
+    inApp = true
+    search = PICKED
+    payFirst = { due: true, path: SHEET }
+  })
+
+  it('from sign-up with no site yet: the sheet, before adding the site', async () => {
+    pathname = '/setup/org'
+    sites = []
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith(SHEET)
+    expect(replace).not.toHaveBeenCalledWith(expect.stringMatching(/^\/setup\/site/))
+  })
+  it('from sign-up with the site added there: the sheet, before the install', async () => {
+    pathname = '/setup/org'
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith(SHEET)
+    expect(replace).not.toHaveBeenCalledWith(expect.stringMatching(/^\/setup\/install/))
+  })
+  it('the question about Pulse comes first where it is asked: to the setup screen with the plan, which asks it', async () => {
+    pathname = '/setup/org'
+    heardDue = true
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith('/setup/install?' + PICKED)
+    expect(replace).not.toHaveBeenCalledWith(SHEET)
+  })
+  it('a team with no site goes to the sheet even when the question is due: the question needs a site, and comes after', async () => {
+    pathname = '/setup/org'
+    sites = []
+    heardDue = true
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(replace).toHaveBeenCalledWith(SHEET)
+  })
+  it('the add-site step is never drawn or counted before the sheet', async () => {
+    pathname = '/setup/site'
+    sites = []
+    draw()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(SHEET))
+    await act(async () => new Promise((r) => setTimeout(r, 30)))
+    expect(screen.queryByTestId('page')).toBeNull()
+    expect(stepView).not.toHaveBeenCalled()
+  })
+  it('waits for the beta before it decides, and draws nothing meanwhile', async () => {
+    for (const path of ['/setup/org', '/setup/site']) {
+      pathname = path
+      payFirst = { due: null, path: SHEET }
+      inApp = null
+      const { unmount } = draw()
+      await act(async () => new Promise((r) => setTimeout(r, 30)))
+      expect(replace).not.toHaveBeenCalled()
+      expect(screen.getByTestId('loading')).toBeTruthy()
+      expect(screen.queryByTestId('page')).toBeNull()
+      unmount()
+    }
+  })
+  it('never takes away a page the person is on: the setup screen sends them on after the question', async () => {
+    pathname = '/setup/install'
+    flowOn = 'on'
+    heardDue = true
+    draw()
+    await waitFor(() => expect(screen.getByTestId('page')).toBeTruthy())
+    expect(replace).not.toHaveBeenCalled()
+  })
+  it('lets the setup go on once the step was passed, or without the beta, as today', async () => {
+    // pay-first.ts answers no: the plan step was passed in this visit, the person is not the owner, or the beta is off.
+    payFirst = { due: false, path: SHEET }
+    pathname = '/setup/org'
+    sites = []
+    const first = draw()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/setup/site?' + PICKED))
+    first.unmount()
+    replace.mockReset()
+    pathname = '/setup/site'
+    draw()
+    await waitFor(() => expect(screen.getByTestId('page')).toBeTruthy())
+    expect(replace).not.toHaveBeenCalled()
+    expect(stepView).toHaveBeenCalledWith(2, 'site')
+  })
+  it('leaves "Create a team" alone: a new team is made first', async () => {
+    pathname = '/setup/org'
+    search = 'new=1&' + PICKED
+    draw()
+    await waitFor(() => expect(screen.getByTestId('page')).toBeTruthy())
+    expect(replace).not.toHaveBeenCalled()
   })
 })
