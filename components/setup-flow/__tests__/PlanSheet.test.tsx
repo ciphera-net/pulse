@@ -122,7 +122,7 @@ vi.mock('@ciphera-net/facet', async (importOriginal) => {
 })
 
 import { ApiError } from '@/lib/api/client'
-import { IN_FLIGHT, NOT_STARTED, PlanSheetPage, VERIFY_FIRST } from '../PlanSheet'
+import { IN_FLIGHT, METHOD_KEY, NOT_STARTED, PlanSheetPage, VERIFY_FIRST } from '../PlanSheet'
 
 const fresh = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{children}</SWRConfig>
 const draw = () => render(<PlanSheetPage />, { wrapper: fresh })
@@ -150,6 +150,7 @@ beforeEach(() => {
   meTeam = { id: 'o1' }
   for (const f of [push, replace, prefetch, completeStep, getCatalog, calculateVAT, createCheckoutSession, completeOnboarding, completeSetup, tracked.picked, tracked.started, tracked.completed]) f.mockReset()
   rise.mockClear()
+  window.sessionStorage.clear()
   completeSetup.mockResolvedValue(undefined)
   getCatalog.mockResolvedValue(CATALOG)
   calculateVAT.mockResolvedValue({ base_amount: '157.02', vat_rate: 21, vat_amount: '32.98', total_amount: '190.00', vat_exempt: false, vat_reason: '' })
@@ -523,6 +524,107 @@ describe('paying', () => {
     })
     expect(screen.getByRole('alert').textContent).toBe(NOT_STARTED)
     expect(screen.queryByText('Invalid request body')).toBeNull()
+  })
+})
+
+// R275: Mollie's page is a full navigation away, so the sheet a person comes back to is a new one. The plan comes back
+// in the address and the details from the server; the method a payment left with comes back from the tab, so one press
+// pays again.
+describe('the payment method after a trip to Mollie (R275)', () => {
+  const ready = () => {
+    pendingPlan = { planId: 'business', interval: 'year', limit: 100000 }
+    subscription = { subscription_status: '', ...FILLED }
+  }
+  const proceed = () => screen.getByRole('button', { name: 'Proceed to payment' }) as HTMLButtonElement
+  const chosen = () =>
+    within(screen.getByRole('radiogroup', { name: 'Payment method' }))
+      .getAllByRole('radio')
+      .filter((r) => r.getAttribute('aria-checked') === 'true')
+      .map((r) => r.getAttribute('data-method'))
+  /** A payment that leaves for Mollie with Bancontact, on a sheet then left behind. */
+  const leaveWithBancontact = async () => {
+    ready()
+    Object.defineProperty(window, 'location', { value: { href: '' }, writable: true })
+    createCheckoutSession.mockResolvedValue({ url: 'https://checkout.example/pay' })
+    const first = draw()
+    await rowPriced(first.container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Bancontact/ }))
+    await act(async () => {
+      fireEvent.click(proceed())
+    })
+    expect(window.location.href).toBe('https://checkout.example/pay')
+    first.unmount()
+    createCheckoutSession.mockClear()
+  }
+
+  it('keeps it after a cancel on Mollie\'s page, so one press pays again with it', async () => {
+    await leaveWithBancontact()
+    search = new URLSearchParams('canceled=true&plan=business&interval=year&limit=100000')
+    const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {})
+    const { container } = draw()
+    expect(container.querySelector('[data-status-of="canceled"]')).toBeTruthy()
+    await rowPriced(container, '€190.00 a year')
+    expect(chosen()).toEqual(['bancontact'])
+    expect(proceed().disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(proceed())
+    })
+    expect(createCheckoutSession).toHaveBeenCalledTimes(1)
+    expect(createCheckoutSession.mock.calls[0][0]).toMatchObject({ method: 'bancontact', plan_id: 'business', city: 'Ghent' })
+    replaceState.mockRestore()
+  })
+
+  it('keeps it for "Try again" after a payment that failed (the sheet opens with no cancel word)', async () => {
+    await leaveWithBancontact()
+    search = new URLSearchParams()
+    const { container } = draw()
+    expect(container.querySelector('[data-status-of="canceled"]')).toBeNull()
+    await rowPriced(container, '€190.00 a year')
+    expect(chosen()).toEqual(['bancontact'])
+    expect(proceed().disabled).toBe(false)
+  })
+
+  it('keeps the method of the last payment that left, and none from a checkout that did not start', async () => {
+    await leaveWithBancontact()
+    createCheckoutSession.mockRejectedValue(new ApiError('Invalid request body', 400, {}))
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    await act(async () => {
+      fireEvent.click(proceed())
+    })
+    expect(screen.getByRole('alert').textContent).toBe(NOT_STARTED)
+    expect(window.sessionStorage.getItem(METHOD_KEY)).toBe('bancontact')
+  })
+
+  it('starts with no method when no payment left from this tab, or when the kept one is not one of the four', async () => {
+    ready()
+    const first = draw()
+    await rowPriced(first.container, '€190.00 a year')
+    expect(chosen()).toEqual([])
+    expect(proceed().disabled).toBe(true)
+    first.unmount()
+    for (const kept of ['sepa', 'creditcard ', '<b>creditcard</b>', '']) {
+      window.sessionStorage.setItem(METHOD_KEY, kept)
+      const { container, unmount } = draw()
+      await rowPriced(container, '€190.00 a year')
+      expect(chosen()).toEqual([])
+      expect(proceed().disabled).toBe(true)
+      unmount()
+    }
+  })
+
+  it('draws the sheet as before when the browser refuses storage', async () => {
+    ready()
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError')
+    })
+    const { container } = draw()
+    await rowPriced(container, '€190.00 a year')
+    expect(chosen()).toEqual([])
+    fireEvent.click(screen.getByRole('radio', { name: /Cards/ }))
+    expect(proceed().disabled).toBe(false)
+    getItem.mockRestore()
   })
 })
 

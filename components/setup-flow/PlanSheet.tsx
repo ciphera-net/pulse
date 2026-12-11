@@ -105,6 +105,32 @@ const METHODS = [
   { id: 'applepay', label: 'Apple Pay', icons: ['/icons/payment/applepay.svg'] },
 ]
 
+// R275: the method a payment left for Mollie with stays chosen when the person comes back (a cancel on Mollie's page,
+// or "Try again" after a payment that failed), so one press pays again. The plan comes back in the return address
+// (pulse-backend checkoutReturnURLs) and the billing details from the server (the checkout saves them first), but
+// neither carries the method, and the trip to Mollie is a full navigation that drops the sheet's state. So the tab
+// keeps it (sessionStorage: this tab only, gone when it closes), written as the payment leaves and read when a sheet
+// is drawn. A stored value is checked against today's four methods: anything else is no method.
+export const METHOD_KEY = 'pulse_setup_payment_method'
+
+/** The method this tab's last payment left with, or '' when there is none (or no storage, or not one of the four). */
+function keptMethod(): string {
+  try {
+    const id = window.sessionStorage.getItem(METHOD_KEY)
+    return METHODS.find((m) => m.id === id)?.id ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function keepMethod(method: string): void {
+  try {
+    window.sessionStorage.setItem(METHOD_KEY, method)
+  } catch {
+    // A browser that refuses storage: a person back from Mollie picks the method again, as before.
+  }
+}
+
 const PRIMARY = 'h-12 w-full rounded-none text-[15px] font-semibold'
 /** Business as a team that brought no plan first sees it: the approved sheet's own example. */
 const ARRIVAL: { interval: Interval; limit: number } = { interval: 'year', limit: 100000 }
@@ -204,7 +230,8 @@ function PlanSheet({
   }))
   // A stored VAT ID passed the VIES check before it was stored (pulse-backend refuses to store one it did not, F-A33).
   const [verifiedVat, setVerifiedVat] = useState(() => subscription?.tax_id?.value ?? '')
-  const [method, setMethod] = useState('')
+  // The method the tab's last payment left with (R275, keptMethod), so a person back from Mollie pays again in one press.
+  const [method, setMethod] = useState(keptMethod)
   const [missing, setMissing] = useState<Field[]>([])
   const [payError, setPayError] = useState<string | null>(null)
   const [paying, setPaying] = useState(false)
@@ -341,6 +368,7 @@ function PlanSheet({
         return_to: 'setup',
       })
       trackCheckoutStarted('setup')
+      keepMethod(method)
       window.location.href = url
     } catch (err) {
       inFlight.current = false
