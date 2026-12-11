@@ -196,7 +196,7 @@ describe('signed out', () => {
     render(<WordPressConnect value={ID} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Create an account' }))
     expect(h.remember).toHaveBeenCalledWith(`/connect?wordpress=${ID}`)
-    expect(h.signUp).toHaveBeenCalledWith('/auth/callback', { site: 'example.com' })
+    expect(h.signUp).toHaveBeenCalledWith('/auth/callback', { site: 'example.com', from: 'wordpress' })
     expect(h.remember.mock.invocationCallOrder[0]).toBeLessThan(h.signUp.mock.invocationCallOrder[0])
     expect(h.signIn).not.toHaveBeenCalled()
   })

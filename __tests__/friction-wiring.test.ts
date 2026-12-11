@@ -47,7 +47,7 @@ describe('every get-started CTA opens signup, not sign-in', () => {
   it('the header still offers a real sign-in — this is not a blanket swap', () => {
     const src = stripComments(read('components/marketing/Header.tsx'))
     expect(src).toMatch(/initiateOAuthFlow\(\)/)
-    expect(src).toMatch(/initiateSignupFlow\(\)/)
+    expect(src).toMatch(/initiateSignupFlow\(undefined, \{ from: 'header' \}\)/)
   })
 })
 
