@@ -6,6 +6,7 @@
 import { authMessageFromStatus, AUTH_ERROR_MESSAGES, type SessionRefreshResult } from '@ciphera-net/facet'
 import { generateRequestId, getRequestIdHeader, setLastRequestId } from '@/lib/utils/requestId'
 import { env } from '@/lib/env'
+import { READ_TRIES_MS } from '@/lib/edition'
 import { logger } from '@/lib/utils/logger'
 
 /** Request timeout in ms; network errors surface as user-facing "Network error, please try again." */
@@ -37,7 +38,8 @@ function isNetworkFailure(e: unknown): boolean {
 
 /**
  * One request with the client's timeouts. A GET the caller cannot cancel itself gets two tries: STALLED_READ_RETRY_MS,
- * then FETCH_TIMEOUT_MS. Anything else gets one try of FETCH_TIMEOUT_MS. A caller's own signal replaces the timeouts,
+ * then FETCH_TIMEOUT_MS, or the edition's own READ_TRIES_MS where it sets them (the Community Edition: one long try).
+ * Anything else gets one try of FETCH_TIMEOUT_MS. A caller's own signal replaces the timeouts,
  * as it always has: that caller decides when the request ends.
  *
  * Any GET that fails AT ONCE with a network error is also sent once more after NETWORK_RETRY_DELAY_MS, with or
@@ -65,7 +67,7 @@ async function fetchWithTimeouts(url: string, init: RequestInit, method: string)
     }
   }
 
-  const tries = isRead ? [STALLED_READ_RETRY_MS, FETCH_TIMEOUT_MS] : [FETCH_TIMEOUT_MS]
+  const tries = isRead ? (READ_TRIES_MS ?? [STALLED_READ_RETRY_MS, FETCH_TIMEOUT_MS]) : [FETCH_TIMEOUT_MS]
   for (let i = 0; ; i++) {
     const controller = new AbortController()
     let timedOut = false

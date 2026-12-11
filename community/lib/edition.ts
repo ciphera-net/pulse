@@ -52,3 +52,11 @@ export const GEO_CREDIT: GeoCredit | null = { label: 'IP Geolocation by DB-IP', 
 
 /** The edition's name in the dashboard's logo, under "Pulse" (components/PulseWordmark.tsx). */
 export const EDITION_CAPTION: string | null = 'Community Edition'
+
+/**
+ * One try of two minutes for a READ (lib/api/client.ts). A Community Edition server has no edge that could hold a
+ * request on its way, and on a small one a long range's first read takes about half a minute (measured 11-12-2026 on
+ * 2 CPUs, a year of 10,000 pageviews a day: 25 to 34 s). Cloud's 10 s retry threw that work away and its 30 s cut the
+ * second try. The server waits as long.
+ */
+export const READ_TRIES_MS: readonly number[] | null = [120_000]
