@@ -4,10 +4,13 @@
 // screen when the team has the beta `setup-flow` (R3). Everything a screen shows comes from the app's own reads
 // (site-wiring.ts): the site from the setup context, its install status (polled while the first visit is awaited), its
 // install check, its page preview and its platform. With the flag off the page is today's. Before the setup's first
-// screen, a team's owner who has not been asked yet meets "How did you hear about Pulse?" once (HeardFrom.tsx, R172).
+// screen, a team's owner who has not been asked yet meets "How did you hear about Pulse?" once (HeardFrom.tsx, R172),
+// and a team's owner who brought a paid plan meets the plan sheet right after it (R251, pay-first.ts).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { LoadingOverlay } from '@ciphera-net/facet'
 import { useAuth } from '@/lib/auth/context'
+import { cdnUrl } from '@/lib/cdn'
 import { completeOnboarding, type HeardFromAnswer } from '@/lib/api/organization'
 import { riseToDashboard } from '@/lib/dashboard-rise'
 import { useSetup } from '@/lib/setup/context'
@@ -28,6 +31,7 @@ import {
 import { SETUP_FLOW_FLAG } from './flag'
 import { HeardFromScreen } from './HeardFrom'
 import { useHeardFrom } from './heard-from'
+import { usePayFirst } from './pay-first'
 import { planSheetAt } from './plan'
 import { usePlanStep } from './plan-step'
 import { QuestionScreen, SetupScreen } from './screens'
@@ -60,27 +64,32 @@ export function SetupFlowPage() {
 function Flow({ site }: { site: Site }) {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { setSite, pendingPlan, completeStep } = useSetup()
+  const { setSite, pendingPlan, completeStep, completedSteps } = useSetup()
   const wiring = useFlowSite(site, { onSiteChanged: setSite })
   const { flow, firstVisitSeen } = wiring
+  // The plan step was passed in this visit (a choice on the sheet, or a confirmed payment): the plan the address may
+  // still name is answered, so nothing here leads to the sheet again (R146, R251).
+  const planPassed = completedSteps.has('plan')
+  const planWaiting = pendingPlan !== null && !planPassed
 
   // Leaving is today's Continue: the dashboard, or the checkout a person who picked a plan before sign-up came for.
   const leave = useCallback(() => {
     trackWelcomeInstallContinued(firstVisitSeen())
     completeStep('install')
-    router.push(pendingPlan ? `/setup/plan${preservePlanParams(searchParams)}` : '/setup/done')
-  }, [completeStep, firstVisitSeen, pendingPlan, router, searchParams])
+    router.push(planWaiting ? `/setup/plan${preservePlanParams(searchParams)}` : '/setup/done')
+  }, [completeStep, firstVisitSeen, planWaiting, router, searchParams])
 
   // "Open the dashboard" once the first visit is in leads to the plan step, the last step of a team's onboarding, and
-  // only then to the dashboard, which rises from under the plan sheet (R129, R130, R145, R146): with Personal chosen,
-  // or with the plan a person brought from the pricing page, as leaving did for them already. While the step's facts
+  // only then to the dashboard, which rises from under the plan sheet (R129, R130, R145, R146), with Personal chosen.
+  // (An owner who brought a plan from the pricing page met the sheet before the setup, R251.) While the step's facts
   // are on their way the sheet decides. An admin or a member, and a team that has chosen already (it pays, or passed
-  // the step), have no step left (plan-step.ts): the setup ends here and the dashboard waiting at the foot rises into
-  // the real one, as it always did (R55), doing what /setup/done does: the step, the welcome counted as completed,
-  // and the team's onboarding written. The next page's code is fetched as soon as the first visit is in.
+  // the step, on the server or in this visit), have no step left (plan-step.ts): the setup ends here and the dashboard
+  // waiting at the foot rises into the real one, as it always did (R55), doing what /setup/done does: the step, the
+  // welcome counted as completed, and the team's onboarding written. The next page's code is fetched as soon as the
+  // first visit is in.
   const orgId = useAuth().user?.org_id ?? null
   const planStep = usePlanStep()
-  const toPlan = planStep.due !== false
+  const toPlan = planStep.due !== false && !planPassed
   const peekRef = useRef<HTMLDivElement | null>(null)
   const live = flow.live
   useEffect(() => {
@@ -136,10 +145,20 @@ function Flow({ site }: { site: Site }) {
   }, [record])
   const passHeard = useCallback(() => setHeardPassed(true), [])
 
-  const leaveLabel = pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Go to the dashboard'
+  // R251: the team's owner who brought a paid plan pays before the setup's first screen, right after the question about
+  // Pulse (the guard sends every other arrival straight to the sheet). A replace, so Back from the sheet does not land
+  // here and come straight back. The sheet sends a team that pays already on to /switch.
+  const payFirst = usePayFirst()
+  const sheetNow = payFirst.due === true && !showHeard ? payFirst.path : null
+  useEffect(() => {
+    if (sheetNow) router.replace(sheetNow)
+  }, [sheetNow, router])
+
+  const leaveLabel = planWaiting ? SETUP_COPY.installContinueToCheckout : 'Go to the dashboard'
   if (showHeard) {
     return <HeardFromScreen site={wiring.site} onAnswer={answerHeard} onSkip={skipHeard} onDone={passHeard} />
   }
+  if (sheetNow) return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />
   if (!flow.route) {
     return <QuestionScreen site={wiring.site} flow={flow} leave={leave} leaveLabel={leaveLabel} onLinkEmailed={trackWelcomeSetupLinkEmailed} />
   }
@@ -152,7 +171,7 @@ function Flow({ site }: { site: Site }) {
       lookFailed={wiring.lookFailed}
       leave={leave}
       leaveLabel={leaveLabel}
-      openLabel={pendingPlan ? SETUP_COPY.installContinueToCheckout : 'Open the dashboard'}
+      openLabel={planWaiting ? SETUP_COPY.installContinueToCheckout : 'Open the dashboard'}
       open={open}
       peekRef={peekRef}
       onCopy={trackWelcomeScriptCopied}

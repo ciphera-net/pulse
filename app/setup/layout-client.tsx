@@ -9,6 +9,8 @@ import { SetupProvider } from '@/lib/setup/context'
 import SetupRail from '@/components/setup/SetupRail'
 import { useSetupFlowOn } from '@/components/setup-flow/SetupFlowPage'
 import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { useHeardFrom } from '@/components/setup-flow/heard-from'
+import { usePayFirst } from '@/components/setup-flow/pay-first'
 import { doneOnSheet } from '@/components/setup-flow/plan'
 import { useSettledFeature } from '@/lib/features'
 import { trackWelcomeStepView } from '@/lib/welcomeAnalytics'
@@ -75,10 +77,22 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
   // beta the guard waits for it, then keeps such a return on /setup/done instead of sending it to add a site.
   const waitForBeta = pathname === '/setup/done' && inAppOn === null
   const keepDoneWithoutSite = checkoutReturn && inAppOn === true
+  // R251: the team's owner who brought a paid plan meets the plan sheet first, before adding the site and the install
+  // (components/setup-flow/pay-first.ts). The guard decides it where a person arrives (/setup/org) and on the add-site
+  // step, before either is drawn, so neither counts as a step seen; it waits for the beta to decide. A team with a site
+  // whose owner is asked "How did you hear about Pulse?" goes to the setup screen as today, which asks the question and
+  // then sends the person on to the sheet.
+  const payFirst = usePayFirst()
+  const heardFrom = useHeardFrom()
+  const arriving = (pathname === '/setup/org' && !isNewOrg) || pathname === '/setup/site'
+  const sheetFirst = arriving ? payFirst.due : false
+  const sheetPath = sheetFirst ? payFirst.path : null
+  // Read only with the sheet ahead, so an arrival without a plan runs the guard exactly as before.
+  const askFirst = sheetPath !== null && pathname === '/setup/org' && heardFrom.due
 
   useEffect(() => {
     if (authLoading || !user) return
-    if (waitForBeta) return
+    if (waitForBeta || sheetFirst === null) return
 
     const guard = async () => {
       try {
@@ -92,7 +106,18 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
 
           // Already has org — skip past org creation (unless creating a new one)
           if (pathname === '/setup/org' && !isNewOrg) {
+            // R251: the plan sheet first, unless the question about Pulse stands before it (a team with a site).
+            if (sheetPath && !(hasSites && askFirst)) {
+              router.replace(sheetPath)
+              return
+            }
             router.replace((hasSites ? '/setup/install' : '/setup/site') + plan)
+            return
+          }
+
+          // R251: no site is added before the plan sheet.
+          if (pathname === '/setup/site' && sheetPath) {
+            router.replace(sheetPath)
             return
           }
 
@@ -121,7 +146,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     }
 
     guard()
-  }, [authLoading, user, pathname, router, plan, waitForBeta, keepDoneWithoutSite])
+  }, [authLoading, user, pathname, router, plan, waitForBeta, keepDoneWithoutSite, sheetFirst, sheetPath, askFirst])
 
   // Step views only AFTER the guard resolves: an arrival it redirects away
   // (e.g. /setup/org with an existing org) was never shown and must not count.

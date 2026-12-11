@@ -7,6 +7,7 @@ import {
   hasFirstVisit,
   listPrice,
   longDay,
+  newestSite,
   nextAfterPayment,
   nextStepPath,
   paysNow,
@@ -14,6 +15,7 @@ import {
   planSheetAt,
   planSheetFor,
   planSheetPath,
+  setupAhead,
   sheetSiteId,
   switchPath,
   titleCase,
@@ -114,6 +116,27 @@ describe('the next step after a confirmed payment (D1)', () => {
     expect(nextAfterPayment(site({ install_status: 'stalled' }))).toEqual({ kind: 'dashboard', siteId: 's1' })
     expect(nextAfterPayment(site({ first_event_at: '2026-12-07T08:00:00Z' }))).toEqual({ kind: 'dashboard', siteId: 's1' })
     expect(nextStepPath({ kind: 'dashboard', siteId: 's1' })).toBe('/sites/s1')
+  })
+})
+
+// R251: a person who brought a paid plan meets the sheet before the end of the setup; whatever they choose on it, the
+// setup goes on where a confirmed payment would.
+describe('the setup ahead of the sheet (R251)', () => {
+  it('is adding a site when there is none, and the script while the site waits for its first visit', () => {
+    expect(setupAhead(null)).toEqual({ kind: 'add-site' })
+    expect(setupAhead(site({ install_status: 'never_installed', first_event_at: null }))).toEqual({ kind: 'setup' })
+  })
+  it('is nothing at the end of the setup: the sheet is its last step (R130)', () => {
+    expect(setupAhead(site({ install_status: 'active' }))).toBeNull()
+    expect(setupAhead(site({ first_event_at: '2026-12-07T08:00:00Z' }))).toBeNull()
+  })
+  it("is about the team's newest site when the setup holds none of its own", () => {
+    const older = site({ id: 'old', created_at: '2026-11-01T00:00:00Z', install_status: 'active' })
+    const newer = site({ id: 'new', created_at: '2026-12-09T00:00:00Z', install_status: 'never_installed' })
+    expect(newestSite([older, newer])?.id).toBe('new')
+    expect(newestSite([newer, older])?.id).toBe('new')
+    expect(newestSite([])).toBeNull()
+    expect(newestSite(undefined)).toBeNull()
   })
 })
 

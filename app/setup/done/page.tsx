@@ -28,7 +28,7 @@ import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
 import { PaymentReturnSheet, type PaidPlan, type PaymentReturnView } from '@/components/setup-flow/PaymentReturn'
 import { DashboardPeek } from '@/components/setup-flow/peek'
-import { doneOnSheet, longDay, nextAfterPayment, nextStepPath, planSheetPath } from '@/components/setup-flow/plan'
+import { doneOnSheet, longDay, newestSite, nextAfterPayment, nextStepPath, planSheetPath } from '@/components/setup-flow/plan'
 import { useTeamSetup } from '@/components/setup-flow/plan-step'
 import { riseToDashboard } from '@/lib/dashboard-rise'
 
@@ -315,14 +315,14 @@ export default function SetupDonePage() {
 function DoneSheet({ done }: { done: SetupDone }) {
   const router = useRouter()
   const { user } = useAuth()
-  const { site, pendingPlan } = useSetup()
+  const { site, pendingPlan, completeStep } = useSetup()
   const { sites, isLoading: sitesLoading } = useSites()
   const { organization, isLoading: teamLoading } = useOrganization()
   const { data: catalog } = useSWR('plan-catalog', fetchCatalog)
   const member = !!user?.role && user.role !== 'owner'
   const team = organization?.name ?? null
   // The site this setup is about: the setup's own, else the team's newest (the setup context adopts it a render later).
-  const newest = site ?? [...(sites ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+  const newest = site ?? newestSite(sites)
   const next = nextAfterPayment(newest)
   const nextPath = nextStepPath(next)
   const shownConfirmed = !member && done.payment === 'confirmed' && !!done.confirmed && !teamLoading && !sitesLoading
@@ -335,6 +335,14 @@ function DoneSheet({ done }: { done: SetupDone }) {
     recorded.current = true
     recordSetup()
   }, [done.payment, setup.supported, recordSetup])
+  // And in this visit's setup, whatever the server publishes: a person who paid first (R251) goes on with the setup,
+  // which never sends them back to the sheet, though the address they came with named the plan.
+  const passed = useRef(false)
+  useEffect(() => {
+    if (done.payment !== 'confirmed' || passed.current) return
+    passed.current = true
+    completeStep('plan')
+  }, [done.payment, completeStep])
 
   // R145: when the next step is the dashboard, it waits under the sheet and rises from there on "Open the dashboard",
   // whether the person arrived from the plan sheet or by a full page load.
