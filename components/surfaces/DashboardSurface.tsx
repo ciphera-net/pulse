@@ -41,7 +41,6 @@ import { DashboardEmptyNote, wholeDashboardNote } from '@/components/dashboard/C
 import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { type DimensionFilter, type FilterMode, serializeFilters, parseFiltersFromURL, parseFilterMode, modeFor, canMatchAny, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import {
-  useDashboard,
   useRealtime,
   useStats,
   useSite,
@@ -49,6 +48,7 @@ import {
   useDailyStats,
   useInstallStatus,
 } from '@/lib/swr/dashboard'
+import { useDashboardRangeWait } from '@/lib/swr/dashboard-range-wait'
 import { EmptyFactsProvider, type BlockLook, type EmptyFacts } from '@/lib/dashboard/emptyFacts'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import InstallBanner from '@/components/dashboard/InstallBanner'
@@ -282,8 +282,11 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   //
   // A share link names no date at all: its request is the period token alone (the server
   // refuses a start/end on a public-scoped read), so it is handed none to carry.
+  //
+  // The read waits at most ten minutes on a range the server is still preparing, then stops asking and says it failed
+  // (lib/swr/dashboard-range-wait.ts); Retry or another range starts over.
   const datedRead = periodReady && caps.explicitDates
-  const { data: dashboard, isLoading: dashboardLoading, error: dashboardError, mutate: refetchDashboard } = useDashboard(
+  const rangeWait = useDashboardRangeWait(
     siteId,
     datedRead ? (dateRange?.start || '') : '',
     datedRead ? (dateRange?.end || '') : '',
@@ -295,9 +298,11 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
     // strings without losing the thing that makes it live.
     rollingMinutes ?? undefined,
   )
+  const { data: dashboard, isLoading: dashboardLoading, error: dashboardError, mutate: refetchDashboard } = rangeWait.dashboard
   // A new site's longer range in its first minutes: the server is still preparing it (lib/api/rangePreparing.ts). No
-  // failure to show: the page keeps its loading look with one line saying what it waits for, and the read is asked
-  // again after the answer's Retry-After (lib/swr/config.ts) until data or another answer arrives.
+  // failure to show: the page keeps its toolbar and the cards' loading look, with one line saying what it waits for,
+  // and the read is asked again after the answer's Retry-After (lib/swr/config.ts) until data or another answer
+  // arrives, for ten minutes at most.
   const preparing = !dashboard && isRangePreparing(dashboardError)
 
   // Server-resolved date range is the single source of truth for period-based queries.
@@ -687,11 +692,32 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
     )
   }
 
-  // A range the server is still preparing: the skeleton, with the line under its toolbar saying what the page waits
-  // for. Asked from its first render, ahead of the skeleton gate: the minimum-loading state follows it one render
-  // later, and that render must not draw the error card.
+  // Ten minutes of answers saying the range is still being prepared, for this read: the page stopped asking
+  // (lib/swr/dashboard-range-wait.ts) and states the failure as any other, keeping the toolbar (pulse#893, below).
+  // Retry asks again; so does another range.
+  if (rangeWait.stopped) {
+    return (
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+        {liveSync}
+        {toolbarRow()}
+        {failureCard(rangeWait.stopped.answer, rangeWait.startOver)}
+      </div>
+    )
+  }
+
+  // A range the server is still preparing: the real toolbar, so another range can be picked at any time (as a failed
+  // range keeps it, pulse#893 below), the line saying what the page waits for, and the cards' skeleton under it. Asked
+  // from its first render, ahead of the skeleton gate: the minimum-loading state follows it one render later, and that
+  // render must not draw the error card.
   if (preparing) {
-    return <DashboardSkeleton waiting={<RangePreparingLine period={period} />} />
+    return (
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+        {liveSync}
+        {toolbarRow()}
+        <RangePreparingLine period={period} />
+        <DashboardSkeleton cardsOnly />
+      </div>
+    )
   }
 
   if (showSkeleton) {

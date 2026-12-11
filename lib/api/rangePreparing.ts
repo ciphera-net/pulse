@@ -4,9 +4,10 @@
  * `{"error": "This range is still being prepared. Try again in a moment.", "code": "range_preparing"}` (it answered 422
  * before, and the page said "Couldn't load the dashboard" until a reload).
  *
- * Nothing is wrong with the request, so it is no error to show: the dashboard keeps its loading look with one line
- * saying what it waits for (components/surfaces/DashboardSurface.tsx), and the read is asked again after Retry-After
- * seconds until the answer is data or another error (lib/swr/config.ts).
+ * Nothing is wrong with the request, so it is no error to show: the dashboard keeps its toolbar and its cards' loading
+ * look, with one line saying what it waits for (components/surfaces/DashboardSurface.tsx), and the read is asked again
+ * after Retry-After seconds until the answer is data or another error (lib/swr/config.ts). After ten minutes of it the
+ * dashboard stops asking and says the read failed (lib/swr/dashboard-range-wait.ts).
  */
 
 /** The answer's `code`. */
@@ -17,6 +18,13 @@ export const RANGE_PREPARING = 'range_preparing'
  * unless the API exposes it, so this is the server's own figure.
  */
 export const RANGE_PREPARING_RETRY_SECONDS = 15
+
+/**
+ * How long the dashboard waits on one read whose answers all say the range is being prepared, in ms: ten minutes, five
+ * times what a new site takes. A server that never gets the range ready is a failure, and the page then says so
+ * (lib/swr/dashboard-range-wait.ts).
+ */
+export const RANGE_PREPARING_WAIT_MS = 10 * 60 * 1000
 
 /** Whether a failed read is the server saying the range is still being prepared. */
 export function isRangePreparing(error: unknown): boolean {

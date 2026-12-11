@@ -30,6 +30,22 @@ describe('DashboardSkeleton', () => {
     const css = readFileSync(join(process.cwd(), 'styles/globals.css'), 'utf8')
     expect(css).not.toMatch(/skeleton-(new|old)-shape/)
   })
+
+  it('draws the cards alone under a real toolbar: the same column, without the placeholders above it or the page frame', () => {
+    // The dashboard while the server prepares a range draws its real toolbar, a line, then this
+    // (components/surfaces/DashboardSurface.tsx).
+    const whole = render(<DashboardFrameSkeleton />).container.firstElementChild as HTMLElement
+    const column = whole.querySelector('.flex.flex-col.gap-3') as HTMLElement
+    for (const cards of [render(<DashboardSkeleton cardsOnly />).container, render(<DashboardFrameSkeleton cardsOnly />).container]) {
+      expect(cards.children).toHaveLength(1)
+      const root = cards.firstElementChild as HTMLElement
+      expect(root.outerHTML).toBe(column.outerHTML)
+      expect(root.className).not.toContain('max-w-7xl')
+      expect(root.querySelector('.h-10')).toBeNull()
+    }
+    // The whole skeleton keeps its toolbar's three placeholders above the column.
+    expect(whole.querySelectorAll('.h-10')).toHaveLength(3)
+  })
 })
 
 describe('the new frame\'s shape', () => {

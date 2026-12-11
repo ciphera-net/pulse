@@ -74,7 +74,7 @@ export const dashboardSWRConfig = {
     // * A range the server is still preparing (a new site's longer range in its first minutes) is no failure: it is
     // * asked again after the answer's Retry-After for as long as the server says so, until data or another answer
     // * arrives, never capped at the three tries below (lib/api/rangePreparing.ts). One ask per read at a time (askAfter
-    // * above).
+    // * above); the dashboard itself stops waiting after ten minutes (lib/swr/dashboard-range-wait.ts).
     if (isRangePreparing(error)) {
       // SWR's config carries the read's cache (its declared type leaves it out).
       const cache = (config as { cache?: unknown } | null | undefined)?.cache

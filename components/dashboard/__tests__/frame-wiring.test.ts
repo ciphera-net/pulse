@@ -121,8 +121,9 @@ describe('the surface mounts the frame for every reader, and holds nothing of th
   it('keeps the toolbar at the top in the frame, on the failed-load page too', () => {
     // With the dashboard as widgets (PUL-88), Customize's controls wrap the same controls inside the same toolbar.
     expect(page).toMatch(/<FrameToolbar>\s*\{dashboardWidgets\.on && dashboardWidgets\.ready\s*\? <CustomizeControls [^>]*>\{toolbarControls\(\)\}<\/CustomizeControls>\s*: toolbarControls\(\)\}\s*<\/FrameToolbar>/)
-    // One definition of the toolbar row, used by the page and by the failed-load state.
-    expect(page.match(/\{toolbarRow\(\)\}/g)?.length).toBe(2)
+    // One definition of the toolbar row, used by the page, the failed-load state, and the two states of a range the
+    // server is still preparing: while the page waits on it, and once it has stopped waiting.
+    expect(page.match(/\{toolbarRow\(\)\}/g)?.length).toBe(4)
   })
 })
 
