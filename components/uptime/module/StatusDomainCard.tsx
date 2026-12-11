@@ -71,6 +71,9 @@ export function StatusDomainCard({ siteDomain, view, onSave, onCheck, onOtherRef
   const root = !saved && looksLikeRoot(name)
   const example = `status.${siteDomain.replace(/^www\./, '')}`
   const live = state === 'live'
+  // * Check now while the domain waits for its record (R59's lines are for that state). A refused certificate means
+  // * Pulse found the record already, so there it would only promise a connection the next try may not make.
+  const waiting = state === 'waiting'
 
   const save = async (domain: string) => {
     setBusy('save')
@@ -150,9 +153,9 @@ export function StatusDomainCard({ siteDomain, view, onSave, onCheck, onOtherRef
                 ? <span className="text-neutral-300">Pulse found the record but couldn&apos;t get a certificate for this domain. It tries again every 30 minutes.</span>
                 : <span className="text-neutral-300">Waiting for the record. Pulse looks for it every few minutes.</span>}
           </p>
-          {check && !live && <p className="text-xs text-neutral-400" aria-live="polite" data-status-check-result={check}>{CHECK_LINES[check]}</p>}
+          {check && waiting && <p className="text-xs text-neutral-400" aria-live="polite" data-status-check-result={check}>{CHECK_LINES[check]}</p>}
           <div className="flex items-center gap-4">
-            {!live && (
+            {waiting && (
               <Button type="button" variant="secondary" size="sm" disabled={!!busy} isLoading={busy === 'check'} onClick={() => void lookNow()} data-status-check-dns="">
                 Check now
               </Button>
