@@ -281,14 +281,27 @@ describe('typing an address', () => {
     const before = box()
     type('pulse.ciphera.net')
     await screen.findByText('pulse.ciphera.net is already on Pulse in another team.')
-    // Facet draws the line in a wrapper, so the box is a new element: the check is that it has the focus.
-    expect(box()).not.toBe(before)
-    expect(document.activeElement).toBe(box())
-    const withLine = box()
+    // Facet keeps one field whatever its error line does (0.25.12): the same box, and it still has the focus.
+    expect(box()).toBe(before)
+    expect(document.activeElement).toBe(before)
     type('pulse.ciphera.netx')
     expect(screen.queryByText('pulse.ciphera.net is already on Pulse in another team.')).toBeNull()
-    expect(box()).not.toBe(withLine)
-    expect(document.activeElement).toBe(box())
+    expect(box()).toBe(before)
+    expect(document.activeElement).toBe(before)
+  })
+
+  it('the Name box keeps the focus when its error line goes at the first keystroke', async () => {
+    mount()
+    fireEvent.change(nameBox(), { target: { value: ' ' } })
+    await save()
+    expect(await screen.findByText('Give the site a name.')).toBeInTheDocument()
+    nameBox().focus()
+    const before = nameBox()
+    fireEvent.change(nameBox(), { target: { value: 'C' } })
+    expect(screen.queryByText('Give the site a name.')).toBeNull()
+    expect(nameBox()).toBe(before)
+    expect(document.activeElement).toBe(before)
+    expect(before.value).toBe('C')
   })
 })
 

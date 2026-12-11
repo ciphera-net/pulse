@@ -114,6 +114,8 @@ describe('modal chrome', () => {
         expect(src, `${f} does not import the shared modal chrome`).toContain('modalChrome')
         expect(src, `${f} does not use MODAL_SCROLL_CLASS`).toContain('MODAL_SCROLL_CLASS')
         expect(src, `${f} does not use MODAL_CENTER_CLASS`).toContain('MODAL_CENTER_CLASS')
+        // Drawn under <body>: inside the page, a spaced stack's margin moved the overlay's top edge 48 px down.
+        expect(src, `${f} does not draw its overlay through ModalLayer`).toMatch(/<ModalLayer>\s*<div className=\{MODAL_SCROLL_CLASS\}/)
       }
     })
 
