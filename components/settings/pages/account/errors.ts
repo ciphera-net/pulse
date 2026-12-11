@@ -18,6 +18,11 @@ import type { DeletionBlocker } from '@/lib/api/user'
 export const TOO_MANY = 'Too many tries in a short time. Wait about a minute and try again.'
 export const NO_CONNECTION = 'Couldn\'t connect. Check your connection and try again.'
 export const ID_DOWN = ACCOUNT_WORDS.serverDown
+/**
+ * A wrong password, where nothing changed: the email change's words, and the Community Edition's password reset on Team
+ * says the same (components/ce/team/ResetPasswordDialog.tsx).
+ */
+export const PASSWORD_DIDNT_MATCH = "That password didn't match. Nothing changed."
 
 export function isNetworkError(err: unknown): boolean {
   return err instanceof Error && /network|fetch/i.test(err.message)
@@ -47,7 +52,7 @@ export function emailChangeErrorMessage(err: unknown): string {
   }
   const status = readStatus(err)
   if (status === 429) return TOO_MANY
-  if (status === 401 || status === 403) return 'That password didn\'t match. Nothing changed.'
+  if (status === 401 || status === 403) return PASSWORD_DIDNT_MATCH
   if (status === 502) return 'Couldn\'t send the link to that address. Nothing changed. Check the address and try again.'
   if (status === 503) return 'Email changes aren\'t working right now. Nothing changed. Try again later.'
   if (status !== null && status >= 500) return ID_DOWN
@@ -55,7 +60,7 @@ export function emailChangeErrorMessage(err: unknown): string {
   // Only a change made at once meets a taken address here (the Community Edition); Cloud's link finds it on opening.
   if (status === 409) return 'That address is already in use on another account. Nothing changed.'
   if (isNetworkError(err)) return NO_CONNECTION
-  return 'That password didn\'t match. Nothing changed.'
+  return PASSWORD_DIDNT_MATCH
 }
 
 /** The password step before removing the passkey or deleting the account. */

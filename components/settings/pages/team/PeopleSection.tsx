@@ -21,6 +21,7 @@ import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { useMembers } from '@/lib/swr/members'
 import { useUserOrganizations } from '@/lib/swr/organizations'
 import { ChangeRoleDialog } from './ChangeRoleDialog'
+import { usePasswordReset } from './edition'
 import { InviteDialog } from './InviteDialog'
 import { NameTeamDialog, suggestTeamName } from './NameTeamDialog'
 import { KitLoadError, KitLoadingRows, useTeamRemoval } from './states'
@@ -44,6 +45,9 @@ import { plainName, shortId, titleName } from '@/components/settings/names/words
  *
  * An owner or admin sees each teammate's address beside the name, on the row and in the dialogs' person row (design
  * §16, R74 option A); a member sees none.
+ *
+ * Where the edition lets the server's admin reset a person's password (the Community Edition's, ./edition), the admin
+ * gets a third button, Reset password, before Change role on every row, dimmed on their own: Account changes their own.
  */
 export function PeopleSection({ alone }: { alone: boolean }) {
   const { user } = useAuth()
@@ -181,6 +185,11 @@ export function PeopleSection({ alone }: { alone: boolean }) {
   // "Not arrived yet" goes in this line (P3 B); locked is the page's prompt (TeamPage).
   const description = lineWithNotYet(ownDescription, names.lineFor(people.map((m) => m.user_id)))
   const now = new Date()
+  // The server's admin resetting a person's password (./edition): null in Cloud, and for anyone but that admin.
+  const reset = usePasswordReset({
+    nameOf: titleFor,
+    personOf: (m) => <DialogPerson member={m} who={names.who(m.user_id, true)} email={emails.of(m.user_id)} zone={zone} now={now} />,
+  })
 
   return (
     <>
@@ -229,6 +238,26 @@ export function PeopleSection({ alone }: { alone: boolean }) {
                     }
                     control={
                       <>
+                        {reset && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            data-team-reset=""
+                            // Account changes your own password, with the current one.
+                            disabled={isMe}
+                            onClick={() => reset.open(m)}
+                            aria-label={
+                              isMe
+                                ? undefined
+                                : who.kind === 'name'
+                                  ? `Reset ${who.name}'s password, ${shortId(m.user_id)}`
+                                  : `Reset ${titleFor(m.user_id)}'s password`
+                            }
+                            aria-haspopup="dialog"
+                          >
+                            Reset password
+                          </Button>
+                        )}
                         <Button
                           variant="outline"
                           size="sm"
@@ -374,6 +403,8 @@ export function PeopleSection({ alone }: { alone: boolean }) {
         icon={<Prohibit weight="bold" className="h-4 w-4" aria-hidden="true" />}
         onConfirm={doRevoke}
       />
+
+      {reset?.dialog}
     </>
   )
 }

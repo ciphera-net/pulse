@@ -6,9 +6,9 @@
  * answers a single-use token bound to the person, the session, the purpose and five minutes; the change then spends it
  * as `reauth_token`, as in Cloud. A wrong password throws InvalidCredentialsError (community/lib/auth/tessera/errors.ts).
  *
- * Purposes: `del` deleting the account, `eml` an email change, `pkr` removing a passkey and `pky` adding one, the
- * server's own names. Cloud's `enr` (the recovery phrase) and `tmk` (the sealed team names) have no counterpart here
- * and refuse plainly.
+ * Purposes: `del` deleting the account, `eml` an email change, `pkr` removing a passkey, `pky` adding one and `apw` the
+ * server's admin setting a new password for another account (Team, since 10-12-2026), the server's own names. Cloud's
+ * `enr` (the recovery phrase) and `tmk` (the sealed team names) have no counterpart here and refuse plainly.
  */
 
 import apiRequest, { ApiError } from '@/lib/api/client'
@@ -22,10 +22,16 @@ export interface OpaqueReauthOptions {
   password: string
   /** Unused here (Cloud's lookup key); kept so Cloud's callers build unchanged. */
   blindIndex?: string
-  purpose: 'del' | 'eml' | 'enr' | 'pkr' | 'pky' | 'tmk'
+  purpose: 'apw' | 'del' | 'eml' | 'enr' | 'pkr' | 'pky' | 'tmk'
 }
 
-const SERVER_PURPOSE: Partial<Record<OpaqueReauthOptions['purpose'], string>> = { del: 'del', eml: 'eml', pkr: 'pkr', pky: 'pky' }
+const SERVER_PURPOSE: Partial<Record<OpaqueReauthOptions['purpose'], string>> = {
+  apw: 'apw',
+  del: 'del',
+  eml: 'eml',
+  pkr: 'pkr',
+  pky: 'pky',
+}
 
 async function reauth(password: string, purpose: OpaqueReauthOptions['purpose']): Promise<string> {
   const serverPurpose = SERVER_PURPOSE[purpose]
