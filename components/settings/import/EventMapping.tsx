@@ -18,7 +18,7 @@ import {
   type MappingRow,
 } from './mappingRows'
 
-// ─── The mapping step (M12-d, owner pick A, 28-09-2026; drawn as one table since R51, option B) ────────────────
+// ─── The mapping step (M12-d, pick A, 28-09-2026; drawn as one table since R51, option B) ──────────────────────
 //
 // One table row per source event: the tool's label and its count, the editable name in Pulse (monospace, because the
 // value IS an event key, as Goals' event name field), and Facet's Toggle as the include switch. The section sits in

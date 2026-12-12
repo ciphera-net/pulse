@@ -40,7 +40,7 @@ export function MastheadAction({ children }: { children: ReactNode }) {
 
 // ─── Panel-footer save slot ────────────────────────────────────────────────
 //
-// Owner-chosen save model (option C): the buffered-save control is a full-
+// Chosen save model (option C): the buffered-save control is a full-
 // column-width footer strip rendered at the END of the settings content column,
 // styled as panel anatomy and pinned with `sticky bottom-0`. The shell renders a
 // `display:contents` mount node as the last flow child of the content column;

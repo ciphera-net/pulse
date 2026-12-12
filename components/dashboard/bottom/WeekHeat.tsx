@@ -15,7 +15,7 @@ import { addDays, spanDays } from '@/lib/view/view'
 import { HEAT_STEPS } from '@/lib/dashboard/heatmapGrid'
 
 // ---------------------------------------------------------------------------
-// WHEN PEOPLE COME, at half width (the new dashboard frame's bottom, owner ruling R35 of 15-11-2026: the heat map
+// WHEN PEOPLE COME, at half width (the new dashboard frame's bottom, ruling R35 of 15-11-2026: the heat map
 // "Headline" beside the conversion block).
 //
 // The week as 7 weekdays by 12 two-hour blocks: at half the page an hourly cell would be 19 px wide. Over the grid
@@ -26,7 +26,7 @@ import { HEAT_STEPS } from '@/lib/dashboard/heatmapGrid'
 // the hourly series on the SITE's clock, the page's filters, at most the last 366 days (an hourly series is capped at
 // a year), and a failed read is an error with a retry, never an empty week.
 //
-// The cells behave as the status page's days do (the owner's note of 15-11-2026): there is no gap a pointer can be
+// The cells behave as the status page's days do (noted 15-11-2026): there is no gap a pointer can be
 // in, and the square under the pointer grows.
 // ---------------------------------------------------------------------------
 

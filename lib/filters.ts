@@ -198,7 +198,7 @@ export function filterLabel(f: DimensionFilter): string {
 }
 
 // ---------------------------------------------------------------------------
-// The event filter (owner ruling R45 of 15-11-2026; design Pulse/docs/plans/15-11-2026-event-and-outbound-link-filter-
+// The event filter (ruling R45 of 15-11-2026; design Pulse/docs/plans/15-11-2026-event-and-outbound-link-filter-
 // design.md, sections 3 to 8). Two kinds the server reads in the v2 format only. Each keeps or leaves out WHOLE
 // visitors, everything they did that day, never single rows:
 //   * `event`: the visitors who did any of the named events that day ("is"), or none of them ("is not").

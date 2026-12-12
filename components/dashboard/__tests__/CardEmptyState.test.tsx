@@ -12,7 +12,7 @@ import { EmptyFactsProvider, type EmptyFacts } from '@/lib/dashboard/emptyFacts'
 import { SiteScopeProvider, memberScope, SITE_PAGES, type SiteScope } from '@/lib/scope/SiteScope'
 
 // ---------------------------------------------------------------------------
-// What an empty dashboard block says (owner rulings R11 and R21 to R23, 14-11-2026).
+// What an empty dashboard block says (rulings R11 and R21 to R23, 14-11-2026).
 //
 // One block used to say one thing whatever the reason, and six blocks offered an orange "Install tracking script"
 // button on sites whose script had reported for months. There are five reasons a block is empty and each has its

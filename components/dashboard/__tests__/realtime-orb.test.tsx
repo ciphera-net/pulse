@@ -6,7 +6,7 @@ import RealtimeOrb, { describeLiveCount } from '../RealtimeOrb'
 
 afterEach(() => { flag.on = false })
 
-// * The count and the realtime view are the SAME five minutes now (owner, 25-09-2026),
+// * The count and the realtime view are the SAME five minutes now (ruled 25-09-2026),
 // * so the phrase names its window rather than leaving "current visitors" to imply a
 // * different, unstated one.
 describe('describeLiveCount', () => {

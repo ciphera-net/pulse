@@ -33,9 +33,9 @@ export type { Period }
 
 // ---------------------------------------------------------------------------
 // The view every date-ranged page shows (?period=&start=&end=), and the ONE memory
-// of it (owner decision 25-09-2026, PULSE-20 — reversing the 22-08-2026 per-page
-// ruling: "there should be one memory. so the user doesn't have to change views on
-// every page").
+// of it (decision 25-09-2026, PULSE-20 — reversing the 22-08-2026 per-page
+// ruling: one memory, so nobody has to change the view on
+// every page).
 //
 // The URL is the source of truth when it carries a period. When it does not, the
 // page opens on the reader's view: the last NAMED row they picked (localStorage,
@@ -66,7 +66,7 @@ export const PUBLIC_VIEW_RANGE_KEY = 'pulse_view_range_public'
 
 /**
  * The per-page keys the one memory replaces, in the order they seed it: the DASHBOARD's
- * first (owner, 25-09-2026), then a fixed order through the rest, then the pre-22-08
+ * first (ruled 25-09-2026), then a fixed order through the rest, then the pre-22-08
  * shared key. All of them are deleted once read, on every mount, and never written.
  */
 export const LEGACY_VIEW_KEYS: readonly string[] = [

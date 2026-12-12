@@ -238,7 +238,7 @@ describe('viewRows — Visitors (identity floor 26 Aug 2026)', () => {
   })
 })
 
-// ─── listFootnote copy (§11.6 item 6, as owner-approved) ─────────────────────
+// ─── listFootnote copy (§11.6 item 6, as approved) ───────────────────────────
 
 describe('listFootnote', () => {
   it('is null when the window is null', () => {
@@ -562,7 +562,7 @@ describe('resolveView — closest view on a history that starts with an import',
   })
 })
 
-// ─── formatDay / formatSpan (owner decision 25-09-2026: day first, year only
+// ─── formatDay / formatSpan (decision 25-09-2026: day first, year only
 // when it is not the current year) ────────────────────────────────────────
 
 describe('formatDay', () => {

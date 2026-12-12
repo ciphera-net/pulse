@@ -5,7 +5,7 @@ import WeekHeat from '@/components/dashboard/bottom/WeekHeat'
 import { PerformanceTile, SearchTile, UptimeTile } from '@/components/dashboard/edition'
 
 // ---------------------------------------------------------------------------
-// THE BOTTOM OF THE NEW DASHBOARD (owner ruling R35 of 15-11-2026: "the pair with the three tiles", the heat map
+// THE BOTTOM OF THE NEW DASHBOARD (ruling R35 of 15-11-2026: "the pair with the three tiles", the heat map
 // "Headline"). It stands where the frame drew the heat map across the page:
 //
 //   row 1  what converts (Funnels and Journeys as tabs)  |  when people come, at half width

@@ -10,7 +10,7 @@ import apiRequest, { ApiError, apiRequestBlob, type SendOptions } from './client
 // a number. The payload below is that stored JSON (version 1), rendered as
 // slides by components/reports/ReportSlides.
 //
-// No privacy floor (owner ruling D2): a shared report shows every row exactly
+// No privacy floor (ruling D2): a shared report shows every row exactly
 // as the member sees it on the dashboard.
 // ---------------------------------------------------------------------------
 

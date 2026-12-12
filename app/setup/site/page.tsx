@@ -137,7 +137,7 @@ function ClassicSetupSitePage() {
       // window when the wizard ends. This used to be `mutateSites()` — a
       // global-cache mutate the app's provider never saw (lib/swr/sites.tsx),
       // which is why a fresh account's /sites said "No sites yet" until a
-      // refresh (owner's walk, 11-09-2026).
+      // refresh (walk-through, 11-09-2026).
       void addSite(site)
       // Fire framework detection in the background — does not block navigation.
       detectFramework(domain).then(result => {
@@ -218,7 +218,7 @@ function ClassicSetupSitePage() {
   return (
     <>
       <div className="text-center mb-8">
-        {/* Direction B (owner pick, 11-09-2026): one big centred heading and one
+        {/* Direction B (pick, 11-09-2026): one big centred heading and one
             line, from lib/setup/copy.ts. The icon tile that used to sit above
             is gone — tinted panels are the retired device. */}
         <h1 className="text-3xl font-bold tracking-tight text-white">

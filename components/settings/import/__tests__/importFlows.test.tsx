@@ -261,7 +261,7 @@ describe('the sources (A1)', () => {
     expect(order).toEqual(['ga4', 'plausible', 'matomo'])
     expect(within(block('Plausible')).getByRole('button', { name: 'Upload' })).toBeEnabled()
     expect(within(block('Matomo')).getByRole('button', { name: 'Connect' })).toBeEnabled()
-    // Full colour, always (owner, Q-M11), as a row's logo (R9). The file name is the slug in hex (lib/comparisonLogos.ts).
+    // Full colour, always (ruling Q-M11), as a row's logo (R9). The file name is the slug in hex (lib/comparisonLogos.ts).
     const files: Record<string, string> = { plausible: '_706c61757369626c65', matomo: '_6d61746f6d6f' }
     for (const id of ['plausible', 'matomo']) {
       const img = screen.getByTestId(`import-logo-${id}`)

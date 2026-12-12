@@ -8,7 +8,7 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 //   "Live from events"    — computed from raw events on every request, nothing
 //                           precomputed or frozen
 //   "conviction-filtered" — Cerberus verdicts apply retroactively, so history
-//                           can legitimately revise itself (owner decision D3:
+//                           can legitimately revise itself (decision D3:
 //                           disclose the revision, never freeze the numbers)
 //   "one-session conversions" — session identity resets at the SITE's own
 //                           midnight; there is no multi-day attribution.

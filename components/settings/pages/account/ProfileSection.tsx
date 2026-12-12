@@ -44,7 +44,7 @@ type EmailChangeState =
  * Profile: the avatar, your name (saved through the page's save bar) and your email (changed in its own row).
  *
  * The name and the email live only in the encrypted vault. This browser opens it with a stored key when it holds one
- * (owner ruling 10-09-2026, kept up to 30 days), or with an OPAQUE unlock against the password, and the profile's line
+ * (ruling 10-09-2026, kept up to 30 days), or with an OPAQUE unlock against the password, and the profile's line
  * says which state it is in, only once it knows.
  */
 export default function ProfileSection() {

@@ -10,7 +10,7 @@ import { useTeamState } from '@/lib/hooks/useTeamState'
 /** Where "Invite people" leads: the existing invite flow, at its unchanged route. */
 export const INVITE_PEOPLE_HREF = '/settings/organization/members'
 
-/** What the menu calls the container once somebody has one (owner, W1 = Team). */
+/** What the menu calls the container once somebody has one (ruling W1: Team). */
 export const TEAM_MENU_LABELS = { heading: 'Teams', create: 'Create team', settings: 'Team settings' }
 
 /**

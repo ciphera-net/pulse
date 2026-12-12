@@ -13,7 +13,7 @@ import { useMembers } from '@/lib/swr/members'
  * members page, billing and /connect all read this hook, so no two surfaces
  * can disagree about whether the person has a team.
  *
- * The rule (owner, 25-09-2026): a person is ALONE when they belong to exactly
+ * The rule (25-09-2026): a person is ALONE when they belong to exactly
  * one organization AND that organization has exactly one member, themselves.
  * Every other case is TEAM. An unused invite link is not a member. It is
  * re-derived from the server on every load, so a person whose only teammate

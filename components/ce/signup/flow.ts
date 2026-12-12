@@ -2,8 +2,8 @@
  * The Community Edition's first run and joining by invite: what their parts are handed.
  *
  * A copy, with the Community Edition's differences only, of id-frontend's `components/pulse-signup/flow.ts` (the Pulse
- * sign-up, approved 02-12-2026; owner, 07-12-2026: "same steps or same exact style as the new onboarding/signups
- * screens"). The first person on a new server walks two steps, the site then the account, which becomes the server's
+ * sign-up, approved 02-12-2026; ruled 07-12-2026: the same steps and style as the new onboarding and sign-up
+ * screens). The first person on a new server walks two steps, the site then the account, which becomes the server's
  * admin (Community Edition plan §18, block 1 A). A person joining by invite walks one, the account (block 4). No email
  * code, no recovery phrase, no security check: the server makes the account at once.
  *

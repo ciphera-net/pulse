@@ -5,7 +5,7 @@
  * inside that page, so an outbound click recorded here is a CUSTOMER's
  * destination — their own site's pages, and the sites they link out to —
  * landing in Ciphera's analytics. On 08-09-2026 fourteen such rows were found
- * and deleted, and the owner ruled the tag must stop producing them.
+ * and deleted, and it was ruled that the tag must stop producing them.
  * File downloads stay on: they resolve to Ciphera's own domains and carry no
  * customer destination.
  *

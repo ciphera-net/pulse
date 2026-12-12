@@ -1,11 +1,11 @@
 'use client'
-// The Uptime module's blocks under the tiles (beta uptime-module; owner rulings R12, R13): Response time (the deck's
+// The Uptime module's blocks under the tiles (beta uptime-module; rulings R12, R13): Response time (the deck's
 // Figures), the lists (Tabs and places: Incidents and Checks on the dashboard's tabs, beside the places the check runs
 // from), and When it is slow (./SlowHeat.tsx). From the lab's round 4 (Pulse/docs/data/23-11-2026-uptime-page/lab/
 // round/v4/Options.tsx), each block its picked option, drawn for the picked check from its real reads.
 //
 // The Maintenance tab (phase 5) joins them when the page gives its planned work (./MaintenanceList.tsx's provider).
-// The places (phase 4, owner ruling R40): a check names one to three of five, and the Places list draws each named place
+// The places (phase 4, ruling R40): a check names one to three of five, and the Places list draws each named place
 // from its own raw checks (the hourly read's summaries); a check from one place shows the check's own figures there.
 import { createContext, useContext, useMemo, useState } from 'react'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
@@ -21,7 +21,7 @@ import { MaintenanceList, useMaintenance } from './MaintenanceList'
 import { HOUR_MS, episodeSeconds, type CheckModel } from './model'
 import { INK, checkCause, checkInk } from './status'
 
-/** The five places a check runs from (owner ruling R40; round 6's order and flags), with what the page draws for each. */
+/** The five places a check runs from (ruling R40; round 6's order and flags), with what the page draws for each. */
 export const PLACES = [
   { id: 'gva', name: 'Geneva', alpha3: 'CHE' },
   { id: 'fra', name: 'Frankfurt', alpha3: 'DEU' },

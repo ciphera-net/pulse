@@ -17,8 +17,8 @@ describe('dashboard page wiring (Phase 3)', () => {
   // left on 16-11-2026.
   it('draws no section titles and no provenance note', () => {
     expect(page).not.toContain('SectionHeader')
-    // 🔴 The provenance note is GONE (owner: "get rid of whole site & site timezone from on top right of all the
-    // blocks... its unnecessary"). It stated each section's filter scope on every load, filtered or not.
+    // 🔴 The provenance note is GONE (the whole-site and site timezone note at the top right of every block was
+    // ruled unnecessary). It stated each section's filter scope on every load, filtered or not.
     expect(page).not.toContain('note=')
     expect(page).not.toContain('sectionNote')
     expect(page).not.toContain("'filtered with the page'")
@@ -45,7 +45,7 @@ describe('command deck chart (approved C mockup fidelity)', () => {
   })
 
   it('draws curveLinear — the sharp-chart pick (01-09-2026) supersedes the 21-08 monotone call', () => {
-    // The owner picked the sharp instrument on mocks of their own data
+    // The sharp instrument was picked on mocks of real data
     // (artifact "The Sharp Line", three rounds). Reverting to monotone again
     // is a deliberate decision, not a drive-by.
     expect(deck).toContain('curve={curveLinear}')

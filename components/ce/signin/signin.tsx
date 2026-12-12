@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * The Community Edition's sign-in (Community Edition plan §18, block 2 A, as the owner picked it on 07-12-2026): a copy
+ * The Community Edition's sign-in (Community Edition plan §18, block 2 A, as picked on 07-12-2026): a copy
  * of the Pulse sign-in (id-frontend components/pulse-signin/signin-page.tsx) with only the Community Edition's
  * differences: no Ciphera ID line, no "Create an account" (people join a server by invite), no account chooser, and the
  * code screen names Pulse (the authenticator entry reads "Pulse (host)"). A Community Edition server sends no email, so

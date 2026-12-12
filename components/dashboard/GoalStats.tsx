@@ -138,7 +138,7 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
             // Against the whole list's largest count, so a bar means the same on every page.
             const maxCount = all[0]?.count ?? 0
             const barWidth = maxCount > 0 ? (row.count / maxCount) * 75 : 0
-            // M12 (owner pick A): a row whose count is imported days only has
+            // M12 (pick A): a row whose count is imported days only has
             // no properties to show (an export carries none), so it neither
             // expands nor offers to. The server says which rows those are.
             const expandable = memberFeatures && row.instrument !== 'imported'
@@ -194,7 +194,7 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
                     {rowBody}
                   </button>
                 ) : (
-                  // Imported days only: nothing to open, so not a control (M12, owner pick A).
+                  // Imported days only: nothing to open, so not a control (M12, pick A).
                   <div data-testid="goal-row" className={`interactive-row ${DIMENSION_ROW} cursor-default`}>
                     {rowBody}
                   </div>

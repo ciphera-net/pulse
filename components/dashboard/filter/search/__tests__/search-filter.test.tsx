@@ -4,7 +4,7 @@ import SearchFilter from '../SearchFilter'
 import FiltersBox from '../FiltersBox'
 import type { DimensionFilter, FilterSuggestion } from '@/lib/filters'
 
-// The new dashboard's filter (owner rulings R36, R46, R48 of 15-11-2026). What each test pins is the ruling or the
+// The new dashboard's filter (rulings R36, R46, R48 of 15-11-2026). What each test pins is the ruling or the
 // measurement it carries, so a later change that undoes one fails here first.
 
 const LISTS: Record<string, FilterSuggestion[]> = {

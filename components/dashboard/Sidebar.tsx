@@ -50,9 +50,9 @@ function Label({ children, collapsed }: { children: React.ReactNode; collapsed: 
 // ─── The gliding selection highlight ────────────────────────
 //
 // The orange block behind the selected item TRAVELS to the item you pick
-// instead of vanishing here and appearing there (owner, 10-09-2026: "that glow
-// should have an animation that it glides to the other item you go to. like the
-// switchers we have on the dashboard blocks").
+// instead of vanishing here and appearing there (decided 10-09-2026: the glow
+// glides to the item you go to, like the switchers on the dashboard
+// blocks).
 //
 // 🔑 Same device as Facet's `Switcher` thumb, deliberately — one measured,
 // absolutely-positioned block, moved with a CSS transition on `transform`. Not

@@ -127,7 +127,7 @@ describe('SettingsShell: one list of ten pages', () => {
   })
 })
 
-// ─── Round 3 (owner pick 16-09-2026): a site page's header names the site ───
+// ─── Round 3 (pick 16-09-2026): a site page's header names the site ─────────
 const ACME: SiteLike = { id: 'site-a', name: 'Acme', domain: 'acme.example' }
 const BOLT: SiteLike = { id: 'site-b', name: 'Bolt', domain: 'bolt.example' }
 

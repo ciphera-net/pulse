@@ -136,7 +136,7 @@ export function shareText(share: number): string {
 }
 
 /**
- * The hostnames row's caption when the property also measures other websites (owner, 30-09-2026, layout B): how
+ * The hostnames row's caption when the property also measures other websites (ruled 30-09-2026, layout B): how
  * many hostnames aren't this site and their share, which Pulse never imports. Undefined when there are none.
  */
 export function otherHostsCaption(others: readonly { share: number }[]): string | undefined {

@@ -154,7 +154,7 @@ describe('SetupSitePage', () => {
     expect(screen.queryByText('Pick up where you left off')).toBeNull()
   })
 
-  // best-way-B (owner ruling 05-09): the site step is a hard gate — there is no
+  // best-way-B (ruling 05-09): the site step is a hard gate — there is no
   // skip. A workspace needs one site to produce any data, so the only forward
   // move on the create form is to add a site. This test used to assert the skip
   // existed and routed to /setup/plan; it now pins that it is GONE.

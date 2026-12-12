@@ -1,5 +1,5 @@
 'use client'
-// A site's public status page, set up from the Uptime page's top bar (beta uptime-module, phase 6; round 10, owner
+// A site's public status page, set up from the Uptime page's top bar (beta uptime-module, phase 6; round 10,
 // rulings R25 to R30), in the popup the add check and maintenance forms are (R15): publish or not, the address with Copy
 // and Open, what the page shows (the checks, planned work, past incidents), and the badge's look (R26: Figure, Words or
 // Days, on the orange tabs, R20) with its preview and the code a site pastes. From the lab's

@@ -1,5 +1,5 @@
 'use client'
-// A site's public status page (beta uptime-module, phase 6): round 12's C, "Hero and cards" (owner rulings R27 to R30:
+// A site's public status page (beta uptime-module, phase 6): round 12's C, "Hero and cards" (rulings R27 to R30:
 // Pulse's own look, one column made livelier, the site's favicon from Sigil and never an upload). Every part is the
 // dashboard's: the page's glass blocks (FRAME_SURFACE), the tiles' strip (StatusTiles' Strip, whose day labels are CSS
 // alone), the setup flow's icon tile, the realtime orb's live dot, the search lists' flags, Facet's chrome button. Colour

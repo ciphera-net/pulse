@@ -10,7 +10,7 @@ import { shareCardImages, shareCardTwitter } from '@/lib/og'
 const SITE_URL = 'https://pulse.ciphera.net'
 /** The product's name in Cloud's metadata: each page title's suffix and a card's site (the Community Edition's differs). */
 export const SITE_NAME = 'Pulse Analytics'
-// * Brand-led title (owner decision, 21-09-2026: "Pulse Analytics"). Used as the default
+// * Brand-led title (decision, 21-09-2026: "Pulse Analytics"). Used as the default
 // * <title> and as the OG/Twitter title; child routes set a bare page name and
 // * the template appends the brand — see `title` below.
 const SITE_TITLE = 'Pulse Analytics: privacy-first web analytics'

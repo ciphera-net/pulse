@@ -8,7 +8,7 @@ import { memberScope, scopeHref, servesPage, useOptionalSiteScope, type SitePage
 import { SkeletonLine } from '@/components/skeleton/primitives'
 
 // ---------------------------------------------------------------------------
-// HOW THE SITE IS DOING: three small overviews under the dashboard's blocks (the new frame's bottom, owner ruling
+// HOW THE SITE IS DOING: three small overviews under the dashboard's blocks (the new frame's bottom, ruling
 // R35 of 15-11-2026), in the chart rail's own language: an icon and a name, a state or a change, one figure, a
 // line of context, and the page's own marks along the floor. Each is a link to its page, so a press anywhere on a
 // tile, on a candle or on a dial, opens the page behind it. This file holds their frame; each tile lives with its

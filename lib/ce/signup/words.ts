@@ -5,7 +5,7 @@
  * longer works) is shown in the server's own words.
  *
  * `setupCode` is the line both steps show when the page was opened without the right setup code (lib/ce/signup/
- * setup-code.ts), as the owner ruled it on 08-12-2026, word for word.
+ * setup-code.ts), as ruled on 08-12-2026, word for word.
  */
 export const WORDS = {
   emailMissing: 'Enter your email address.',

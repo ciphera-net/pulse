@@ -14,7 +14,7 @@ export const THEME_LABEL: Record<Theme, string> = {
 
 /**
  * The Theme control in Settings → Account → Display: three picture cards
- * (owner pick A, 24-09-2026). Choosing one switches the whole app at once
+ * (pick A, 24-09-2026). Choosing one switches the whole app at once
  * (ThemeSync applies the optimistic value) and saves it to the account, so every
  * device the person signs in on follows.
  *

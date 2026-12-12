@@ -1,4 +1,4 @@
-// StatusChip after round two (owner pick 17-09-2026): a hairline frame, a dot
+// StatusChip after round two (pick 17-09-2026): a hairline frame, a dot
 // and a toned word, no tinted wash behind it, and a colour transition so a
 // tone flip (Up → Down, Active → Revoked) eases instead of cutting.
 import { describe, it, expect } from 'vitest'

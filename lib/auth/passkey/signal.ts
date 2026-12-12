@@ -8,7 +8,7 @@
  * CREDENTIAL still exists inside the user's password manager: an entry for
  * ciphera.net that can never sign in, indistinguishable from a working one.
  *
- * Two such orphans exist right now in the owner's Bitwarden and Proton Pass,
+ * Two such orphans exist right now in a Bitwarden and a Proton Pass vault,
  * left by the 03-09-2026 live gate. That is the entire motivation: we made the
  * mess, so we clean it up.
  *

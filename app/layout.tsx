@@ -68,7 +68,7 @@ export default function RootLayout({
         </a>
         {/* Pulse's own tracking tag, in a top-level window only: the home page
             frames /demo, and a frame is not a visit. Outbound-link tracking stays
-            OFF on it (owner ruling, 08-09-2026); see components/PulseOwnTracker.tsx. */}
+            OFF on it (ruling, 08-09-2026); see components/PulseOwnTracker.tsx. */}
         <PulseOwnTracker />
         <ServiceWorkerRegister />
         {/* Interaction capture loads on the signed-out pages only; see

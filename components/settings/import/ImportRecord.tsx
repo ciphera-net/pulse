@@ -13,7 +13,7 @@ import { formatLongDay } from '@/lib/view/view'
 import { importTotals, phaseChip, rangeText, slotPhase } from './importFormat'
 import { SourceLogo, skippedText, statusTone } from './ImportRows'
 
-/** W3 A (owner, Q-M11): the dashboard's cache can hold pre-import numbers for up to a minute. */
+/** W3 A (ruling Q-M11): the dashboard's cache can hold pre-import numbers for up to a minute. */
 export const CACHE_NOTE = 'It can take a minute before the dashboard shows the imported days.'
 /** How long after completion the cache note is still worth saying (the cache TTL is 60 s). */
 export const CACHE_NOTE_FOR_MS = 10 * 60 * 1000

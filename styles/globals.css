@@ -86,7 +86,7 @@
     --duration-gentle: 600ms;
   }
 
-  /* * Light palette, Pulse's half (PULSE-31, owner pick "Canvas", D4). Facet's
+  /* * Light palette, Pulse's half (PULSE-31, pick "Canvas", D4). Facet's
    * * facet.css carries the shadcn half (--background, --card, …); this adds the
    * * app's own chart tokens (the themed ramps live in styles/themeRamp.ts). Values
    * * are the approved options round's (the mock remapped each computed dark
@@ -227,7 +227,7 @@
    * its own colour, fully opaque, and no `backdrop-filter`. On macOS in Low Power Mode the browser presents frames
    * differently where the page's movement starts and stops, and every live blur flickered there: the toolbar's band
    * (R64, 15-11-2026, when the blocks lost theirs), then the pop-ups, menus and tooltips (09-12-2026). A test page
-   * in the owner's browser on battery showed today's blur and a lighter one both flickering and only a surface with
+   * in one browser on battery showed today's blur and a lighter one both flickering and only a surface with
    * no blur holding still (Pulse/docs/data/09-12-2026-glass-flicker/). A headless browser never shows it, so a test
    * holds the rule instead: lib/ui/__tests__/no-live-blur.test.ts fails on any backdrop filter in the app's code,
    * and on a blur of Facet's that this sheet does not switch off.

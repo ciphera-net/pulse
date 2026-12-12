@@ -1,5 +1,5 @@
 'use client'
-// An incident in the app's Dialog over the check (beta uptime-module; owner rulings R16 to R18), drawn as the funnel
+// An incident in the app's Dialog over the check (beta uptime-module; rulings R16 to R18), drawn as the funnel
 // editor's popup is: its width (`sm:max-w-3xl`), its head (the check's own mark before the title, as the picker shows
 // it), and its parts as cards 16 px apart with 16 px inside, each as tall as what it holds. From the lab's round 7
 // (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v7/IncidentView.tsx).

@@ -36,7 +36,7 @@ function ev(
 /**
  * The REAL trail the round-6 decision was taken on: visitor 6801e7f4… on
  * pulse.ciphera.net, 10-09-2026, read out of production. 17 events, 8 of them
- * pageviews — the visit the owner screenshotted and read as pages printed twice.
+ * pageviews — the screenshotted visit that read as pages printed twice.
  *
  * Timestamps are the measured microsecond values, because two of the pairs are
  * only 374ms and 420ms apart and that gap is the whole point of one test below.
@@ -371,7 +371,7 @@ describe('orderTrail — the causal order inside one gesture', () => {
   const T = (msOffset: number) => new Date(Date.UTC(2026, 8, 11, 11, 23, 58, msOffset)).toISOString()
 
   /**
-   * 🔴 THE CASE THE OWNER REPORTED, from the real rows on ciphera.net/pricing.
+   * 🔴 THE REPORTED CASE, from the real rows on ciphera.net/pricing.
    * The departure was recorded 38.5ms BEFORE the click that caused it, so the
    * trail printed the effect above its cause.
    */

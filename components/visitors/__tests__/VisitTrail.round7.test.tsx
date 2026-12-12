@@ -4,7 +4,7 @@ import { VisitTrail } from '../VisitTrail'
 import type { VisitEvent, VisitEventsResponse } from '@/lib/api/visitors'
 
 /**
- * Round 7 (owner, 11-09-2026): the trail describes the three types the companion
+ * Round 7 (11-09-2026): the trail describes the three types the companion
  * script records, every step carries one glyph in the BRAND (option B1), and the
  * filter row gets a bucket per type with that same glyph (option E).
  *
@@ -177,7 +177,7 @@ describe('VisitTrail round 7 — the filter row (option E)', () => {
 
 describe('VisitTrail round 7 — the causal order, rendered', () => {
   /**
-   * 🔴 The case the owner reported: the departure was recorded 38.5ms BEFORE the
+   * 🔴 The reported case: the departure was recorded 38.5ms BEFORE the
    * click that caused it, so the trail printed the effect above its cause.
    * groupTrail orders internally, so this is the rendered proof.
    */

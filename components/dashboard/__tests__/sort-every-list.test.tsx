@@ -8,9 +8,9 @@ import ContentStats from '@/components/dashboard/ContentStats'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
 
 // ---------------------------------------------------------------------------
-// Every list of the dashboard sorts by its column's name, high to low and low to high (16-11-2026, the owner: "can
-// we add high to low & low to high filters to all headers on the dashboard? like we did for the pages block,
-// events block."). The Pages tab's device (R41) with one column: visitors, or the Outbound tab's clicks. Outside the
+// Every list of the dashboard sorts by its column's name, high to low and low to high (16-11-2026: every header on
+// the dashboard gets the high-to-low and low-to-high sort the Pages and Events blocks already had). The Pages tab's
+// device (R41) with one column: visitors, or the Outbound tab's clicks. Outside the
 // frame, today's arrangement keeps its plain label and the server's order.
 // ---------------------------------------------------------------------------
 

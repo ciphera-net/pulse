@@ -1,6 +1,6 @@
 'use client'
 // A domain expiry check's page under the top bar (beta uptime-module, phase 3): ONE card, the answer first, then the
-// facts in two columns (owner ruling R32, round 13b's A; the lab's
+// facts in two columns (ruling R32, round 13b's A; the lab's
 // Pulse/docs/data/23-11-2026-uptime-page/lab/round/v13/SimplePage.tsx, OneCard). No daily reads, countdown, changes or
 // date picker. Its words come from domain.ts (R32, R37, R38), and the top bar's word for the check from ExpiryNow.
 import type { ReactNode } from 'react'

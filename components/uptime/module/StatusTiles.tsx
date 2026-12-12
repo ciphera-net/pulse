@@ -1,6 +1,6 @@
 'use client'
-// The Uptime module's main chart (beta uptime-module): status.ciphera.net's tiles (owner ruling R9, "the standard uptime
-// chart"), ported from the status page's own stylesheet (Status/status-frontend web/static/status.css: .svc, .top, .bars,
+// The Uptime module's main chart (beta uptime-module): status.ciphera.net's tiles (ruling R9: the standard uptime
+// chart), ported from the status page's own stylesheet (Status/status-frontend web/static/status.css: .svc, .top, .bars,
 // .b, .ro, .axis) by the lab's round 4 (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v4/StatusTiles.tsx). The last
 // 90 site days whatever the page's dates (the blocks under it keep the page's range), and the status page's SHAPE at any
 // width: its strip is 30 px with a day 18 px tall at rest for a slot of about 9 px, so a wider card grows the strip with

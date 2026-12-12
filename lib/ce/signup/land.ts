@@ -3,7 +3,7 @@
  * sign-in callback makes for a new account (app/auth/callback/page.tsx), composed here because that page is Cloud's.
  *
  * - The server's first account: its team is made (`ensureDefaultOrganization`) and opened, then the site chosen on the
- *   first step is added, so Pulse opens on the setup flow's install step (owner, §18 block 1). A site that could not be
+ *   first step is added, so Pulse opens on the setup flow's install step (ruled, §18 block 1). A site that could not be
  *   added opens the site step with the address filled in and the reason under it, as in Cloud.
  * - A person joining by invite: the invite is accepted and its team opened, as the line under the step's title says
  *   ("Set up your sign-in, then join {team}."). An invite that no longer works opens its own page, which says why.

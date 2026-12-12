@@ -220,7 +220,7 @@ it('never uses an em dash or en dash in its labels, comments included', () => {
   expect(stripped).not.toMatch(/[—–]/)
 })
 
-// The words the owner chose on 26-09-2026 (PULSE-73 rulings 7 and 8), pinned
+// The words chosen on 26-09-2026 (PULSE-73 rulings 7 and 8), pinned
 // exactly: the coverage test above only proves a label exists, so without this
 // a later edit could put "(admin)" back, which reads as the team's own admin
 // role, and every other test would stay green.
@@ -256,7 +256,7 @@ describe('owner-ruled labels (PULSE-73)', () => {
   })
 })
 
-// The two offer rows (02-12-2026) follow the rule the owner ruled for every row done by Ciphera staff (PULSE-73):
+// The two offer rows (02-12-2026) follow the PULSE-73 rule for every row done by Ciphera staff:
 // verb first, and "(by Ciphera)".
 describe('offer labels', () => {
   it('reads as the other rows done by Ciphera staff', () => {

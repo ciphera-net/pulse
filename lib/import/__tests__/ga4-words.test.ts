@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
 // M5 (PULSE-140): the words GA4's flow adds to the import's error map, its
-// callback codes, the ruled stop sentences (owner, 29-09-2026), the possessive
+// callback codes, the ruled stop sentences (29-09-2026), the possessive
 // fix (W-M5-19, constraint 5) and the quota pause time (W-M5-15).
 
 import { describe, expect, it } from 'vitest'

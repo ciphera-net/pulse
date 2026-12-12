@@ -3,10 +3,9 @@ import { render, waitFor } from '@testing-library/react'
 
 // * ═══ A FRESH SIGNUP LANDS WHERE IT BELONGS, FIRST TIME ═══
 // *
-// * Reported by the owner walking their own signup, 08-09-2026:
-// * "it first shows pulse /sites page with the empty placeholder with no sites
-// * & then it goes to /setup/site — this happens really fast but shouldn't
-// * happen."
+// * Found on 08-09-2026 by walking a sign-up: the /sites page showed its empty
+// * placeholder with no sites first, and only then went on to /setup/site. It
+// * happened very fast, but it should not happen.
 // *
 // * Four hops, each correct alone: this page had no destination, so it fell
 // * through to `/`; the edge redirects an authenticated `/` to `/sites`;

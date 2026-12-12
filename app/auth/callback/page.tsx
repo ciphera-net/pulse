@@ -115,8 +115,8 @@ function AuthCallbackContent() {
       // 🔴 AND SWITCH INTO IT BEFORE LANDING. Landing without this makes the
       // destination page discover the new team late and repair it itself — a
       // new fetch, router.refresh() — which is a second render the person
-      // sees as a flicker on their very first screen (reported by the owner,
-      // 08-09-2026: "it flicker a lot"). Setting it here happens behind the
+      // sees as a flicker on their very first screen (reported
+      // 08-09-2026 as a lot of flicker). Setting it here happens behind the
       // redirect that is already running.
       await activateTeam(ensured.organization.id)
       // * 🔑 THE ROLE COMES FROM PULSE'S OWN /me NOW (Phase 2, PULSE-89) —

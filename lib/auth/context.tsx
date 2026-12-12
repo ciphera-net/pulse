@@ -386,7 +386,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('user')
     localStorage.removeItem('ciphera_token_refreshed_at')
     localStorage.removeItem('ciphera_last_activity')
-    // 🔴 RULE 1 of the vault-key custody decision (owner, 10-09-2026): the
+    // 🔴 RULE 1 of the vault-key custody decision (10-09-2026): the
     // stored vault key is cleared HERE, in the same call that ends the session
     // — not "on next load". Sign-out is the moment this device stops being
     // trusted, and a key that survives it is a key nobody chose to keep.
@@ -431,7 +431,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * `AccountProfileTab` opened the vault into its OWN state — so a
    * zero-knowledge account could be named on exactly one screen, and the
    * account menu rendered "Signed in as" over two empty rows while a perfectly
-   * good key sat in IndexedDB. Reported by the owner, 11-09-2026; the write-up
+   * good key sat in IndexedDB. Reported 11-09-2026; the write-up
    * is the friction audit §4v.
    *
    * 🔑 NOTHING DOWNSTREAM NEEDS CHANGING. Facet's `UserMenu` already reads

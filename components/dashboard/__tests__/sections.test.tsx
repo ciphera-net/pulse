@@ -11,9 +11,9 @@ vi.mock('@/lib/swr/dashboard', () => ({
 
 
 describe('SectionHeader', () => {
-  // 🔴 The provenance note was removed 10-09-2026 (owner: "get rid of whole
-  // site & site timezone from on top right of all the blocks... its
-  // unnecessary"). The header is a title and nothing else now — the one card
+  // 🔴 The provenance note was removed 10-09-2026 (the whole-site
+  // and site timezone note at the top right of every block was ruled
+  // unnecessary). The header is a title and nothing else now — the one card
   // whose scope genuinely differs from its neighbours, Outbound, says so in its
   // own footnote, and only when a page filter is actually on.
   it('renders the title, and nothing beside it', () => {
@@ -55,7 +55,7 @@ describe('ContentSignals', () => {
     expect(screen.queryAllByText((_, node) => node?.textContent === '129 sessions').length).toBe(0)
   })
 
-  // M12 (owner pick A, W-M12-5): the header's right slot says so when the
+  // M12 (pick A, W-M12-5): the header's right slot says so when the
   // server says the goal counts include imported days, and only then.
   it('says "incl. imported days" on the Events tab when the server says imported days are included', () => {
     const imported = { included: true, from: '2026-08-30', through: '2026-09-14', source: 'plausible', reason: null }

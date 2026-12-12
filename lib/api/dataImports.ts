@@ -156,7 +156,7 @@ export function getGA4AuthURL(siteId: string, importId?: string): Promise<{ url:
 }
 
 /**
- * The property the SERVER resolved for the site (owner ruling 29-09-2026: no
+ * The property the SERVER resolved for the site (ruling 29-09-2026: no
  * picker), with `stream_ids`: its WEB streams, which plan-preview and confirm
  * must name. They come only from here; the page never makes one up.
  */

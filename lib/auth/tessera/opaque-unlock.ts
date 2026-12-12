@@ -50,7 +50,7 @@ interface VaultResponse {
  * 🔴 IT NOW RETURNS THE KEY, AND THAT IS A DECISION, NOT A DRIFT. This function
  * used to say "the returned handle is deliberately NOT exposed — only the
  * decrypted PII leaves this function", and that was right for as long as
- * nothing in the estate persisted a vault key. On 10-09-2026 the owner ruled
+ * nothing in the estate persisted a vault key. On 10-09-2026 it was ruled
  * otherwise (Option 1 of
  * `Infra/Auth/docs/plans/10-09-2026-vault-key-custody-design.md`), so the caller
  * may keep it — see `lib/auth/vault-store.ts`, which holds the five rules that

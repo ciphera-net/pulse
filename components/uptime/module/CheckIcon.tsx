@@ -1,5 +1,5 @@
 'use client'
-// A check's icon (owner ruling R14: the picker's items carry favicons or icons), as the site picker draws a site's: the
+// A check's icon (ruling R14: the picker's items carry favicons or icons), as the site picker draws a site's: the
 // favicon of the address it checks (the app's SiteFavicon, from Sigil, with its monogram when there is none), and an
 // icon for a check whose address would not say what it is (a heartbeat, a domain's expiry: phase 3).
 import { CalendarX, Heartbeat } from '@phosphor-icons/react'

@@ -11,7 +11,7 @@ import { TIMEZONE_COUNTRY } from '@/lib/timezone-countries.gen'
 // * (lib/timezone-countries.gen.ts, regenerate with scripts/generate-timezone-countries.mjs).
 // * It was a hand-written list of ~45 zones, so most rows had no flag (PULSE-170). A zone that
 // * belongs to no country (UTC, Etc/*, the Etc/Unknown placeholder) returns '' and the row shows
-// * the same grey globe the Languages tab uses for "no country" (PULSE-179, the owner's T-A).
+// * the same grey globe the Languages tab uses for "no country" (PULSE-179, option T-A).
 export function getTimezoneCountry(tz: string): string {
   if (!tz || tz === 'Unknown') return ''
   return TIMEZONE_COUNTRY[tz] ?? ''

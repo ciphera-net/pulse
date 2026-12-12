@@ -91,7 +91,7 @@ function TodayInstallPage() {
 
   return (
     <>
-      {/* Direction B (owner pick, 11-09-2026): one big centred heading, one
+      {/* Direction B (pick, 11-09-2026): one big centred heading, one
           line under it, and the person's own site as a chip — so the step is
           visibly about THEIR site and no heading has to repeat the domain.
           The icon tile above the heading is gone: tinted panels are the

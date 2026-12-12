@@ -519,7 +519,7 @@ function TodayDone({ done }: { done: SetupDone }) {
     )
   }
 
-  // ── The moment (direction B, owner pick 11-09-2026) ─────────────────────
+  // ── The moment (direction B, pick 11-09-2026) ───────────────────────────
   // The site's own icon in a hairline frame where a generic check tile used
   // to be; one big heading; one line; the chip; the install state; ONE button.
   // The three "next steps" cards are gone — they duplicated the sidebar, and
@@ -572,7 +572,7 @@ function TodayDone({ done }: { done: SetupDone }) {
           visitor count, and with a watch window that admits when it lapses. */}
       {site && <InstallStateBlock siteId={site.id} domain={site.domain} />}
 
-      {/* Land on the site that was just added (owner's ruling, 11-09-2026): a
+      {/* Land on the site that was just added (ruling, 11-09-2026): a
           fleet of one silent card sells nothing, while the site's own dashboard
           shows the install state and the way to the snippet. The fleet stays
           the fallback for a wizard with no site to name — a deep link with the

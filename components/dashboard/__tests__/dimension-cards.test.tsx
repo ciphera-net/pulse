@@ -65,7 +65,7 @@ describe('Sources — referrers view', () => {
     render(<Sources referrers={referrers} siteId="site-1" dateRange={dateRange} totals={totals} />)
     expect(screen.getByText('31%')).toBeTruthy()
     expect(screen.queryByText('67%')).toBeNull()
-    // Header note removed by owner call — the modal keeps its explanation.
+    // Header note removed by decision — the modal keeps its explanation.
     expect(screen.queryByText(/Shares are of all 314 visitors/)).toBeNull()
   })
 
@@ -207,7 +207,7 @@ describe('Audience', () => {
     expect(screen.queryByLabelText('Next page')).toBeNull()
   })
 
-  // ── PULSE-179: Timezones tab, the owner's T-A ──────────────────────────────
+  // ── PULSE-179: Timezones tab, option T-A ───────────────────────────────────
   it('shows the flag-sized grey globe on Timezones rows that belong to no country (UTC, Etc/Unknown), and a flag elsewhere', () => {
     const timezones = [
       { timezone: 'Europe/Brussels', pageviews: 40, visitors: 30 },
@@ -438,7 +438,7 @@ describe('TechSpecs', () => {
 })
 
 describe('Sources — campaigns view', () => {
-  // The Campaigns card folded into Sources (owner pick BH, 06-09-2026): the
+  // The Campaigns card folded into Sources (pick BH, 06-09-2026): the
   // UTM rows live behind the third view, so every case opens it first. The
   // campaigns hook is armed only while that view is open.
   const Campaigns = (props: Omit<React.ComponentProps<typeof Sources>, 'referrers'>) => (
@@ -529,7 +529,7 @@ describe('Sources — campaigns view', () => {
   })
 
   // 05-09-2026: the card's own CSV export and the in-dashboard UTM builder are
-  // gone (owner ruling). The header holds the five dimension tabs and the unit
+  // gone (ruling). The header holds the five dimension tabs and the unit
   // label, nothing else, and the empty state carries no builder action. The
   // public /tools/utm-builder page is a separate component and is untouched.
   it('offers neither an Export nor a Build URL action, with rows or without', () => {
@@ -567,7 +567,7 @@ describe('GoalStats', () => {
   })
 })
 
-// ─── M12: imported events on the Events card (owner pick A) ──
+// ─── M12: imported events on the Events card (pick A) ────────
 describe('M12: imported events', () => {
   describe('GoalStats', () => {
     const rows = [

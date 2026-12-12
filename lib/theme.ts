@@ -3,7 +3,7 @@
  *
  * 🔴 THE ACCOUNT IS THE SOURCE OF TRUTH. The choice lives in pulse-backend's
  * `user_preferences.theme` (migration 190) so it follows the person to every
- * device (owner ruling D3). The `pulse_theme` cookie below is a per-device CACHE
+ * device (ruling D3). The `pulse_theme` cookie below is a per-device CACHE
  * of that value, not a second preference: it exists only so the page can take
  * the right palette before first paint, and `ThemeSync` rewrites it to the
  * account's value whenever preferences load.

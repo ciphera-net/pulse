@@ -80,7 +80,7 @@ export function getSitesLimitForPlan(planId: string | null | undefined): number 
 }
 
 /**
- * Uptime's limits (owner ruling R33, 07-12-2026), mirroring the server's table (pulse-backend internal/plans/uptime.go),
+ * Uptime's limits (ruling R33, 07-12-2026), mirroring the server's table (pulse-backend internal/plans/uptime.go),
  * which is what enforces them when a check is added or changed. Free, the retired solo plan and no plan take free's
  * side; every other id takes Business's, the granted plans and the retired team plan included, and unlike the site
  * limit an unknown id is never uncapped.
@@ -100,7 +100,7 @@ export function uptimeMinIntervalSeconds(planId: string | null | undefined): num
 }
 
 /**
- * The places a check may run from (owner ruling R40, five places): Geneva on free, all five otherwise. Two constant
+ * The places a check may run from (ruling R40, five places): Geneva on free, all five otherwise. Two constant
  * lists, so a page hands the same list on every render: a new list each render made an open add check popup start
  * over (09-12-2026).
  */
@@ -154,7 +154,7 @@ export const FREE_PLAN: PlanCatalogEntry = {
 // ONE purchasable plan since 11-09-2026. Solo and Team were retired (their ids
 // stay valid for existing rows — see the switch arms above); Business inherits
 // Team's numbers and Team's price column. `popular` is what the pricing page,
-// /switch and /setup/plan render as the accent + "Recommended" (owner pick C,
+// /switch and /setup/plan render as the accent + "Recommended" (pick C,
 // 11-09-2026): with one paid plan the word "popular" would be a claim.
 export const PLAN_CATALOG: PlanCatalogEntry[] = [
   {
@@ -307,7 +307,7 @@ export function getPeriodPriceCents(catalog: PriceCatalog | undefined, planId: s
   return cents > 0 ? cents : null
 }
 
-/** The nine event tiers the paid plan is priced at (owner ruling 11-09-2026: keep nine; events since 07-11-2026). */
+/** The nine event tiers the paid plan is priced at (ruling 11-09-2026: keep nine; events since 07-11-2026). */
 export const TRAFFIC_TIERS = [
   { label: '10k', value: 10000 },
   { label: '50k', value: 50000 },
@@ -346,7 +346,7 @@ export function formatEventTier(n: number): string {
   return String(n)
 }
 
-/** What the sidebar's events card shows (owner pick 09-11-2026, Pulse/docs/plans/08-11-2026-sidebar-events-meter.md). */
+/** What the sidebar's events card shows (pick 09-11-2026, Pulse/docs/plans/08-11-2026-sidebar-events-meter.md). */
 export interface EventMeterView {
   /** The ring's fill, 0 to 100; a month over the plan fills it. */
   progress: number
