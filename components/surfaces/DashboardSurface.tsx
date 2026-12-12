@@ -38,13 +38,13 @@ import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import CustomizeControls from '@/components/dashboard/widgets/CustomizeControls'
 import { useDashboardWidgets, useWidgetsState } from '@/components/dashboard/widgets/store'
 import { DashboardEmptyNote, wholeDashboardNote } from '@/components/dashboard/CardEmptyState'
-import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
+import { neverVisitedFrom, useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { type DimensionFilter, type FilterMode, serializeFilters, parseFiltersFromURL, parseFilterMode, modeFor, canMatchAny, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import {
   useRealtime,
   useStats,
   useSite,
-  useDataWindow,
+  useDataWindowRead,
   useDailyStats,
   useInstallStatus,
 } from '@/lib/swr/dashboard'
@@ -85,6 +85,8 @@ interface SiteFacts {
   siteError: unknown
   refetchSite: () => Promise<unknown>
   dataWindow: WindowState
+  /** The data window's read failed: its `null` then says nothing about the site's history (first-visit.tsx). */
+  windowFailed: boolean
 }
 
 function useSiteFacts(siteId: string): SiteFacts {
@@ -94,8 +96,8 @@ function useSiteFacts(siteId: string): SiteFacts {
   // the zone off `dashboard.site` would be circular. This is the same
   // siteId-only fetch the sidebar already dedupes against.
   const { data: siteRecord, error: siteError, mutate: refetchSite } = useSite(siteId)
-  const dataWindow = useDataWindow(siteId, 'dashboard')
-  return { siteRecord, siteError, refetchSite, dataWindow }
+  const history = useDataWindowRead(siteId, 'dashboard')
+  return { siteRecord, siteError, refetchSite, dataWindow: history.window, windowFailed: history.failed }
 }
 
 /**
@@ -359,17 +361,18 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // member's read: a public page is not served it, the hook is handed no site there and asks nothing, and a
   // public block says its heading alone anyway.
   const { data: installLive } = useInstallStatus(caps.member ? siteId : undefined)
-  // "No visitors yet" needs two things to agree: the script has never reported, AND the site has no day of history
-  // at all (its data window is `null`). A site whose history was imported from another tool has a window, and a
-  // chart full of visits, before its script ever reports; the server keeps that case on purpose (an import-only
-  // site still gets a window). An empty block beside that chart must not say nobody has come. While the window is
-  // still on its way (`undefined`) nothing is claimed.
-  const neverVisited = (installLive?.install_status ?? siteRecord?.install_status) === 'never_installed' && dataWindow === null
+  const installStatus = installLive?.install_status ?? siteRecord?.install_status
+  // "No visitors yet" needs two things to agree: the script has never reported (or its first visit's stamp is in but
+  // the visit is not stored yet, R295), AND the site has no day of history at all (its data window is `null`). A site
+  // whose history was imported from another tool has a window, and a chart full of visits, before its script ever
+  // reports; the server keeps that case on purpose (an import-only site still gets a window). An empty block beside
+  // that chart must not say nobody has come. While the window is still on its way (`undefined`) nothing is claimed.
+  // The rule is the setup module's, the one the other pages share (components/setup-flow/first-visit.tsx).
+  const neverVisited = neverVisitedFrom(installStatus, dataWindow, facts?.windowFailed ?? false) === true
 
   // The setup inside the dashboard (R42): before a site's first visit, for a member of a team with the setup flow's
   // beta, the setup stands where the page would be. The setup module owns that beta and its rule; this page asks no
   // flag itself (no-beta.test.ts).
-  const installStatus = installLive?.install_status ?? siteRecord?.install_status
   const setup = useDashboardSetup({
     member: caps.member,
     neverVisited,

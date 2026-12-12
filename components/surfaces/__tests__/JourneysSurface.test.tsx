@@ -28,6 +28,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: undefined }),
   useSite: (...a: unknown[]) => mockUseSite(...a),
   useDataWindow: (...a: unknown[]) => mockUseDataWindow(...a),
+  useDataWindowRead: (...a: unknown[]) => ({ window: mockUseDataWindow(...a), failed: false, refresh: () => Promise.resolve(undefined) }),
   useJourneyFlow: (...a: unknown[]) => mockUseJourneyFlow(...a),
 }))
 vi.mock('@/lib/hooks/useUrlDateRange', () => ({

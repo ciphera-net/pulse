@@ -23,6 +23,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: undefined }),
   useSite: () => ({ data: { id: 's', domain: 'example.com', timezone: 'Europe/Oslo', visitor_views_enabled: true }, mutate: vi.fn() }),
   useDataWindow: () => ({ from: '2026-01-01' }),
+  useDataWindowRead: () => ({ window: { from: '2026-01-01' }, failed: false, refresh: () => Promise.resolve(undefined) }),
   useVisitorsList: () => h.list,
   useVisitorsSummary: () => h.summary,
 }))

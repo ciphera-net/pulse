@@ -8,6 +8,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { getIntegration, type Integration } from '@/lib/integrations'
 import type { InstallCheckState } from '@/lib/api/install-check'
 import type { InstallStatusResponse } from '@/lib/api/sites'
+import type { DataWindowRead } from '@/lib/swr/dashboard'
+import { firstVisitIn } from './first-visit'
 
 export const ROUTES = ['self', 'assistant', 'someone'] as const
 export type Route = (typeof ROUTES)[number]
@@ -68,9 +70,21 @@ export interface SetupFlow {
    * a step still open; one the person asked for gets the app's own sentence (routes.tsx, useCheckView).
    */
   asked: boolean
-  /** Seconds to the next look by itself, or null when none is coming (running, live, hidden, or the twenty are used). */
+  /**
+   * Seconds to the next look by itself, or null when none is coming (running, live, hidden, the twenty are used, or the
+   * site's checks are past their limit).
+   */
   nextLook: number | null
-  /** The first visit is in: `install_status` is `active`. */
+  /**
+   * Seconds until a look may start again, while the site's checks are past their limit (R294: 30 an hour, counted on
+   * the server); null otherwise. Meanwhile no look starts, by itself or on "Look now", and the latest look stays shown.
+   */
+  limit: number | null
+  /**
+   * The first visit is in: `install_status` is `active` and the dashboard's data window shows it (R295, first-visit.tsx
+   * firstVisitIn). The status turns at the first visit's stamp, before the visit is stored, so the screen waits for the
+   * window and says so only once the dashboard has the visit to show.
+   */
   live: boolean
   seen: Seen | null
 }
@@ -83,10 +97,14 @@ function platformFor(id: string | null, detected: Integration | null): Integrati
 interface Inputs {
   /** The install status as `useInstallStatus` holds it (polled while the first visit is awaited). */
   status: (InstallStatusResponse & { seen_on?: unknown }) | undefined
+  /** The dashboard's data window as `useDataWindowRead` holds it: the first visit is in once it shows it (R295). */
+  history: DataWindowRead
   /** The install check as `useInstallCheck` holds it. */
   check: InstallCheckState | undefined
   checking: boolean
   run: () => void | Promise<void>
+  /** Seconds until a check may start again past the site's limit (R294), or null when one may start. */
+  limit: number | null
   /** The platform Pulse found on the site, if any. */
   detectedId: string | null
   /** False where the person may not start a check (no `sites.edit`): the screen then looks at nothing by itself. */
@@ -100,7 +118,7 @@ interface Inputs {
   defaultRoute?: Route
 }
 
-export function useSetupFlow({ status, check, checking, run, detectedId, canCheck, onPlatform, defaultRoute }: Inputs): SetupFlow {
+export function useSetupFlow({ status, history, check, checking, run, limit, detectedId, canCheck, onPlatform, defaultRoute }: Inputs): SetupFlow {
   const params = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
@@ -133,8 +151,9 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
     [detected, params, pathname, router],
   )
 
-  const live = status?.install_status === 'active'
+  const live = firstVisitIn(status?.install_status, history.window, history.failed)
   const seen = status ? seenFrom(status.seen_on) : null
+  const limited = limit !== null
 
   // The looks by itself: one on arrival, then one a minute while the tab is visible, at most MAX_LOOKS.
   const [nextLook, setNextLook] = useState<number | null>(null)
@@ -142,11 +161,14 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
   const looks = useRef(0)
   const runRef = useRef(run)
   const busy = useRef(checking)
+  // Past the site's limit no look starts; the timer keeps its minute and the next look goes out once the limit ends.
+  const held = useRef(limited)
   // The latest inputs for the timers and the callbacks, kept after each render (a ref is never written during one).
   useEffect(() => {
     pickRef.current = onPlatform
     runRef.current = run
     busy.current = checking
+    held.current = limited
   })
   const watching = route !== null && canCheck && !live
   // Puts the timer's own count back to a full minute; set by the effect below while it runs.
@@ -154,7 +176,7 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
 
   // "Look now": a look at once, and the minute starts over, on screen and in the timer.
   const look = useCallback(() => {
-    if (busy.current) return
+    if (busy.current || held.current) return
     setAsked(true)
     void runRef.current()
     restart.current()
@@ -166,7 +188,7 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
     if (!watching) return
     // A look by itself, started from a timer. Never inside a state updater: React may call an updater twice.
     const byItself = () => {
-      if (looks.current >= MAX_LOOKS || busy.current) return
+      if (looks.current >= MAX_LOOKS || busy.current || held.current) return
       looks.current += 1
       setAsked(false)
       void runRef.current()
@@ -213,7 +235,8 @@ export function useSetupFlow({ status, check, checking, run, detectedId, canChec
     checking,
     look,
     asked,
-    nextLook: watching && !checking ? nextLook : null,
+    nextLook: watching && !checking && !limited ? nextLook : null,
+    limit,
     live,
     seen,
   }

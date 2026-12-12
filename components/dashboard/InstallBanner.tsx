@@ -7,7 +7,7 @@ import { useFeature } from '@/lib/features'
 import { useSites } from '@/lib/swr/sites'
 import { useInstallStatus } from '@/lib/swr/dashboard'
 import { useInstallCheck } from '@/lib/swr/install-check'
-import { checkView } from '@/components/settings/pages/general/install-check'
+import { checkLimitLine, checkView } from '@/components/settings/pages/general/install-check'
 import { CheckLineRow } from '@/components/settings/pages/general/CheckLineRow'
 import { docsUrl } from '@/lib/docs'
 import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
@@ -75,7 +75,9 @@ export default function InstallBanner({ siteId }: { siteId: string }) {
   const withCheck = useFeature('banner-install-check') === true && canEdit
   // With the setup flow's beta, "Set up" opens the site's dashboard, which is the setup until the first visit (R156).
   const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
-  const { check, run, starting, checking } = useInstallCheck(siteId, withCheck && shown)
+  const { check, run, starting, checking, limit } = useInstallCheck(siteId, withCheck && shown)
+  // Past the site's limit (R294) the action waits and one line says when it can run again; the latest check stays.
+  const limitLine = limit === null ? null : checkLimitLine(limit)
   // The steps open when the check is asked for here, or when one is seen running (started here or on Settings), and
   // stay open after it ends. Set during render, React's pattern for state that follows what a hook reports.
   const [opened, setOpened] = useState(false)
@@ -140,13 +142,14 @@ export default function InstallBanner({ siteId }: { siteId: string }) {
   // While the start request is on its way the steps already show as running, so the press answers at once.
   const view = checkView(starting && check?.status !== 'running' ? { status: 'running' } : check, domain, undefined, 'banner')
   // The check's own action: second to "Set up →" before the first event, first otherwise (the round's shared change).
+  const held = checking || limitLine !== null
   const checkAction = (
     <button
       type="button"
-      disabled={checking}
+      disabled={held}
       onClick={() => { setOpened(true); void run() }}
       className={
-        checking
+        held
           ? 'text-neutral-400'
           : `${neverInstalled ? 'text-neutral-300 hover:text-white' : 'text-brand-ink'} transition-colors duration-fast ease-apple hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange`
       }
@@ -172,10 +175,15 @@ export default function InstallBanner({ siteId }: { siteId: string }) {
           )}
         </div>
       </div>
-      {opened && view && (
+      {opened && (view || limitLine) && (
         <div data-install-check="" className="mt-3 border-t border-neutral-800 pt-3 pl-4">
-          <p className="text-xs text-muted-foreground">{view.head}</p>
-          {view.lines.length > 0 && (
+          {limitLine && (
+            <p className="text-xs text-muted-foreground" data-check-limit="">
+              {limitLine}
+            </p>
+          )}
+          {view && <p className="text-xs text-muted-foreground">{view.head}</p>}
+          {view && view.lines.length > 0 && (
             <div>
               {view.lines.map((line) => (
                 <CheckLineRow key={line.key} line={line} siteId={siteId} />

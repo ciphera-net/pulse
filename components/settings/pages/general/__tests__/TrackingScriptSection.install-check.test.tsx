@@ -7,7 +7,11 @@ const perm = vi.hoisted(() => ({ canEdit: true }))
 const api = vi.hoisted(() => ({ get: vi.fn(), start: vi.fn() }))
 
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => perm.canEdit }))
-vi.mock('@/lib/api/install-check', () => ({ getInstallCheck: api.get, startInstallCheck: api.start }))
+vi.mock('@/lib/api/install-check', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/install-check')>()),
+  getInstallCheck: api.get,
+  startInstallCheck: api.start,
+}))
 vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: { install_status: 'active', last_event_at: new Date().toISOString() }, error: undefined, mutate: vi.fn() }),
   useIngestHealth: () => ({ data: undefined }),
@@ -25,6 +29,9 @@ vi.mock('@ciphera-net/facet', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
+import { toast } from '@ciphera-net/facet'
+import { ApiError } from '@/lib/api/client'
+import { InstallCheckLimitError } from '@/lib/api/install-check'
 import { TrackingScriptSection } from '../TrackingScriptSection'
 
 function mount(props: { siteKey?: string; framework?: string } = {}) {
@@ -87,6 +94,65 @@ describe('the install check on Tracking script', () => {
     expect(screen.getByText('How to fix it')).toBeTruthy()
     await waitFor(() => expect(screen.getByTestId('script-code')).toBeTruthy())
     expect(document.querySelector('[data-install-check-step="script"]')?.getAttribute('data-tone')).toBe('fail')
+  })
+})
+
+// R294 (12-12-2026): a site starts at most 30 checks an hour, counted on the server. Past it a start is refused with the
+// time to wait, which is a wait, never a failure.
+describe('the install check past its limit', () => {
+  beforeEach(() => vi.mocked(toast.error).mockClear())
+
+  it('keeps the latest check, holds "Check now" and says when it can run again, with no failure said', async () => {
+    api.get.mockResolvedValue(csp)
+    api.start.mockRejectedValue(new InstallCheckLimitError(1441))
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Check now' }))
+    expect(await screen.findByText('You can check again in 25 minutes.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Check now' })).toHaveProperty('disabled', true)
+    // The latest check is still the one on screen.
+    expect(screen.getByText("Your site's Content Security Policy blocks js.ciphera.net. Add the two directives below to it.")).toBeTruthy()
+    expect(document.querySelector('[data-install-check-step="script"]')?.getAttribute('data-tone')).toBe('fail')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('counts the wait down, and frees the button when it ends', async () => {
+    vi.useFakeTimers()
+    try {
+      api.get.mockResolvedValue({ status: 'none' })
+      api.start.mockRejectedValue(new InstallCheckLimitError(90))
+      mount()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Check now' }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      // With no check run yet, the line stands alone.
+      expect(screen.getByText('You can check again in 2 minutes.')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Check now' })).toHaveProperty('disabled', true)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000)
+      })
+      expect(screen.getByText('You can check again in a minute.')).toBeTruthy()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+      })
+      expect(screen.queryByText(/You can check again/)).toBeNull()
+      expect(screen.getByRole('button', { name: 'Check now' })).toHaveProperty('disabled', false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("keeps today's answer to a 429 that is not the limit: the failure is said and the button stays free", async () => {
+    api.get.mockResolvedValue({ status: 'none' })
+    api.start.mockRejectedValue(new ApiError('Too many requests', 429, { error: 'rate_limited' }))
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: 'Check now' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't start the check. Try again."))
+    expect(screen.queryByText(/You can check again/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Check now' })).toHaveProperty('disabled', false)
   })
 })
 

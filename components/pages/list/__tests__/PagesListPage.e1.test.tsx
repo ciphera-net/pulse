@@ -22,6 +22,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useSite: () => ({ data: { id: 's', domain: 'status.example.com', timezone: 'Europe/Oslo', install_status: h.status } }),
   useInstallStatus: () => ({ data: undefined }),
   useDataWindow: () => h.window,
+  useDataWindowRead: () => ({ window: h.window, failed: false, refresh: () => Promise.resolve(undefined) }),
   usePagesTable: () => ({ data: { pages: h.rows }, error: undefined, isLoading: false }),
   useDashboard: (_s: string, start: string, end: string) => ({ data: { stats: { pageviews: 0 }, date_range: { start, end } } }),
   useStats: () => ({ data: undefined }),
@@ -99,6 +100,8 @@ describe('before the first visit', () => {
 describe('after the first visit, under a filter that matches nothing', () => {
   beforeEach(() => {
     h.status = 'active'
+    // The first visit is stored: the dashboard's window has its day (R295).
+    h.window = { from: '2026-12-07', through: '2026-12-07', from_reason: 'first_data' }
     window.history.replaceState({}, '', `/sites/s/pages?filters=${encodeURIComponent(FILTER)}`)
   })
 

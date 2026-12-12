@@ -112,6 +112,16 @@ function failCaption(s: InstallCheckStep, domain: string, place: CheckPlace): { 
   }
 }
 
+/**
+ * The line by a check's button while the site's checks are past their limit (R294: 30 an hour, counted on the server):
+ * when the next one can start. Whole minutes, rounded up, so it never names a time before the server allows one.
+ */
+export function checkLimitLine(secondsLeft: number): string {
+  if (secondsLeft < 60) return 'You can check again in a minute.'
+  const minutes = Math.ceil(secondsLeft / 60)
+  return `You can check again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+}
+
 /** What the checklist shows for a state, or null when there is nothing to show (no check yet). */
 export function checkView(
   st: InstallCheckState | undefined,
