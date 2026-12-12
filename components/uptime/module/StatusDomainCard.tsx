@@ -1,5 +1,5 @@
 'use client'
-// The status page on the site's own domain (beta uptime-module, phase 6 release step 3; owner rulings R25 and R41),
+// The status page on the site's own domain (beta uptime-module, phase 6 release step 3; rulings R25 and R41),
 // the "Your own domain" part of the status page popup: the domain, then the record to add (a CNAME to
 // domains.pulse.ciphera.net) and whether Pulse has connected it. From the lab's DomainCard in
 // Pulse/docs/data/23-11-2026-uptime-page/lab/round/v10/StatusSetup.tsx (round 10, version 2).

@@ -10,7 +10,7 @@ import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { displayDomain } from '@/lib/utils/displayDomain'
 
 /**
- * SiteHeaderIdentity (settings overhaul round 3, owner pick 16-09-2026): on a
+ * SiteHeaderIdentity (settings overhaul round 3, pick 16-09-2026): on a
  * Site tab the header's scope word IS the site. Tile, name and a caret that
  * opens the site switcher, in the slot where "Site" sits on the other scopes,
  * styled as that scope word is (the tab keeps the weight). This replaced the

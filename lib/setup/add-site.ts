@@ -1,4 +1,4 @@
-// Adding a site (part 5 of the setup flow; owner rulings R9 "look at the address and confirm, never block", R56, R61,
+// Adding a site (part 5 of the setup flow; rulings R9 (look at the address and confirm, never block), R56, R61,
 // R65, R78): the rules the page (components/setup-flow/AddSite.tsx) draws by, kept apart so they are read without a
 // server. What the look-up says comes from the server (lib/api/site-lookup.ts); creating the site stays the judge.
 import type { SiteLookup } from '@/lib/api/site-lookup'

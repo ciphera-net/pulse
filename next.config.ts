@@ -416,7 +416,7 @@ const nextConfig: NextConfig = {
           // It previously read `max-age=63072000; includeSubDomains; preload`, which was
           // dead config: the wire has always carried max-age=31536000 and no `preload`.
           // 🔴 Do NOT re-add `preload` here. Preload is a one-way commitment recorded as
-          // an explicit owner decision at middlewares.yaml (`stsPreload: false`); adding
+          // an explicit decision at middlewares.yaml (`stsPreload: false`); adding
           // it in this file changes nothing on the wire and only re-creates the illusion.
           {
             key: 'Strict-Transport-Security',

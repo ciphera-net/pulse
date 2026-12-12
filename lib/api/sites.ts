@@ -20,7 +20,7 @@ export type GeoDataLevel = 'full' | 'country' | 'none'
  * permissive one, which is the wrong direction for a fallback about a privacy setting —
  * it was unreachable in practice only because the server always sends the field.
  *
- * The owner's decision that day moved the server to 'full', so all three now agree.
+ * The decision that day moved the server to 'full', so all three now agree.
  * Changing any one of them without the others reintroduces exactly that disagreement,
  * silently, and a customer's geographic collection is what it disagrees about.
  * pulse-backend's `TestCreateSiteGeoDefaultMatchesTheColumnDefault` pins 2 against 3.

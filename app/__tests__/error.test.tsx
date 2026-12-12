@@ -32,7 +32,7 @@ function chunkError() {
 }
 
 // What React actually throws for an infinite render loop. The production build
-// ships the CODE, not the sentence — this exact string is what the owner's PWA
+// ships the CODE, not the sentence — this exact string is what an installed PWA
 // beaconed from /sites/<id> on 07-09, 08-09 and 09-09-2026.
 function renderLoopError() {
   return new Error(
@@ -106,13 +106,13 @@ describe('error boundaries self-heal chunk-load failures', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Render loops (09-09-2026). The self-heal used to match six chunk strings and
 // nothing else, so React #185 — "Maximum update depth exceeded" — was painted on
-// the first frame with no recovery attempted. The owner met that screen most
+// the first frame with no recovery attempted. That screen showed most
 // mornings for three days.
 //
 // reset() cannot fix it: production logged two crashes two seconds apart on one
 // site, which is the boundary's own "Try again" re-entering the same loop with the
-// module-level SWR cache still warm. A reload drops that state, which is why the
-// owner's manual Refresh always worked.
+// module-level SWR cache still warm. A reload drops that state, which is why a
+// manual Refresh always worked.
 // ─────────────────────────────────────────────────────────────────────────────
 describe('error boundaries self-heal render loops (React #185)', () => {
   let reloadMock: ReturnType<typeof vi.fn>

@@ -101,8 +101,8 @@ test('the Visitors surface renders the approved design on staging', async ({ pag
   //
   // 🔴 ASSERT IT PAINTED, NOT THAT THE TAG EXISTS. `toBeVisible()` passes on an
   // <img> whose request is still in flight or has failed: the element is laid
-  // out, it just has nothing in it. That is exactly the state the owner
-  // reported ("where are the icons?"), so the check has to be the one a person
+  // out, it just has nothing in it. That is exactly the state that was
+  // reported (the icons were missing), so the check has to be the one a person
   // makes — did a picture appear — which is `naturalWidth > 0`. CDN images are
   // third-party and slower than the same-origin favicon proxy, so this also
   // stops the run screenshotting a half-loaded page.
@@ -129,7 +129,7 @@ test('the Visitors surface renders the approved design on staging', async ({ pag
   // The negative ("no /api/favicon anywhere in the row") would be wrong: a
   // referrer on a domain we hold no curated art for is SUPPOSED to resolve
   // through Sigil. What must never happen is a browser or an OS doing so — the
-  // bug the owner caught, website favicons at arbitrary aspect ratios that do
+  // bug a review caught, website favicons at arbitrary aspect ratios that do
   // not match the Dashboard.
   await expect(firstRow.locator('img[src*="/icons/browsers/"]')).toHaveCount(1)
   await expect(firstRow.locator('img[src*="/icons/os/"]')).toHaveCount(1)

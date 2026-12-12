@@ -17,7 +17,7 @@ export function formatNumber(num: number): string {
 export const EM_DASH = '—'
 
 /**
- * Large counts, compact — owner ruling D11 (01-10-2026, PULSE-190): every page
+ * Large counts, compact — ruling D11 (01-10-2026, PULSE-190): every page
  * reads a large number at a glance, with the exact value reachable on
  * hover/focus (see components/ui/compact-number.tsx, the one place this and
  * `formatNumber` meet for a given value).
@@ -92,7 +92,7 @@ export function formatUpdatedAgo(timestamp: number): string {
  *
  * It read "Live · 6 seconds ago" until 25-09-2026, which shared the word "live" with the
  * orb (people on the site now) while meaning something else entirely; in realtime mode
- * the page said "live" three times in three colours. Owner: "Updated N ago".
+ * the page said "live" three times in three colours. The ruled wording: "Updated N ago".
  */
 export function formatUpdatedLabel(timestamp: number): string {
   const ago = formatUpdatedAgo(timestamp)

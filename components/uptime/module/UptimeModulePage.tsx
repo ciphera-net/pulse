@@ -87,7 +87,7 @@ function writeCheck(id: string | null) {
 }
 
 export default function UptimeModulePage({ site, range, apiPeriod, picker, canManage }: UptimeModulePageProps) {
-  // The team's shortest interval (owner ruling R33), said in the popup before the server has to; null while it loads.
+  // The team's shortest interval (ruling R33), said in the popup before the server has to; null while it loads.
   const { data: subscription } = useSubscription()
   const planMinInterval = subscription ? uptimeMinIntervalSeconds(subscription.plan_id) : null
   // Its places (R40): which of the five a check may name and how many at once; null while it loads.
@@ -214,7 +214,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     const added = !editing
     setFormOpen(false)
     // A save that made a new webhook keeps the popup open, now as the check's Edit check, so the webhook's signing
-    // secret shows at once (owner ruling R52); its next Save or Cancel closes it. Any other save closes it.
+    // secret shows at once (ruling R52); its next Save or Cancel closes it. Any other save closes it.
     setEditing(opts?.keepOpen ? m : null)
     toast.success(added ? `"${m.name}" added. Its first check runs within a minute.` : `"${m.name}" saved.`)
     await reread()

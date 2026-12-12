@@ -507,7 +507,7 @@ function useChartInteraction({
     : {};
 
   const interactionStyle: React.CSSProperties = {
-    // No pointer over the plot (owner, 07-09-2026): the line IS the cursor —
+    // No pointer over the plot (decided 07-09-2026): the line IS the cursor —
     // it snaps to the bucket, the dot sits on the value, the card names it. The
     // arrow comes back at the plot edge; keyboard and touch are unaffected.
     cursor: canInteract ? "none" : "default",
@@ -788,7 +788,7 @@ interface TooltipContentProps {
 
 function TooltipContent({ title, rows, children }: TooltipContentProps) {
   // The card's box is NOT animated — no measured-height spring, no marker
-  // fade. Its size is a constant of the view (owner ruling, 01-09-2026:
+  // fade. Its size is a constant of the view (ruling, 01-09-2026:
   // same height/width all the time), so nothing here may resize mid-hover.
   return (
     <div>
@@ -912,7 +912,7 @@ function TooltipBox({
   }
 
   // Opacity-only entrance, fixed w-48 box, and no re-mount on a side flip:
-  // the card's size may never change while hovering (owner ruling,
+  // the card's size may never change while hovering (ruling,
   // 01-09-2026) — the mount scale, the flip-pop and the flexible min-width
   // all read as the tooltip shrinking mid-hover.
   // Position gets Vemetric's exact glide — 100ms ease on reposition (their
@@ -1408,8 +1408,8 @@ export function niceYDomain(rawMax: number): { top: number; ticks: number[] } {
 }
 
 // Where a value plots vertically. A number plots at its scaled position; a
-// missing value plots at the ZERO LINE when missingAsZero is set (owner
-// decision 19-08-2026: the line never disappears) — and only in the legacy
+// missing value plots at the ZERO LINE when missingAsZero is set (decision
+// 19-08-2026: the line never disappears) — and only in the legacy
 // neither-flag case at pixel 0, the chart TOP, which is why the flags exist.
 // Pure so the top-vs-bottom distinction is unit-testable: the two failure
 // modes look identical in code review and completely different on screen.
@@ -1626,8 +1626,8 @@ interface XAxisLabelProps {
  * Uptime, all of them — so since the deck turned the pill off, the fade has been
  * clearing a 100 px hole for something that is never drawn. The effect on screen
  * is that hovering a point erases the date you are hovering, which is the one
- * label you most want to read (owner, 10-09-2026: "the date/hour in the
- * horizontal axis goes away. it shouldn't go away").
+ * label you most want to read (reported 10-09-2026: the date or hour on
+ * the horizontal axis went away, and it should not).
  *
  * The crosshair round (#587) removed this fade once already; #589 reverted that
  * commit wholesale to restore the hover LINE, and the fade came back with it.
@@ -1682,7 +1682,7 @@ export function XAxis({ numTicks = 5, formatLabel }: XAxisProps) {
     // generator listed every 5-minute/3-hour/day boundary and THINNED it by
     // evenly spaced array indices, so with 18 candidates for 10 ticks the
     // rounding alternated between skipping one and two: labels landed
-    // 10, 10, 10, 10, 5, 10 minutes apart (owner report 05-09-2026).
+    // 10, 10, 10, 10, 5, 10 minutes apart (reported 05-09-2026).
     const dates = niceTimeTicks(startTime, endTime, tickCount);
 
     const defaultFormat = (d: Date) => formatDateShort(d);
@@ -1806,7 +1806,7 @@ export interface AreaProps {
    */
   breakAtMissing?: boolean;
   // Unmeasured buckets plot AT ZERO — the line always runs edge to edge
-  // (owner decision 19-08-2026: "no disappearing charts"). The tooltip still
+  // (decision 19-08-2026: charts never disappear). The tooltip still
   // reads the ORIGINAL value, so an empty hour shows '—', never a fake "0s":
   // continuity is a rendering choice, not a data claim. Mutually exclusive
   // with breakAtMissing. Composes with `defined`: a bucket the predicate
@@ -1847,7 +1847,7 @@ export interface AreaProps {
   /**
    * Ink for the HOVER dot when it must differ from the line's own. The stacked
    * instruments (Search, CDN, Uptime, Funnel-daily) draw a muted grey line and
-   * keep the brand-orange marker — the pre-round look the owner asked back
+   * keep the brand-orange marker — the pre-round look, brought back
    * (06-09-2026). Defaults to `stroke`. Read by the chart's tooltip layer via
    * LineConfig; the Area itself does not draw the hover dot.
    */

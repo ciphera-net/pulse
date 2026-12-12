@@ -116,7 +116,7 @@ describe('unlockVaultPII', () => {
     const { pii, vaultKey } = await unlockVaultPII({ password: 'pw' })
 
     expect(pii.email).toBe('me@ciphera.test')
-    // 🔴 THE KEY COMES BACK NOW, and that is a decision (owner, 10-09-2026 —
+    // 🔴 THE KEY COMES BACK NOW, and that is a decision (10-09-2026,
     // the custody design's Option 1), not a leak. It used to be deliberately
     // withheld: "only the decrypted PII leaves this function". The caller
     // persists it under the rules in lib/auth/vault-store.

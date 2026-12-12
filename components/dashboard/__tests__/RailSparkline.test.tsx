@@ -74,8 +74,8 @@ describe('RailSparkline (M1)', () => {
   })
 })
 
-// The mini must draw the same shape the big chart draws (owner report
-// 01-09-2026: bounce/duration minis looked "nothing like the real charts").
+// The mini must draw the same shape the big chart draws (reported
+// 01-09-2026: bounce/duration minis looked nothing like the real charts).
 // The big chart plots those metrics missing-as-zero; without the flag the
 // mini dropped null buckets and compressed the survivors together.
 describe('RailSparkline gap rule (missingAsZero)', () => {

@@ -18,9 +18,9 @@ import { useIsClient } from '@/components/public/useIsClient'
  * `scrollTop` cannot go negative. The bottom scrolls; the top is simply gone,
  * with no scrollbar hinting that anything is missing.
  *
- * Measured 03-09-2026 on a real user's laptop: the recovery-phrase panel's
- * heading was clipped off the top of the screen while she was writing down the
- * only existing copy of her recovery phrase. On a shorter window it would have
+ * Measured 03-09-2026 on a laptop: the recovery-phrase panel's heading was
+ * clipped off the top of the screen while someone was writing down the only
+ * existing copy of their recovery phrase. On a shorter window it would have
  * cut WORDS off the grid — and there is no second chance to read them.
  *
  * ⚠️ Adding `overflow-y-auto` WITHOUT removing `items-center` does not fix it.

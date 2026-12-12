@@ -26,7 +26,7 @@ export type ChipTone =
   | 'brand'
   | 'purple'
 
-// Hairline recipe (round two, owner pick 17-09-2026): no fill, a hairline
+// Hairline recipe (round two, pick 17-09-2026): no fill, a hairline
 // frame, the dot and the word carry the tone through the brightest token —
 // success = the Facet green `pos` (#3ECF8E), danger = the coral
 // `destructive`/`neg` (#F8836B). The /15 washes this replaced were the one

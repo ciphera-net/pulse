@@ -297,7 +297,7 @@ export interface AnalystMemories {
 /** The error code of a site that already keeps max_memories memories (409). */
 export const ANALYST_MEMORIES_FULL = 'barry_memories_full'
 
-/** Everyone with Analyst reads and changes a site's memories and its switch (owner ruling, 14-11-2026). */
+/** Everyone with Analyst reads and changes a site's memories and its switch (ruling, 14-11-2026). */
 export function getAnalystMemories(siteId: string) {
   return apiRequest<AnalystMemories>(`/sites/${siteId}/barry/memories`)
 }

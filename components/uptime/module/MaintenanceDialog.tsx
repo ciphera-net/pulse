@@ -1,5 +1,5 @@
 'use client'
-// Planning maintenance (beta uptime-module, phase 5; round 8, owner rulings R19 to R21), in the popup the add check form
+// Planning maintenance (beta uptime-module, phase 5; round 8, rulings R19 to R21), in the popup the add check form
 // is (R15: the funnel editor's popup): the app's Dialog at 768 px, the titled head, a name, then each part under its
 // head in a light card: when (a day on Pulse's own calendar and two times typed as text, R19; how it repeats on the
 // orange tabs, R20), the checks it covers, and "On your site" (R4, R22, R39, R43): the notice a site shows, where it

@@ -1,4 +1,4 @@
-// A site's public status page (beta uptime-module, phase 6; round 12's C, owner rulings R27 to R30): the server's
+// A site's public status page (beta uptime-module, phase 6; round 12's C, rulings R27 to R30): the server's
 // public read (lib/api/statusPage.ts) turned into what the page, its feed and its badge draw. A check's days are cut by
 // the Uptime module's own rules (components/uptime/module/model.ts, checkDays), so its tiles read the same here as on
 // the dashboard. From the lab's derive (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v11/PublicPage.tsx) with its

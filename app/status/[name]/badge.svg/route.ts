@@ -4,7 +4,7 @@ import { badgeSvg } from '@/components/uptime/status/badge'
 import { statusHostOf } from '@/lib/status-domain'
 import { readStatusRequest, statusRequestOf } from '@/lib/status-page/publicRead'
 
-// The status page's badge, /status/<name>/badge.svg?look=figure|words|days (owner ruling R26; the look the site chose
+// The status page's badge, /status/<name>/badge.svg?look=figure|words|days (ruling R26; the look the site chose
 // when none is asked). A site embeds it on its own pages, so it is cached five minutes (round 10: "Pulse updates it every
 // few minutes"), and it is an image only: no script runs in it if it is opened by itself.
 export async function GET(req: Request, { params }: { params: Promise<{ name: string }> }): Promise<Response> {

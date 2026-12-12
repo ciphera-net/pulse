@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import Sources from '@/components/dashboard/Sources'
 
 // PULSE-197 made a referrer row's favicon + name the link to the site; PUL-20
-// (12-10-2026, owner pick A) moved it to one small icon after the name, because
+// (12-10-2026, pick A) moved it to one small icon after the name, because
 // that label is the row's flex-1 box and the link covered 86–89% of the row: a
 // click on the name opened the site instead of filtering. Real Cascade (CascadeGroup/CascadeRow/RowBar) is left UNMOCKED here,
 // unlike dimension-cards.test.tsx — the whole point of this file is to pin

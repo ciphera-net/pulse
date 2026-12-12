@@ -1,6 +1,6 @@
 'use client'
-// A dashboard block at its smaller sizes (owner, 24-11-2026: "multiple variants of the dashboard block"; "the full
-// width dashboard blocks are too big in height"). The block's own views and the dashboard's own answer, drawn with the
+// A dashboard block at its smaller sizes (decided 24-11-2026: several variants of the dashboard block, as the full
+// width blocks were too tall). The block's own views and the dashboard's own answer, drawn with the
 // blocks' own row parts:
 //   Small   one view's top three rows
 //   Wide    the same, wider

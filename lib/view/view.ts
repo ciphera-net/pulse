@@ -86,7 +86,7 @@ function monthEnd(ymd: string): string {
   return fromUtc(Date.UTC(y, m, 0))
 }
 
-// ─── "23 Sep" (owner decision 25-09-2026: day first, the year only when not this year) ───
+// ─── "23 Sep" (decision 25-09-2026: day first, the year only when not this year) ─────────
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTHS_LONG = [

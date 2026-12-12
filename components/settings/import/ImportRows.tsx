@@ -37,7 +37,7 @@ export function statusTone(chip: { tone: ChipTone; label: string }): 'live' | 'o
   return 'off'
 }
 
-/** The tool's own mark, in full colour (R9; owner, Q-M11: "on the settings screen, use the colored logos"). */
+/** The tool's own mark, in full colour (R9; ruling Q-M11: the settings screen uses the logos in colour). */
 export function SourceLogo({ source }: { source: SourceId }) {
   // eslint-disable-next-line @next/next/no-img-element -- a fixed 16 px CDN mark
   return <img src={sourceLogoUrl(source)} alt="" className="h-4 w-4" data-testid={`import-logo-${source}`} />

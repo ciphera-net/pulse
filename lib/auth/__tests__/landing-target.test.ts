@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // * ═══ WHERE A SIGN-IN LANDS IS RESOLVED, NOT GUESSED ═══
 // *
-// * Reported 08-09-2026 by the owner's own signup: "it first shows pulse /sites
-// * page with the empty placeholder with no sites & then it goes to /setup/site".
+// * Found on 08-09-2026 by walking a sign-up: the /sites page showed first, with
+// * its empty placeholder and no sites, and then it went on to /setup/site.
 // * Four hops, each correct alone — no return target → `/` → the edge sends an
 // * authed `/` to `/sites` → `/sites` RENDERS → the wall (a client effect, one
 // * render later) pushes the wizard. These pin the resolution that removes the

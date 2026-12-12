@@ -12,7 +12,7 @@ import { canWrite, useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { cn } from '@/lib/utils'
 
 // ---------------------------------------------------------------------------
-// A dashboard block's empty state: what is TRUE about why it is empty (owner rulings R11, R21 to R23, 14-11-2026).
+// A dashboard block's empty state: what is TRUE about why it is empty (rulings R11, R21 to R23, 14-11-2026).
 //
 // A block used to say one thing whatever the reason, and six of them offered an orange "Install tracking script"
 // button on sites whose script had reported for months. The page knows why a block is empty (lib/dashboard/

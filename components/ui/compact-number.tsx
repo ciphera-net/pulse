@@ -29,7 +29,7 @@ interface CompactNumberProps {
  * A large count, shown compact ("4.2M"), with the exact value ("4,218,903")
  * reachable on hover/focus via Facet's `Tooltip` and carried as the element's
  * `aria-label` — the accessible name, not merely text inside a panel only a
- * sighted mouse user would ever reach (owner ruling D11, 01-10-2026,
+ * sighted mouse user would ever reach (ruling D11, 01-10-2026,
  * PULSE-190; mocked in
  * Pulse/docs/data/01-10-2026-number-format-mocks/README.md).
  *

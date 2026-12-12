@@ -13,7 +13,7 @@ import { panelSurface, useGlassPanels } from '@/lib/dashboard/frame'
 import { CUSTOM_RANGE_KEY, RANGE_KEYS, isPageShortcut, keyCap, ownsArrows, rowForKey } from '@/lib/keyboard/shortcuts'
 import KeyCap from '@/components/ui/KeyCap'
 
-// ─── The view switcher (PULSE-20, owner decisions 25-09-2026) ────────────────
+// ─── The view switcher (PULSE-20, decisions 25-09-2026) ──────────────────────
 //
 // ONE list, the same twelve rows on every page, no group headers, never scrolls; the
 // calendar appears only behind "Custom range…", and the same row closes it again. A row
@@ -235,7 +235,7 @@ export default function DateRangePicker({
 
   const todayStr = formatYMD(now.getFullYear(), now.getMonth(), now.getDate())
 
-  // The popover opens from the trigger's RIGHT edge on every page (owner decision
+  // The popover opens from the trigger's RIGHT edge on every page (decision
   // 25-09-2026 — `align` was 'right' on four pages and 'left' on seven, with no rule).
   // Measured, not assumed: the panel is the list from `sm` up and the viewport's width on
   // a phone, so its real width is read before it is placed. The widths come from the

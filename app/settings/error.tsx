@@ -5,7 +5,7 @@ import InlineErrorDisplay from '@/components/InlineErrorDisplay'
 /**
  * Settings error boundary — sits INSIDE SettingsShell (the segment layout), so
  * a crash in one tab keeps the header, sidebar and tab rail usable: the reader
- * can retry or simply pick another tab. Owner-approved shape (WS3 polish
+ * can retry or simply pick another tab. Approved shape (WS3 polish
  * round, 25-08-2026, option A over the full-page ErrorDisplay).
  */
 export default function SettingsError({ error, reset }: { error: Error; reset: () => void }) {

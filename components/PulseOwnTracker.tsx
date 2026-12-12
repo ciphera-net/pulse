@@ -23,7 +23,7 @@ import { isStatusDomainRoute } from '@/lib/status-domain'
  *
  * Outbound-link tracking is OFF on Pulse's own install. A customer clicking a link from inside
  * their dashboard would otherwise record THEIR destination — their own pages, and the sites
- * they link out to — into Pulse's own analytics (owner ruling, 08-09-2026). File downloads
+ * they link out to — into Pulse's own analytics (ruling, 08-09-2026). File downloads
  * stay on: they resolve to Ciphera's own domains and carry no customer destination.
  *
  * The tag does not load on a page whose address is a secret (a report link, a team invite:

@@ -112,8 +112,8 @@ function usePrefsDocument() {
 }
 
 /**
- * The line a server that cannot send email shows under the lead (Community Edition plan §18, block 7 B, line W1, as the
- * owner picked them on 07-12-2026): a quiet dot, the words, and the way to connect email. Its switches are turned off
+ * The line a server that cannot send email shows under the lead (Community Edition plan §18, block 7 B, line W1, as
+ * picked on 07-12-2026): a quiet dot, the words, and the way to connect email. Its switches are turned off
  * while it shows.
  */
 function NoEmailLine() {

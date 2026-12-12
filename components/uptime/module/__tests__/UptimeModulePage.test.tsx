@@ -10,7 +10,7 @@ import { formatSiteTime } from '@/lib/utils/siteTime'
 //     Edit check, Pause and Delete only to one who may manage uptime; a paused check offers Resume;
 //   - Add check is offered only to one who may manage uptime;
 //   - a save that made a new webhook keeps the popup open as the new check's Edit check with the webhook's secret shown
-//     (owner ruling R52), and its next Save closes it; a save that made none closes the popup as before;
+//     (ruling R52), and its next Save closes it; a save that made none closes the popup as before;
 //   - a heartbeat's line says the call it waits for, how often and how late it may be, never "from Geneva" (it comes to
 //     Pulse), and never its address (the address holds its secret: it is in the check's popup);
 //   - planned work (phase 5): Plan maintenance only to one who may manage uptime; work going on for the picked check

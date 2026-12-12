@@ -92,7 +92,7 @@ async function openShare(page: Page) {
   // The card mounts once the payload lands; assert we are still on the local
   // origin (a bounce anywhere else is a failure, never a capture).
   // Since 06-09-2026 the campaign rows live behind the Sources card's third
-  // view (owner pick BH) — open it before asserting on the header.
+  // view (pick BH) — open it before asserting on the header.
   const card = page.locator('[data-sort-block="referrers"]')
   await expect(card).toBeVisible({ timeout: 60_000 })
   await card.getByRole('radio', { name: 'Campaigns' }).click()
@@ -120,7 +120,7 @@ test.describe('Campaigns card header (dev-server smoke)', () => {
     await expect(card.getByText('Build URL')).toHaveCount(0)
     await expect(card.getByText('Export', { exact: true })).toHaveCount(0)
 
-    // The dashboard carries no export at all since 28-09-2026 (PULSE-132, owner
+    // The dashboard carries no export at all since 28-09-2026 (PULSE-132,
     // ruling D3: export lives in Settings, and the share page has none), so the
     // whole page, not only the card, has no Export control. Positive control for
     // every negative assertion above: the deck's KPI rail rendered, so "no

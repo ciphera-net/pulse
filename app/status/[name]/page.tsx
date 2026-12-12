@@ -5,7 +5,7 @@ import StatusPublicPage from '@/components/uptime/status/StatusPublicPage'
 import { statusHostOf } from '@/lib/status-domain'
 import { readStatusRequest, statusRequestOf } from '@/lib/status-page/publicRead'
 
-// pulse.ciphera.net/status/<the site's domain> (owner ruling R41): a site's public status page (beta uptime-module,
+// pulse.ciphera.net/status/<the site's domain> (ruling R41): a site's public status page (beta uptime-module,
 // phase 6). Public (middleware PUBLIC_PREFIXES) and standalone for every visitor (lib/auth/appRoutes isStatusPageRoute):
 // it carries only the site's own mark, and its HTML never depends on who is looking. An unknown name, an unpublished page
 // and a team without the beta are the same not-found page, as the server answers them the same 404.

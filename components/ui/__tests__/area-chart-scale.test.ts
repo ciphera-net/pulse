@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { niceYDomain, thinTicks, resolvePlottedY, resolveTooltipYPositions } from '@/components/ui/area-chart'
 
-// The sparse-chart fix (owner report 19-08-2026): a low-traffic hourly view
+// The sparse-chart fix (reported 19-08-2026): a low-traffic hourly view
 // rendered ghost slabs on an axis reading 0/24/48/72/96/120%. Two subjects:
 // nice-step domain+ticks (one computation, no float drift), and dot marks for
 // segments too short to read as a line.
@@ -86,7 +86,7 @@ describe('thinTicks', () => {
 // ---------------------------------------------------------------------------
 // resolveTooltipYPositions — the hover dot must ride the plotted line.
 //
-// 🔴 MEASURED 22-08-2026 (owner screenshot, deck hero on Pages/visit): hover
+// 🔴 MEASURED 22-08-2026 (a screenshot, deck hero on Pages/visit): hover
 // an unmeasured hour and the orange dot sat at the chart TOP on the 2.0
 // gridline while the line sat on the zero line and the tooltip honestly said
 // '—'. The resolver only recorded a y for numeric values, so a null bucket

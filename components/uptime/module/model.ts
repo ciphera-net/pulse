@@ -9,7 +9,7 @@
 //
 // Days are the SITE's calendar days and the server cuts them (pulse-backend's rollups, 22-08-2026 alignment); this file
 // never re-buckets a check. Availability counts what a check learned: up ÷ (up + down), with the "couldn't check"
-// checks on neither side (owner ruling R1, 23-11-2026), from the server's confirmed counts (effective_status).
+// checks on neither side (ruling R1, 23-11-2026), from the server's confirmed counts (effective_status).
 import type {
   MonitorStatus, UptimeCheck, UptimeCheckKind, UptimeDailyStat, UptimeIncident, UptimeMonitor, UptimeResponseTimeBucket,
   UptimeResponseTimesResponse,
@@ -18,7 +18,7 @@ import { shiftDayKey, zoneDayKey, zoneDayStartMs } from '@/lib/utils/siteTime'
 
 export const DAY_MS = 86_400_000
 export const HOUR_MS = 3_600_000
-/** An answer slower than this is up and marked slow (owner ruling R1). */
+/** An answer slower than this is up and marked slow (ruling R1). */
 export const SLOW_MS = 5_000
 
 // ─── The shapes ──────────────────────────────────────────────────────────────────────────────────────────────────

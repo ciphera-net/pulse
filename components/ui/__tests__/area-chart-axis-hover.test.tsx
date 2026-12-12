@@ -3,9 +3,9 @@ import { render, fireEvent, act } from '@testing-library/react'
 import { curveLinear } from 'd3-shape'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The axis tick does NOT step aside for the cursor (owner, 10-09-2026: "when
-// hovering over a specific point on the chart, the date/hour in the horizontal
-// axis goes away. it shouldn't go away").
+// The axis tick does NOT step aside for the cursor (reported 10-09-2026:
+// hovering over a point on the chart made the date or hour on the horizontal
+// axis go away, and it should not).
 //
 // XAxisLabel used to fade to opacity 0 within 50 px of the crosshair, and
 // linearly back to 1 by 70 px, to clear room for the DateTicker pill that once

@@ -27,7 +27,7 @@ import {
  *
  * The chart-consistency round (05-09-2026) found four hand-rolled copies of the
  * same device: a KPI rail beside a stack of 92px strips that share ONE hover
- * index and ONE card. The owner kept that anatomy (pick B) and asked that every
+ * index and ONE card. Pick B kept that anatomy and made every
  * strip become the dashboard instrument, so the stack needs a controller that
  * the instrument did not have: something that owns the hovered bucket, tells
  * every member chart about it (AreaChart's `hoverIndex`/`onHoverChange`), draws
@@ -42,8 +42,8 @@ import {
  */
 
 /**
- * The ink of every INSTRUMENT strip inside a stack (owner ruling 06-09-2026,
- * "old grey ink like before" — applied to Search, CDN, Uptime and Funnel-daily).
+ * The ink of every INSTRUMENT strip inside a stack (ruling 06-09-2026:
+ * the old grey ink, as before, applied to Search, CDN, Uptime and Funnel-daily).
  * Four stacked strips in the brand orange read as four blocks of one colour;
  * the pre-round strips drew a muted grey line and kept ONLY the hover marker
  * in orange. The stacks keep that: grey line + faint grey fill, orange dot,

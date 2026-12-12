@@ -8,7 +8,7 @@ import type { ScrollDepthDistribution } from '@/lib/api/stats'
 import type { PagePreview } from '@/lib/api/page-preview'
 
 // ---------------------------------------------------------------------------
-// Scroll depth, two renderings (owner pick "D6h2", 19-08-2026):
+// Scroll depth, two renderings (pick "D6h2", 19-08-2026):
 //
 // With a full-page capture (the Performance instrument's newest ok check),
 // the card draws the READER'S OWN PAGE as four stacked sheets — the top of

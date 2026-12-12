@@ -2,7 +2,7 @@
  * Typographic signature — the same pre-baked outline path the website's footer
  * uses: "BUILT FOR PRIVACY", Geist Bold 118px, kerned, spacing-justified to the
  * 1104-unit rail, overlaps unioned. Copied verbatim from the website's
- * Footer.tsx (owner decision 05-08-2026: one signature across the estate).
+ * Footer.tsx (decision 05-08-2026: one signature across the estate).
  *
  * STROKE on a baked path is safe; stroking a LIVE text element is not — Geist's
  * B/L/F/R outlines self-intersect and stroke renders the internal seams as

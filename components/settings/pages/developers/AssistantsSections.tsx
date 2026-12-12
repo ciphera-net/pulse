@@ -63,7 +63,7 @@ export function AssistantsSection() {
                 )
               })}
             </RailGrid>
-            {/* The "Other" tile became this line when Cline took its place (owner's pick A1, 16-11-2026). */}
+            {/* The "Other" tile became this line when Cline took its place (pick A1, 16-11-2026). */}
             <p className="text-xs text-muted-foreground">
               Using another assistant? Any MCP client that supports remote servers with sign-in can connect with the server URL.
             </p>

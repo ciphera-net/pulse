@@ -1,6 +1,6 @@
 // ─── Where imported history shows on the dashboard (PULSE-118, M11-h) ──────
 //
-// Dashboard option 2 (owner ruling Q-M11): a dashed line at the first measured
+// Dashboard option 2 (ruling Q-M11): a dashed line at the first measured
 // day labelled "← imported from {Tool}", a word in the rail, a note beside the
 // Filter button on a filtered view, and a footnote on a card whose dimension the
 // import lacks.

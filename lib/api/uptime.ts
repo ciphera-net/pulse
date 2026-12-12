@@ -21,7 +21,7 @@ export type UptimeResult = 'up' | 'down' | 'inconclusive' | 'degraded'
  */
 export type UptimeCheckKind = 'page' | 'keyword' | 'api' | 'port' | 'dns' | 'heartbeat' | 'expiry'
 
-/** Where a check runs from (owner ruling R40: five places; Geneva on every plan, up to three of the five on Business). */
+/** Where a check runs from (ruling R40: five places; Geneva on every plan, up to three of the five on Business). */
 export type UptimePlace = 'gva' | 'fra' | 'lon' | 'iad' | 'sin'
 
 /** One place's own view of a check over a range, from its raw checks (only where the server keeps them). */
@@ -425,7 +425,7 @@ export const UPTIME_ALERT_NAMES: Record<UptimeAlertKind, string> = { slack: 'Sla
 
 /**
  * Who gets a check's outage emails: the whole team, its admins, the reader ("me"), another member who chose "Only me"
- * ("member": owner ruling R48, a choice the reader keeps but cannot make) or nobody.
+ * ("member": ruling R48, a choice the reader keeps but cannot make) or nobody.
  */
 export type UptimeAlertEmail = 'team' | 'admins' | 'me' | 'member' | 'off'
 

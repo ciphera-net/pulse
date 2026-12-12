@@ -10,8 +10,8 @@ import { Sparkline } from '@/components/ui/sparkline'
 //
 //   - M1 lift: the series max rises to ~4px below the svg top (just under
 //     the tile's label row), grounded at the tile floor — never floaty.
-//   - Gaps follow THE BIG CHART's per-metric rule (owner report 01-09-2026:
-//     the bounce/duration minis looked "nothing like the real charts"): a
+//   - Gaps follow THE BIG CHART's per-metric rule (reported 01-09-2026:
+//     the bounce/duration minis looked nothing like the real charts): a
 //     metric the deck plots missing-as-zero anchors its empty buckets at the
 //     floor here too, so the mini is the big chart in miniature. Only
 //     unflagged metrics keep the old compress-the-gap behaviour.

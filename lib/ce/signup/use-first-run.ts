@@ -7,7 +7,7 @@
  * The site step is the Pulse sign-up page's own (id-frontend lib/pulse-signup/controller.ts, "Step 1: the site"), rule
  * for rule: a pasted address is looked up at once, a typed one when the field is left or the form is sent, a look-up
  * shows for at least 0.6 s, a newer look-up or a keystroke makes an older answer stale, and an address Pulse could not
- * open can be kept (owner ruling R9). The account step makes the account at once: the server's first account
+ * open can be kept (ruling R9). The account step makes the account at once: the server's first account
  * (POST /api/v1/auth/setup, which makes it the admin) or an invited person's (POST /api/v1/auth/signup with the code),
  * with no email code, recovery phrase or security check. Then lib/ce/signup/land.ts opens Pulse where Cloud would.
  *

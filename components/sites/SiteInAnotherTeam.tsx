@@ -12,7 +12,7 @@ import { logger } from '@/lib/utils/logger'
 
 /**
  * What every /sites/<id>/* page shows when the site belongs to another of the
- * reader's teams (PULSE-87, owner pick C on 26-09-2026 — options page and mocks in
+ * reader's teams (PULSE-87, pick C on 26-09-2026 — options page and mocks in
  * Pulse/docs/data/26-09-2026-cross-team-site-mocks/).
  *
  * A session is scoped to one team, so every request for such a site answers 403.
@@ -24,7 +24,7 @@ import { logger } from '@/lib/utils/logger'
  *   this page: switchOrganizationSession re-fetches every mounted request under the
  *   new team, so the site layout's own site request comes back 200 and the page
  *   renders in place.
- * - Anyone else, or a lookup that failed, gets the fallback (the owner's B): the
+ * - Anyone else, or a lookup that failed, gets the fallback (option B): the
  *   site is in another team, and where to switch if they belong to it.
  *
  * The team's NAME comes from the list of the reader's own teams, never from the
