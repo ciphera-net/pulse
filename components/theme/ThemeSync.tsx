@@ -8,6 +8,7 @@ import { usePreferences } from '@/lib/hooks/usePreferences'
 import {
   DEFAULT_THEME,
   applyThemeClass,
+  isDeviceThemedRoute,
   isThemedRoute,
   readThemeCookie,
   writeThemeCookie,
@@ -45,7 +46,8 @@ export default function ThemeSync() {
     const cached = readThemeCookie(document.cookie)
     const theme: Theme = accountTheme ?? cached ?? DEFAULT_THEME
     if (accountTheme && accountTheme !== cached) writeThemeCookie(accountTheme)
-    applyThemeClass(document.documentElement, isThemedRoute(pathname, !!user) ? theme : 'dark')
+    // A status page follows the device for every visitor, as the boot script painted it (R65).
+    applyThemeClass(document.documentElement, isDeviceThemedRoute(pathname) ? 'system' : isThemedRoute(pathname, !!user) ? theme : 'dark')
   }, [pathname, user, accountTheme])
 
   return null

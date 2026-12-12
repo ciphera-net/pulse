@@ -101,6 +101,13 @@ describe('the add check popup', () => {
     expect(alertsSaved).not.toHaveBeenCalled()
   })
 
+  it('marks the chosen interval in the orange every other choice in the module uses (R62)', () => {
+    open({})
+    fill('Checkout', 'https://example.com/checkout')
+    const often = document.querySelector('[aria-label="How often"]') as HTMLElement
+    expect(often.querySelector('[data-facet-switcher-thumb]')?.getAttribute('data-tone')).toBe('solid')
+  })
+
   it('says a free plan checks at most every 5 minutes, before the server has to, and opens on 5 minutes', () => {
     open({ planMinInterval: 300 })
     fill('Checkout', 'https://example.com/checkout')

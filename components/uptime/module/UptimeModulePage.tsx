@@ -407,7 +407,8 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
           <FrameToolbar>
             {picked ? (
               <EntityPicker
-                items={rows.map((r) => ({ id: r.check.id, label: r.check.name, sublabel: r.check.target, leading: <CheckIcon check={r.check} /> }))}
+                // A check named after its address says it once (R62).
+                items={rows.map((r) => ({ id: r.check.id, label: r.check.name, sublabel: r.check.target.trim() === r.check.name.trim() ? undefined : r.check.target, leading: <CheckIcon check={r.check} /> }))}
                 activeId={picked.check.id}
                 onSelect={pickCheck}
                 label="Check"
@@ -423,9 +424,10 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
               : model && <span className="hidden min-w-0 md:flex">{work ? <WorkNow work={work} tz={tz} /> : <StatusNow model={model} />}</span>}
             <div className="hidden flex-1 sm:block" />
             {canManage && (
-              <button type="button" className={BUTTON} data-uptime-add="" onClick={() => setFormOpen(true)}>
+              // On a phone its plus alone, as its two neighbours show their icons, so the three stay on one row (R67).
+              <button type="button" className={BUTTON} data-uptime-add="" aria-label="Add check" onClick={() => setFormOpen(true)}>
                 <Plus weight="bold" aria-hidden="true" />
-                <span className="min-w-0 truncate">Add check</span>
+                <span className="hidden min-w-0 truncate sm:inline">Add check</span>
               </button>
             )}
             {/* Planned work covers checks, so it is offered once there is one to cover (round 8). */}

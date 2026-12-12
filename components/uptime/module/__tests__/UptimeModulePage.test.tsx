@@ -154,6 +154,28 @@ describe('the Uptime module\'s page', () => {
     expect(document.querySelector('[data-uptime-add]')).toBeTruthy()
   })
 
+  it('names a check once in the picker when it is named after its address (R62)', () => {
+    monitors.value = [
+      { monitor: monitor({ name: 'https://example.com/' }), daily_stats: [], overall_uptime: 100 },
+      { monitor: monitor({ id: 'm2', name: 'Checkout', url: 'https://example.com/checkout', check_interval_seconds: 60 }), daily_stats: [], overall_uptime: 100 },
+    ]
+    page(false)
+    fireEvent.click(document.querySelector('[data-uptime-picker]')?.closest('button') as HTMLElement)
+    const options = [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) => o.textContent)
+    expect(options).toEqual(['https://example.com/', 'Checkouthttps://example.com/checkout'])
+  })
+
+  it('keeps Add check to its plus on a phone, as its two neighbours keep to their icons (R67)', () => {
+    page(true)
+    const add = document.querySelector('[data-uptime-add]') as HTMLElement
+    expect(add.getAttribute('aria-label')).toBe('Add check')
+    const words = add.querySelector('span') as HTMLElement
+    expect(words.textContent).toBe('Add check')
+    expect(words.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'sm:inline']))
+    const plan = document.querySelector('[data-uptime-plan] span') as HTMLElement
+    expect(plan.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'sm:inline']))
+  })
+
   it('says on the actions line which destinations Pulse switched off, to every member (R47)', () => {
     monitors.value = [{ monitor: monitor({}), daily_stats: [], overall_uptime: 100, alerts_off: ['discord', 'slack'] }]
     page(false)

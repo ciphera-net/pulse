@@ -48,13 +48,12 @@ describe('the public status page model', () => {
     }
   })
 
-  it('says a day of planned work in its label, and the figures over 90 and 30 days', () => {
+  it('says a day of planned work in its label, and the figures over the 90 days', () => {
     const m = statusModel(fixture(), NOW)
     const home = m.checks[0]
     expect(home.row.days.find((d) => d.key === '2026-12-06')?.planned).toBe('11:00 to 12:00')
     expect(home.row.days.find((d) => d.key === '2026-12-09')?.planned).toBe('from 10:00')
     expect(home.row.availability).toBeCloseTo((3470 / 3480) * 100, 6)
-    expect(home.recent).toBeCloseTo((3470 / 3480) * 100, 6)
     expect(home.avgMs).toBe(200)
     expect(m.checks[2].avgMs).toBeNull()
     expect(m.uptime).toBeCloseTo(((3470 / 3480) * 100 + (590 / 600) * 100) / 2, 6)

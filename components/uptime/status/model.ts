@@ -12,10 +12,8 @@ import { availabilityOver, averageOver, checkDays, episodesOf, everyWords, windo
 import { plannedDays, workOn } from '@/components/uptime/module/maintenance'
 import { formatSiteTime, shiftDayKey, zoneDayKey } from '@/lib/utils/siteTime'
 
-/** The tiles show the last 90 site days, as the dashboard's and status.ciphera.net's do (R9). */
+/** The tiles show the last 90 site days, as the dashboard's and status.ciphera.net's do (R9); the badge shows them too (R63). */
 export const STATUS_TILE_DAYS = 90
-/** The badge shows the last 30 site days (round 10). */
-export const BADGE_DAYS = 30
 const DAY = 86_400_000
 
 /** The places a check may run from (R40), with the flag the search lists draw for each country. */
@@ -38,8 +36,6 @@ export interface PublicCheck {
   avgMs: number | null
   /** A heartbeat's missed calls over the 90 days: its outages. */
   missed: number
-  /** Availability over the badge's last 30 days (BADGE_DAYS), from the days' own counts; null with no judged check. */
-  recent: number | null
 }
 
 export interface PublicNotice {
@@ -70,7 +66,7 @@ export interface PublicStatusModel {
   now: number
   checks: PublicCheck[]
   headline: PublicHeadline
-  /** The mean of the checks' 90-day availability; null when none was judged. */
+  /** The mean of the checks' 90-day availability; null when none was judged. The badge's figure is this one (R63). */
   uptime: number | null
   /** The places the shown checks run from, in the five's order. */
   places: string[]
@@ -131,7 +127,6 @@ export function statusModel(page: PublicStatusPage, now: number): PublicStatusMo
   const end = page.end_date || zoneDayKey(new Date(now), tz)
   const start = shiftDayKey(end, -(STATUS_TILE_DAYS - 1))
   const window = windowOf({ start, end }, tz, now)
-  const recentStart = shiftDayKey(end, -(BADGE_DAYS - 1))
   const work = page.show_maintenance ? page.maintenance ?? [] : []
   const incidents = asIncidents(page.incidents ?? [])
 
@@ -156,7 +151,6 @@ export function statusModel(page: PublicStatusPage, now: number): PublicStatusMo
       status: rowStatus(m, workOn(work, m.id) != null),
       avgMs: m.kind === 'heartbeat' ? null : averageOver(stats),
       missed: m.kind === 'heartbeat' ? episodes.filter((e) => e.start.getTime() >= window.startMs).length : 0,
-      recent: availabilityOver(stats.filter((d) => d.date.slice(0, 10) >= recentStart)),
     })
   }
 

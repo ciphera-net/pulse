@@ -2,7 +2,7 @@
 // built from the dashboard's own reads of the site (its checks' 90 days, their outages and its planned work), so the
 // preview is drawn by the very code the public badge is (statusModel, badgeSvg) and shows what the site would see once
 // the page is published. Pure.
-import type { PublicStatusPage, PublicStatusWork, StatusBadgeLook } from '@/lib/api/statusPage'
+import type { PublicStatusPage, PublicStatusWork, StatusBadgeLook, StatusBadgeTheme } from '@/lib/api/statusPage'
 import type { MonitorStatus, UptimeIncident, UptimeMaintenanceWindow } from '@/lib/api/uptime'
 import { badgeSvg } from './badge'
 import { statusModel } from './model'
@@ -18,6 +18,8 @@ export interface PreviewInput {
   showHistory: boolean
   showMaintenance: boolean
   look: StatusBadgeLook
+  /** The badge's colours (R65, R69). */
+  theme: StatusBadgeTheme
   /** The site's day today, "YYYY-MM-DD". */
   today: string
   now: number
@@ -39,6 +41,7 @@ export function previewPage(p: PreviewInput): PublicStatusPage {
     site: p.site,
     status: 'operational',
     badge_look: p.look,
+    badge_theme: p.theme,
     show_history: p.showHistory,
     show_maintenance: p.showMaintenance,
     checks: shown.map((m) => ({
@@ -64,5 +67,5 @@ export function previewPage(p: PreviewInput): PublicStatusPage {
 
 /** The badge for these settings as an SVG document, drawn as the public badge is. */
 export function previewBadge(p: PreviewInput): string {
-  return badgeSvg(statusModel(previewPage(p), p.now), p.look)
+  return badgeSvg(statusModel(previewPage(p), p.now), p.look, p.theme)
 }

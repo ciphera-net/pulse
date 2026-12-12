@@ -3,7 +3,8 @@
 // page's lists (components/search/v2/SearchLists.tsx, its ListCard and ListRow): 442 px, seven rows a page with empty
 // slots under a short page, the column names the dashboard's SortHead, every number ROW_NUMBER, a row's detail under the
 // pointer only, the pager in the middle of a foot that never moves. From the lab's round 3
-// (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v3/UptimeLists.tsx), with round 7's `card` frame for a popup.
+// (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v3/UptimeLists.tsx), with round 7's `card` frame for a popup: a
+// card ends after its rows, and keeps a full page's height only while it pages (R62, R70).
 import { useMemo, useState, type ReactNode } from 'react'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
@@ -58,6 +59,8 @@ export function ListCard({ id, name, head, cols, rows, own = false, label, state
   const pageCount = Math.max(1, Math.ceil(sorted.length / LIMIT))
   const [page, setPage] = useCardPage(`${id} ${sort.key} ${sort.dir}`, pageCount)
   const shown = sorted.slice((page - 1) * LIMIT, page * LIMIT)
+  // A block's foot never moves, so a short page keeps its empty slots; a popup's card on one page has no foot to hold.
+  const blanks = !card || pageCount > 1 ? Math.max(0, LIMIT - shown.length) : 0
   // The bars are measured against the whole list, so they stay comparable from page to page (the dashboard's rule).
   const max = rows.reduce((m, r) => Math.max(m, r.bar), 0)
   const columns: SortColumn<string>[] = cols.map((c) => ({ key: c.key, label: c.label, className: COLUMN }))
@@ -75,7 +78,7 @@ export function ListCard({ id, name, head, cols, rows, own = false, label, state
                 <ListRow row={r} barOf={max > 0 ? (r.bar / max) * 75 : 0} index={i} />
               </CascadeRow>
             ))}
-            {Array.from({ length: Math.max(0, LIMIT - shown.length) }).map((_, i) => <div key={`empty-${i}`} className="-mx-2 h-9 px-2" aria-hidden="true" />)}
+            {Array.from({ length: blanks }).map((_, i) => <div key={`empty-${i}`} className="-mx-2 h-9 px-2" aria-hidden="true" />)}
           </CascadeGroup>
         )}
       </div>
