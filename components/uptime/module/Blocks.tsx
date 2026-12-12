@@ -93,7 +93,7 @@ export function ResponseBlock({ model, name }: { model: CheckModel; name: string
       tip: key === 'downtime' ? (v) => (v == null ? '—' : v === 0 ? 'None' : fmtDurationSeconds(v * 60)) : undefined,
       integer: key === 'outages' || key === 'downtime',
       // An hour is named by its time on the site's clock, and in the tooltip from boundary to boundary (the
-      // dashboard's own hours, owner ruling 02-09-2026: "19:00 – 20:00").
+      // dashboard's own hours, ruling 02-09-2026: "19:00 – 20:00").
       axisLabel: hourly ? (d) => formatSiteTime(d, model.tz) : undefined,
       tipTitle: hourly ? (d) => `${formatSiteTime(d, model.tz)} – ${formatSiteTime(d.getTime() + HOUR_MS, model.tz)}` : undefined,
       empty,
