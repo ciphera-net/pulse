@@ -142,6 +142,10 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   // A domain expiry check runs no checks (phase 3): its page reads the registry's facts instead of hours and checks.
   const expiry = picked?.check.kind === 'expiry'
   const hours = useCheckHours(siteId, expiry ? undefined : monitor?.id, range.start, range.end, apiPeriod)
+  // A one-day range draws its deck by the hour (one day is one point, a chart needs two), so the day before is read by
+  // the hour too, for the dashed line. Nothing is asked on a longer range.
+  const oneDay = !!range.start && range.start === range.end
+  const prevHours = useCheckHours(siteId, expiry || !oneDay || !prevRange ? undefined : monitor?.id, prevRange?.start ?? '', prevRange?.end ?? '')
   const checks = useCheckChecks(siteId, expiry ? undefined : monitor?.id)
   const domainRead = useCheckDomain(siteId, expiry ? picked?.check.id : undefined)
   const domain = useMemo(() => {
@@ -157,10 +161,10 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     const stats = status.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? []
     let before: Parameters<typeof checkModel>[0]['before']
     if (!prevRange) before = null
-    else if (prevStatus.data) before = { stats: prevStatus.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? [], incidents: prevIncidents.data?.incidents, range: prevRange }
+    else if (prevStatus.data) before = { stats: prevStatus.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? [], incidents: prevIncidents.data?.incidents, range: prevRange, times: prevHours.data }
     else before = prevStatus.error ? null : undefined
     return checkModel({ monitor, stats, incidents: incidents.data?.incidents, times: hours.data, checks: checks.data, range, before, tz, now })
-  }, [monitor, range, status.data, incidents.data, incidents.error, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, tz, now])
+  }, [monitor, range, status.data, incidents.data, incidents.error, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, prevHours.data, tz, now])
 
   const pickCheck = useCallback((id: string) => {
     setPickedId(id)
