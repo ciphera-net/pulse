@@ -17,7 +17,7 @@ import { FunnelRail } from './FunnelRail'
 // The Daily instrument — the funnel's day-by-day story as metric rows in the
 // estate grammar (CDN/Search/Uptime): a rail per metric beside a strip, one
 // cursor through all three, one card, one axis row. Since the chart-consistency
-// round (05-09-2026, owner pick B) the LINE strips are the dashboard's chart at
+// round (05-09-2026, pick B) the LINE strips are the dashboard's chart at
 // strip height and the stack carries the dashboard's card:
 //
 //   Conversion — the instrument with a `defined` predicate: a day is measured

@@ -2,7 +2,7 @@
 //
 // The crash beacon's sink. This endpoint used to keep only { message, url,
 // timestamp } and drop the `stack` the client was already sending — which is why
-// three days of "Dashboard failed to load" on the owner's PWA could be identified
+// three days of "Dashboard failed to load" on one PWA could be identified
 // as React #185 (an infinite render loop) but never attributed to a component.
 // Audit: Pulse/docs/audits/09-09-2026-pwa-dashboard-failed-to-load.md.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'

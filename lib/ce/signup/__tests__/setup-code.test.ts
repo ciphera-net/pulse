@@ -4,7 +4,7 @@
  *   cut or altered copy counts as no code;
  * - the look-up and the picture carry it in X-Pulse-Setup-Code, and send no such header without one;
  * - the look-up reads the server's refusal of the code (403, code `setup_code`) as its own answer, while any other 403
- *   stays "the site did not open" (owner ruling R9: never blocked by the look-up itself).
+ *   stays "the site did not open" (ruling R9: never blocked by the look-up itself).
  * Every request goes to a fake fetch.
  */
 import { describe, expect, it, vi } from 'vitest'

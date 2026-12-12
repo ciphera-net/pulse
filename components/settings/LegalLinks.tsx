@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 // * community/components/settings/LegalLinks.tsx replaces this file: Ciphera's policies cover Cloud, not a
 // * self-hosted server.
 export default function LegalLinks({ className }: { className?: string }) {
-  // The authenticated app's one path to the policies (owner pick F1,
+  // The authenticated app's one path to the policies (pick F1,
   // Tranche A). Quiet by design: nav utility, not content.
   return (
     <div className={cn('text-xs text-muted-foreground', className)}>

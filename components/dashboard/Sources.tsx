@@ -33,7 +33,7 @@ import { SortHead, VISITORS_COLUMN, VISITORS_DESC, byVisitors, sortRows, type So
 /**
  * Sources — where visitors came from, in ONE card.
  *
- * Owner ruling 06-09-2026 (round "Acquisition, One Card", pick BH): the
+ * Ruling 06-09-2026 (round "Acquisition, One Card", pick BH): the
  * separate Campaigns card is gone; its five UTM views live behind a third
  * view of the Referrers/Channels card, chosen with a Select so the Switcher
  * stays three wide and the card keeps its half-width slot (seven views at
@@ -368,7 +368,7 @@ export default function Sources({
                 return (
                   <CascadeRow key={ref.referrer} index={i}>
                     {/* A click anywhere on the row FILTERS; a website row opens its
-                       site from one small icon after the name (PUL-20, owner pick A,
+                       site from one small icon after the name (PUL-20, pick A,
                        12-10-2026). PULSE-197 had made the favicon + name the link,
                        and that label is the row's flex-1 box: the link covered
                        86–89% of every website row, so a click on the name left

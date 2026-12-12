@@ -1,4 +1,4 @@
-// The sidebar's events card (owner pick 09-11-2026, Pulse/docs/plans/08-11-2026-sidebar-events-meter.md): for anyone
+// The sidebar's events card (pick 09-11-2026, Pulse/docs/plans/08-11-2026-sidebar-events-meter.md): for anyone
 // who may see billing, this month's events sit above Help & Support, as an outlined card with the ring when the sidebar
 // is open and as the ring alone when it is collapsed. Nobody else reads the subscription. And the phone drawer is a
 // flex column, so its foot (the card and Help & Support) stays on the screen.

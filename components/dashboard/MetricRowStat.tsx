@@ -72,7 +72,7 @@ export function MetricRowStat({ row, totals, views, className, overlay }: Metric
   return (
     <div className={cn(ROW_STAT, STAT_GAP, overlay && UNDER_OVERLAY, className)}>
       {pct && (
-        // The hover % SLIDES in where it can be seen (PUL-20, owner pick B,
+        // The hover % SLIDES in where it can be seen (PUL-20, pick B,
         // 12-10-2026): 12 px over 400 ms on an even curve. It was 8 px / 250 ms
         // on ease-apple, which front-loads the motion — 93% visible after
         // 100 ms, so it read as appearing, not sliding. It LEAVES in 150 ms

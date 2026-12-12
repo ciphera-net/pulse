@@ -29,7 +29,7 @@ interface VisitorsOffRoomProps {
    * 🔴 It used to take `domain` and send `{ name: domain }`, because the update
    * endpoint requires a name. That RENAMED THE SITE TO ITS DOMAIN on every
    * enable — measured in production: "Ciphera" became "ciphera.net" the moment
-   * the owner pressed the button. PUT /sites/:id merges omitted fields against
+   * the button was pressed. PUT /sites/:id merges omitted fields against
    * the stored row, but `name` is `binding:"required"` and so cannot be
    * omitted; the only correct value to send is the one already there, which is
    * exactly what SitePrivacyTab does (`name: site!.name`).

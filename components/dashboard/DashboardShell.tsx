@@ -458,7 +458,7 @@ function GlassTopBar({ siteId }: { siteId: string | null }) {
           {...teamMenuProps}
           allowPersonalOrganization={false}
           onOpenSettings={() => router.push('/settings/account/profile')}
-          // Theme switch (PULSE-31, owner pick M1): endItems so a click changes
+          // Theme switch (PULSE-31, pick M1): endItems so a click changes
           // the theme without the menu closing under the pointer.
           endItems={<ThemeMenuSwitch />}
           compact

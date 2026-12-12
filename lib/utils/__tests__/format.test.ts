@@ -16,7 +16,7 @@ describe('format (machine/number)', () => {
     expect(formatNumber(0)).toBe('0')
   })
 
-  // PULSE-190 (owner ruling D11, 01-10-2026): large counts render compact on
+  // PULSE-190 (ruling D11, 01-10-2026): large counts render compact on
   // every page, exact value on hover/focus. Rule and every boundary mocked in
   // Pulse/docs/data/01-10-2026-number-format-mocks/format-logic.mjs.
   describe('formatCompactNumber', () => {
@@ -123,7 +123,7 @@ describe('format (machine/number)', () => {
   })
 
   // * The top bar's own refresh line, kept apart from formatUpdatedAgo's "Just now" /
-  // * "N ago" shape (which leads a sentence). Owner, 25-09-2026: the old "Live · 6
+  // * "N ago" shape (which leads a sentence). Ruled 25-09-2026: the old "Live · 6
   // * seconds ago" said "live" three times in three colours once the orb shipped its own
   // * meaning for the word — "Updated N ago" is about the DATA, not who is on the site.
   describe('formatUpdatedLabel', () => {

@@ -621,7 +621,7 @@ function PerformancePage({ scope }: { scope: SiteScope }) {
             auth — so the row it measured was missing exactly the elements that
             overflow. Authed geometry has to be checked in an authed browser. */}
         <div className="flex flex-wrap items-center gap-3 sm:flex-shrink-0">
-          {/* The shared Switcher (owner, 07-09-2026: "replace it with our shared switcher"
+          {/* The shared Switcher (decided 07-09-2026: the shared switcher
               everywhere) — this page kept its own text tabs with a motion underline until now. */}
           <Switcher
             size="sm"

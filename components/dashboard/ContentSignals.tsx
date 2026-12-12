@@ -40,7 +40,7 @@ interface ContentSignalsProps {
   /**
    * The Events card's imported-history provenance (M12-f), server-said. When
    * it says imported days are included, the header's right slot (where the
-   * Scroll tab puts its unit) says so, in M11's words (owner pick A, W-M12-5).
+   * Scroll tab puts its unit) says so, in M11's words (pick A, W-M12-5).
    */
   goalsImported?: ImportedProvenance | null
   /** Realtime mode's rolling window in minutes (PULSE-192), for the Events tab's property breakdown. */

@@ -7,7 +7,7 @@ import {
 } from '@/lib/utils/dateRanges'
 import { getDateRange, formatDate } from '@/lib/utils/format'
 
-// ─── The view switcher's twelve rows (owner decision 25-09-2026, PULSE-20) ───
+// ─── The view switcher's twelve rows (decision 25-09-2026, PULSE-20) ─────────
 //
 // ONE list, identical on every authed page, no group headers, never scrolls:
 //

@@ -11,7 +11,7 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * Pulse/docs/plans/26-09-2026-pulse-69-72-73-words-and-icons.md §1/§4).
  * `invite_link_created`, `invite_link_revoked`, `member_left`,
  * `onboarding_completed`, `org_created` and `org_renamed` are Pulse's own
- * team-write actions (PULSE-92 Phase 5, design §12 owner ruling), and
+ * team-write actions (PULSE-92 Phase 5, design §12 ruling), and
  * `site_exported` is one row per download from Settings → Export (PULSE-132,
  * pulse-backend's testdata/audit_actions.txt), and the four `report_*` actions
  * are a shared report made or deleted (PULSE-133) and a scheduled report email

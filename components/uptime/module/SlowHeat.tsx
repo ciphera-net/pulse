@@ -1,5 +1,5 @@
 'use client'
-// The Uptime module's "When it is slow" (beta uptime-module; owner ruling R12: Hours = When it is slow): the dashboard's
+// The Uptime module's "When it is slow" (beta uptime-module; ruling R12: Hours = When it is slow): the dashboard's
 // own heat map (components/dashboard/bottom/WeekHeat.tsx: its grid, steps of orange, figure and line, legend), with the
 // response time in place of visits and an hour a column (the block spans the page: WeekHeat's own note says an hourly
 // cell is too narrow only at half the page). At rest the figure is the week's slowest hour; under the pointer, the hour

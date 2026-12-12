@@ -13,7 +13,7 @@
 //   - ZIP: Umami Cloud's archive shape. Only the `website_event.csv` entry (or
 //     `website_event_<anything>.csv`) is read; `session.csv`, `event_data.csv`
 //     and anything else in the archive are named in `ignored`, never an error.
-//     🔴 NO REAL CLOUD EXPORT HAS BEEN SEEN (§8, owner-held): its entry name,
+//     🔴 NO REAL CLOUD EXPORT HAS BEEN SEEN (§8, an open item): its entry name,
 //     its header and its timestamp shape are assumptions until one is, and
 //     the strict header check below refuses a Cloud file whose columns differ
 //     from the published query's — a named `wrong_file`, never a guessed read.

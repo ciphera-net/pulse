@@ -130,8 +130,8 @@ export default function VisitorDetailPage() {
           <BackLink siteId={siteId} />
           {/* text-lg/font-semibold, not text-2xl/font-medium — the size every
               other detail room in the product uses (funnels is the reference).
-              Part of the owner's 10-09 note: "make it consistent like the other
-              screens in pulse". */}
+              Part of the 10-09 review: consistent with the other
+              screens in Pulse. */}
           <h1 className="mt-2 flex items-center gap-3 text-lg font-semibold text-white">
             <Avatar seed={visitorAvatarSeed(visitorKey)} size={44} />
             {name}
@@ -165,18 +165,17 @@ export default function VisitorDetailPage() {
             )}
             {/*
               🔴 THE DIMENSION LINE IS GONE FROM THE HEADER (approved round 5b, §4 A).
-              Owner, 10-09-2026: the screen "shows a lot of duplicate data".
+              Review, 10-09-2026: the screen showed a lot of duplicate data.
               Measured: it repeated FIVE of the Profile card's eight cells —
               country, city, browser, OS, device and referrer — 200px above them,
               and "Channel" down there is derived from the referrer beside it.
 
               ⚠️ IT MOVED, IT WAS NOT DELETED. The Profile card below keeps every
               one of those values AND its icon kit — CountryFlag, BrowserMark,
-              OSMark, DeviceGlyph, ReferrerMark — untouched. Owner: "don't remove
-              all the logos/icons from the block below". The header keeps its
-              STATUS clause ("Active now · 16:29 where they are"), which the card
-              only half-repeats and which answers a question at a glance:
-              is it reasonable that they are reading this right now?
+              OSMark, DeviceGlyph, ReferrerMark — untouched, as ruled. The header
+              keeps its STATUS clause ("Active now · 16:29 where they are"),
+              which the card only half-repeats and which answers a question at a
+              glance: is it reasonable that they are reading this right now?
             */}
           </div>
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-// The MCP consent page (/connect, PULSE-41; option A, owner 24-09-2026).
+// The MCP consent page (/connect, PULSE-41; option A, ruled 24-09-2026).
 // What these pin, most damaging first:
 //   - an approval sends exactly the scope shown, then leaves for the redirect
 //     the SERVER built (it carries code, state and iss — T14);

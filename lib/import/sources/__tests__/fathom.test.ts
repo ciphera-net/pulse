@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
 // Fathom's Custom Export parser (design §3.12m7), on a SYNTHETIC seven-file
-// export built from the spec's headers (no real Fathom export exists yet; it
-// is owner-held, §5). The parser is imported straight from its module: it is
+// export built from the spec's headers (no real Fathom export exists yet; one
+// is pending, §5). The parser is imported straight from its module: it is
 // deliberately NOT registered (M7-o), and the last block proves that too.
 //
 // Gates covered here: 1 (dispatch under either spelling of the totals'

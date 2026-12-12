@@ -33,7 +33,7 @@ import { SkeletonBar } from '@/components/skeletons'
 // left, the dwell on the right — and the events that fired while that page was
 // open hanging beneath it.
 //
-// 🔴 ROUND 6 (owner, 10-09-2026): events GROUP UNDER THEIR PAGE, and the card
+// 🔴 ROUND 6 (10-09-2026): events GROUP UNDER THEIR PAGE, and the card
 // carries per-type filter chips. Before this the trail rendered one row per
 // EVENT, so a visit with 8 pageviews and 9 events was 17 rows with the path
 // restated on every one and nine em dashes in the dwell column — which read as
@@ -62,12 +62,12 @@ const KIND_LABEL: Record<TrailKind, string> = {
 }
 
 /**
- * One glyph per kind (round 7, options B + E — owner, 11-09-2026).
+ * One glyph per kind (round 7, options B + E, picked 11-09-2026).
  *
  * 🔴 PHOSPHOR, WHICH IS THE HOUSE GLYPH SOURCE. `lib/utils/icons.tsx` already
  * imports `CursorClick` from it. There is no second icon registry here and there
- * must not be — the Visitors surface shipped one by accident in round 4 and the
- * owner caught it in one look.
+ * must not be — the Visitors surface shipped one by accident in round 4 and a
+ * review caught it in one look.
  *
  * `pageview` has no glyph in the trail: a page row is the SPINE, marked by the
  * rail's node, and a glyph on it would compete with the path it carries. It does
@@ -90,8 +90,8 @@ const CHIP_GLYPH: Record<TrailKind, Icon> = { ...KIND_GLYPH, pageview: FileText 
 /**
  * The mark that precedes a step's sentence.
  *
- * 🔴 IT IS THE BRAND, AND ONE INK (option B1, owner 11-09-2026 — "i think we
- * should implement our brand color more into it. or more orange"). Five
+ * 🔴 IT IS THE BRAND, AND ONE INK (option B1, 11-09-2026: more of the brand
+ * colour, more orange). Five
  * treatments were mocked on the real 37-step visit and B1 chosen: every glyph at
  * full `brand-orange`, which is the same orange the trail's own event dots and
  * the filter chips already use. The rejected alternative that coloured each type
@@ -113,8 +113,8 @@ function StepGlyph({ kind }: { kind: TrailKind }) {
 }
 
 /**
- * The tick from the rail to a step (round 8, option B — owner, 11-09-2026:
- * "make these steps a bit bigger & maybe more integrated in the block").
+ * The tick from the rail to a step (round 8, option B, picked 11-09-2026:
+ * steps a bit bigger and more integrated in the block).
  *
  * The hierarchy is drawn along the line the reader is already following: a 1px
  * branch from the rail to each event step, so a step hangs OFF its page rather
@@ -280,7 +280,7 @@ export function VisitTrail({ siteId, visitorKey, visitKey, range }: VisitTrailPr
                     : 'border-border text-neutral-600 hover:text-neutral-400')
                 }
               >
-                {/* Option E (owner, 11-09-2026): the bucket's own glyph, in place
+                {/* Option E (picked 11-09-2026): the bucket's own glyph, in place
                     of the dot it had. The glyph vocabulary carries from the trail
                     into the bar, so the same mark means the same thing in both —
                     which is the whole reason E was chosen over keeping the dot.

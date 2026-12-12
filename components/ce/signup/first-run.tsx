@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * The Community Edition's first run and its joining by invite (Community Edition plan §18, blocks 1 and 4, as the
- * owner picked them on 07-12-2026): a copy of the Pulse sign-up page (id-frontend components/pulse-signup/
+ * The Community Edition's first run and its joining by invite (Community Edition plan §18, blocks 1 and 4, as
+ * picked on 07-12-2026): a copy of the Pulse sign-up page (id-frontend components/pulse-signup/
  * signup-page.tsx) with only the Community Edition's differences.
  *
  * - The first run: two steps, the site and then the first account, which becomes the server's admin. No email code, no
@@ -82,7 +82,7 @@ function SiteTabs({ site, rim = false }: { site: ChosenSite; rim?: boolean }) {
 }
 
 /**
- * The picture of the visitor's own site for the device (owner rulings R55, R80): asked for with the ticket the look-up
+ * The picture of the visitor's own site for the device (rulings R55, R80): asked for with the ticket the look-up
  * brought, once per ticket (a ticket answers with its picture three times at most), and decoded before the device is
  * told to rise. `last` is the last picture that came, kept while the device goes down so its screen never empties on
  * the way out.
@@ -138,7 +138,7 @@ export function Scene({ flow }: { flow: Pick<FirstRunFlow, 'stage' | 'chosen' | 
   const up = risingFor !== null && upFor === risingFor
   // Where the device's box stands in the window from `lg` up. At the opening nothing needs room under the field, so the
   // horizon stands low. After it the device's top edge stands 65% down the window, behind the step's sheet, so the
-  // visitor's own site is in view on both sides of the form (the owner's pick, 04-12-2026).
+  // visitor's own site is in view on both sides of the form (the pick, 04-12-2026).
   const sceneY = opening ? 'max(640px, 74vh)' : '65vh'
   const shown = picture.last
   return (

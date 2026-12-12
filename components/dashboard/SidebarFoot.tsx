@@ -10,7 +10,7 @@ import { useSubscription } from '@/lib/swr/dashboard'
 import { SidebarTooltip } from './SidebarTooltip'
 
 // ─── Sidebar foot: this month's events, then Help & Support ─────────────────
-// Owner pick 09-11-2026 (Pulse/docs/plans/08-11-2026-sidebar-events-meter.md):
+// Pick 09-11-2026 (Pulse/docs/plans/08-11-2026-sidebar-events-meter.md):
 // for anyone who may see billing, an outlined card with the ring above Help &
 // Support when the sidebar is open, the ring alone when it is collapsed. Only
 // that branch reads the subscription, so nobody else sends the request; it is

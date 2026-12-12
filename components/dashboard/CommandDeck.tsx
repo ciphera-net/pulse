@@ -36,7 +36,7 @@ import { GhostFigure } from '@/components/ui/ghost'
 // ONE ink (brand orange) — the per-metric colour rotation is gone, the metric
 // is named in the toolbar. Engagement was REMOVED from the product 01-09-2026
 // (Vemetric comparison audit §2a): the rail is five metrics, and selection
-// affects ONLY the chart — the dimension blocks are decoupled by owner
+// affects ONLY the chart — the dimension blocks are decoupled by
 // decision and hold fixed columns.
 //
 // Since 02-09-2026 the share surface mounts this deck too (the /demo
@@ -127,8 +127,8 @@ const PREV_INK = 'var(--chart-line-secondary)'
 const PREV_DASH = '4 4'
 
 // Rates, durations and ratios are null in an hour with no visits (no
-// denominator). Every line that draws them plots that null AT ZERO (owner
-// decision 19-08-2026: "no disappearing charts"); the tooltip still reads the
+// denominator). Every line that draws them plots that null AT ZERO (decision
+// 19-08-2026: charts never disappear); the tooltip still reads the
 // null and shows '—'. Counts are never null there: an empty hour is a real 0.
 const plotsMissingAsZero = (key: string) =>
   key === 'bounce_rate' || key === 'avg_duration' || key === 'pages_per_visit'
@@ -378,7 +378,7 @@ export default function CommandDeck({
               )}
             >
               {/* The ghost trace: grey at rest, orange on hover, orange while
-                  active — the pre-deck tile sparkline, restored (owner pick
+                  active — the pre-deck tile sparkline, restored (pick
                   S4, 19-08-2026). Sits at z-0 under the z-10 content. */}
               {!ghost && <RailSparkline
                 // chartData, not the raw payload: the mini must plot the SAME
@@ -505,7 +505,7 @@ export default function CommandDeck({
               >
                 <VisxGrid horizontal vertical={false} stroke="var(--chart-grid)" numTicksRows={6} />
                 {/* The previous period, drawn FIRST so it sits behind. A dashed
-                    line with no fill (owner pick A, 12-10-2026); the chart's
+                    line with no fill (pick A, 12-10-2026); the chart's
                     y-domain spans both series, so a taller previous day is
                     never cut off. An hour with no visits plots at zero like
                     the current line (prevDefined); gaps only where a bucket
@@ -529,8 +529,8 @@ export default function CommandDeck({
                   dataKey={metric}
                   // curveLinear — the sharp-chart round (01-09-2026, artifact
                   // "The Sharp Line") SUPERSEDES the 21-08 revert to monotone:
-                  // the owner picked the sharp instrument on mocks of their
-                  // own data, three rounds deep. The overshoot argument is
+                  // the sharp instrument was picked on mocks of real
+                  // data, three rounds deep. The overshoot argument is
                   // retired with it — linear cannot overshoot either.
                   curve={curveLinear}
                   fill="var(--chart-1)"
@@ -543,7 +543,7 @@ export default function CommandDeck({
                   fadeStrokeEdges={false}
                   dashedTailFrom={period && PERIOD_ENDS_NOW[period] && chartData.length >= 2 ? chartData.length - 2 : undefined}
                   // Rates/durations/ratios are null where unmeasured. They
-                  // PLOT at zero so the line never disappears (owner decision
+                  // PLOT at zero so the line never disappears (decision
                   // 19-08-2026, superseding F11's gap rendering here); the
                   // tooltip still reads the null and shows '—', so an empty
                   // hour is never claimed as a measured zero.
@@ -588,7 +588,7 @@ export default function CommandDeck({
                       return dateObj.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
                     }
                     if (interval === 'hour') {
-                      // Boundary to boundary (owner ruling 02-09-2026:
+                      // Boundary to boundary (ruling 02-09-2026:
                       // “19:00 – 20:00”, not the reference's literal :59).
                       const end = new Date(dateObj.getTime() + 60 * 60_000)
                       return `${formatTimeUTC(dateObj)} – ${formatTimeUTC(end)}`
@@ -597,7 +597,7 @@ export default function CommandDeck({
                   }}
                   rows={(point) => {
                     // An hour with no events measurably HAD zero visitors —
-                    // counts' empty buckets read 0 (owner ruling 04-09-2026,
+                    // counts' empty buckets read 0 (ruling 04-09-2026,
                     // revising the 19-08 tooltip em dash for COUNTS only).
                     // Rates keep the em dash: no visits, no denominator.
                     const raw = point[metric] as number | null

@@ -120,7 +120,7 @@ export function isExemptFromOnboardingWall(pathname: string | null | undefined):
  *     handed a stray one first (the rule `shouldProvisionWorkspace` keeps for
  *     the sign-in callback);
  *   - /connect (PULSE-41) provisions the workspace ITSELF, in the open, before
- *     it shows the consent (first-time users → (a), owner 24-09-2026). Left to
+ *     it shows the consent (first-time users → (a), ruled 24-09-2026). Left to
  *     the wall, the page read "no workspace" once, rendered the dead end, and
  *     never noticed the workspace the wall created a moment later (M3 frontend
  *     review, 24-09-2026).

@@ -2,8 +2,8 @@ import { forwardRef } from 'react'
 import type { Icon, IconProps } from '@phosphor-icons/react'
 
 /**
- * The Model Context Protocol mark, for the Settings → MCP nav item (owner, 24-09-2026:
- * "it should say MCP & use the MCP icon"). The path is simple-icons' `modelcontextprotocol`
+ * The Model Context Protocol mark, for the Settings → MCP nav item (decided 24-09-2026:
+ * the item says MCP and uses the MCP icon). The path is simple-icons' `modelcontextprotocol`
  * (CC0 on the SVG), a single 24×24 glyph drawn in currentColor. It reads at 16 px.
  *
  * Shaped as a Phosphor icon (`size`, `color`, `weight`, `mirrored` plus every SVG prop) because

@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import type { ReportPayload } from '@/lib/api/reports'
 import { PAYLOAD } from './fixture'
 
-// The shared report's slides (PULSE-133, owner ruling R2; shots R-B-slides,
+// The shared report's slides (PULSE-133, ruling R2; shots R-B-slides,
 // P-L/P-D-slides). What these pin: one slide per chosen section between the
 // cover and the method notes; the approved words where the payload carries the
 // facts; every row shown (no privacy floor, D2); the month bars' three kinds;

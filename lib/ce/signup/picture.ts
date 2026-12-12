@@ -1,5 +1,5 @@
 /**
- * The picture of the visitor's site, for the sign-up page's device (owner rulings R55, R80; Pulse's design:
+ * The picture of the visitor's site, for the sign-up page's device (rulings R55, R80; Pulse's design:
  * Pulse/docs/plans/05-12-2026-site-picture-before-creation-design.md).
  *
  * A look-up that found the site carries a ticket (lookup.ts). Pulse draws the site's first screen and keeps it
@@ -10,7 +10,7 @@
  * 🔴 NOTHING WAITS ON IT. A picture that never comes is the page without its device, which is never an error: the
  * site's tabs stand on the horizon's rim instead. Every fault reads as "none".
  * 🔴 THE TICKET IS NEVER STORED. It opens a picture of the site the visitor typed, whose address the tab keeps only
- * sealed (owner ruling R30); it lives in memory, so a reload simply has no picture.
+ * sealed (ruling R30); it lives in memory, so a reload simply has no picture.
  */
 
 import { setupCodeHeaders } from './setup-code'

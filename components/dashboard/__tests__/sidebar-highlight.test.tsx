@@ -1,7 +1,7 @@
 // The sidebar's selection highlight is ONE block owned by the nav, which glides
-// to the item you pick (owner, 10-09-2026: "that glow should have an animation
-// that it glides to the other item you go to. like the switchers we have on the
-// dashboard blocks").
+// to the item you pick (decided 10-09-2026: the glow glides
+// to the item you go to, like the switchers on the
+// dashboard blocks).
 //
 // jsdom has no layout — offsetLeft/offsetTop are always 0 — so these tests pin
 // the STRUCTURE the glide depends on, and the staging harness measures the

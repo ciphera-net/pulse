@@ -1,4 +1,4 @@
-// The status page's badge (beta uptime-module, phase 6; owner ruling R26: Figure, Words and Days, the site's choice):
+// The status page's badge (beta uptime-module, phase 6; ruling R26: Figure, Words and Days, the site's choice):
 // round 10's three drawings (the lab's Pulse/docs/data/23-11-2026-uptime-page/lab/static/badge-{a,b,c}.svg) drawn from
 // the page's model over its last 30 days. Dark with a hairline, so it reads on light and dark sites; its words are the
 // page's own. Pure: the route (app/status/[name]/badge.svg) serves what this returns.

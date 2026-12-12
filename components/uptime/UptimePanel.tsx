@@ -47,7 +47,7 @@ import {
 // ---------------------------------------------------------------------------
 // The uptime instrument — a rail of metrics beside a stack of strips.
 //
-// Chart-consistency round (05-09-2026), owner ruling: the availability bars
+// Chart-consistency round (05-09-2026), ruling: the availability bars
 // and the checks bars stay AS THEY ARE (pos/neg is SEMANTIC here — up/down
 // state, not decoration); the response-time strip becomes the dashboard's
 // chart at strip height; the whole stack takes the dashboard's card and its
@@ -370,7 +370,7 @@ export default function UptimePanel({ siteId, monitor, dateRange, incidents, inc
   }
 
   // The card: the bucket's identity in the header, a CONSTANT row set below
-  // (owner ruling 01-09-2026: the box never resizes while hovering — absent
+  // (ruling 01-09-2026: the box never resizes while hovering — absent
   // values read 0 or an em dash rather than dropping their row).
   const cardTitle = useCallback(
     (p: Record<string, unknown>) => bucketLabel(p.date as Date, granularity, timezone, hourWithDay),

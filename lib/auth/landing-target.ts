@@ -48,8 +48,7 @@ export function onboardingDoneCacheKey(orgId: string): string {
  * different machine and frequently a different person. A wall that resumes at
  * `/setup/install` therefore resumes at a step that structurally cannot complete
  * in the session, and "Skip for now" wrote nothing, so every attempt to leave
- * recomputed the same answer. Measured on Pulse's first external signup
- * (pomofocus.io, 10-09-2026): two seconds on `/sites`, pushed back to
+ * recomputed the same answer. Measured on a real sign-up (10-09-2026): two seconds on `/sites`, pushed back to
  * `/setup/install`, skipped again, gone. Reproduced live 11-09.
  *
  * 🔑 The wizard's job ends when the workspace can RECEIVE data. A site is that

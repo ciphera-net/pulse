@@ -87,7 +87,7 @@ function writeCheck(id: string | null) {
 }
 
 export default function UptimeModulePage({ site, range, apiPeriod, picker, canManage }: UptimeModulePageProps) {
-  // The team's shortest interval (owner ruling R33), said in the popup before the server has to; null while it loads.
+  // The team's shortest interval (ruling R33), said in the popup before the server has to; null while it loads.
   const { data: subscription } = useSubscription()
   const planMinInterval = subscription ? uptimeMinIntervalSeconds(subscription.plan_id) : null
   // Its places (R40): which of the five a check may name and how many at once; null while it loads.
@@ -142,6 +142,10 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   // A domain expiry check runs no checks (phase 3): its page reads the registry's facts instead of hours and checks.
   const expiry = picked?.check.kind === 'expiry'
   const hours = useCheckHours(siteId, expiry ? undefined : monitor?.id, range.start, range.end, apiPeriod)
+  // A one-day range draws its deck by the hour (one day is one point, a chart needs two), so the day before is read by
+  // the hour too, for the dashed line. Nothing is asked on a longer range.
+  const oneDay = !!range.start && range.start === range.end
+  const prevHours = useCheckHours(siteId, expiry || !oneDay || !prevRange ? undefined : monitor?.id, prevRange?.start ?? '', prevRange?.end ?? '')
   const checks = useCheckChecks(siteId, expiry ? undefined : monitor?.id)
   const domainRead = useCheckDomain(siteId, expiry ? picked?.check.id : undefined)
   const domain = useMemo(() => {
@@ -157,10 +161,10 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     const stats = status.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? []
     let before: Parameters<typeof checkModel>[0]['before']
     if (!prevRange) before = null
-    else if (prevStatus.data) before = { stats: prevStatus.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? [], incidents: prevIncidents.data?.incidents, range: prevRange }
+    else if (prevStatus.data) before = { stats: prevStatus.data.monitors?.find((m) => m.monitor.id === monitor.id)?.daily_stats ?? [], incidents: prevIncidents.data?.incidents, range: prevRange, times: prevHours.data }
     else before = prevStatus.error ? null : undefined
     return checkModel({ monitor, stats, incidents: incidents.data?.incidents, times: hours.data, checks: checks.data, range, before, tz, now })
-  }, [monitor, range, status.data, incidents.data, incidents.error, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, tz, now])
+  }, [monitor, range, status.data, incidents.data, incidents.error, hours.data, checks.data, prevRange, prevStatus.data, prevStatus.error, prevIncidents.data, prevHours.data, tz, now])
 
   const pickCheck = useCallback((id: string) => {
     setPickedId(id)
@@ -210,7 +214,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     const added = !editing
     setFormOpen(false)
     // A save that made a new webhook keeps the popup open, now as the check's Edit check, so the webhook's signing
-    // secret shows at once (owner ruling R52); its next Save or Cancel closes it. Any other save closes it.
+    // secret shows at once (ruling R52); its next Save or Cancel closes it. Any other save closes it.
     setEditing(opts?.keepOpen ? m : null)
     toast.success(added ? `"${m.name}" added. Its first check runs within a minute.` : `"${m.name}" saved.`)
     await reread()

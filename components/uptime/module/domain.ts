@@ -1,7 +1,7 @@
 // A domain expiry check's page (beta uptime-module, phase 3): what the card says, from the registry's last read alone
 // (lib/api/uptime.ts UptimeDomainFacts) and the check's "Warn me". Pure, so every state can be tested without a page.
 //
-// The card is round 13b's A (owner ruling R32: one card, the answer first, the facts in two columns; the lab's
+// The card is round 13b's A (ruling R32: one card, the answer first, the facts in two columns; the lab's
 // Pulse/docs/data/23-11-2026-uptime-page/lab/round/v13/SimplePage.tsx). The states R32 did not draw are R37 (ruled
 // 08-12-2026, every one variant A), the day itself is R38 ("Expires today", "Expired today"), and the warning's email is
 // R36 (pulse-backend's checker sends it; the read's warned_at says when). Days are the SITE's calendar days, as the

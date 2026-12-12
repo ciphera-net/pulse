@@ -1,6 +1,6 @@
 /**
- * The two Theme controls (PULSE-31): picture cards in Settings (owner pick A) and
- * the inline switch in the user menu (owner pick M1). Both write through
+ * The two Theme controls (PULSE-31): picture cards in Settings (pick A) and
+ * the inline switch in the user menu (pick M1). Both write through
  * usePreferences().setTheme, so they cannot disagree.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'

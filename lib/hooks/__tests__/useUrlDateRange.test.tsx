@@ -17,7 +17,7 @@ import { SHARE_FIXED_RANGES_REASON, SHARE_ROW_KEYS, type Surface, type WindowSta
 import { SiteScopeProvider, memberScope, SITE_PAGES, type SiteScope } from '@/lib/scope/SiteScope'
 
 // ---------------------------------------------------------------------------
-// Rewritten for the ONE-MEMORY contract (owner decision 25-09-2026, PULSE-20 —
+// Rewritten for the ONE-MEMORY contract (decision 25-09-2026, PULSE-20 —
 // reversing the 22-08-2026 per-page ruling this file used to pin). The old
 // contract's `pageKey` / `extraPresets` / `exclusive` / `excludePresets` /
 // `pickerProps` are gone from PageRangeOptions; a page now declares `surface`

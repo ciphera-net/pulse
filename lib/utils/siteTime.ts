@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Site-time display for INSTANTS (owner decision 22-08-2026 — the
+// Site-time display for INSTANTS (decision 22-08-2026 — the
 // site-timezone alignment design). A timestamp is a real moment; rendering it
 // in the site's timezone is pure display conversion and always honest. The
 // full stamp self-labels with the zone abbreviation so it can never silently

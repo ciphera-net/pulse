@@ -25,7 +25,7 @@ import { sortRows, type Sort } from '@/components/dashboard/SortHead'
 // as one line of text, the bar, the share under the pointer, the number. It is the old Outbound card's Links list
 // (the card left with the old arrangement on 16-11-2026) and nothing else of it: no dimmed path, no Domains or From
 // page lists. A row carries its
-// destination's icon, drawn as a referrer's is in Sources (the owner, 15-11-2026: "like we do everywhere else"):
+// destination's icon, drawn as a referrer's is in Sources (ruled 15-11-2026: as everywhere else):
 // the house's own artwork for a site it knows (Instagram, YouTube), the site's favicon through the app's proxy
 // for any other, the globe where there is none. The card asked the proxy for every host, which has no icon for
 // some of the sites the house draws itself.
@@ -51,7 +51,7 @@ const BAR_CAP = 75
 /** The tab's first order: clicks, high to low, the order the server sends. */
 const CLICKS_DESC: Sort<'clicks'> = { key: 'clicks', dir: 'desc' }
 
-/** With imported days in range: the rows are Pulse's own (W-M12-6, owner pick A, 28-09-2026; the Outbound card's line). */
+/** With imported days in range: the rows are Pulse's own (W-M12-6, pick A, 28-09-2026; the Outbound card's line). */
 export const OUTBOUND_NATIVE_ONLY = 'Pulse-measured clicks only. Imported outbound clicks count in Events.'
 
 export interface OutboundLinksTabProps {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 // ---------------------------------------------------------------------------
-// Orange confetti for the end of setup (owner's brief, 11-09-2026).
+// Orange confetti for the end of setup (brief of 11-09-2026).
 //
 // THE SHAPE IS THE HOUSE'S. Facet's border radius is 0 everywhere except status
 // dots and avatars, so the pieces are RECTANGLES: round confetti would be the
@@ -34,8 +34,8 @@ import { createPortal } from 'react-dom'
 // the right origin off it (measured: canvas at (520,185) on a 1440-px
 // viewport, right origin at x≈1700), and when the animation finished and the
 // transform went to `none` the whole canvas snapped to the viewport corner —
-// the owner's "starts middle-right, right half off-screen, then suddenly
-// finishes at the top". Every headless capture had looked right because it
+// the reported start at the middle right, half off screen, then a sudden
+// finish at the top. Every headless capture had looked right because it
 // sampled the canvas's own pixels, not where the canvas was. <body> has no
 // transform, so a portal is the one place a fixed overlay is actually fixed.
 // Same trap as Facet's CommandPalette (0.11.3).
@@ -46,14 +46,14 @@ const PIECES = 140
 const DURATION_S = 2.2
 const FADE_FROM_S = 1.5
 /**
- * Wall-clock → burst-time ratio. The burst was tuned at 1.0 and the owner asked
- * for "a bit faster" (12-09-2026, option A): 1.3× ends it in ~1.7 s instead of
+ * Wall-clock → burst-time ratio. The burst was tuned at 1.0 and was then
+ * made a bit faster (12-09-2026, option A): 1.3× ends it in ~1.7 s instead of
  * 2.2 s, fade included. Applied in the frame loop, so `stepPieces` and its
  * tests keep speaking in burst seconds.
  */
 const SPEED = 1.3
 /**
- * Launch points as fractions of the viewport (owner's pick A, 12-09-2026):
+ * Launch points as fractions of the viewport (pick A, 12-09-2026):
  * either side of the icon frame at heading height, so the burst visibly
  * ERUPTS at the thing being celebrated and climbs over the rail before it
  * falls. The first version launched from 18 % / 82 % a third of the way down,

@@ -131,7 +131,7 @@ function ClassicSetupSitePage({ handoff }: { handoff: SiteHandoff | null }) {
       // exists to wait for. Writing it at /setup/done meant the flag was set
       // only by a funnel that ends in a PRICING decision, so a stranger who
       // would not choose a plan and could not paste a script tag was held
-      // outside the product — measured on Pulse's first external signup.
+      // outside the product, as measured on a real sign-up.
       //
       // ⚠️ NOT AWAITED, AND NOT ALLOWED TO FAIL THE FORM. The site is created
       // either way; the flag is a fast path the wall can also derive from the
@@ -145,7 +145,7 @@ function ClassicSetupSitePage({ handoff }: { handoff: SiteHandoff | null }) {
       // window when the wizard ends. This used to be `mutateSites()` — a
       // global-cache mutate the app's provider never saw (lib/swr/sites.tsx),
       // which is why a fresh account's /sites said "No sites yet" until a
-      // refresh (owner's walk, 11-09-2026).
+      // refresh (walk-through, 11-09-2026).
       void addSite(site)
       // Fire framework detection in the background — does not block navigation.
       detectFramework(domain).then(result => {
@@ -226,7 +226,7 @@ function ClassicSetupSitePage({ handoff }: { handoff: SiteHandoff | null }) {
   return (
     <>
       <div className="text-center mb-8">
-        {/* Direction B (owner pick, 11-09-2026): one big centred heading and one
+        {/* Direction B (pick, 11-09-2026): one big centred heading and one
             line, from lib/setup/copy.ts. The icon tile that used to sit above
             is gone — tinted panels are the retired device. */}
         <h1 className="text-3xl font-bold tracking-tight text-white">

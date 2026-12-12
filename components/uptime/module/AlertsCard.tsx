@@ -1,5 +1,5 @@
 'use client'
-// The add check popup's Alerts part (beta uptime-module, phase 7; owner rulings R42, R46 to R48 of 09-12-2026): round 6's
+// The add check popup's Alerts part (beta uptime-module, phase 7; rulings R42, R46 to R48 of 09-12-2026): round 6's
 // card (Pulse/docs/data/23-11-2026-uptime-page/lab/round/v6/CheckForm.tsx, Alerts): Email with who gets it, then Slack,
 // Discord and Webhook, each a switch that opens its address field, and the line under them. The popup holds the state
 // (CheckDialog saves the check, then these); this draws it.

@@ -4,7 +4,7 @@ import { SWRConfig, mutate as globalMutate } from 'swr'
 import { useSitesCache, upsertSite } from '../sites'
 import type { Site } from '@/lib/api/sites'
 
-// The sites-list cache write (11-09-2026). Owner's fresh-account walk: after
+// The sites-list cache write (11-09-2026). Fresh-account walk-through: after
 // the wizard, /sites said "No sites yet" until a refresh. The wizard's site
 // step had cached `[]` on mount, and `mutateSites()` — the GLOBAL mutate from
 // 'swr' — "revalidated" the default cache, which the app's SWRProvider (a

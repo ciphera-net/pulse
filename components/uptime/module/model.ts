@@ -9,7 +9,7 @@
 //
 // Days are the SITE's calendar days and the server cuts them (pulse-backend's rollups, 22-08-2026 alignment); this file
 // never re-buckets a check. Availability counts what a check learned: up ÷ (up + down), with the "couldn't check"
-// checks on neither side (owner ruling R1, 23-11-2026), from the server's confirmed counts (effective_status).
+// checks on neither side (ruling R1, 23-11-2026), from the server's confirmed counts (effective_status).
 import type {
   MonitorStatus, UptimeCheck, UptimeCheckKind, UptimeDailyStat, UptimeIncident, UptimeMonitor, UptimeResponseTimeBucket,
   UptimeResponseTimesResponse,
@@ -18,7 +18,7 @@ import { shiftDayKey, zoneDayKey, zoneDayStartMs } from '@/lib/utils/siteTime'
 
 export const DAY_MS = 86_400_000
 export const HOUR_MS = 3_600_000
-/** An answer slower than this is up and marked slow (owner ruling R1). */
+/** An answer slower than this is up and marked slow (ruling R1). */
 export const SLOW_MS = 5_000
 
 // ─── The shapes ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -82,6 +82,22 @@ export interface CheckDay {
   planned?: string
 }
 
+/**
+ * One hour of a one-day range, for the deck: a single day is one point, and a chart needs two, so Today, Yesterday and
+ * any one day draw by the hour (as the dashboard's chart does). The hour is the server's, cut in the site's zone; an
+ * hour no check ran in has every figure null, so the chart breaks there (uptime's gaps, never a measured zero).
+ */
+export interface CheckHour {
+  /** The hour's first instant. */
+  dateObj: Date
+  avgMs: number | null
+  p95Ms: number | null
+  /** Outages that began this hour. */
+  outages: number | null
+  /** Minutes the check was down this hour, every outage clipped to the hour. */
+  downtimeMin: number | null
+}
+
 /** One check as the page names it. */
 export interface CheckInfo {
   id: string
@@ -109,6 +125,8 @@ export interface CheckRow {
 export interface Before {
   avgMs: number | null
   days: CheckDay[]
+  /** Its hours, on a one-day range once read (the dashed line beside the range's own hours); null otherwise. */
+  hours: CheckHour[] | null
 }
 
 /** One place's own view of the check over the range: its own results, not the check's agreed status. */
@@ -133,6 +151,11 @@ export interface CheckModel {
   hours: Bucket[] | null
   /** Why the range has no hours to draw, when it has none. */
   hoursMissing: string | null
+  /**
+   * The deck's points on a one-day range: its hours from the site's midnight to now. Null on a longer range, while
+   * the hours load, and when none was measured (the deck then draws the range's days).
+   */
+  hourly: CheckHour[] | null
   availability: number | null
   /** The range's average answer, weighted by each day's checks (what the server's own summary computes). */
   avgMs: number | null
@@ -358,6 +381,42 @@ export function windowOf(range: { start: string; end: string }, tz: string | nul
   return { startMs: zoneDayStartMs(range.start, tz), endMs: Math.min(zoneDayStartMs(shiftDayKey(range.end, 1), tz), now) }
 }
 
+/**
+ * The hours of a one-day window, oldest first: every hour from its first instant (the site's midnight) to its end,
+ * never past now, each with the server's figures for it. The server cuts hours in the site's zone, so they fall on the
+ * window's own hour marks; an hour it did not answer is one no check ran in (its figures null). Outages and downtime come
+ * from the outages themselves, clipped to each hour, as checkDays does for days.
+ */
+export function hoursIn(window: { startMs: number; endMs: number }, hours: readonly Bucket[], episodes: readonly Episode[], now: number): CheckHour[] {
+  const byStart = new Map(hours.map((b) => [b.date.getTime(), b]))
+  const spans = episodes.filter((e) => e.kind === 'down').map((e) => ({ startMs: e.start.getTime(), endMs: e.end?.getTime() ?? now }))
+  const end = Math.min(window.endMs, now)
+  const out: CheckHour[] = []
+  // At most 25 hours: a site day on the day the clocks go back.
+  for (let lo = window.startMs; lo < end && out.length < 25; lo += HOUR_MS) {
+    const hi = lo + HOUR_MS
+    const b = byStart.get(lo)
+    if (!b || b.samples <= 0) {
+      out.push({ dateObj: new Date(lo), avgMs: null, p95Ms: null, outages: null, downtimeMin: null })
+      continue
+    }
+    let outages = 0
+    let downMs = 0
+    for (const s of spans) {
+      if (s.startMs >= lo && s.startMs < hi) outages++
+      downMs += overlapMs(s.startMs, s.endMs, lo, Math.min(hi, now))
+    }
+    out.push({ dateObj: new Date(lo), avgMs: b.avgMs, p95Ms: b.p95Ms, outages, downtimeMin: Math.round(downMs / 60_000) })
+  }
+  return out
+}
+
+/** A one-day range's hours for the deck, or null where it has no measured hour (the deck then draws its days). */
+function deckHours(range: { start: string; end: string }, window: { startMs: number; endMs: number }, hours: readonly Bucket[] | null, episodes: readonly Episode[], now: number): CheckHour[] | null {
+  if (range.start !== range.end || !hours || !hours.some((b) => b.samples > 0)) return null
+  return hoursIn(window, hours, episodes, now)
+}
+
 // ─── The tiles: every check's row ────────────────────────────────────────────────────────────────────────────────
 
 /** One check's row of tiles over a window, from its monitor's status and the site's episodes. */
@@ -412,8 +471,16 @@ export interface ModelInput {
   times: UptimeResponseTimesResponse | undefined
   checks: UptimeCheck[] | undefined
   range: { start: string; end: string }
-  /** The period before: its days and episodes once read, null when there is none to compare with. */
-  before: { stats: readonly UptimeDailyStat[]; incidents: readonly UptimeIncident[] | undefined; range: { start: string; end: string } } | null | undefined
+  /**
+   * The period before: its days and episodes once read, null when there is none to compare with. On a one-day range
+   * its hours too (`times`, the response-times read asked by the hour), for the deck's dashed line by the hour.
+   */
+  before: {
+    stats: readonly UptimeDailyStat[]
+    incidents: readonly UptimeIncident[] | undefined
+    range: { start: string; end: string }
+    times?: UptimeResponseTimesResponse | undefined
+  } | null | undefined
   tz: string | null
   now: number
 }
@@ -431,9 +498,11 @@ export function checkModel(input: ModelInput): CheckModel {
   else if (before === undefined) prev = undefined
   else {
     const prevWindow = windowOf(before.range, tz, now)
+    const prevEpisodes = episodesOf(before.incidents, monitor.id)
     prev = {
       avgMs: averageOver(before.stats),
-      days: checkDays(before.stats, episodesOf(before.incidents, monitor.id), prevWindow, tz, now),
+      days: checkDays(before.stats, prevEpisodes, prevWindow, tz, now),
+      hours: range.start === range.end ? deckHours(before.range, prevWindow, hoursOf(before.times).hours, prevEpisodes, now) : null,
     }
   }
   return {
@@ -444,6 +513,7 @@ export function checkModel(input: ModelInput): CheckModel {
     checks,
     hours,
     hoursMissing: missing,
+    hourly: deckHours(range, windowMs, hours, episodes, now),
     availability: availabilityOver(stats),
     avgMs: averageOver(stats),
     p95Ms: times?.summary?.p95_response_time_ms ?? null,

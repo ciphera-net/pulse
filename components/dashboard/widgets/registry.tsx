@@ -91,7 +91,7 @@ export const WIDGETS: WidgetDef[] = [
     id: 'chart', name: 'Chart', blurb: 'The key numbers and the chart over time. The smaller sizes show the chart alone.', icon: ChartLine, group: 'blocks', sizes: ['xl', 'l', 'm'], size: 'xl',
     render: (c, size) => {
       // The chart alone, its metric picked in place of its title: Large, Wide, and Full whenever Key numbers is on the
-      // dashboard too, so no number shows twice (review A1, owner W21: "by itself", nothing to choose). The deck draws
+      // dashboard too, so no number shows twice (review A1, ruling W21: by itself, nothing to choose). The deck draws
       // each size itself (its `layout`, review I1).
       const fullAlone = size === 'xl' && (c.layoutIds ?? []).includes('numbers')
       const alone = size === 'l' || size === 'm' || fullAlone

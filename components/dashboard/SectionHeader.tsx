@@ -4,9 +4,9 @@
 // Section header for the dashboard's briefing IA (Direction C, Phase 3):
 // Acquisition · Audience · Outbound · Content · Behaviour.
 //
-// 🔴 THE PROVENANCE NOTE IS GONE (owner, 10-09-2026: "lets get rid of whole
-// site & site timezone from on top right of all the blocks... its
-// unnecessary"). It carried the filter scope of each section's cards
+// 🔴 THE PROVENANCE NOTE IS GONE (decided 10-09-2026: the whole-site and site
+// timezone note at the top right of every block was
+// unnecessary). It carried the filter scope of each section's cards
 // ("filtered with the page" vs "whole site", and "· site timezone" on
 // Behaviour) — F14's structural answer to stating scope where the numbers
 // live.

@@ -34,7 +34,7 @@ const base = {
   totals,
 }
 
-// DECOUPLED (owner decision 01-09-2026, Vemetric comparison audit §8): the
+// DECOUPLED (decision 01-09-2026, Vemetric comparison audit §8): the
 // dimension blocks hold a FIXED display — visitors, the field the server
 // ranks by — and take no metric prop at all. The chart's selection cannot
 // reach them; this file pins that it stays unreachable.

@@ -171,7 +171,7 @@ export class ApiError extends Error {
 // * exchange's return. A full page load starts empty and is re-primed by the
 // * auth context before any data hook can fire.
 // *
-// * Stated trade, accepted by the owner 05-09-2026: a script injected into this
+// * Stated trade, accepted 05-09-2026: a script injected into this
 // * origin can read this value for its 15-minute life. It cannot read the
 // * refresh token (httpOnly), and it cannot reach Warden or the ceremony.
 let accessToken: string | null = null

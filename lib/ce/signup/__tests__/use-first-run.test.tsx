@@ -1,6 +1,6 @@
 /**
  * The first run without the right setup code (security review F1; lib/ce/signup/use-first-run.ts). What these pin:
- * - a page the setup status refused says so from the start, on both steps, in the sentence the owner ruled;
+ * - a page the setup status refused says so from the start, on both steps, in the ruled sentence;
  * - the hook sends the page's code with the look-up and the setup, and a refusal of the code by either one turns the
  *   page into the refused page, with no site kept and no other message in its place;
  * - an invited person, who needs no code, never sees any of it.

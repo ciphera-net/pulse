@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import type { RowState } from '@/lib/view/view'
 import type { Period } from '@/lib/hooks/periodUrl'
 
-// The view switcher rebuild (PULSE-20, owner decisions 25-09-2026) replaced this
+// The view switcher rebuild (PULSE-20, decisions 25-09-2026) replaced this
 // component's whole prop surface — period/dateRange/onPeriodChange/onDateRangeChange/
 // excludePresets are gone; the caller now hands it the resolved label, tick, rows and
 // footnote from lib/view/view.ts (or the share page's own shareRows()), and the

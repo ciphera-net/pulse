@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * The session takeover — "the vestibule" (direction D, owner-approved
+ * The session takeover — "the vestibule" (direction D, approved
  * 26-08-2026). When a session is dead or being restored on an app route, this
  * is the ONE thing that renders: the ID login's own split anatomy, one door
  * earlier, so leaving and signing back in read as a single room.

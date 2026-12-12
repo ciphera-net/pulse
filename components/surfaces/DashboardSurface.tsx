@@ -28,7 +28,7 @@ import {
   isRealtimePeriod,
 } from '@/lib/dashboard/realtimeRange'
 import { PollLiveSync, SocketLiveSync } from '@/components/dashboard/LiveSync'
-// The new dashboard's filter (owner rulings R36, R46, R48 of 15-11-2026): one field, the filters on in one box.
+// The new dashboard's filter (rulings R36, R46, R48 of 15-11-2026): one field, the filters on in one box.
 import SearchFilter from '@/components/dashboard/filter/search/SearchFilter'
 import FiltersBox from '@/components/dashboard/filter/search/FiltersBox'
 import { pageValuesFrom, placeCountriesFrom } from '@/components/dashboard/filter/search/values'
@@ -190,7 +190,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   const filtersParam = useMemo(() => serializeFilters(filters, mode), [filters, mode])
 
   // Deck metric selection lives in the URL (?metric=) like ?period= — a shared
-  // link carries it and a reload keeps it. DECOUPLED (owner decision,
+  // link carries it and a reload keeps it. DECOUPLED (decision,
   // 01-09-2026): the selection drives ONLY the hero chart. The dimension
   // blocks hold fixed columns (visitors; the Pages card adds views) and never
   // re-render on a KPI click.
@@ -232,7 +232,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   //
   // A young day cannot draw an hourly line worth reading — until THREE hours
   // of data exist, Today renders MINUTE buckets instead, the Last-1-hour
-  // instrument (owner rulings 04-09 and 05-09-2026, widened from 1h after the
+  // instrument (rulings 04-09 and 05-09-2026, widened from 1h after the
   // 01:02 two-bucket diagonal; supersedes the rejected full-day-axis attempt).
   //
   // 🔴 PULSE-201: this used to be read off the FETCHED response (span of the
@@ -511,7 +511,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   const deckStats: Stats = isLive ? { ...stats, visitors: realtime } : stats
   // Realtime's fact for an empty block: the live count is KNOWN and at zero. `realtime` above falls back to 0 while
   // nothing is known, which suits a number on screen and not a claim: "Nobody on the site" is said on a known zero
-  // only, and a block with none of its own kind says that instead (owner ruling R25, 14-11-2026).
+  // only, and a block with none of its own kind says that instead (ruling R25, 14-11-2026).
   const nobodyLive = (realtimeData?.visitors ?? dashboard?.realtime_visitors) === 0
   // The setup flow's beta (look E1, components/ui/SkeletonNote): an empty block is its skeleton with its own note, and
   // when the whole page has nothing to show (a filter that matches nothing, nobody on the site in realtime) the page

@@ -51,7 +51,7 @@ import { acceptFor, dayAfterText, fileNounFor, pct, rangeText, slotPhase } from 
 // slot before the first write, so another row CAN open while this one reads or
 // confirms, and closing must stop the Worker, not merely hide it.
 
-/** W4 A (owner, Q-M11): the upload runs in this tab. */
+/** W4 A (ruling Q-M11): the upload runs in this tab. */
 export const KEEP_OPEN =
   'Keep this tab open until it finishes. If it closes, choose the same file again and it carries on where it stopped.'
 /** What the export file's row says while the file is read. */

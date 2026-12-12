@@ -157,7 +157,7 @@ describe('SetupSitePage', () => {
     expect(screen.queryByText('Pick up where you left off')).toBeNull()
   })
 
-  // best-way-B (owner ruling 05-09): the site step is a hard gate — there is no
+  // best-way-B (ruling 05-09): the site step is a hard gate — there is no
   // skip. A workspace needs one site to produce any data, so the only forward
   // move on the create form is to add a site. This test used to assert the skip
   // existed and routed to /setup/plan; it now pins that it is GONE.
@@ -174,7 +174,7 @@ describe('SetupSitePage', () => {
   // — so the onboarding wall was cleared only by completing a funnel that ends
   // in a PRICING decision. A stranger who would not pick a plan yet AND could
   // not paste a script tag was locked out of the product entirely, whatever
-  // "Skip for now" did. Measured live on Pulse's first external signup.
+  // "Skip for now" did. Measured live on a real sign-up.
   it('records onboarding completion the moment the site is created', async () => {
     createSite.mockResolvedValue({ id: 's1', name: 'example.com', domain: 'example.com' })
     render(<SetupSitePage />)
