@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { MonitorStatus, UptimeDailyStat, UptimeIncident, UptimeMonitor, UptimeResponseTimesResponse } from '@/lib/api/uptime'
 import { uptimeChecksPerSite, uptimeMaxPlaces, uptimeMinIntervalSeconds, uptimePlacesFor } from '@/lib/plans'
 import {
-  availabilityOver, averageOver, checkDays, checkInfo, checkModel, checkRows, downtimeIn, episodesOf, everyWords, hoursOf,
-  lateWords, placesOf, statusOf, targetOf, windowOf, HOURS_KEPT,
+  availabilityOver, averageOver, checkDays, checkInfo, checkModel, checkRows, downtimeIn, episodesOf, everyWords, hoursIn,
+  hoursOf, lateWords, placesOf, statusOf, targetOf, windowOf, HOURS_KEPT,
 } from '../model'
+import { formatSiteTime } from '@/lib/utils/siteTime'
 import { hostOf } from '../CheckIcon'
 import { minutesAround, plainOf } from '../IncidentDialog'
 import { dayWords } from '../StatusTiles'
@@ -264,5 +265,71 @@ describe('each place\'s own figures', () => {
     expect(placesOf({ ...hourly([]), granularity: 'day' })).toBeNull()
     expect(placesOf({ ...hourly([]), places: undefined })).toBeNull()
     expect(placesOf(hourly([]))).toEqual([])
+  })
+})
+
+// Today, Yesterday and any one day are one site day, one point, and a chart needs two (12-12-2026: the deck drew an empty
+// box for both). The deck draws them by the hour instead, from the hours the server cut in the site's zone.
+describe('a one-day range draws its deck by the hour', () => {
+  const today = { start: '2026-12-07', end: '2026-12-07' }
+  // NOW is 16:30 in Brussels: today's hours run from midnight (23:00 UTC the day before) to the 16:00 hour.
+  const bucket = (start: string, avg: number, samples = 12) => ({
+    bucket_start: start, samples, avg_response_time_ms: avg, p50_response_time_ms: avg, p95_response_time_ms: avg * 2,
+    min_response_time_ms: avg, max_response_time_ms: avg * 3, failed_checks: 0, degraded_checks: 0, inconclusive_checks: 0,
+  })
+  const byHour = (range: { start: string; end: string }, buckets: UptimeResponseTimesResponse['buckets']): UptimeResponseTimesResponse => ({
+    granularity: 'hour', start_date: range.start, end_date: range.end, buckets, summary: null,
+  })
+  const todays = byHour(today, [bucket('2026-12-07T10:00:00+01:00', 210), bucket('2026-12-07T11:00:00+01:00', 250), bucket('2026-12-07T16:00:00+01:00', 300)])
+  // An outage from 10:10 to 10:40, and one going on since 16:20.
+  const outages = [
+    incident({ id: 'o1', started_at: '2026-12-07T09:10:00Z', ended_at: '2026-12-07T09:40:00Z' }),
+    incident({ id: 'o2', started_at: '2026-12-07T15:20:00Z', ended_at: null }),
+  ]
+  const base = { monitor: monitor(), stats: [day('2026-12-07')], incidents: outages, checks: [], tz: TZ, now: NOW }
+
+  it('lays out every hour from the site\'s midnight to now, a gap where no check ran', () => {
+    const m = checkModel({ ...base, times: todays, range: today, before: null })
+    expect(m.hourly).toHaveLength(17)
+    expect(m.hourly?.[0].dateObj.toISOString()).toBe('2026-12-06T23:00:00.000Z')
+    expect(formatSiteTime(m.hourly![0].dateObj, TZ)).toBe('00:00')
+    expect(formatSiteTime(m.hourly![16].dateObj, TZ)).toBe('16:00')
+    expect(m.hourly?.[1]).toMatchObject({ avgMs: null, p95Ms: null, outages: null, downtimeMin: null })
+    expect(m.hourly?.[10]).toMatchObject({ avgMs: 210, p95Ms: 420, outages: 1, downtimeMin: 30 })
+    expect(m.hourly?.[11]).toMatchObject({ avgMs: 250, outages: 0, downtimeMin: 0 })
+    // The outage going on counts up to now: 16:20 to 16:30.
+    expect(m.hourly?.[16]).toMatchObject({ avgMs: 300, outages: 1, downtimeMin: 10 })
+  })
+
+  it('draws a longer range by the day, and a one-day range by the day while its hours load or when none was measured', () => {
+    const week = { start: '2026-12-01', end: '2026-12-07' }
+    expect(checkModel({ ...base, times: byHour(week, todays.buckets), range: week, before: null }).hourly).toBeNull()
+    expect(checkModel({ ...base, times: undefined, range: today, before: null }).hourly).toBeNull()
+    expect(checkModel({ ...base, times: byHour(today, []), range: today, before: null }).hourly).toBeNull()
+    expect(checkModel({ ...base, times: byHour(today, [bucket('2026-12-07T10:00:00+01:00', 210, 0)]), range: today, before: null }).hourly).toBeNull()
+    const old = checkModel({ ...base, times: { ...todays, granularity: 'day' }, range: today, before: null })
+    expect(old.hourly).toBeNull()
+    expect(old.hoursMissing).toBe(HOURS_KEPT)
+  })
+
+  it('reads the day before by the hour for the dashed line: all 24 of its hours', () => {
+    const yesterday = { start: '2026-12-06', end: '2026-12-06' }
+    const before = { stats: [day('2026-12-06')], incidents: [], range: yesterday, times: byHour(yesterday, [bucket('2026-12-06T10:00:00+01:00', 400)]) }
+    const m = checkModel({ ...base, times: todays, range: today, before })
+    expect(m.before?.hours).toHaveLength(24)
+    expect(m.before?.hours?.[10]).toMatchObject({ avgMs: 400, outages: 0 })
+    expect(m.before?.hours?.[9].avgMs).toBeNull()
+    // A longer range keeps its days and reads no hours of the period before.
+    const week = { start: '2026-12-01', end: '2026-12-07' }
+    expect(checkModel({ ...base, times: todays, range: week, before: { ...before, range: { start: '2026-11-24', end: '2026-11-30' } } }).before?.hours).toBeNull()
+  })
+
+  it('has 25 hours on the day the clocks go back, and 23 on the day they go forward', () => {
+    const later = Date.parse('2026-11-01T12:00:00Z')
+    const back = windowOf({ start: '2026-10-25', end: '2026-10-25' }, TZ, later)
+    const forward = windowOf({ start: '2026-03-29', end: '2026-03-29' }, TZ, later)
+    const one = (start: string) => [{ date: new Date(start), ms: 3_600_000, samples: 4, up: 4, failed: 0, unseen: 0, avgMs: 100, p50Ms: 100, p95Ms: 100, minMs: 100, maxMs: 100 }]
+    expect(hoursIn(back, one('2026-10-25T08:00:00Z'), [], later)).toHaveLength(25)
+    expect(hoursIn(forward, one('2026-03-29T08:00:00Z'), [], later)).toHaveLength(23)
   })
 })

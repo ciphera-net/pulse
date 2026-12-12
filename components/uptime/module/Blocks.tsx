@@ -18,7 +18,7 @@ import { formatSiteTime, zoneParts } from '@/lib/utils/siteTime'
 import { Deck, type DeckChart, type DeckItem } from './Deck'
 import { Dot, ListCard, Message, type LRow } from './ListCard'
 import { MaintenanceList, useMaintenance } from './MaintenanceList'
-import { episodeSeconds, type CheckModel } from './model'
+import { HOUR_MS, episodeSeconds, type CheckModel } from './model'
 import { INK, checkCause, checkInk } from './status'
 
 /** The five places a check runs from (owner ruling R40; round 6's order and flags), with what the page draws for each. */
@@ -44,21 +44,35 @@ function SlowerDelta({ now, before }: { now: number | null; before: number | nul
 
 // ─── Response time ───────────────────────────────────────────────────────────────────────────────────────────────
 
+/** What the deck draws for one point, a site day or an hour. */
+type DeckPoint = { dateObj: Date; avgMs: number | null; p95Ms: number | null; outages: number | null; downtimeMin: number | null }
+
+/** When it is slow's own line (./SlowHeat.tsx), for a one-day range in which no check ran. */
+const NOTHING_MEASURED = 'No answers measured in this range yet.'
+
 /**
  * The deck's own figures. Availability is the tiles' (the main chart), so the deck holds what the tiles do not: the
- * average answer, the slowest 5%, the outages and their time added up, each a site day on the chart.
+ * average answer, the slowest 5%, the outages and their time added up, each a site day on the chart. A one-day range
+ * (Today, Yesterday) is one point, and a chart needs two: it draws by the hour instead, as the dashboard's chart does,
+ * its hours on the site's clock and the day before by the hour as its dashed line.
  */
 export function ResponseBlock({ model, name }: { model: CheckModel; name: string }) {
-  const days = model.days
-  const prev = model.before ? model.before.days : null
+  const hourly = model.hourly
+  const points: DeckPoint[] = hourly ?? model.days
+  const prev: DeckPoint[] | null = hourly ? (model.before?.hours ?? null) : model.before ? model.before.days : null
   const outages = model.outages
   const downtimeMin = Math.round(model.downtimeSeconds / 60)
   const items: DeckItem[] = [
-    { key: 'avg', label: 'Response time', value: model.avgMs != null ? fmtMs(model.avgMs) : null, change: <SlowerDelta now={model.avgMs} before={model.before?.avgMs ?? null} />, context: 'on average', spark: days.map((d) => d.avgMs) },
-    { key: 'p95', label: 'Slowest 5%', value: model.p95Ms != null ? fmtMs(model.p95Ms) : null, context: 'responses slower than this', spark: days.map((d) => d.p95Ms) },
-    { key: 'outages', label: 'Outages', value: String(outages), context: 'times it went down', spark: days.map((d) => d.outages) },
-    { key: 'downtime', label: 'Downtime', value: downtimeMin > 0 ? fmtDurationSeconds(model.downtimeSeconds) : 'None', context: 'the outages added up', spark: days.map((d) => d.downtimeMin) },
+    { key: 'avg', label: 'Response time', value: model.avgMs != null ? fmtMs(model.avgMs) : null, change: <SlowerDelta now={model.avgMs} before={model.before?.avgMs ?? null} />, context: 'on average', spark: points.map((d) => d.avgMs) },
+    { key: 'p95', label: 'Slowest 5%', value: model.p95Ms != null ? fmtMs(model.p95Ms) : null, context: 'responses slower than this', spark: points.map((d) => d.p95Ms) },
+    { key: 'outages', label: 'Outages', value: String(outages), context: 'times it went down', spark: points.map((d) => d.outages) },
+    { key: 'downtime', label: 'Downtime', value: downtimeMin > 0 ? fmtDurationSeconds(model.downtimeSeconds) : 'None', context: 'the outages added up', spark: points.map((d) => d.downtimeMin) },
   ]
+  // A one-day range with nothing to draw says why: hours older than 90 days are not kept, or no check ran that day.
+  const oneDay = model.days.length === 1
+  const empty = !oneDay || hourly ? undefined : model.hoursMissing ?? (model.hours ? NOTHING_MEASURED : undefined)
+  const by = hourly ? 'by hour' : 'by day'
+  const each = hourly ? 'an hour' : 'a day'
   const chartFor = (key: string): DeckChart => {
     const ghost = (i: number): number | null => {
       const p = prev?.[i]
@@ -66,18 +80,23 @@ export function ResponseBlock({ model, name }: { model: CheckModel; name: string
       return key === 'avg' ? p.avgMs : key === 'outages' ? p.outages : key === 'downtime' ? p.downtimeMin : null
     }
     const pick = (i: number): number | null => {
-      const d = days[i]
+      const d = points[i]
       return key === 'avg' ? d.avgMs : key === 'p95' ? d.p95Ms : key === 'outages' ? d.outages : d.downtimeMin
     }
-    const chart = key === 'avg' ? 'response time by day' : key === 'p95' ? 'slowest 5% by day' : key === 'outages' ? 'outages a day' : 'downtime a day'
+    const chart = key === 'avg' ? `response time ${by}` : key === 'p95' ? `slowest 5% ${by}` : key === 'outages' ? `outages ${each}` : `downtime ${each}`
     return {
       name: `${name}, ${chart}`,
-      points: days.map((d, i) => ({ dateObj: d.dateObj, main: pick(i), ghost: ghost(i) })),
+      points: points.map((d, i) => ({ dateObj: d.dateObj, main: pick(i), ghost: ghost(i) })),
       mainLabel: items.find((x) => x.key === key)?.label ?? '',
       ghostLabel: prev && key !== 'p95' ? 'Previous period' : undefined,
       format: key === 'avg' || key === 'p95' ? msAxis : key === 'outages' ? (v) => (v == null ? '—' : String(Math.round(v))) : (v) => (v == null ? '—' : `${Math.round(v)} m`),
       tip: key === 'downtime' ? (v) => (v == null ? '—' : v === 0 ? 'None' : fmtDurationSeconds(v * 60)) : undefined,
       integer: key === 'outages' || key === 'downtime',
+      // An hour is named by its time on the site's clock, and in the tooltip from boundary to boundary (the
+      // dashboard's own hours, owner ruling 02-09-2026: "19:00 – 20:00").
+      axisLabel: hourly ? (d) => formatSiteTime(d, model.tz) : undefined,
+      tipTitle: hourly ? (d) => `${formatSiteTime(d, model.tz)} – ${formatSiteTime(d.getTime() + HOUR_MS, model.tz)}` : undefined,
+      empty,
     }
   }
   return <Deck key={`figures-${model.monitor.id}`} id="figures" items={items} chartFor={chartFor} />
