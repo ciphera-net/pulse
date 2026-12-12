@@ -71,3 +71,10 @@ export const GEO_CREDIT: GeoCredit | null = null
  * in Cloud, whose logo says "Pulse" alone. components/PulseWordmark.tsx draws it.
  */
 export const EDITION_CAPTION: string | null = null
+
+/**
+ * How long the dashboard's API client waits for a READ, one number per try (lib/api/client.ts): a read with no answer
+ * when a try runs out is cancelled and sent again with the next. Null keeps the client's own rule, ruling R68's 10 s
+ * then 30 s, which Cloud uses because a read can be held on its way through the edge.
+ */
+export const READ_TRIES_MS: readonly number[] | null = null
