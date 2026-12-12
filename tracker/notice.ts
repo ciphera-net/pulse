@@ -22,7 +22,7 @@ import { drawNotice, noticeLook } from './noticeDraw'
   if (!domain) return
   const api = (attr('api') || 'https://pulse-api.ciphera.net').replace(/\/+$/, '')
 
-  function show(notice: { starts_at?: unknown; ends_at?: unknown; text?: unknown; look?: unknown }) {
+  function show(notice: { starts_at?: unknown; ends_at?: unknown; text?: unknown; look?: unknown; status_url?: unknown }) {
     const startMs = Date.parse(String(notice.starts_at))
     const endMs = Date.parse(String(notice.ends_at))
     if (!isFinite(startMs) || !isFinite(endMs) || document.getElementById('pulse-notice')) return
@@ -32,7 +32,8 @@ import { drawNotice, noticeLook } from './noticeDraw'
     // * The top bar goes first in the body, so the page moves down by its height; the others are fixed, so last.
     if (look === 'top') document.body.insertBefore(host, document.body.firstChild)
     else document.body.appendChild(host)
-    if (!drawNotice(host, { startMs, endMs, text: typeof notice.text === 'string' ? notice.text : '' }, { look })) host.remove()
+    const statusUrl = typeof notice.status_url === 'string' ? notice.status_url : null
+    if (!drawNotice(host, { startMs, endMs, text: typeof notice.text === 'string' ? notice.text : '', statusUrl }, { look })) host.remove()
   }
 
   function run() {

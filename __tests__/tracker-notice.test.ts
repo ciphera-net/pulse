@@ -128,3 +128,36 @@ describe('the built notice.js', () => {
     expect(built.toString()).not.toMatch(/localStorage|sessionStorage|document\.cookie/)
   })
 })
+
+// The notice's one link (R4, round 8): "Status page", to the site's published status page, as the server answers it.
+// MUST FAIL ON: a link drawn for an address that is not https (a script, a page-relative address, plain http); the link
+// missing from a look; the preview's link going anywhere.
+describe("the notice's link", () => {
+  let host: HTMLDivElement
+  beforeEach(() => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+  })
+  afterEach(() => host.remove())
+  const start = Date.now() + HOUR
+  const draw = (statusUrl: unknown, look = 'top', preview = false) =>
+    drawNotice(host, { startMs: start, endMs: start + HOUR, text: 'Back soon.', statusUrl: statusUrl as string | null }, { look, preview })?.querySelector('a.l') as HTMLAnchorElement | null
+
+  it('draws "Status page" to an https address, in every look', () => {
+    for (const look of ['top', 'bottom', 'corner']) {
+      const a = draw('https://status.haldencycles.example', look)
+      expect(a?.textContent, look).toBe('Status page')
+      expect(a?.getAttribute('href'), look).toBe('https://status.haldencycles.example')
+    }
+  })
+
+  it('draws no link for any other address, or none', () => {
+    for (const bad of ['javascript:alert(1)', 'http://status.haldencycles.example', '/status/x', '//evil.example', 'https://', '', null, undefined, 42]) {
+      expect(draw(bad), String(bad)).toBeNull()
+    }
+  })
+
+  it('goes nowhere in the preview', () => {
+    expect(draw('preview', 'corner', true)?.getAttribute('href')).toBe('#')
+  })
+})

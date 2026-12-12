@@ -14,7 +14,8 @@ import type { CheckInfo } from '../model'
 //     Delete; each says what it did to the page (planned, saved, ended, deleted) with the window's name;
 //   - "On your site" (R4, R22, R39, R43): the notice's switch, what visitors read (at most 120 characters, said as
 //     typed), where it shows with its line, the preview drawn by the notice's own drawing, and LAST the line the site
-//     pastes, naming its domain; the notice sent as set, never with a link (it waits for the status page).
+//     pastes, naming its domain; the notice sent as set, its link (round 8) only once the site's status page is
+//     published.
 
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
@@ -53,10 +54,10 @@ function win(over: Partial<UptimeMaintenanceWindow>): UptimeMaintenanceWindow {
   }
 }
 
-function open(editing: UptimeMaintenanceWindow | null = null) {
+function open(editing: UptimeMaintenanceWindow | null = null, statusPublished?: boolean) {
   const onChanged = vi.fn()
   const onClose = vi.fn()
-  render(<MaintenanceDialog open onClose={onClose} siteId="site-1" tz={TZ} domain="example.com" now={NOW} checks={CHECKS} editing={editing} onChanged={onChanged} />)
+  render(<MaintenanceDialog open onClose={onClose} siteId="site-1" tz={TZ} domain="example.com" now={NOW} checks={CHECKS} editing={editing} onChanged={onChanged} statusPublished={statusPublished} />)
   return { onChanged, onClose }
 }
 const submit = () => screen.getByRole('button', { name: /Plan maintenance|Save/ })
@@ -154,7 +155,7 @@ describe('a planned window', () => {
 
 describe("the notice on the site (R43)", () => {
   // MUST FAIL ON: the card's parts in another order than round 15's B (the line last); the line not naming the site's
-  // domain or not the notice's address; the notice sent other than as set, or with a link; a notice switched on with no
+  // domain or not the notice's address; the notice sent other than as set, or with a link the site has no page for; a notice switched on with no
   // text sent at all; the preview not drawn by the notice's own drawing; an edit losing the window's notice.
   it('reads what visitors read, where it shows, the preview, then the line to paste', async () => {
     open()
@@ -193,5 +194,53 @@ describe("the notice on the site (R43)", () => {
     fireEvent.click(submit())
     await waitFor(() => expect(screen.getByText('Use at most 120 characters.')).toBeTruthy())
     expect(updated.mock.calls[0][2].notice).toEqual({ on: true, look: 'bottom', text: 'Back soon.', link: false })
+  })
+})
+
+// The notice's one link (round 8's "Link to your status page", R4), once the site's status page is published. MUST FAIL
+// ON: the link offered without a published page, or kept off by default once there is one; the switch's words not
+// round 8's; the link sent with the notice off, or not sent as set; the preview without it; the server's refusal not at
+// the switch.
+describe("the notice's link to the status page", () => {
+  const plan = () => {
+    fireEvent.click(screen.getByRole('switch', { name: 'Show a notice on your site' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Server move' } })
+    fireEvent.change(screen.getByLabelText('What visitors read'), { target: { value: 'Checkout may be slow.' } })
+  }
+
+  it('is on by default once the page is published, shown in the preview and sent', async () => {
+    open(null, true)
+    plan()
+    const toggle = screen.getByRole('switch', { name: 'Link to your status page' }) as HTMLButtonElement
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByText('It is the only link a notice can carry.')).toBeTruthy()
+    const link = (document.querySelector('[data-maint-preview]') as HTMLElement).shadowRoot?.querySelector('a.l')
+    expect(link?.textContent).toBe('Status page')
+    fireEvent.click(submit())
+    await waitFor(() => expect(created).toHaveBeenCalled())
+    expect(created.mock.calls[0][1].notice).toEqual({ on: true, look: 'top', text: 'Checkout may be slow.', link: true })
+  })
+
+  it('is off and closed without a published page, and never sent with the notice off', async () => {
+    open(null, false)
+    plan()
+    const toggle = screen.getByRole('switch', { name: 'Link to your status page' }) as HTMLButtonElement
+    expect(toggle.disabled).toBe(true)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText('A notice can link to the status page once the site has one.')).toBeTruthy()
+    expect((document.querySelector('[data-maint-preview]') as HTMLElement).shadowRoot?.querySelector('a.l')).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'Show a notice on your site' }))
+    fireEvent.click(submit())
+    await waitFor(() => expect(created).toHaveBeenCalled())
+    expect(created.mock.calls[0][1].notice.link).toBe(false)
+  })
+
+  it("keeps an edited window's link, and shows the server's refusal at the switch", async () => {
+    updated.mockRejectedValueOnce(new ApiError('refused', 422, { error: 'A notice can link to the status page once the site has one.', field: 'notice_link' }))
+    open(win({ notice_on: true, notice_text: 'Back soon.', notice_link: true }))
+    expect(screen.getByRole('switch', { name: 'Link to your status page' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(submit())
+    await waitFor(() => expect(document.querySelector('[data-maint-link] p')?.textContent).toBe('A notice can link to the status page once the site has one.'))
+    expect(updated.mock.calls[0][2].notice.link).toBe(true)
   })
 })
