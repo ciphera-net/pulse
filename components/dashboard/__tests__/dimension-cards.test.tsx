@@ -466,8 +466,8 @@ describe('Sources — campaigns view', () => {
     expect(screen.queryByText(/\d+%/)).toBeNull()
   })
 
-  // 🔴 THE ANTI-FAKE-EMPTY. Reported by a customer on 20-08-2026 as "Campaigns
-  // shows no data": a failed fetch used to render the identical "No UTM data
+  // 🔴 THE ANTI-FAKE-EMPTY. Seen on 20-08-2026 as a Campaigns card with no
+  // data: a failed fetch used to render the identical "No UTM data
   // yet" empty state as a genuinely empty range, and its only handling was
   // logger.error — a NO-OP in a production browser build. Nothing in the DOM
   // or in state could tell "we could not find out" from "you have none".

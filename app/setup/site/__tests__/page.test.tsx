@@ -171,7 +171,7 @@ describe('SetupSitePage', () => {
   // — so the onboarding wall was cleared only by completing a funnel that ends
   // in a PRICING decision. A stranger who would not pick a plan yet AND could
   // not paste a script tag was locked out of the product entirely, whatever
-  // "Skip for now" did. Measured live on Pulse's first external signup.
+  // "Skip for now" did. Measured live on a real sign-up.
   it('records onboarding completion the moment the site is created', async () => {
     createSite.mockResolvedValue({ id: 's1', name: 'example.com', domain: 'example.com' })
     render(<SetupSitePage />)

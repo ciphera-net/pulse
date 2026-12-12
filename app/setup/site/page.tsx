@@ -123,7 +123,7 @@ function ClassicSetupSitePage() {
       // exists to wait for. Writing it at /setup/done meant the flag was set
       // only by a funnel that ends in a PRICING decision, so a stranger who
       // would not choose a plan and could not paste a script tag was held
-      // outside the product — measured on Pulse's first external signup.
+      // outside the product, as measured on a real sign-up.
       //
       // ⚠️ NOT AWAITED, AND NOT ALLOWED TO FAIL THE FORM. The site is created
       // either way; the flag is a fast path the wall can also derive from the

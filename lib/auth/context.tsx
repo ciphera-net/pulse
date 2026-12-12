@@ -1005,7 +1005,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   // cleared only by completing a funnel that ends in a PRICING
                   // decision, and a stranger who would not pick a plan and
                   // could not install was locked out of the product entirely.
-                  // Measured: pomofocus.io, Pulse's first external signup,
+                  // Measured on a real sign-up: it
                   // reached /sites, was pushed back to /setup/install two
                   // seconds later, and never returned.
                   //

@@ -154,7 +154,7 @@ describe('auth callback — where a completed sign-in lands', () => {
 
   it('lands a workspace whose SITE IS SILENT on the product, not the install step', async () => {
     // 🔴 11-09-2026. This test used to assert '/setup/install' — the behaviour
-    // that trapped Pulse's first external signup. A site that has never
+    // that trapped a new team on its first visit. A site that has never
     // reported an event is normal: installing happens in a CMS, a repo or a
     // deploy pipeline, usually on another machine. The account is finished
     // setting up; the install is a task ON the dashboard.
