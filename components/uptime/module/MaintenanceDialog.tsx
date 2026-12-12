@@ -7,8 +7,8 @@
 // popup edits a window (R21): Delete, or "End the work now" while it goes on. From the lab's
 // Pulse/docs/data/23-11-2026-uptime-page/lab/round/v8/MaintenanceForm.tsx.
 //
-// Not here yet, by stage (Pulse/docs/plans/07-12-2026-uptime-module-build-plan.md): the notice's status page link
-// (round 8's "Link to your status page") comes once the status page is released; the server refuses it until then.
+// The notice's one link (round 8's "Link to your status page", R4): offered once the site's status page is published
+// (the server refuses it before), on by default for new work then, as round 8 drew it.
 //
 // The day and the times go to the server as the site reads them; the server resolves them in the site's time zone.
 import { useEffect, useRef, useState } from 'react'
@@ -220,21 +220,24 @@ export interface MaintenanceDialogProps {
   editing: UptimeMaintenanceWindow | null
   /** Called once a window was planned, saved, ended or deleted, with its name. */
   onChanged: (change: MaintenanceChange, name: string) => void
+  /** Whether the site's status page is published (the notice's link goes to it); undefined while it is read. */
+  statusPublished?: boolean
 }
 
-export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, checks, editing, onChanged }: MaintenanceDialogProps) {
+export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, checks, editing, onChanged, statusPublished }: MaintenanceDialogProps) {
   const today = zoneDayKey(new Date(now), tz)
   const fresh = () => {
     if (editing) {
       return {
         name: editing.name, ...fieldsOf(editing, tz), repeats: editing.repeats, ids: editing.monitor_ids,
-        notice: { on: editing.notice_on, look: editing.notice_look as NoticeLook, text: editing.notice_text },
+        notice: { on: editing.notice_on, look: editing.notice_look as NoticeLook, text: editing.notice_text, link: editing.notice_link },
       }
     }
-    // A new window starts as the next night's quiet hour, covering every check, with the notice off (R4).
+    // A new window starts as the next night's quiet hour, covering every check, with the notice off (R4) and, once the
+    // site has a published status page, its link on (round 8).
     return {
       name: '', day: shiftDayKey(today, 1), from: '02:00', to: '03:00', repeats: 'once' as UptimeRepeat, ids: checks.map((c) => c.id),
-      notice: { on: false, look: 'top' as NoticeLook, text: '' },
+      notice: { on: false, look: 'top' as NoticeLook, text: '', link: statusPublished === true },
     }
   }
   const [f, setF] = useState(fresh)
@@ -257,6 +260,9 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
   // The preview shows the work as a visitor sees it the evening before (round 15).
   const span = previewSpan(f.day, f.from, f.to, tz)
   const look = LOOKS.find((l) => l.value === f.notice.look) ?? LOOKS[0]
+  // The link needs a published status page; while the page is read, the server decides.
+  const linkable = statusPublished !== false
+  const link = f.notice.link && linkable
 
   const run = async (act: () => Promise<unknown>, fallback: string, change: MaintenanceChange, name: string) => {
     setBusy(true)
@@ -272,8 +278,7 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
   }
   const input = () => ({
     name: f.name.trim(), day: f.day, from: f.from, to: f.to, repeats: f.repeats, monitor_ids: f.ids,
-    // The status page link waits for the status page's release (the server refuses it until then), so an edit keeps none.
-    notice: { on: f.notice.on, look: f.notice.look, text: f.notice.text.trim(), link: false },
+    notice: { on: f.notice.on, look: f.notice.look, text: f.notice.text.trim(), link: f.notice.on && link },
   })
   const save = () => run(
     () => (editing ? updateUptimeMaintenance(siteId, editing.id, input()) : createUptimeMaintenance(siteId, input())),
@@ -281,7 +286,7 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
     editing ? 'saved' : 'planned',
     f.name.trim(),
   )
-  const named = refusal && !['name', 'day', 'from', 'to', 'repeats', 'monitor_ids', 'notice_text', 'notice_look'].includes(refusal.field) ? refusal : null
+  const named = refusal && !['name', 'day', 'from', 'to', 'repeats', 'monitor_ids', 'notice_text', 'notice_look', 'notice_link'].includes(refusal.field) ? refusal : null
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
@@ -365,6 +370,17 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
                       <p className="mt-1.5 text-xs tabular-nums text-neutral-500" data-maint-count="">{f.notice.text.length} of {NOTICE_LIMIT} characters, plain text.</p>
                       {errorOf('notice_text') && <p className={ERROR}>{errorOf('notice_text')}</p>}
                     </div>
+                    <div data-maint-link={link ? 'on' : 'off'}>
+                      <ToggleRow
+                        id="link"
+                        name="Link to your status page"
+                        line={linkable ? 'It is the only link a notice can carry.' : 'A notice can link to the status page once the site has one.'}
+                        on={link}
+                        disabled={!linkable}
+                        onChange={() => setNotice({ link: !f.notice.link })}
+                      />
+                      {errorOf('notice_link') && <p className={ERROR}>{errorOf('notice_link')}</p>}
+                    </div>
                     <div data-maint-look="">
                       <p className={LABEL}>Where it shows</p>
                       <BlockTabs aria-label="Where it shows" tabs={LOOKS} value={f.notice.look} onChange={(v) => setNotice({ look: v })} />
@@ -374,7 +390,7 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
                     {span && (
                       <div>
                         <p className={LABEL}>Preview</p>
-                        <NoticePreview startMs={span.startMs} endMs={span.endMs} text={f.notice.text} look={f.notice.look} now={span.startMs - NOTICE_LEAD_MS / 4} />
+                        <NoticePreview startMs={span.startMs} endMs={span.endMs} text={f.notice.text} link={link} look={f.notice.look} now={span.startMs - NOTICE_LEAD_MS / 4} />
                         <p className="mt-2 text-xs text-neutral-500">Visitors see the day and times in their own time zone. Closing the notice hides it on that page only, as Pulse stores nothing on their device.</p>
                       </div>
                     )}

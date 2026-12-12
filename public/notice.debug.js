@@ -3,6 +3,14 @@
   // tracker/noticeDraw.ts
   var NOTICE_TEXT_LIMIT = 120;
   var NOTICE_LEAD_MS = 864e5;
+  function noticeLinkHref(url) {
+    if (typeof url !== "string" || !url.startsWith("https://")) return null;
+    try {
+      return new URL(url).protocol === "https:" ? url : null;
+    } catch (e) {
+      return null;
+    }
+  }
   var CSS = [
     ":host{all:initial}",
     '.n{box-sizing:border-box;font:400 14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#d4d4d4;background:#171717;-webkit-font-smoothing:antialiased}',
@@ -14,11 +22,16 @@
     ".c{appearance:none;border:0;background:transparent;color:#a3a3a3;width:32px;height:32px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}",
     ".c:hover{color:#fafafa}",
     ".c:focus-visible{outline:2px solid #fd5e0f;outline-offset:2px}",
+    // * The one link (round 8): underlined in the notice's grey, white under the pointer.
+    ".l{color:#fafafa;text-decoration:underline;text-decoration-color:#737373;text-underline-offset:3px;white-space:nowrap}",
+    ".l:hover{text-decoration-color:#fafafa}",
+    ".l:focus-visible{outline:2px solid #fd5e0f;outline-offset:2px}",
     // * A card in the corner: fixed, so the page under it never moves.
     ".corner{position:fixed;right:16px;bottom:16px;z-index:2147483000;width:340px;max-width:calc(100vw - 24px);border:1px solid #2a2a2a;box-shadow:0 10px 30px rgba(0,0,0,.22);padding:14px 8px 14px 16px;display:flex;gap:10px}",
     ".corner .ic{margin-top:2px;color:#a3a3a3}",
     ".corner .b{flex:1;min-width:0;display:grid;gap:2px}",
     ".corner .x{margin-top:4px}",
+    ".corner .l{margin-top:6px;justify-self:start}",
     ".corner .c{margin:-6px 0 0 0}",
     // * A bar along the bottom: fixed too. A bar across the top: in the page's flow, so the page moves down by its height.
     ".bottom,.top{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 52px 10px 16px;position:relative}",
@@ -76,10 +89,17 @@
     const icon = el("span", "ic");
     icon.innerHTML = WRENCH;
     const body = el("div", "b");
+    const href = preview && data.statusUrl ? "#" : noticeLinkHref(data.statusUrl);
+    let link = null;
+    if (href) {
+      link = el("a", "l", "Status page");
+      link.href = href;
+    }
     if (look === "corner") {
       body.appendChild(el("span", "t", title));
       body.appendChild(el("span", "w", when));
       if (text) body.appendChild(el("span", "x", text));
+      if (link) body.appendChild(link);
     } else {
       const line = el("span", "");
       line.appendChild(el("span", "t", title));
@@ -88,6 +108,10 @@
       if (text) {
         line.appendChild(document.createTextNode(" "));
         line.appendChild(el("span", "x", text));
+      }
+      if (link) {
+        line.appendChild(document.createTextNode(" "));
+        line.appendChild(link);
       }
       body.appendChild(line);
     }
@@ -120,7 +144,8 @@
       host.id = "pulse-notice";
       if (look === "top") document.body.insertBefore(host, document.body.firstChild);
       else document.body.appendChild(host);
-      if (!drawNotice(host, { startMs, endMs, text: typeof notice.text === "string" ? notice.text : "" }, { look })) host.remove();
+      const statusUrl = typeof notice.status_url === "string" ? notice.status_url : null;
+      if (!drawNotice(host, { startMs, endMs, text: typeof notice.text === "string" ? notice.text : "", statusUrl }, { look })) host.remove();
     }
     function run() {
       fetch(`${api}/api/v1/uptime-notice/${encodeURIComponent(domain)}`, { credentials: "omit", mode: "cors" }).then((res) => res.ok ? res.json() : null).then((body) => {
