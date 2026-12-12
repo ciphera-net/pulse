@@ -235,6 +235,28 @@ describe("the notice's link to the status page", () => {
     expect(created.mock.calls[0][1].notice.link).toBe(false)
   })
 
+  // The page reads the status page only once a popup opens, so the answer often arrives after the popup did (measured
+  // on production 12-12-2026: every new window saved with its link off). The default follows the answer; the owner's
+  // own flip is kept.
+  it("follows the page's state when it arrives after the popup opened, until the owner flips it", async () => {
+    const dialog = (published?: boolean) => (
+      <MaintenanceDialog open onClose={vi.fn()} siteId="site-1" tz={TZ} domain="example.com" now={NOW} checks={CHECKS} editing={null} onChanged={vi.fn()} statusPublished={published} />
+    )
+    const { rerender } = render(dialog(undefined))
+    plan()
+    const toggle = () => screen.getByRole('switch', { name: 'Link to your status page' }) as HTMLButtonElement
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    rerender(dialog(true))
+    expect(toggle().getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(toggle())
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    rerender(dialog(true))
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(submit())
+    await waitFor(() => expect(created).toHaveBeenCalled())
+    expect(created.mock.calls[0][1].notice.link).toBe(false)
+  })
+
   it("keeps an edited window's link, and shows the server's refusal at the switch", async () => {
     updated.mockRejectedValueOnce(new ApiError('refused', 422, { error: 'A notice can link to the status page once the site has one.', field: 'notice_link' }))
     open(win({ notice_on: true, notice_text: 'Back soon.', notice_link: true }))

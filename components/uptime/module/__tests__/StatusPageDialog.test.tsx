@@ -172,10 +172,13 @@ describe("the status page's own domain", () => {
     expect(screen.getByText(`<a href="https://${HOST}"><img src="https://${HOST}/badge.svg?look=figure" alt="Uptime" height="24"></a>`)).toBeTruthy()
   })
 
-  it('says when Bunny refused the certificate, and removes the domain at once', async () => {
+  it('says when Bunny refused the certificate, with no Check now, and removes the domain at once', async () => {
     save.mockResolvedValue(view({ published: true }))
     open(withDomain('failed'))
     expect(document.querySelector('[data-status-domain-state="failed"]')?.textContent).toBe("Pulse found the record but couldn't get a certificate for this domain. It tries again every 30 minutes.")
+    // Pulse found the record already: Check now's "Your domain connects in a few minutes." would contradict the line
+    // above (measured on production 11-12-2026), so it is offered only while the domain waits.
+    expect(document.querySelector('[data-status-check-dns]')).toBeNull()
     fireEvent.click(document.querySelector('[data-status-domain-remove]') as HTMLElement)
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(save).toHaveBeenCalledWith('s', expect.objectContaining({ domain: '' }))

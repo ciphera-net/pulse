@@ -234,10 +234,11 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
       }
     }
     // A new window starts as the next night's quiet hour, covering every check, with the notice off (R4) and, once the
-    // site has a published status page, its link on (round 8).
+    // site has a published status page, its link on (round 8). The link is null until the owner flips it: it then
+    // follows the page's state, which the page reads only once a popup opens, so it is often still on its way here.
     return {
       name: '', day: shiftDayKey(today, 1), from: '02:00', to: '03:00', repeats: 'once' as UptimeRepeat, ids: checks.map((c) => c.id),
-      notice: { on: false, look: 'top' as NoticeLook, text: '', link: statusPublished === true },
+      notice: { on: false, look: 'top' as NoticeLook, text: '', link: null as boolean | null },
     }
   }
   const [f, setF] = useState(fresh)
@@ -262,7 +263,7 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
   const look = LOOKS.find((l) => l.value === f.notice.look) ?? LOOKS[0]
   // The link needs a published status page; while the page is read, the server decides.
   const linkable = statusPublished !== false
-  const link = f.notice.link && linkable
+  const link = (f.notice.link ?? statusPublished === true) && linkable
 
   const run = async (act: () => Promise<unknown>, fallback: string, change: MaintenanceChange, name: string) => {
     setBusy(true)
@@ -377,7 +378,7 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
                         line={linkable ? 'It is the only link a notice can carry.' : 'A notice can link to the status page once the site has one.'}
                         on={link}
                         disabled={!linkable}
-                        onChange={() => setNotice({ link: !f.notice.link })}
+                        onChange={() => setNotice({ link: !link })}
                       />
                       {errorOf('notice_link') && <p className={ERROR}>{errorOf('notice_link')}</p>}
                     </div>
