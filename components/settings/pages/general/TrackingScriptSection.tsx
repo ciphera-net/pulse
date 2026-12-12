@@ -15,7 +15,7 @@ import { CSP_DIRECTIVES, trackingScript } from '@/lib/tracking-script'
 import { installPatch, patchAnswer, patchTemplate, type InstallPatch, type PatchTemplate } from '@/lib/install-patch'
 import { FileQuestion, INSTALL_FILE_WORDS, InstallFileBlock, WordsText, applyWords, pluginIntro, settingsLead } from '@/components/sites/InstallFile'
 import { scriptState, turnedAwayLine } from './status'
-import { checkView } from './install-check'
+import { checkLimitLine, checkView } from './install-check'
 import { CheckLineRow } from './CheckLineRow'
 import { useInstallCheck } from '@/lib/swr/install-check'
 import { useCan } from '@/lib/auth/permissions'
@@ -135,8 +135,10 @@ export function TrackingScriptSection({
   // steps.
   const canEdit = useCan('sites.edit')
   // One SWR key with the dashboard's install banner (lib/swr/install-check.ts): a check started there shows here.
-  const { check, run: runCheck, checking } = useInstallCheck(siteId)
+  const { check, run: runCheck, checking, limit } = useInstallCheck(siteId)
   const checkLines = checkView(check, domain)
+  // Past the site's limit (R294) the button waits and one line says when it can run again; the latest check stays.
+  const limitLine = limit === null ? null : checkLimitLine(limit)
 
   const state = scriptState(install, !!installError, domain)
   const waiting = state.kind === 'waiting'
@@ -188,7 +190,7 @@ export function TrackingScriptSection({
 
   const checkButton =
     canEdit ? (
-      <Button variant="outline" size="sm" onClick={() => void runCheck()} disabled={checking}>
+      <Button variant="outline" size="sm" onClick={() => void runCheck()} disabled={checking || limitLine !== null}>
         {checking ? 'Checking…' : 'Check now'}
       </Button>
     ) : undefined
@@ -238,11 +240,16 @@ export function TrackingScriptSection({
     <KitSection title="Tracking script" description="Add this script to your site to start counting visits." icon={<Code />}>
       <KitRows>
         {stateRow}
-        {checkLines && (
+        {(checkLines || limitLine) && (
           <KitBlock>
             <div data-install-check="" className="space-y-3">
-              <p className="text-xs text-muted-foreground">{checkLines.head}</p>
-              {checkLines.lines.length > 0 && (
+              {limitLine && (
+                <p className="text-xs text-muted-foreground" data-check-limit="">
+                  {limitLine}
+                </p>
+              )}
+              {checkLines && <p className="text-xs text-muted-foreground">{checkLines.head}</p>}
+              {checkLines && checkLines.lines.length > 0 && (
                 <div>
                   {checkLines.lines.map((line) => (
                     <CheckLineRow key={line.key} line={line} />

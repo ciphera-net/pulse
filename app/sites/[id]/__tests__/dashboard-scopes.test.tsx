@@ -62,6 +62,8 @@ vi.mock('@/lib/swr/dashboard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/swr/dashboard')>()),
   useSite: (...a: unknown[]) => h.useSite(...a),
   useDataWindow: (...a: unknown[]) => h.useDataWindow(...a),
+  // The surface reads the window with its failure bit (first-visit.tsx); the same stand-in answers both.
+  useDataWindowRead: (...a: unknown[]) => ({ window: h.useDataWindow(...a), failed: false, refresh: () => Promise.resolve(undefined) }),
   useDashboard: (...a: unknown[]) => h.useDashboard(...a),
   useRealtime: (...a: unknown[]) => h.useRealtime(...a),
   useStats: (...a: unknown[]) => h.useStats(...a),

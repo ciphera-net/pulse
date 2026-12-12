@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InstallCheckState, InstallCheckStep } from '@/lib/api/install-check'
-import { checkView } from '../install-check'
+import { checkLimitLine, checkView } from '../install-check'
 
 const NOW = Date.parse('2026-11-16T12:00:30Z')
 const done = (steps: InstallCheckStep[], passed = false): InstallCheckState => ({
@@ -156,5 +156,25 @@ describe('checkView in the banner', () => {
     ])
     expect(all).not.toMatch(/below/)
     expect(all).not.toMatch(/[–—]/)
+  })
+})
+
+// Past the site's limit (R294: 30 checks an hour, counted on the server): the line by every check's button.
+describe('checkLimitLine', () => {
+  it('says when the next check can start, in whole minutes rounded up', () => {
+    expect(checkLimitLine(1441)).toBe('You can check again in 25 minutes.')
+    expect(checkLimitLine(3600)).toBe('You can check again in 60 minutes.')
+    expect(checkLimitLine(61)).toBe('You can check again in 2 minutes.')
+    expect(checkLimitLine(120.5)).toBe('You can check again in 3 minutes.')
+  })
+
+  it('says one minute in the singular, and "a minute" for less than one', () => {
+    expect(checkLimitLine(60)).toBe('You can check again in 1 minute.')
+    expect(checkLimitLine(59)).toBe('You can check again in a minute.')
+    expect(checkLimitLine(0.4)).toBe('You can check again in a minute.')
+  })
+
+  it('has no dash or curly quote in it', () => {
+    for (const s of [0.4, 59, 60, 61, 1441, 3600]) expect(checkLimitLine(s)).not.toMatch(/[\u2013\u2014\u2018\u2019\u201C\u201D]/)
   })
 })

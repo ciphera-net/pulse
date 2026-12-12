@@ -29,6 +29,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: undefined }),
   useSite: () => ({ data: { id: 's', domain: 'example.com', timezone: 'Europe/Oslo' } }),
   useDataWindow: () => ({ from: '2026-01-01' }),
+  useDataWindowRead: () => ({ window: { from: '2026-01-01' }, failed: false, refresh: () => Promise.resolve(undefined) }),
   usePagesTable: (...a: unknown[]) => h.usePagesTable(...a),
   useDashboard: (...a: unknown[]) => h.useDashboard(...a),
   useStats: (...a: unknown[]) => h.useStats(...a),

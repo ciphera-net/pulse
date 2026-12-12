@@ -30,6 +30,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mockSearchParams,
 }))
 
+// A site with history: its first visit is stored, so its dashboard window has days (R295: an active site with no
+// window is one whose first visit is not stored yet). Wide, so the view switcher greys nothing.
+const HISTORY = { from: '2020-01-01', through: '2026-10-20', from_reason: 'first_data' }
+
 const h = vi.hoisted(() => ({
   useSite: vi.fn(),
   useDataWindow: vi.fn(),
@@ -53,6 +57,8 @@ vi.mock('@/lib/swr/dashboard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/swr/dashboard')>()),
   useSite: (...a: unknown[]) => h.useSite(...a),
   useDataWindow: (...a: unknown[]) => h.useDataWindow(...a),
+  // The surface reads the window with its failure bit (first-visit.tsx); the same stand-in answers both.
+  useDataWindowRead: (...a: unknown[]) => ({ window: h.useDataWindow(...a), failed: false, refresh: () => Promise.resolve(undefined) }),
   useDashboard: (...a: unknown[]) => h.useDashboard(...a),
   useRealtime: (...a: unknown[]) => h.useRealtime(...a),
   useStats: (...a: unknown[]) => h.useStats(...a),
@@ -174,7 +180,7 @@ beforeEach(() => {
   h.feature.mockImplementation(() => true)
   h.useSite.mockImplementation(() => ({ data: siteRecord, error: undefined, mutate: vi.fn() }))
   h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'active' } }))
-  h.useDataWindow.mockImplementation(() => null)
+  h.useDataWindow.mockImplementation(() => HISTORY)
   h.useRealtime.mockImplementation(() => ({ data: { visitors: 4 } }))
   h.useStats.mockImplementation(() => ({ data: { pageviews: 1000, visitors: 400 } }))
   h.useDailyStats.mockImplementation(() => ({ data: undefined }))
@@ -318,6 +324,7 @@ describe('the new frame', () => {
     // Without the setup flow's beta: with it, the setup stands in this page's place (see the setup's own describe).
     h.feature.mockImplementation((name: string) => name !== 'setup-flow')
     h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
+    h.useDataWindow.mockImplementation(() => null)
     await mount()
     expect(h.useInstallStatus).toHaveBeenCalledWith('site-1')
     expect(h.facts.Sources?.neverVisited).toBe(true)
@@ -463,7 +470,10 @@ describe('Match any', () => {
 })
 
 describe('the setup in the page\'s place, with the setup flow\'s beta (R42)', () => {
-  const never = () => h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
+  const never = () => {
+    h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
+    h.useDataWindow.mockImplementation(() => null)
+  }
 
   it('stands in the page\'s place for a site that never had a visit: no toolbar, no banner, no blocks', async () => {
     never()

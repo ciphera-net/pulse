@@ -16,10 +16,14 @@ vi.mock('next/navigation', () => ({
 
 const waiting = { install_status: 'never_installed' as const, first_event_at: null, last_event_at: null, seen_on: [] }
 const active = { ...waiting, install_status: 'active' as const }
+// The dashboard's data window (R295): none yet, one with the site's own history, one from an import.
+const refresh = () => Promise.resolve(undefined)
+const noHistory = { window: null, failed: false, refresh }
+const stored = { window: { from: '2026-12-12', through: '2026-12-12', from_reason: 'first_data' as const }, failed: false, refresh }
 
 function setup(over: Partial<Parameters<typeof useSetupFlow>[0]> = {}) {
   const run = vi.fn()
-  const props = { status: waiting, check: undefined, checking: false, run, detectedId: 'nextjs', canCheck: true, ...over }
+  const props = { status: waiting, history: noHistory, check: undefined, checking: false, run, limit: null, detectedId: 'nextjs', canCheck: true, ...over }
   const hook = renderHook((p: typeof props) => useSetupFlow(p), { initialProps: props })
   return { run, hook, props }
 }
@@ -123,7 +127,7 @@ describe('the looks by itself', () => {
     search = new URLSearchParams('route=self')
     const { run, hook, props } = setup()
     act(() => void vi.advanceTimersByTime(0))
-    hook.rerender({ ...props, status: active })
+    hook.rerender({ ...props, status: active, history: stored })
     expect(hook.result.current.live).toBe(true)
     act(() => void vi.advanceTimersByTime(5 * LOOK_EVERY_S * 1000))
     expect(run).toHaveBeenCalledTimes(1)
@@ -178,5 +182,62 @@ describe('the looks by itself', () => {
     expect(hook.result.current.nextLook).toBe(LOOK_EVERY_S)
     act(() => void vi.advanceTimersByTime(3000))
     expect(hook.result.current.nextLook).toBe(LOOK_EVERY_S - 3)
+  })
+})
+
+// R295 (12-12-2026): the install status turns `active` at the first visit's stamp, which the server writes before the
+// visit is stored. A site without imported history has its first visit in once the dashboard's window shows it.
+describe('the first visit', () => {
+  it('is not in at the stamp alone: the looks go on until the window shows the visit', () => {
+    search = new URLSearchParams('route=self')
+    const { run, hook, props } = setup()
+    act(() => void vi.advanceTimersByTime(0))
+    hook.rerender({ ...props, status: active })
+    expect(hook.result.current.live).toBe(false)
+    act(() => void vi.advanceTimersByTime(LOOK_EVERY_S * 1000))
+    expect(run).toHaveBeenCalledTimes(2)
+    hook.rerender({ ...props, status: active, history: stored })
+    expect(hook.result.current.live).toBe(true)
+    act(() => void vi.advanceTimersByTime(5 * LOOK_EVERY_S * 1000))
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+  it('is not in while the window is still on its way', () => {
+    const { hook } = setup({ status: active, history: { window: undefined, failed: false, refresh } })
+    expect(hook.result.current.live).toBe(false)
+  })
+  it('is in at the status for a site with imported history, as before: its window is there before the visit is stored', () => {
+    const imported = { window: { from: '2025-01-01', through: '2026-12-12', from_reason: 'from_import' as const }, failed: false, refresh }
+    const { hook } = setup({ status: active, history: imported })
+    expect(hook.result.current.live).toBe(true)
+  })
+  it('is in at the status when the window could not be read, as before: a failed read says nothing of the history', () => {
+    const { hook } = setup({ status: active, history: { window: null, failed: true, refresh } })
+    expect(hook.result.current.live).toBe(true)
+  })
+  it('is never in before the stamp, whatever the window holds', () => {
+    const { hook } = setup({ status: waiting, history: stored })
+    expect(hook.result.current.live).toBe(false)
+  })
+})
+
+// R294 (12-12-2026): a site starts at most 30 checks an hour. Past that, no look starts until the limit ends.
+describe('the looks past the limit', () => {
+  it('start none, by themselves or on "Look now", and show no countdown, until the limit ends', () => {
+    search = new URLSearchParams('route=self')
+    const { run, hook, props } = setup()
+    act(() => void vi.advanceTimersByTime(0))
+    expect(run).toHaveBeenCalledTimes(1)
+    hook.rerender({ ...props, limit: 600 })
+    expect(hook.result.current.limit).toBe(600)
+    expect(hook.result.current.nextLook).toBeNull()
+    act(() => void vi.advanceTimersByTime(3 * LOOK_EVERY_S * 1000))
+    act(() => hook.result.current.look())
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(hook.result.current.asked).toBe(false)
+    // The limit ends: the next look by itself goes out at the minute.
+    hook.rerender({ ...props, limit: null })
+    expect(hook.result.current.nextLook).not.toBeNull()
+    act(() => void vi.advanceTimersByTime(LOOK_EVERY_S * 1000))
+    expect(run).toHaveBeenCalledTimes(2)
   })
 })

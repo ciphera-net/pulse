@@ -52,8 +52,17 @@ const statusMutate = vi.fn()
 const previewMutate = vi.fn()
 // The team's plan: unknown (still on its way) until a test says otherwise.
 let subscription: { subscription_status: string } | undefined
+// The dashboard's data window (R295): a day of history once the first visit is stored. `stored = false` stands for the
+// seconds between the first visit's stamp, which turns the status active, and the stored visit.
+let stored = true
+const windowRefresh = vi.fn()
 vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: status, mutate: statusMutate }),
+  useDataWindowRead: () => ({
+    window: status.install_status === 'active' && stored ? { from: '2026-12-12', through: '2026-12-12', from_reason: 'first_data' } : null,
+    failed: false,
+    refresh: windowRefresh,
+  }),
   usePagePreview: () => ({ data: null, mutate: previewMutate }),
   useSubscription: () => ({ data: subscription }),
 }))
@@ -73,7 +82,10 @@ vi.mock('@/lib/api/sites', () => ({
   verifySite: (...a: unknown[]) => verifySite(...a),
 }))
 const startInstallCheck = vi.fn()
-vi.mock('@/lib/api/install-check', () => ({ startInstallCheck: (...a: unknown[]) => startInstallCheck(...a) }))
+vi.mock('@/lib/api/install-check', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/install-check')>()),
+  startInstallCheck: (...a: unknown[]) => startInstallCheck(...a),
+}))
 const tracked = {
   copied: vi.fn(),
   picked: vi.fn(),
@@ -134,6 +146,7 @@ vi.mock('../HeardFrom', () => ({
 }))
 
 import { ApiError } from '@/lib/api/client'
+import { InstallCheckLimitError } from '@/lib/api/install-check'
 import { SetupFlowPage, useSetupFlowOn } from '../SetupFlowPage'
 
 // A fresh SWR cache for every render, so one test's detection answer is never another's.
@@ -161,7 +174,8 @@ beforeEach(() => {
   question = null
   setupScreen = null
   heard = null
-  for (const f of [push, prefetch, replaced, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, saveHeardFrom, reported, ...Object.values(tracked)]) f.mockReset()
+  for (const f of [push, prefetch, replaced, setSite, completeStep, addSite, statusMutate, previewMutate, detectFramework, getSiteFresh, setSiteFramework, verifySite, startInstallCheck, completeOnboarding, saveHeardFrom, reported, windowRefresh, ...Object.values(tracked)]) f.mockReset()
+  stored = true
   completeOnboarding.mockResolvedValue(undefined)
   saveHeardFrom.mockResolvedValue(undefined)
   detectFramework.mockResolvedValue({ framework: 'wordpress' })
@@ -340,6 +354,29 @@ describe('SetupFlowPage', () => {
     await waitFor(() => expect(setupScreen.flow.detected?.id).toBe('wordpress'))
     expect(detectFramework).toHaveBeenCalledTimes(1)
     expect(detectFramework).toHaveBeenCalledWith('example.com')
+  })
+  // R295: the status turns active at the first visit's stamp, which the server writes before the visit is stored.
+  it('says the first visit is in, and marks the site verified, only once the window shows the visit', async () => {
+    status = { install_status: 'active' }
+    stored = false
+    search = new URLSearchParams('route=self')
+    const { rerender } = draw()
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    expect(setupScreen.flow.live).toBe(false)
+    expect(verifySite).not.toHaveBeenCalled()
+    stored = true
+    rerender(<SetupFlowPage />)
+    await waitFor(() => expect(setupScreen.flow.live).toBe(true))
+    await waitFor(() => expect(verifySite).toHaveBeenCalledTimes(1))
+  })
+  // R294: a site starts at most 30 checks an hour. Past it a look is refused with the time to wait.
+  it('reads a look past the limit as a wait, never as a look that could not start', async () => {
+    startInstallCheck.mockRejectedValue(new InstallCheckLimitError(600))
+    search = new URLSearchParams('route=self')
+    draw()
+    await waitFor(() => expect(startInstallCheck).toHaveBeenCalledWith('s1'))
+    await waitFor(() => expect(setupScreen.flow.limit).toBe(600))
+    expect(setupScreen.lookFailed).toBe(false)
   })
   it('starts the looks by itself on the setup screen, and says so when a look could not start', async () => {
     startInstallCheck.mockRejectedValue(new Error('busy'))

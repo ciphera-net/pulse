@@ -29,6 +29,7 @@ const idle = (name: string, routeClass: SiteRouteClass, call: () => unknown): Ho
 
 export const HOOK_CASES: HookCase[] = [
   armed('useDataWindow', 'demo', () => hooks.useDataWindow(S, 'dashboard')),
+  armed('useDataWindowRead', 'demo', () => hooks.useDataWindowRead(S, 'dashboard')),
   armed('useSite', 'demo', () => hooks.useSite(S)),
   armed('useSiteTeam#enabled', 'member', () => hooks.useSiteTeam(S, true)),
   idle('useSiteTeam#disabled', 'member', () => hooks.useSiteTeam(S, false)),
