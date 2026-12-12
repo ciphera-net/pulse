@@ -25,6 +25,9 @@ export const RELEASED_FLAGS: ReadonlySet<string> = new Set([
   'monitoring-on-by-default',
   'daily-summary',
   'site-moments',
+  // The Uptime module (Monday 14-12-2026, R56). Merged only after Unleash has it on for everyone: before that the
+  // server's module routes answer 404 for a team without the flag, while this list would show it the module.
+  'uptime-module',
 ])
 
 // Feature flags for the ACTIVE team (OPS-27): the betas a team or a person has been given, switched
