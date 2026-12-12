@@ -16,11 +16,16 @@ vi.mock('@/lib/api/site-lookup', () => ({
   fetchSitePicture: (ticket: string) => fetchSitePicture(ticket),
 }))
 const createSite = vi.fn()
-vi.mock('@/lib/api/sites', () => ({ createSite: (...a: unknown[]) => createSite(...a) }))
+const restoreSite = vi.fn<(id: string) => Promise<void>>()
+vi.mock('@/lib/api/sites', () => ({ createSite: (...a: unknown[]) => createSite(...a), restoreSite: (id: string) => restoreSite(id) }))
 const addSite = vi.fn()
-vi.mock('@/lib/swr/sites', () => ({ useSitesCache: () => ({ addSite }) }))
+const refreshSiteLists = vi.fn<() => Promise<void>>()
+vi.mock('@/lib/swr/sites', () => ({ useSitesCache: () => ({ addSite }), useRefreshSiteLists: () => refreshSiteLists }))
 let canBilling = true
-vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => (p === 'billing.view' ? canBilling : false) }))
+let canEditSites = true
+vi.mock('@/lib/auth/permissions', () => ({
+  useCan: (p: string) => (p === 'billing.view' ? canBilling : p === 'sites.edit' ? canEditSites : false),
+}))
 const trackSiteCreatedFromDashboard = vi.fn()
 vi.mock('@/lib/welcomeAnalytics', () => ({ trackSiteCreatedFromDashboard: () => trackSiteCreatedFromDashboard() }))
 vi.mock('@/lib/utils/timezones', async (importOriginal) => ({
@@ -72,7 +77,10 @@ async function lookUp(address: string, a: SiteLookup | Error) {
 
 beforeEach(() => {
   canBilling = true
+  canEditSites = true
   createSite.mockResolvedValue({ id: 's-new', domain: 'example.com', name: 'Example' })
+  restoreSite.mockResolvedValue(undefined)
+  refreshSiteLists.mockResolvedValue(undefined)
 })
 afterEach(() => vi.clearAllMocks())
 
@@ -180,12 +188,90 @@ describe('the look-up\'s answers', () => {
     expect(addButton().disabled).toBe(true)
   })
 
-  it('waiting in the bin: the way to the sites, where it is restored', async () => {
+  it('waiting in the bin with no id (a role limited to other sites): the way to the sites, where it is restored', async () => {
     render(<AddSitePage />)
     await lookUp('example.com', { add: 'pending_deletion', host: 'example.com' })
     expect(text('[data-add-note]')).toContain('example.com is in your bin.')
+    expect(text('[data-add-note]')).toContain('You deleted it recently. You can restore it from your sites, or add another address.')
     expect(screen.getByRole('link', { name: 'Open your sites' }).getAttribute('href')).toBe('/')
+    expect(q('[data-add-restore]')).toBeNull()
     expect(addButton().disabled).toBe(true)
+  })
+
+  it('waiting in the bin, named, for a person who may edit sites: "Restore it" restores it, then its page opens (R262)', async () => {
+    const restored = deferred<void>()
+    const reread = deferred<void>()
+    restoreSite.mockReturnValueOnce(restored.promise)
+    refreshSiteLists.mockReturnValueOnce(reread.promise)
+    render(<AddSitePage />)
+    await lookUp('example.com', { add: 'pending_deletion', host: 'example.com', site_id: 's-binned' })
+    expect(text('[data-add-note]')).toContain('example.com is in your bin.')
+    expect(text('[data-add-note]')).toContain('You deleted it recently. Restore it to get its history back, or add another address.')
+    expect(screen.queryByRole('link', { name: 'Open your sites' })).toBeNull()
+    expect(addButton().disabled).toBe(true)
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore it' }))
+    })
+    expect(restoreSite).toHaveBeenCalledTimes(1)
+    expect(restoreSite).toHaveBeenCalledWith('s-binned')
+    // While it is being restored, the field and the button wait.
+    expect(field().disabled).toBe(true)
+    expect((q('[data-add-restore]') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(q('[data-add-restore]') as HTMLButtonElement)
+    expect(restoreSite).toHaveBeenCalledTimes(1)
+
+    // Restored: the lists are read again before the page opens.
+    await act(async () => {
+      restored.resolve()
+    })
+    expect(refreshSiteLists).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+    await act(async () => {
+      reread.resolve()
+    })
+    expect(push).toHaveBeenCalledWith('/sites/s-binned')
+    expect(createSite).not.toHaveBeenCalled()
+  })
+
+  it('a list that cannot be read again does not keep the restored site from opening', async () => {
+    refreshSiteLists.mockRejectedValueOnce(new Error('offline'))
+    render(<AddSitePage />)
+    await lookUp('example.com', { add: 'pending_deletion', host: 'example.com', site_id: 's-binned' })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore it' }))
+    })
+    expect(push).toHaveBeenCalledWith('/sites/s-binned')
+    expect(q('[data-add-error]')).toBeNull()
+  })
+
+  it('a restore that fails says so, opens nothing, and can be tried again', async () => {
+    restoreSite.mockRejectedValueOnce(new Error('500'))
+    render(<AddSitePage />)
+    await lookUp('example.com', { add: 'pending_deletion', host: 'example.com', site_id: 's-binned' })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Restore it' }))
+    })
+    expect(text('[data-add-error]')).toBe('Pulse could not restore example.com just now. Try again in a moment.')
+    expect(push).not.toHaveBeenCalled()
+    expect(refreshSiteLists).not.toHaveBeenCalled()
+    expect(field().disabled).toBe(false)
+    const again = screen.getByRole('button', { name: 'Restore it' }) as HTMLButtonElement
+    expect(again.disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(again)
+    })
+    expect(restoreSite).toHaveBeenCalledTimes(2)
+    expect(push).toHaveBeenCalledWith('/sites/s-binned')
+  })
+
+  it('waiting in the bin, named, for a person who may not edit sites: the way to the sites', async () => {
+    canEditSites = false
+    render(<AddSitePage />)
+    await lookUp('example.com', { add: 'pending_deletion', host: 'example.com', site_id: 's-binned' })
+    expect(text('[data-add-note]')).toContain('You deleted it recently. You can restore it from your sites, or add another address.')
+    expect(screen.getByRole('link', { name: 'Open your sites' }).getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('button', { name: 'Restore it' })).toBeNull()
   })
 
   it('another team\'s', async () => {
