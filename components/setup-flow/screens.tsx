@@ -12,6 +12,7 @@ import { CaretRight, Check } from '@phosphor-icons/react'
 import { sendSetupLink, type SetupLinkAnswer } from '@/lib/api/setup-link'
 import { useAuth } from '@/lib/auth/context'
 import type { Integration } from '@/lib/integrations'
+import { checkLimitLine } from '@/components/settings/pages/general/install-check'
 import type { FlowSite } from './data'
 import { PhoneLinkHandOff } from './edition'
 import { HorizonScene, type HorizonReach } from './horizon'
@@ -351,7 +352,8 @@ export function QuestionScreen({
 
 /**
  * The install check over the person's site: what the latest look found, when the next one goes out, and "Look now".
- * A person who may not start a check sees no countdown and no button: the first visit still shows by itself.
+ * A person who may not start a check sees no countdown and no button: the first visit still shows by itself. Past the
+ * site's limit (R294) the latest look stays, "Look now" waits, and one line says when a look can start again.
  */
 function Watch({ site, flow, canEdit, lookFailed }: { site: FlowSite; flow: SetupFlow; canEdit: boolean; lookFailed: boolean }) {
   const view = useCheckView(site, flow, flow.asked)
@@ -371,7 +373,7 @@ function Watch({ site, flow, canEdit, lookFailed }: { site: FlowSite; flow: Setu
             <button
               type="button"
               onClick={flow.look}
-              disabled={flow.checking}
+              disabled={flow.checking || flow.limit !== null}
               className="font-medium text-neutral-300 hover:text-white disabled:text-neutral-600"
               data-look-now=""
             >
@@ -380,6 +382,11 @@ function Watch({ site, flow, canEdit, lookFailed }: { site: FlowSite; flow: Setu
           </p>
         )}
       </div>
+      {flow.limit !== null && (
+        <p className="mt-0.5 text-xs text-neutral-400" data-check-limit="">
+          {checkLimitLine(flow.limit)}
+        </p>
+      )}
       <p className="mt-0.5 text-xs text-neutral-400">{head}</p>
       <CheckRows view={view} />
     </div>

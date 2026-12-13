@@ -94,6 +94,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
   // null = "known, no data window" — periodReady does not wait on it (matches
   // the Visitors page's own test harness for this hook).
   useDataWindow: () => null,
+  useDataWindowRead: () => ({ window: null, failed: false, refresh: () => Promise.resolve(undefined) }),
   useRealtime: () => ({ data: undefined }),
   useStats: () => ({ data: undefined }),
   // The chart's previous-period series (PUL-19) — a separate request, not the

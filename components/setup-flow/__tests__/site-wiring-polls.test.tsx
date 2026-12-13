@@ -4,6 +4,7 @@ import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 import type { InstallStatusResponse, Site } from '@/lib/api/sites'
 import type { InstallCheckState } from '@/lib/api/install-check'
+import type { DataWindow } from '@/lib/view/view'
 
 // The setup screen's two reads while its "Looks again in N s" countdown runs (10-12-2026). The countdown sets state
 // once a second, so the screen renders once a second. SWR restarts a read's polling timer whenever its
@@ -20,6 +21,11 @@ const server = vi.hoisted(() => ({
   checkStarts: 0,
   // What a started look answers: pulse-backend answers `running` and finishes in the background.
   startsAs: { status: 'done', passed: false } as InstallCheckState,
+  // Past the site's limit (R294): a start is refused with this many seconds to wait, or null.
+  limitFor: null as number | null,
+  // The dashboard's data window (R295): none until the first visit is stored.
+  window: null as DataWindow | null,
+  windowReads: 0,
 }))
 
 const search = new URLSearchParams()
@@ -51,16 +57,26 @@ vi.mock('@/lib/api/sites', async (importOriginal) => ({
   setSiteFramework: async () => ({ detected_framework: null }),
   verifySite: async () => undefined,
 }))
-vi.mock('@/lib/api/install-check', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/api/install-check')>()),
-  getInstallCheck: async () => {
-    server.checkReads += 1
-    return server.check
-  },
-  startInstallCheck: async () => {
-    server.checkStarts += 1
-    server.check = server.startsAs
-    return server.check
+vi.mock('@/lib/api/install-check', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api/install-check')>()
+  return {
+    ...actual,
+    getInstallCheck: async () => {
+      server.checkReads += 1
+      return server.check
+    },
+    startInstallCheck: async () => {
+      server.checkStarts += 1
+      if (server.limitFor !== null) throw new actual.InstallCheckLimitError(server.limitFor)
+      server.check = server.startsAs
+      return server.check
+    },
+  }
+})
+vi.mock('@/lib/api/dataWindow', () => ({
+  getDataWindow: async () => {
+    server.windowReads += 1
+    return { surfaces: { dashboard: server.window } }
   },
 }))
 vi.mock('@/lib/api/page-preview', async (importOriginal) => ({
@@ -79,12 +95,14 @@ import { useFlowSite } from '../site-wiring'
 const SITE = { id: 'poll-site', domain: 'example.com', name: 'example.com', site_key: null, detected_framework: null } as unknown as Site
 
 function Screen() {
-  const { flow } = useFlowSite(SITE, { defaultRoute: 'self', onSiteChanged: () => {} })
+  const { flow, lookFailed } = useFlowSite(SITE, { defaultRoute: 'self', onSiteChanged: () => {} })
   return (
     <>
       <p data-testid="state">{flow.live ? 'live' : 'waiting'}</p>
       <p data-testid="next">{flow.nextLook ?? ''}</p>
       <p data-testid="check">{flow.check?.status ?? ''}</p>
+      <p data-testid="limit">{flow.limit ?? ''}</p>
+      <p data-testid="failed">{lookFailed ? 'failed' : ''}</p>
     </>
   )
 }
@@ -112,6 +130,9 @@ beforeEach(() => {
   server.checkReads = 0
   server.checkStarts = 0
   server.startsAs = { status: 'done', passed: false }
+  server.limitFor = null
+  server.window = null
+  server.windowReads = 0
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
 })
 afterEach(() => {
@@ -133,18 +154,71 @@ describe('the setup screen keeps reading while its countdown runs', () => {
     unmount()
   })
 
-  it('moves on at the first status read that sees the first visit', async () => {
+  // R295: the status turns `active` at the first visit's stamp, which the server writes before the visit is stored.
+  it('says the first visit is in once the dashboard\'s window shows it, not at the stamp', async () => {
     const { unmount } = render(isolated(<Screen />))
     await wait(0)
     await seconds(10)
     expect(shown('state')).toBe('waiting')
 
-    // The first visit lands at 10 s; the next read is at 12 s.
+    // The stamp lands at 10 s and the next status read, at 12 s, sees it. The visit is not stored yet.
+    server.status = 'active'
+    await seconds(2)
+    expect(shown('state')).toBe('waiting')
+    // The window is asked for again every 3 s meanwhile (its own read refreshes every five minutes).
+    const asked = server.windowReads
+    await seconds(6)
+    expect(server.windowReads - asked).toBe(2)
+    expect(shown('state')).toBe('waiting')
+
+    // The visit is stored: the next answer shows it, and the screen says so.
+    server.window = { from: '2026-12-12', through: '2026-12-12', from_reason: 'first_data' }
+    await seconds(3)
+    expect(shown('state')).toBe('live')
+    // Nothing is watched any more: no countdown, and the window is not asked for again.
+    expect(shown('next')).toBe('')
+    const after = server.windowReads
+    await seconds(30)
+    expect(server.windowReads).toBe(after)
+    unmount()
+  })
+
+  it('says the first visit is in at the status read for a site with imported history, as before', async () => {
+    server.window = { from: '2025-01-01', through: '2026-12-12', from_reason: 'from_import' }
+    const { unmount } = render(isolated(<Screen />))
+    await wait(0)
+    await seconds(10)
+    expect(shown('state')).toBe('waiting')
     server.status = 'active'
     await seconds(2)
     expect(shown('state')).toBe('live')
-    // Nothing is watched any more: no countdown.
+    unmount()
+  })
+
+  // R294: a site starts at most 30 checks an hour; past it the start is refused with the time to wait.
+  it('reads a look past the limit as a wait: no failure, the latest look kept, no look until the limit ends', async () => {
+    server.check = { status: 'done', passed: false, finished_at: '2026-12-12T12:00:00Z' }
+    server.limitFor = 600
+    const { unmount } = render(isolated(<Screen />))
+    await wait(0)
+    // The look on arrival was refused for the limit.
+    expect(server.checkStarts).toBe(1)
+    expect(shown('failed')).toBe('')
+    expect(shown('limit')).toBe('600')
+    expect(shown('check')).toBe('done')
     expect(shown('next')).toBe('')
+
+    await seconds(120)
+    expect(server.checkStarts).toBe(1)
+    expect(shown('limit')).toBe('480')
+
+    // The limit ends: the line goes, and the looks by themselves go on.
+    server.limitFor = null
+    await seconds(480)
+    expect(shown('limit')).toBe('')
+    await seconds(60)
+    expect(server.checkStarts).toBeGreaterThan(1)
+    expect(shown('failed')).toBe('')
     unmount()
   })
 

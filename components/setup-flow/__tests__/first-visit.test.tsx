@@ -1,25 +1,58 @@
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
-import { firstVisitGate, neverVisitedFrom, noVisitsLine, noVisitsNote, ADD_THE_SCRIPT, NO_VISITS_TITLE } from '../first-visit'
+import { firstVisitGate, firstVisitIn, neverVisitedFrom, noVisitsLine, noVisitsNote, ADD_THE_SCRIPT, NO_VISITS_TITLE } from '../first-visit'
 
 // ---------------------------------------------------------------------------
 // The rule the pages share before a site's first visit, with the setup flow's beta (look E1): the dashboard's own
-// "never had a visit" (never installed AND no day of history), and the note's words, verbatim from the round's board.
+// "never had a visit" (never installed, or active with the visit not stored yet (R295), AND no day of history), and
+// the note's words, verbatim from the round's board.
 // ---------------------------------------------------------------------------
 
-const WINDOW = { from: '2026-01-01', to: '2026-12-07' }
+const WINDOW = { from: '2026-01-01', through: '2026-12-07', from_reason: 'first_data' as const }
+const IMPORTED = { from: '2025-01-01', through: '2026-12-07', from_reason: 'from_import' as const }
 
 describe('neverVisitedFrom', () => {
   it('is the dashboard\'s rule: never installed and no day of history', () => {
     expect(neverVisitedFrom('never_installed', null)).toBe(true)
-    expect(neverVisitedFrom('never_installed', WINDOW as never)).toBe(false)
-    expect(neverVisitedFrom('active', null)).toBe(false)
+    expect(neverVisitedFrom('never_installed', WINDOW)).toBe(false)
     expect(neverVisitedFrom('stalled', null)).toBe(false)
   })
 
   it('is not known while either read is on its way', () => {
     expect(neverVisitedFrom(undefined, null)).toBeNull()
     expect(neverVisitedFrom('never_installed', undefined)).toBeNull()
+    expect(neverVisitedFrom('active', undefined)).toBeNull()
+  })
+
+  // R295: the status turns `active` at the first visit's stamp, which the server writes before the visit is stored.
+  it('takes an active site with no day of history for one whose first visit is not stored yet', () => {
+    expect(neverVisitedFrom('active', null)).toBe(true)
+    expect(neverVisitedFrom('active', WINDOW)).toBe(false)
+  })
+
+  it('keeps today\'s answer for a site with imported history: its window is there before any visit is stored', () => {
+    expect(neverVisitedFrom('active', IMPORTED)).toBe(false)
+    expect(neverVisitedFrom('never_installed', IMPORTED)).toBe(false)
+  })
+
+  it('takes a failed read of the window as no proof for an active site, and as no history for one that never reported', () => {
+    expect(neverVisitedFrom('active', null, true)).toBe(false)
+    expect(neverVisitedFrom('never_installed', null, true)).toBe(true)
+  })
+})
+
+describe('firstVisitIn', () => {
+  it('says the first visit is in once the status is active and the window shows a visit', () => {
+    expect(firstVisitIn('active', WINDOW)).toBe(true)
+    expect(firstVisitIn('active', null)).toBe(false)
+    expect(firstVisitIn('active', undefined)).toBe(false)
+    expect(firstVisitIn(undefined, WINDOW)).toBe(false)
+    expect(firstVisitIn('never_installed', WINDOW)).toBe(false)
+  })
+
+  it('says so at the status for a site with imported history, and when the window could not be read, as before', () => {
+    expect(firstVisitIn('active', IMPORTED)).toBe(true)
+    expect(firstVisitIn('active', null, true)).toBe(true)
   })
 })
 
@@ -37,6 +70,12 @@ describe('firstVisitGate', () => {
   it('holds while the window is on its way, and only then', () => {
     expect(firstVisitGate({ beta: true, ...never, window: undefined })).toMatchObject({ before: false, pending: true })
     expect(firstVisitGate({ beta: true, ...never, status: 'active', window: undefined })).toMatchObject({ before: false, pending: false })
+  })
+
+  it('opens for an active site whose first visit is not stored yet, and not when its window read failed (R295)', () => {
+    expect(firstVisitGate({ beta: true, ...never, status: 'active' })).toMatchObject({ before: true, pending: false })
+    expect(firstVisitGate({ beta: true, ...never, status: 'active', windowFailed: true })).toMatchObject({ before: false, pending: false })
+    expect(firstVisitGate({ beta: true, ...never, status: 'active', window: IMPORTED })).toMatchObject({ before: false, pending: false })
   })
 
   it('never opens for a public reader, who is not served the install status', () => {
