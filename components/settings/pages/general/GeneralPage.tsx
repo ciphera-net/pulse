@@ -112,7 +112,7 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
   // The GitHub App connection's beta, held as the Address row's is: one /me read answers both.
   const githubBeta = useHeldBeta(useGitHubSettingsBeta(), !!site)
   const github = githubBeta === true
-  const githubRow = useGitHubConnectionRow(siteId, github && canManageConnections)
+  const githubRow = useGitHubConnectionRow(siteId, github && canManageConnections, site?.timezone)
   // The section waits for both reads, the plugins' and GitHub's, within the same wait.
   const connectionsSettled = useConnectionsSettled(githubRow.settled ? connections.list : { status: 'loading' }, !!site)
   // The first visit locks the address. The install status is the read the script section polls while the first visit

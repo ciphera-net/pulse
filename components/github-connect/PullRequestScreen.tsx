@@ -2,14 +2,15 @@
 
 // Screen 5: the pull request, open, merged or closed (and out of reach, which the board drew in Settings only),
 // beside the setup's own watch for the first visit. Its state is read from GitHub through Pulse while the screen is
-// open (5.7, every minute while it is open); a merge is followed by the sentence that the App can now be removed (S5).
+// open (5.7, every minute while it is open); a merge is followed by the sentence that the App can now be removed (S5),
+// and a link to the App's page the server answered (5.7's `app_url`; none when it answers none).
 import { CheckCircle } from '@phosphor-icons/react'
 import type { GitHubLinkState } from '@/lib/api/github-connect'
-import { pullAddress, repositoryOf, useGitHubLink } from './link'
+import { pullAddress, pullBranch, repositoryOf, useGitHubLink } from './link'
 import { GREY, GitHubMark, Head, Outline, OutLink, StatePane, Step, TextButton, WordsLine } from './parts'
 import { useStartGitHub } from './start'
 import type { GitHubOpened, GitHubPlace } from './store'
-import { APP_PAGE, WORDS } from './words'
+import { WORDS } from './words'
 
 export function PullRequestScreen({
   siteId,
@@ -31,6 +32,9 @@ export function PullRequestScreen({
   // Until the site's link says otherwise, a pull request Pulse just opened is open.
   const state: GitHubLinkState = same && link.state !== 'none' ? link.state : 'open'
   const url = (same ? link.url : null) ?? opened.url ?? pullAddress(siteId, n)
+  // The branch the server named: 5.7's, read from GitHub, or the open's (5.6). Never a name of the screen's own.
+  const branch = (same ? link.branch : null) ?? opened.branch ?? pullBranch(siteId, n)
+  const appUrl = link?.appUrl ?? null
   const repo = repositoryOf(url)
   const view = (words: string) =>
     url ? (
@@ -48,7 +52,7 @@ export function PullRequestScreen({
             kind="pr-open"
             tone="live"
             title={WORDS.prOpenTitle(n)}
-            line={opened.path ? <WordsLine words={WORDS.prOpenLine(opened.path)} /> : undefined}
+            line={opened.path && branch ? <WordsLine words={WORDS.prOpenLine(opened.path, branch)} /> : undefined}
             actions={view(WORDS.prView)}
           />
           <ol className="space-y-5" data-github-steps="">
@@ -65,9 +69,11 @@ export function PullRequestScreen({
           <StatePane kind="pr-merged" tone="live" mark={<CheckCircle weight="fill" />} title={WORDS.prMergedTitle(n)} line={WORDS.prMergedLine} actions={view(WORDS.prView)} />
           <div data-github-remove="">
             <p className={GREY}>{WORDS.remove}</p>
-            <OutLink href={APP_PAGE} className="mt-2">
-              {WORDS.removeLink}
-            </OutLink>
+            {appUrl && (
+              <OutLink href={appUrl} className="mt-2">
+                {WORDS.removeLink}
+              </OutLink>
+            )}
           </div>
         </>
       )}

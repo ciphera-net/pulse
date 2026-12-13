@@ -2,22 +2,40 @@
 
 // The site's pull request as Pulse holds it (5.7), read while a screen that shows it is open: every minute while it is
 // open (the server asks GitHub at most once a minute per site), once otherwise. An answer that did not ask GitHub
-// carries no address (the address names the repository, and the server stores no name), so the page keeps the last
-// address it was given for the same pull request, in its memory only.
+// carries no address and no branch (both name the repository, and the server stores no name), so the page keeps the
+// last address and branch it was given for the same pull request, in its memory only.
 import useSWR, { useSWRConfig } from 'swr'
 import { readGitHubLink, type GitHubLink } from '@/lib/api/github-connect'
 
-const addresses = new Map<string, string>()
-const addressKey = (siteId: string, n: number) => `${siteId}:${n}`
+interface PullNames {
+  url: string | null
+  branch: string | null
+}
 
-/** Keeps a pull request's address the server gave, for the answers that carry none. */
-export function rememberPullAddress(siteId: string, n: number, url: string | null) {
-  if (url) addresses.set(addressKey(siteId, n), url)
+const names = new Map<string, PullNames>()
+const namesKey = (siteId: string, n: number) => `${siteId}:${n}`
+
+/** Keeps the address and the branch the server gave for a pull request, for the answers that carry none. */
+export function rememberPull(siteId: string, n: number, given: PullNames) {
+  if (!given.url && !given.branch) return
+  const key = namesKey(siteId, n)
+  const held = names.get(key)
+  names.set(key, { url: given.url ?? held?.url ?? null, branch: given.branch ?? held?.branch ?? null })
 }
 
 /** The last address given for a pull request, or null. */
 export function pullAddress(siteId: string, n: number | null): string | null {
-  return n ? (addresses.get(addressKey(siteId, n)) ?? null) : null
+  return n ? (names.get(namesKey(siteId, n))?.url ?? null) : null
+}
+
+/** The last branch given for a pull request, or null. */
+export function pullBranch(siteId: string, n: number | null): string | null {
+  return n ? (names.get(namesKey(siteId, n))?.branch ?? null) : null
+}
+
+/** Tests only: forgets every address and branch kept. */
+export function forgetPullsForTest() {
+  names.clear()
 }
 
 /** Pure: `owner/name` from a pull request's address on github.com, or null. Shown as text, never followed elsewhere. */
@@ -30,11 +48,8 @@ export function repositoryOf(url: string | null): string | null {
 async function readLink(siteId: string): Promise<GitHubLink> {
   const link = await readGitHubLink(siteId)
   if (link.number === null) return link
-  if (link.url) {
-    rememberPullAddress(siteId, link.number, link.url)
-    return link
-  }
-  return { ...link, url: pullAddress(siteId, link.number) }
+  rememberPull(siteId, link.number, link)
+  return { ...link, url: link.url ?? pullAddress(siteId, link.number), branch: link.branch ?? pullBranch(siteId, link.number) }
 }
 
 export const linkKey = (siteId: string) => ['github-link', siteId] as const
@@ -52,7 +67,7 @@ export function useGitHubLink(siteId: string, enabled: boolean) {
 export function useSetGitHubLink() {
   const { mutate } = useSWRConfig()
   return (siteId: string, link: GitHubLink) => {
-    if (link.number !== null) rememberPullAddress(siteId, link.number, link.url)
+    if (link.number !== null) rememberPull(siteId, link.number, link)
     void mutate(linkKey(siteId), link, { revalidate: false })
   }
 }

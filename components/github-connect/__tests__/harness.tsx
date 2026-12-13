@@ -49,13 +49,28 @@ export const PATHS = {
   link: /\/sites\/[0-9a-f-]{36}\/github$/,
 }
 
-export const view = (accounts: { installation: string; login: string }[] = [{ installation: ACCOUNT, login: 'ciphera-net' }]) => ({
+/**
+ * The App's own page as staging's server answers it (the test App). The screens link to the answer's App, so a link to
+ * any other App (the production one written into the screens, say) fails the checks that use this.
+ */
+export const APP_URL = 'https://github.com/apps/pulse-analytics-test'
+
+export const view = (accounts: { installation: string; login: string }[] = [{ installation: ACCOUNT, login: 'ciphera-net' }], over: Record<string, unknown> = {}) => ({
   stage: 'verified',
   from: 'setup',
   expires_at: '2026-12-13T23:30:00Z',
   accounts: accounts.map((a) => ({ ...a, all_repositories: false })),
   cut: false,
+  app_url: APP_URL,
+  ...over,
 })
+
+/** A 5.3 answer as a server older than `app_url` wrote it. */
+export const viewWithoutApp = () => {
+  const v: Record<string, unknown> = view()
+  delete v.app_url
+  return v
+}
 
 export const repo = (i: number, name: string, over: { private?: boolean; archived?: boolean } = {}) => ({
   repository: repoHandle(i),

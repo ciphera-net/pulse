@@ -36,6 +36,12 @@ export interface GitHubRequestView {
   accounts: GitHubAccount[]
   /** The person can reach more accounts than the verification kept (5 at most). */
   cut: boolean
+  /**
+   * The App's own page on GitHub, `https://github.com/apps/<slug>`, of the App the server is configured with (the test
+   * App on staging). null with no App configured, and in an answer older than the field: the screens then link to no
+   * App at all, never to an address of their own.
+   */
+  appUrl: string | null
 }
 
 /** One repository the person can push to (5.4). `repository` is an opaque handle bound to its account. */
@@ -90,7 +96,17 @@ export interface GitHubLink {
   number: number | null
   /** The pull request's address. null when the answer did not ask GitHub (5.7): keep the last one given. */
   url: string | null
+  /**
+   * The branch the pull request stands on: the one the open created (5.6), or its head as 5.7 read it from GitHub.
+   * null when the answer did not ask GitHub (5.7's minute, a stored state), as the address is: keep the last one given,
+   * and never name one of the screen's own.
+   */
+  branch: string | null
   checkedAt: string | null
+  /** When Pulse opened the pull request (5.7, the row's time in UTC). null in 5.6's answer and for a site with none. */
+  createdAt: string | null
+  /** The App's own page on GitHub, as 5.3's `appUrl` (5.7). null in 5.6's answer and with no App configured. */
+  appUrl: string | null
 }
 
 // ------------------------------------------------------------------ parsing
@@ -120,6 +136,30 @@ function countOf(v: unknown, what: string): number | null {
 }
 
 const flag = (v: unknown, what: string): boolean => (typeof v === 'boolean' ? v : unknownShape(what))
+
+/** A time the server wrote (RFC 3339), or null when absent. */
+function timeOf(v: unknown, what: string): string | null {
+  if (v === null || v === undefined) return null
+  const t = text(v)
+  if (t === null || Number.isNaN(Date.parse(t))) return unknownShape(what)
+  return t
+}
+
+const APP_PAGE_PREFIX = 'https://github.com/apps/'
+/** A slug as GitHub prints one (and as pulse-backend checks the configured one): lowercase words joined by hyphens. */
+const APP_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/**
+ * `app_url` (5.3, 5.7): the App's own page, `https://github.com/apps/<slug>`, or null (no App configured, or an answer
+ * older than the field). The screens put it in a link and add GitHub's install path to it, so any other text is an
+ * answer this app does not know.
+ */
+function appPageOf(v: unknown): string | null {
+  if (v === null || v === undefined) return null
+  const slug = typeof v === 'string' && v.startsWith(APP_PAGE_PREFIX) ? v.slice(APP_PAGE_PREFIX.length) : ''
+  if (slug.length === 0 || slug.length > 64 || !APP_SLUG.test(slug)) return unknownShape("an App address that is not GitHub's")
+  return v as string
+}
 
 /** 5.1: `{"redirect": "<address>"}`. Where the address may lead is followGitHub's to decide, not the parser's. */
 export function parseStart(raw: unknown): string {
@@ -154,7 +194,7 @@ export function parseRequest(raw: unknown): GitHubRequestView {
     if (!installation || !login) return unknownShape('an account without its handle or name')
     return { installation, login, allRepositories: flag(a.all_repositories, 'an account without its repository choice') }
   })
-  return { stage, from: fromOf(raw.from), expiresAt, accounts, cut: flag(raw.cut, 'a request without its cut mark') }
+  return { stage, from: fromOf(raw.from), expiresAt, accounts, cut: flag(raw.cut, 'a request without its cut mark'), appUrl: appPageOf(raw.app_url) }
 }
 
 /** 5.4. */
@@ -215,16 +255,31 @@ export function parsePlan(raw: unknown): GitHubPlan {
   return plan
 }
 
-/** 5.6's answer and 5.7. `checked_at` is left out of 5.6's and of a site with no link. */
+/**
+ * 5.6's answer and 5.7. `checked_at` is left out of 5.6's and of a site with no link; `branch`, `created_at` and
+ * `app_url` are newer than the rest (pulse-backend#1562), so an answer without them reads as each being null: 5.6's
+ * carries only the branch, and 5.7's all three.
+ */
 export function parseLink(raw: unknown): GitHubLink {
   if (!isRecord(raw)) return unknownShape('a link that is not an object')
   const state = oneOf(LINK_STATES, raw.state) ?? unknownShape('a link state this app does not know')
   const number = countOf(raw.number, 'a pull request number that is not a number')
   if (state !== 'none' && !number) return unknownShape('a link without its pull request')
   const url = raw.url === null || raw.url === undefined ? null : text(raw.url) ?? unknownShape('an address that is not text')
+  const branch = raw.branch === null || raw.branch === undefined ? null : text(raw.branch) ?? unknownShape('a branch that is not text')
   const checkedAt = raw.checked_at === null || raw.checked_at === undefined ? null : text(raw.checked_at)
   if (checkedAt !== null && Number.isNaN(Date.parse(checkedAt))) return unknownShape('a check time that is not a date')
-  return { state, number: state === 'none' ? null : number, url, checkedAt }
+  const createdAt = timeOf(raw.created_at, 'an opening time that is not a date')
+  const none = state === 'none'
+  return {
+    state,
+    number: none ? null : number,
+    url,
+    branch: none ? null : branch,
+    checkedAt,
+    createdAt: none ? null : createdAt,
+    appUrl: appPageOf(raw.app_url),
+  }
 }
 
 /** 5.8: `{"state": "none", "manage_url": "https://github.com/apps/<slug>" | null}`. */
@@ -336,7 +391,7 @@ export async function planGitHub(siteId: string, rid: string, choice: { installa
 
 /**
  * 5.6: opens the pull request for what the preview showed (`expect`). The title, the body, the branch and the file are
- * the server's own: nothing of them is sent (S11).
+ * the server's own: nothing of them is sent (S11). The answer names the branch the call created.
  */
 export async function openGitHubPullRequest(
   siteId: string,

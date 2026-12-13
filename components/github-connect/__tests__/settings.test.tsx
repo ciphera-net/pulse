@@ -18,17 +18,18 @@ vi.mock('@/lib/swr/dashboard', () => ({
 }))
 vi.mock('@/lib/api/sites', () => ({ setSiteFramework: vi.fn() }))
 vi.mock('@/components/sites/PlatformPicker', () => ({ PlatformPicker: () => null }))
-vi.mock('@/lib/hooks/useDisplayZone', () => ({ useDisplayZone: () => ({ zone: 'UTC' }) }))
+vi.mock('@/lib/hooks/useDisplayZone', () => ({ useDisplayZone: (timezone?: string | null) => ({ zone: timezone ?? 'UTC' }) }))
 vi.mock('@ciphera-net/facet-hold', async () => (await import('@/lib/hold/__tests__/facetHoldStandIn')).facetHoldStandIn())
 
 import { TrackingScriptSection } from '@/components/settings/pages/general/TrackingScriptSection'
 import { ConnectionsSection } from '@/components/settings/pages/general/ConnectionsSection'
 import { commitLast, resetDeferred, undoLast } from '@/lib/hold/__tests__/facetHoldStandIn'
 import { useGitHubConnectionRow } from '../ConnectionRow'
+import { forgetPullsForTest } from '../link'
 import { browser } from '../redirect'
 import { resetGitHubFlowsForTest } from '../store'
 import { WORDS } from '../words'
-import { Fresh, PATHS, SITE, answerFor, entryFor, on, refuse, resetAnswers, seed } from './harness'
+import { APP_URL, Fresh, PATHS, SITE, answerFor, entryFor, on, refuse, resetAnswers, seed } from './harness'
 
 const KEY = '0123456789abcdef'
 const assign = vi.fn()
@@ -37,6 +38,7 @@ const fetchSpy = vi.fn(() => Promise.reject(new Error('a request reached fetch')
 
 beforeEach(() => {
   resetGitHubFlowsForTest()
+  forgetPullsForTest()
   resetAnswers()
   resetDeferred()
   h.canManage = true
@@ -126,21 +128,39 @@ describe('Tracking script: the way in (screen 7a)', () => {
 })
 
 /** Connections as the page draws it: no plugin connected, and the site's GitHub row. */
-function Connections({ enabled = true, plugin = false }: { enabled?: boolean; plugin?: boolean }) {
-  const github = useGitHubConnectionRow(SITE, enabled)
+function Connections({ enabled = true, plugin = false, timezone }: { enabled?: boolean; plugin?: boolean; timezone?: string }) {
+  const github = useGitHubConnectionRow(SITE, enabled, timezone)
   const list = plugin
     ? { status: 'ready' as const, connections: [{ id: 'c1', platform: 'wordpress' as const, host: 'example.com', created_at: '2026-12-08T09:41:00Z', last_used_at: null, plugin_version: null }] }
     : { status: 'ready' as const, connections: [] }
-  return <ConnectionsSection siteId={SITE} read={{ list, reload: async () => {} }} github={github} />
+  return <ConnectionsSection siteId={SITE} timezone={timezone} read={{ list, reload: async () => {} }} github={github} />
 }
 
 const PR = 'https://github.com/ciphera-net/pulse-github-fixture-single/pull/12'
+/** This year's 12 December, so the date reads "12 Dec" whenever the suite runs (settings add a year only to another year's date). */
+const YEAR = new Date().getUTCFullYear()
+const CREATED = `${YEAR}-12-12T09:41:00Z`
 
-function connections(state: string, opts: { url?: string | null; plugin?: boolean; number?: number } = {}) {
-  on(PATHS.link, () => ({ state, number: state === 'none' ? null : (opts.number ?? 12), url: opts.url === undefined ? PR : opts.url, checked_at: '2026-12-13T22:00:00Z' }))
+/** 5.7's answer for the site, as pulse-backend#1562 writes it; `legacy` drops the three fields older servers lack. */
+function linkAnswer(state: string, opts: { url?: string | null; number?: number; createdAt?: string; appUrl?: string | null; legacy?: boolean } = {}) {
+  const answer: Record<string, unknown> = {
+    state,
+    number: state === 'none' ? null : (opts.number ?? 12),
+    url: opts.url === undefined ? PR : opts.url,
+    branch: state === 'none' ? null : 'pulse/add-analytics',
+    checked_at: '2026-12-13T22:00:00Z',
+    created_at: state === 'none' ? null : (opts.createdAt ?? CREATED),
+    app_url: opts.appUrl === undefined ? APP_URL : opts.appUrl,
+  }
+  if (opts.legacy) for (const k of ['branch', 'created_at', 'app_url']) delete answer[k]
+  return answer
+}
+
+function connections(state: string, opts: Parameters<typeof linkAnswer>[1] & { plugin?: boolean; timezone?: string } = {}) {
+  on(PATHS.link, () => linkAnswer(state, opts))
   return render(
     <Fresh>
-      <Connections plugin={opts.plugin} />
+      <Connections plugin={opts.plugin} timezone={opts.timezone} />
     </Fresh>,
   )
 }
@@ -148,13 +168,14 @@ function connections(state: string, opts: { url?: string | null; plugin?: boolea
 const ghRow = (container: HTMLElement) => [...container.querySelectorAll('[data-kit-row]')].find((r) => r.textContent?.includes(WORDS.connections.label)) as HTMLElement | undefined
 
 describe('Connections: the GitHub row (screens 7b to 7f)', () => {
-  it('open: the state first, the pull request and its repository, "View on GitHub" and "Disconnect"', async () => {
+  it('open: the state first, the pull request and its repository, the day it was opened, "View on GitHub" and "Disconnect"', async () => {
     const { container } = connections('open')
     await screen.findByText(WORDS.connections.label)
     const section = container.querySelector('[data-kit-section="Connections"]') as HTMLElement
     expect(within(section).getByText(WORDS.connections.line)).toBeTruthy()
     const row = ghRow(container)!
-    expect(row.querySelector('p')?.textContent).toBe('Open · #12 in ciphera-net/pulse-github-fixture-single')
+    // The board's caption, its date from 5.7's created_at in settings' one date format.
+    expect(row.querySelector('p')?.textContent).toBe('Open · #12 in ciphera-net/pulse-github-fixture-single · opened on 12 Dec')
     expect(row.querySelector('[data-kit-status="live"]')?.textContent).toBe('Open')
     const view = within(row).getByRole('link', { name: WORDS.connections.view })
     expect(view.getAttribute('href')).toBe(PR)
@@ -162,6 +183,22 @@ describe('Connections: the GitHub row (screens 7b to 7f)', () => {
     expect(within(row).getByRole('button', { name: WORDS.connections.disconnectName }).textContent).toBe(WORDS.connections.disconnect)
   })
 
+  it('open, the day in the zone the person shows times in', async () => {
+    // 23:30 UTC on 12 December is 13 December in Tokyo.
+    const tokyoYear = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', year: 'numeric' }).format(new Date())
+    const { container } = connections('open', { createdAt: `${tokyoYear}-12-12T23:30:00Z`, timezone: 'Asia/Tokyo' })
+    await screen.findByText(WORDS.connections.label)
+    expect(ghRow(container)!.querySelector('p')?.textContent).toBe('Open · #12 in ciphera-net/pulse-github-fixture-single · opened on 13 Dec')
+  })
+
+  it('open, from an answer older than the date field: the caption as before, with no date', async () => {
+    const { container } = connections('open', { legacy: true })
+    await screen.findByText(WORDS.connections.label)
+    expect(ghRow(container)!.querySelector('p')?.textContent).toBe('Open · #12 in ciphera-net/pulse-github-fixture-single')
+    expect(within(ghRow(container)!).getByRole('link', { name: WORDS.connections.view }).getAttribute('href')).toBe(PR)
+  })
+
+  // The board dates the open row only: the others carry their own tail, or none.
   it.each([
     ['merged', 'off', 'Merged · #12 in ciphera-net/pulse-github-fixture-single · you can remove Pulse Analytics App on GitHub now', true],
     ['closed', 'off', 'Closed without a merge · #12 in ciphera-net/pulse-github-fixture-single', true],
@@ -181,7 +218,7 @@ describe('Connections: the GitHub row (screens 7b to 7f)', () => {
     // A pull request this page was never given an address for (the page keeps the last one it was given).
     const { container } = connections('open', { url: null, number: 40 })
     await screen.findByText(WORDS.connections.label)
-    expect(ghRow(container)!.querySelector('p')?.textContent).toBe('Open · #40')
+    expect(ghRow(container)!.querySelector('p')?.textContent).toBe('Open · #40 · opened on 12 Dec')
     expect(within(ghRow(container)!).queryByRole('link')).toBeNull()
   })
 
@@ -221,10 +258,8 @@ describe('Connections: the GitHub row (screens 7b to 7f)', () => {
     expect(container.querySelector('[data-kit-section]')).toBeNull()
   })
 
-  it('Disconnect: the hold dialog, then the row stays, grey, and says where to remove the App', async () => {
-    on(PATHS.link, (_p, init) =>
-      init?.method === 'DELETE' ? { state: 'none', manage_url: 'https://github.com/apps/pulse-analytics-app' } : { state: 'open', number: 12, url: PR, checked_at: null },
-    )
+  it('Disconnect: the hold dialog, then the row stays, grey, and says where to remove the App, on the App the server named', async () => {
+    on(PATHS.link, (_p, init) => (init?.method === 'DELETE' ? { state: 'none', manage_url: APP_URL } : linkAnswer('open')))
     const { container } = render(
       <Fresh>
         <Connections />
@@ -236,8 +271,10 @@ describe('Connections: the GitHub row (screens 7b to 7f)', () => {
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: WORDS.connections.holdLabel }))
     })
-    // Behind the Undo bar: already grey, nothing sent yet.
-    expect(ghRow(container)!.querySelector('[data-kit-status="off"]')?.textContent).toBe(WORDS.connections.disconnected)
+    // Behind the Undo bar: already grey, nothing sent yet, and the App's page is the one 5.7 answered (the test App).
+    const waiting = ghRow(container)!
+    expect(waiting.querySelector('[data-kit-status="off"]')?.textContent).toBe(WORDS.connections.disconnected)
+    expect(within(waiting).getByRole('link', { name: 'github.com/apps/pulse-analytics-test' }).getAttribute('href')).toBe(APP_URL)
     expect(h.api.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
     await act(async () => {
       await commitLast()
@@ -245,10 +282,31 @@ describe('Connections: the GitHub row (screens 7b to 7f)', () => {
     expect(h.api.mock.calls.find(([, init]) => init?.method === 'DELETE')?.[0]).toBe(`/sites/${SITE}/github`)
     const row = ghRow(container)!
     expect(row.querySelector('p')?.textContent).toBe(`Disconnected · ${WORDS.connections.after}`)
-    const manage = within(row).getByRole('link', { name: 'github.com/apps/pulse-analytics-app' })
-    expect(manage.getAttribute('href')).toBe('https://github.com/apps/pulse-analytics-app')
+    const manage = within(row).getByRole('link', { name: 'github.com/apps/pulse-analytics-test' })
+    expect(manage.getAttribute('href')).toBe(APP_URL)
     expect(manage.getAttribute('rel')).toBe('noreferrer')
     expect(within(container.querySelector('[data-kit-section="Connections"]') as HTMLElement).getByText(WORDS.connections.line)).toBeTruthy()
+  })
+
+  it('Disconnect with no App named (app_url and manage_url null): the grey row says the same, and links nowhere', async () => {
+    on(PATHS.link, (_p, init) => (init?.method === 'DELETE' ? { state: 'none', manage_url: null } : linkAnswer('open', { appUrl: null })))
+    const { container } = render(
+      <Fresh>
+        <Connections />
+      </Fresh>,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: WORDS.connections.disconnectName }))
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: WORDS.connections.holdLabel }))
+    })
+    expect(ghRow(container)!.querySelector('[data-kit-status="off"]')?.textContent).toBe(WORDS.connections.disconnected)
+    expect(within(ghRow(container)!).queryByRole('link')).toBeNull()
+    await act(async () => {
+      await commitLast()
+    })
+    const row = ghRow(container)!
+    expect(row.querySelector('p')?.textContent).toBe(`Disconnected · ${WORDS.connections.after}`)
+    expect(within(row).queryByRole('link')).toBeNull()
   })
 
   it('Undo puts the row back as it was, and sends nothing', async () => {

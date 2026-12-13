@@ -20,7 +20,11 @@ export const GitHubSettingsWayIn: ComponentType<{ siteId: string; domain: string
 
 export const GitHubSettingsFlow: ComponentType<{ siteId: string; domain: string; onFile: () => void; onLayout: () => void }> | null = null
 
-export const useGitHubConnectionRow: (siteId: string, enabled: boolean) => { row: ReactNode; settled: boolean; line: string | null } = () => ({
+export const useGitHubConnectionRow: (
+  siteId: string,
+  enabled: boolean,
+  timezone?: string | null,
+) => { row: ReactNode; settled: boolean; line: string | null } = () => ({
   row: null,
   settled: true,
   line: null,

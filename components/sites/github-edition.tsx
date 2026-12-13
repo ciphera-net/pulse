@@ -39,8 +39,15 @@ export const GitHubSettingsWayIn: ComponentType<{ siteId: string; domain: string
 /** Site settings, Tracking script: the screens of a request that came back there. */
 export const GitHubSettingsFlow: ComponentType<{ siteId: string; domain: string; onFile: () => void; onLayout: () => void }> | null = SettingsFlow
 
-/** Site settings, Connections: the GitHub row, whether the page may draw, and the section's line while it is there. */
-export const useGitHubConnectionRow: (siteId: string, enabled: boolean) => { row: ReactNode; settled: boolean; line: string | null } = useConnectionRowImpl
+/**
+ * Site settings, Connections: the GitHub row, whether the page may draw, and the section's line while it is there.
+ * `timezone` is the site's, for the row's date.
+ */
+export const useGitHubConnectionRow: (
+  siteId: string,
+  enabled: boolean,
+  timezone?: string | null,
+) => { row: ReactNode; settled: boolean; line: string | null } = useConnectionRowImpl
 
 /** The sites page: the line for a return from GitHub with no request. */
 export const GitHubSitesNotice: ComponentType | null = SitesNotice

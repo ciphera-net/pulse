@@ -84,9 +84,10 @@ describe('the calls', () => {
   })
 
   it('open sends what the preview showed, and never a title, a body, a branch or the file (S11)', async () => {
-    apiRequest.mockResolvedValueOnce({ state: 'open', number: 12, url: 'https://github.com/o/r/pull/12' })
+    // The answer names the branch the call created (pulse-backend#1562): here the first name was taken.
+    apiRequest.mockResolvedValueOnce({ state: 'open', number: 12, url: 'https://github.com/o/r/pull/12', branch: 'pulse/add-analytics-2' })
     const link = await openGitHubPullRequest(SITE, RID, { installation: HANDLE, repository: HANDLE, directory: '' }, { platform: 'nextjs', path: 'instrumentation-client.js', baseSha: SHA })
-    expect(link).toEqual({ state: 'open', number: 12, url: 'https://github.com/o/r/pull/12', checkedAt: null })
+    expect(link).toEqual({ state: 'open', number: 12, url: 'https://github.com/o/r/pull/12', branch: 'pulse/add-analytics-2', checkedAt: null, createdAt: null, appUrl: null })
     const [path, init] = apiRequest.mock.calls[0]
     expect(path).toBe(`/sites/${SITE}/github/requests/${RID}/open`)
     const body = JSON.parse(init.body)
@@ -147,6 +148,31 @@ describe('parseRequest', () => {
     expect(() => parseRequest({ ...base, accounts: [{ installation: HANDLE }] })).toThrow()
     expect(() => parseRequest({ ...base, cut: 'no' })).toThrow()
   })
+
+  it('reads the App the server is configured with, in every stage, and none when it answers none or is older than the field', () => {
+    const base = { stage: 'sent', from: 'settings', expires_at: '2026-12-13T22:00:00Z', accounts: [], cut: false }
+    expect(parseRequest({ ...base, app_url: 'https://github.com/apps/pulse-analytics-test' }).appUrl).toBe('https://github.com/apps/pulse-analytics-test')
+    expect(parseRequest({ ...base, stage: 'verified', app_url: 'https://github.com/apps/pulse-analytics-app' }).appUrl).toBe('https://github.com/apps/pulse-analytics-app')
+    expect(parseRequest({ ...base, app_url: null }).appUrl).toBeNull()
+    expect(parseRequest(base)).toEqual({ stage: 'sent', from: 'settings', expiresAt: '2026-12-13T22:00:00Z', accounts: [], cut: false, appUrl: null })
+  })
+
+  it.each([
+    'https://attacker.test/apps/pulse-analytics-app',
+    'http://github.com/apps/pulse-analytics-app',
+    'https://github.com/apps/',
+    'https://github.com/apps/Pulse_Analytics',
+    'https://github.com/apps/pulse-analytics-app/installations/new',
+    'https://github.com/apps/-pulse',
+    'javascript:alert(1)//https://github.com/apps/x',
+    `https://github.com/apps/${'a'.repeat(65)}`,
+    '',
+    42,
+  ])('refuses an App address that is not an App page on github.com: %s', (appUrl) => {
+    const base = { stage: 'verified', from: 'setup', expires_at: '2026-12-13T22:00:00Z', accounts: [], cut: false }
+    expect(() => parseRequest({ ...base, app_url: appUrl })).toThrow()
+    expect(() => parseLink({ state: 'none', number: null, url: null, checked_at: null, app_url: appUrl })).toThrow()
+  })
 })
 
 describe('parseRepositories', () => {
@@ -195,17 +221,84 @@ describe('parsePlan', () => {
 })
 
 describe('parseLink', () => {
-  it('reads every state 5.7 answers, and a site with none', () => {
-    expect(parseLink({ state: 'none', number: null, url: null, checked_at: null })).toEqual({ state: 'none', number: null, url: null, checkedAt: null })
+  const APP = 'https://github.com/apps/pulse-analytics-test'
+
+  it('reads every state 5.7 answers, and a site with none, from answers older than the branch, date and App fields', () => {
+    // As the server wrote them before pulse-backend#1562: each new field reads as null, nothing is refused.
+    expect(parseLink({ state: 'none', number: null, url: null, checked_at: null })).toEqual({
+      state: 'none',
+      number: null,
+      url: null,
+      branch: null,
+      checkedAt: null,
+      createdAt: null,
+      appUrl: null,
+    })
     for (const state of ['open', 'merged', 'closed', 'gone', 'repository_gone']) {
-      expect(parseLink({ state, number: 7, url: null, checked_at: '2026-12-13T21:00:00Z' })).toEqual({ state, number: 7, url: null, checkedAt: '2026-12-13T21:00:00Z' })
+      expect(parseLink({ state, number: 7, url: null, checked_at: '2026-12-13T21:00:00Z' })).toEqual({
+        state,
+        number: 7,
+        url: null,
+        branch: null,
+        checkedAt: '2026-12-13T21:00:00Z',
+        createdAt: null,
+        appUrl: null,
+      })
     }
+  })
+
+  it('reads 5.7 live: the branch GitHub gave, the day Pulse opened it and the App', () => {
+    expect(
+      parseLink({
+        state: 'open',
+        number: 7,
+        url: 'https://github.com/o/r/pull/7',
+        branch: 'pulse/add-analytics-3',
+        checked_at: '2026-12-13T21:00:00Z',
+        created_at: '2026-12-12T09:41:00.123456Z',
+        app_url: APP,
+      }),
+    ).toEqual({
+      state: 'open',
+      number: 7,
+      url: 'https://github.com/o/r/pull/7',
+      branch: 'pulse/add-analytics-3',
+      checkedAt: '2026-12-13T21:00:00Z',
+      createdAt: '2026-12-12T09:41:00.123456Z',
+      appUrl: APP,
+    })
+  })
+
+  it('reads 5.7 inside its minute, a stored state: no address and no branch, the date and the App all the same', () => {
+    expect(
+      parseLink({ state: 'merged', number: 7, url: null, branch: null, checked_at: '2026-12-13T21:00:00Z', created_at: '2026-12-12T09:41:00Z', app_url: APP }),
+    ).toMatchObject({ url: null, branch: null, createdAt: '2026-12-12T09:41:00Z', appUrl: APP })
+  })
+
+  it('reads a site with none as having no branch and no date, and the App the server holds', () => {
+    expect(parseLink({ state: 'none', number: null, url: null, branch: null, checked_at: null, created_at: null, app_url: APP })).toEqual({
+      state: 'none',
+      number: null,
+      url: null,
+      branch: null,
+      checkedAt: null,
+      createdAt: null,
+      appUrl: APP,
+    })
+    expect(parseLink({ state: 'none', number: null, url: null, branch: null, checked_at: null, created_at: null, app_url: null }).appUrl).toBeNull()
   })
 
   it('refuses a state it does not know, and a link without its pull request', () => {
     expect(() => parseLink({ state: 'draft', number: 1, url: null })).toThrow()
     expect(() => parseLink({ state: 'open', number: null, url: null })).toThrow()
     expect(() => parseLink({ state: 'open', number: 1, url: 7 })).toThrow()
+  })
+
+  it('refuses a branch that is not text and an opening time that is not a date', () => {
+    expect(() => parseLink({ state: 'open', number: 1, url: null, branch: 7 })).toThrow()
+    expect(() => parseLink({ state: 'open', number: 1, url: null, branch: '' })).toThrow()
+    expect(() => parseLink({ state: 'open', number: 1, url: null, created_at: 'yesterday' })).toThrow()
+    expect(() => parseLink({ state: 'open', number: 1, url: null, created_at: 1765532460 })).toThrow()
   })
 })
 

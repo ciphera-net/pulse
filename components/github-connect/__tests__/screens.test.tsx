@@ -12,11 +12,13 @@ vi.mock('@/lib/api/client', async (importOriginal) => ({
 vi.mock('@/lib/features', () => ({ useFeature: () => true, useSettledFeature: () => true }))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => true }))
 
+import { forgetPullsForTest } from '../link'
 import { browser } from '../redirect'
 import { holdReturnValues, resetGitHubFlowsForTest } from '../store'
 import { WORDS } from '../words'
 import {
   ACCOUNT,
+  APP_URL,
   DOMAIN,
   FILE_TEXT,
   FlowFor,
@@ -37,6 +39,7 @@ import {
   seed,
   spies,
   view,
+  viewWithoutApp,
 } from './harness'
 
 const assign = vi.fn()
@@ -45,6 +48,7 @@ const fetchSpy = vi.fn(() => Promise.reject(new Error('a request reached fetch')
 
 beforeEach(() => {
   resetGitHubFlowsForTest()
+  forgetPullsForTest()
   resetAnswers()
   h.api.mockReset()
   h.api.mockImplementation(answerFor)
@@ -82,7 +86,11 @@ function verifiedWith(repositories: unknown, accounts?: { installation: string; 
 
 const bodyOf = (path: string) => JSON.parse(String(h.api.mock.calls.find(([p]) => String(p).endsWith(path))?.[1]?.body))
 const stateTitle = (container: HTMLElement) => container.querySelector('[data-github-state] p')?.textContent
+/** The state's line under its title, or undefined when it draws none. */
+const stateLine = (container: HTMLElement) => container.querySelectorAll('[data-github-state] p')[1]?.textContent
 const headLine = (container: HTMLElement) => container.querySelector('[data-github-head] span span span:last-child')?.textContent
+/** How many times the site's link (5.7) was read. */
+const linkReads = () => h.api.mock.calls.filter(([p, init]) => PATHS.link.test(String(p)) && !init?.method).length
 
 describe('back from GitHub: the verification', () => {
   it('sends the values once, in the person\'s session, and shows the repositories', async () => {
@@ -198,10 +206,29 @@ describe('screen 3: the repository', () => {
     fireEvent.click(archived)
     expect(h.api.mock.calls.some(([p]) => PATHS.plan.test(String(p)))).toBe(false)
     expect(screen.getByText(WORDS.readOnly(2))).toBeTruthy()
+    // GitHub's install page of the App the request read answered (5.3's app_url: the test App here), never another.
     const reach = screen.getByRole('link', { name: WORDS.reach })
-    expect(reach.getAttribute('href')).toBe('https://github.com/apps/pulse-analytics-app/installations/new')
+    expect(reach.getAttribute('href')).toBe(`${APP_URL}/installations/new`)
     expect(reach.getAttribute('rel')).toBe('noreferrer')
     expect(reach.getAttribute('target')).toBe('_blank')
+  })
+
+  it('an answer that names no App (app_url null): the list as before, and no link to GitHub\'s install page', async () => {
+    verifiedWith(page([repo(1, 'ciphera-net/website')], { without_push: 1 }))
+    on(PATHS.read, () => view(undefined, { app_url: null }))
+    back()
+    await screen.findByRole('button', { name: /ciphera-net\/website/ })
+    expect(screen.getByText(WORDS.readOnly(1))).toBeTruthy()
+    expect(screen.queryByRole('link', { name: WORDS.reach })).toBeNull()
+    expect(document.querySelector('a[href*="github.com/apps/"]')).toBeNull()
+  })
+
+  it('an answer older than app_url: the repositories as before, with no App link of the screen\'s own', async () => {
+    verifiedWith(page([repo(1, 'ciphera-net/website')]))
+    on(PATHS.read, viewWithoutApp)
+    back()
+    await screen.findByRole('button', { name: /ciphera-net\/website/ })
+    expect(screen.queryByRole('link', { name: WORDS.reach })).toBeNull()
   })
 
   it('several accounts, a long list: the switcher, the search, seven rows a page and the cut line', async () => {
@@ -253,7 +280,15 @@ describe('screen 3: the repository', () => {
     await waitFor(() => expect(stateTitle(container)).toBe(WORDS.readOnlyTitle(3)))
     expect(headLine(container)).toBe('Pulse can reach 3 repositories of ciphera-net.')
     expect(screen.getByText(WORDS.readOnlyLine)).toBeTruthy()
-    expect(screen.getByRole('link', { name: WORDS.reach })).toBeTruthy()
+    expect(screen.getByRole('link', { name: WORDS.reach }).getAttribute('href')).toBe(`${APP_URL}/installations/new`)
+  })
+
+  it('every repository read-only and no App named: the state, without the link', async () => {
+    verifiedWith(page([], { without_push: 3 }))
+    on(PATHS.read, () => view(undefined, { app_url: null }))
+    const { container } = back()
+    await waitFor(() => expect(stateTitle(container)).toBe(WORDS.readOnlyTitle(3)))
+    expect(screen.queryByRole('link', { name: WORDS.reach })).toBeNull()
   })
 })
 
@@ -364,15 +399,35 @@ describe('screen 5 and 6: opening the pull request', () => {
     return out
   }
 
-  it('open: the state with its link, then the two steps left', async () => {
+  it('open: the state with its link and the branch the open created, then the two steps left', async () => {
+    const { container } = await toPreview()
+    // The first name was taken, so the server created `-2` and says so (5.6).
+    on(PATHS.open, () => ({ state: 'open', number: 12, url: 'https://github.com/ciphera-net/pulse-github-fixture-single/pull/12', branch: 'pulse/add-analytics-2' }))
+    // 5.7 inside its minute: no address and no branch, which must not take the open's away.
+    on(PATHS.link, () => ({ state: 'open', number: 12, url: null, branch: null, checked_at: '2026-12-13T22:00:00Z', created_at: '2026-12-13T21:59:58Z', app_url: APP_URL }))
+    fireEvent.click(screen.getByRole('button', { name: WORDS.open }))
+    await waitFor(() => expect(stateTitle(container)).toBe(WORDS.prOpenTitle(12)))
+    await waitFor(() => expect(linkReads()).toBeGreaterThan(0))
+    await act(async () => {})
+    expect(bodyOf('/open')).toEqual({ installation: ACCOUNT, repository: repoHandle(1), directory: '', expect: { platform: 'nextjs', path: 'src/instrumentation-client.js', base_sha: SHA } })
+    expect(stateLine(container)).toBe('It adds src/instrumentation-client.js on the branch pulse/add-analytics-2.')
+    expect([...container.querySelectorAll('[data-github-state] [data-code]')].map((c) => c.textContent)).toEqual(['src/instrumentation-client.js', 'pulse/add-analytics-2'])
+    expect([...container.querySelectorAll('[data-github-steps] li')].map((li) => li.textContent)).toEqual(['1Merge the pull request on GitHub.', '2Deploy the site. Pulse sees the script by itself.'])
+    expect(headLine(container)).toBe('ciphera-net/pulse-github-fixture-single')
+  })
+
+  it('open, with answers older than the branch field: the same screen without a branch line, and no name of its own', async () => {
     const { container } = await toPreview()
     on(PATHS.open, () => ({ state: 'open', number: 12, url: 'https://github.com/ciphera-net/pulse-github-fixture-single/pull/12' }))
     on(PATHS.link, () => ({ state: 'open', number: 12, url: null, checked_at: '2026-12-13T22:00:00Z' }))
     fireEvent.click(screen.getByRole('button', { name: WORDS.open }))
     await waitFor(() => expect(stateTitle(container)).toBe(WORDS.prOpenTitle(12)))
-    expect(bodyOf('/open')).toEqual({ installation: ACCOUNT, repository: repoHandle(1), directory: '', expect: { platform: 'nextjs', path: 'src/instrumentation-client.js', base_sha: SHA } })
-    expect(container.querySelector('[data-github-state]')?.textContent).toContain('It adds src/instrumentation-client.js on the branch pulse/add-analytics.')
-    expect([...container.querySelectorAll('[data-github-steps] li')].map((li) => li.textContent)).toEqual(['1Merge the pull request on GitHub.', '2Deploy the site. Pulse sees the script by itself.'])
+    await waitFor(() => expect(linkReads()).toBeGreaterThan(0))
+    await act(async () => {})
+    expect(stateLine(container)).toBeUndefined()
+    expect(container.textContent).not.toContain('pulse/add-analytics')
+    expect(screen.getByRole('link', { name: /View the pull request on GitHub/ }).getAttribute('href')).toBe('https://github.com/ciphera-net/pulse-github-fixture-single/pull/12')
+    expect(container.querySelectorAll('[data-github-steps] li')).toHaveLength(2)
     expect(headLine(container)).toBe('ciphera-net/pulse-github-fixture-single')
   })
 
@@ -429,9 +484,19 @@ describe('screen 5 and 6: opening the pull request', () => {
 })
 
 describe('screen 5: the pull request\'s state, read from GitHub through Pulse', () => {
-  function opened(state: string) {
-    on(PATHS.link, () => ({ state, number: 12, url: 'https://github.com/ciphera-net/pulse-github-fixture-single/pull/12', checked_at: '2026-12-13T22:00:00Z' }))
-    seed(entryFor({ rid: null, opened: { number: 12, url: null, path: 'src/instrumentation-client.js' } }))
+  /** The pull request this tab's entry holds (after a reload), and 5.7's answer for it: a live read unless `over` says. */
+  function opened(state: string, over: Record<string, unknown> = {}, branch: string | null = null) {
+    on(PATHS.link, () => ({
+      state,
+      number: 12,
+      url: 'https://github.com/ciphera-net/pulse-github-fixture-single/pull/12',
+      branch: 'pulse/add-analytics',
+      checked_at: '2026-12-13T22:00:00Z',
+      created_at: '2026-12-12T09:41:00Z',
+      app_url: APP_URL,
+      ...over,
+    }))
+    seed(entryFor({ rid: null, opened: { number: 12, url: null, path: 'src/instrumentation-client.js', branch } }))
     return render(
       <Fresh>
         <FlowFor />
@@ -439,15 +504,48 @@ describe('screen 5: the pull request\'s state, read from GitHub through Pulse', 
     )
   }
 
-  it('merged: the mark, the deploy, and that the App can now be removed', async () => {
+  it('open after a reload: the branch 5.7 read from GitHub', async () => {
+    const { container } = opened('open', { branch: 'pulse/add-analytics-3' })
+    await waitFor(() => expect(stateLine(container)).toBe('It adds src/instrumentation-client.js on the branch pulse/add-analytics-3.'))
+  })
+
+  it('open after a reload inside 5.7\'s minute: the branch the open named stays', async () => {
+    const { container } = opened('open', { url: null, branch: null }, 'pulse/add-analytics-2')
+    await waitFor(() => expect(linkReads()).toBeGreaterThan(0))
+    await act(async () => {})
+    expect(stateTitle(container)).toBe(WORDS.prOpenTitle(12))
+    expect(stateLine(container)).toBe('It adds src/instrumentation-client.js on the branch pulse/add-analytics-2.')
+  })
+
+  it('open after a reload, and no answer has named the branch: no branch line', async () => {
+    const { container } = opened('open', { url: null, branch: null })
+    await waitFor(() => expect(linkReads()).toBeGreaterThan(0))
+    await act(async () => {})
+    expect(stateTitle(container)).toBe(WORDS.prOpenTitle(12))
+    expect(stateLine(container)).toBeUndefined()
+    expect(container.textContent).not.toContain('pulse/add-analytics')
+  })
+
+  it('merged: the mark, the deploy, and that the App can now be removed, on the App 5.7 named', async () => {
     const { container } = opened('merged')
     await waitFor(() => expect(stateTitle(container)).toBe(WORDS.prMergedTitle(12)))
     expect(container.querySelector('[data-github-state] svg')).not.toBeNull()
     expect(screen.getByText(WORDS.prMergedLine)).toBeTruthy()
     expect(screen.getByText(WORDS.remove)).toBeTruthy()
     const remove = screen.getByRole('link', { name: WORDS.removeLink })
-    expect(remove.getAttribute('href')).toBe('https://github.com/apps/pulse-analytics-app')
+    expect(remove.getAttribute('href')).toBe(APP_URL)
     expect(remove.getAttribute('rel')).toBe('noreferrer')
+  })
+
+  it.each([
+    ['names no App (app_url null)', { app_url: null }],
+    ['is older than app_url', { app_url: undefined }],
+  ])('merged, and the answer %s: the sentence stays, the link to remove the App does not', async (_, over) => {
+    const { container } = opened('merged', over)
+    await waitFor(() => expect(stateTitle(container)).toBe(WORDS.prMergedTitle(12)))
+    expect(screen.getByText(WORDS.remove)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: WORDS.removeLink })).toBeNull()
+    expect(container.querySelector('a[href*="github.com/apps/"]')).toBeNull()
   })
 
   it('closed without a merge: what it means, and the two ways on', async () => {

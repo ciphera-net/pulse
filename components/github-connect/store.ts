@@ -29,6 +29,11 @@ export interface GitHubOpened {
   url: string | null
   /** The file it adds, as the preview showed it. */
   path: string | null
+  /**
+   * The branch it stands on, as an answer named it: the open's (5.6), or the site's link (5.7) for a pull request this
+   * tab did not open. null while no answer has named one.
+   */
+  branch: string | null
 }
 
 export interface GitHubFlowEntry {
@@ -90,7 +95,13 @@ export function parseEntry(raw: string | null, siteId: string, now = Date.now())
   if (typeof e.opened === 'object' && e.opened !== null) {
     const o = e.opened as Record<string, unknown>
     if (typeof o.number === 'number' && Number.isInteger(o.number) && o.number > 0) {
-      opened = { number: o.number, url: typeof o.url === 'string' ? o.url : null, path: typeof o.path === 'string' ? o.path : null }
+      opened = {
+        number: o.number,
+        url: typeof o.url === 'string' ? o.url : null,
+        path: typeof o.path === 'string' ? o.path : null,
+        // An entry written before the open's answer named its branch has none: the screen reads 5.7's.
+        branch: typeof o.branch === 'string' && o.branch !== '' ? o.branch : null,
+      }
     }
   }
   if (!rid && !outcome && !opened) return null

@@ -21,7 +21,7 @@ import {
   type GitHubRequestView,
 } from '@/lib/api/github-connect'
 import { GREY, Head, LoadingPane, OutLink, Outline, PANE, SkeletonRows, StatePane, TextButton } from './parts'
-import { APP_INSTALL_PAGE, WORDS } from './words'
+import { WORDS } from './words'
 
 /** What has come of one account's repositories. */
 export interface RepoList {
@@ -152,11 +152,13 @@ export function PickScreen({
       }}
     />
   )
-  const reach = (
-    <OutLink href={APP_INSTALL_PAGE} className="w-fit">
+  // GitHub's install page of the App the server answered (5.3's `app_url`), where the person changes which repositories
+  // it reaches. No App address in the answer: no link.
+  const reach = view.appUrl ? (
+    <OutLink href={`${view.appUrl}/installations/new`} className="w-fit">
       {WORDS.reach}
     </OutLink>
-  )
+  ) : null
 
   // Nothing at all yet: the list's place, held.
   if (list.rows.length === 0 && !finished && !list.failure) {

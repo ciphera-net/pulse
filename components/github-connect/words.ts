@@ -9,17 +9,15 @@ import type { Words } from '@/lib/install-patch'
 /** The App's public name on GitHub (R284). */
 export const APP_NAME = 'Pulse Analytics App'
 
+// The App's own page on GitHub is never written here: the screens link to the address the server answers for the App
+// it is configured with (`app_url` of 5.3 and 5.7, `manage_url` of 5.8; the test App on staging), and to no App at all
+// when it answers none.
+
 /**
- * The App's own page on GitHub, where GitHub shows each visitor only the accounts they manage (5.8, S14). The
- * disconnect's answer carries the address the server knows (`manage_url`); this is the production App's, for the
- * screens that have no answer to read it from.
+ * The name the server gives the branch first (pulse-backend's ghBranchName; a taken name moves on to `-2` and up to
+ * `-5`). The preview says it before anything is written; once the pull request is open, the screens name the branch
+ * the server answered (5.6, 5.7), never this one.
  */
-export const APP_PAGE = 'https://github.com/apps/pulse-analytics-app'
-
-/** GitHub's install page for the App: the person changes the repositories Pulse can reach there. */
-export const APP_INSTALL_PAGE = `${APP_PAGE}/installations/new`
-
-/** The branch the pull request starts (pulse-backend's ghBranchName; a taken name moves on to `-2` and up). */
 export const BRANCH = 'pulse/add-analytics'
 
 export const WORDS = {
@@ -107,7 +105,8 @@ export const WORDS = {
 
   // ---- the pull request (screen 5) ----
   prOpenTitle: (n: number) => `Pull request #${n} is open`,
-  prOpenLine: (path: string): Words => ['It adds ', { code: path }, ' on the branch ', { code: BRANCH }, '.'],
+  /** The board's line, with the branch the server named (5.6, 5.7). Not drawn while no answer has named one. */
+  prOpenLine: (path: string, branch: string): Words => ['It adds ', { code: path }, ' on the branch ', { code: branch }, '.'],
   prView: 'View the pull request on GitHub',
   steps: ['Merge the pull request on GitHub.', 'Deploy the site. Pulse sees the script by itself.'] as const,
   prMergedTitle: (n: number) => `Pull request #${n} is merged`,
@@ -199,6 +198,8 @@ export const WORDS = {
     goneLine: 'GitHub no longer lets Pulse see this repository',
     disconnected: 'Disconnected',
     in: (n: number, repo: string | null) => (repo ? `#${n} in ${repo}` : `#${n}`),
+    /** The board's tail of the open row; the date as settings write every date ("12 Dec"). */
+    openedOn: (date: string) => `opened on ${date}`,
     mergedTail: `you can remove ${APP_NAME} on GitHub now`,
     after: `Pulse does not remove ${APP_NAME} from GitHub. You can remove it there if no other site uses it.`,
     view: 'View on GitHub',

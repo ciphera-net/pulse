@@ -211,6 +211,13 @@ describe('the entry a tab keeps', () => {
     expect(parseEntry('{', SITE, at)).toBeNull()
   })
 
+  it('keeps the branch the open named, and reads an entry written before it as having none', () => {
+    const opened = { number: 12, url: 'https://github.com/o/r/pull/12', path: 'a.js' }
+    expect(parseEntry(raw({ rid: null, opened: { ...opened, branch: 'pulse/add-analytics-2' } }), SITE, at)?.opened).toEqual({ ...opened, branch: 'pulse/add-analytics-2' })
+    expect(parseEntry(raw({ rid: null, opened }), SITE, at)?.opened).toEqual({ ...opened, branch: null })
+    expect(parseEntry(raw({ rid: null, opened: { ...opened, branch: 7 } }), SITE, at)?.opened?.branch).toBeNull()
+  })
+
   it('forgets an entry from hours ago', () => {
     expect(parseEntry(raw(), SITE, at + 7 * 60 * 60 * 1000)).toBeNull()
   })

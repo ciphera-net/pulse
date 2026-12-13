@@ -167,7 +167,7 @@ function SetupScreen({ site, onLayout, codeClass, children }: { site: SetupSite;
       />
     )
   } else if (!entry && link?.number && SHOWN_STATES.includes(link.state) && setAside !== link.number) {
-    screen = <PullRequestScreen siteId={site.id} place="setup" opened={{ number: link.number, url: link.url, path: null }} onFile={toFile} />
+    screen = <PullRequestScreen siteId={site.id} place="setup" opened={{ number: link.number, url: link.url, path: null, branch: link.branch }} onFile={toFile} />
   }
   if (!screen) return <>{children}</>
   return (

@@ -23,7 +23,7 @@ import {
   type GitHubRequestView,
   type GitHubVerifyAnswer,
 } from '@/lib/api/github-connect'
-import { linkKey, rememberPullAddress } from './link'
+import { linkKey, rememberPull } from './link'
 import { GREY, GitHubMark, Head, LoadingPane, Outline, PANE, Primary, StatePane, TextButton, Tile, WordsLine } from './parts'
 import { PickScreen, type RepoLists } from './PickScreen'
 import { PullRequestScreen } from './PullRequestScreen'
@@ -307,8 +307,9 @@ function RequestScreen({ site, entry, rid, onFile, onLayout, codeClass }: FlowPr
       if (!alive.current) return
       if (answer.outcome === 'open_already' && answer.number) {
         // Pulse opened a pull request for this site in this repository, and it is still open: that one is the answer.
-        rememberPullAddress(site.id, answer.number, answer.url)
-        writeFlow({ ...entry, rid, outcome: null, opened: { number: answer.number, url: answer.url, path: null } })
+        // The plan names no branch: the pull request's screen reads it from 5.7.
+        rememberPull(site.id, answer.number, { url: answer.url, branch: null })
+        writeFlow({ ...entry, rid, outcome: null, opened: { number: answer.number, url: answer.url, path: null, branch: null } })
         return
       }
       set({ k: 'plan', view, picked, plan: answer, changed: false, opening: false })
@@ -328,15 +329,16 @@ function RequestScreen({ site, entry, rid, onFile, onLayout, codeClass }: FlowPr
           { platform: p.platform, path: p.file.path, baseSha: p.base.sha },
         )
         if (!alive.current || !link.number) return
-        rememberPullAddress(site.id, link.number, link.url)
+        // The answer names the branch the call created (`pulse/add-analytics`, or `-2` to `-5` when that was taken).
+        rememberPull(site.id, link.number, link)
         void mutate(linkKey(site.id), link, { revalidate: false })
-        writeFlow({ ...entry, rid, outcome: null, opened: { number: link.number, url: link.url, path: p.file.path } })
+        writeFlow({ ...entry, rid, outcome: null, opened: { number: link.number, url: link.url, path: p.file.path, branch: link.branch } })
       } catch (err) {
         const f = gitHubFailure(err)
         if (f.kind === 'plan_changed') {
           // The repository moved between the preview and the press: the fresh plan, said as such. Nothing was written.
           if (f.plan.outcome === 'open_already' && f.plan.number) {
-            writeFlow({ ...entry, rid, outcome: null, opened: { number: f.plan.number, url: f.plan.url, path: null } })
+            writeFlow({ ...entry, rid, outcome: null, opened: { number: f.plan.number, url: f.plan.url, path: null, branch: null } })
             return
           }
           set({ k: 'plan', view, picked, plan: f.plan, changed: true, opening: false })
