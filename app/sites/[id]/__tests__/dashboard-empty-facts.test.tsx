@@ -59,6 +59,14 @@ vi.mock('swr', async (importOriginal) => ({
   useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 vi.mock('@/lib/hooks/useRealtimeSync', () => ({ useRealtimeSync: () => undefined }))
+// The dashboard as it is drawn whenever the setup does not stand in its place: a site with visits, and a never-visited
+// site once its member has pressed "Show the dashboard" (useDashboardSetup's done). Since the setup flow is released
+// (lib/features.ts, RELEASED_FLAGS) a never-visited site would draw the setup here instead; its own rule is tested with
+// it (components/setup-flow/__tests__/DashboardSetup.test.tsx).
+vi.mock('@/components/setup-flow/DashboardSetup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/setup-flow/DashboardSetup')>()),
+  useDashboardSetup: () => ({ show: false, done: () => {}, leaving: false }),
+}))
 vi.mock('@/lib/scope/embed', () => ({ postEmbedReady: () => undefined }))
 vi.mock('@ciphera-net/facet', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@ciphera-net/facet')>()),
