@@ -119,6 +119,11 @@ export const LEFT_OUT = {
     'lib/auth/tessera/transport.ts',
     'lib/auth/vault-key.ts',
     'lib/crypto/vault-ops.ts',
+    // "Open a pull request on GitHub": the App is Ciphera's, and a self-hosted server holds none (it keeps the
+    // connection's switch engaged). The screens reach these parts through their edition seam
+    // (components/sites/github-edition.tsx).
+    'components/github-connect/',
+    'lib/api/github-connect.ts',
   ],
 }
 

@@ -25,6 +25,10 @@ import { getIntegration } from '@/lib/integrations'
  *
  * Owners and admins only (`integrations.manage`, the permission both routes ask for): for anyone else nothing is asked
  * and nothing is drawn, as the Data page leaves its services out for them.
+ *
+ * The site's pull request from the GitHub App connection (its beta) joins the section as a row of its own, after the
+ * plugins' (the page hands it in, components/sites/github-edition.tsx); with it the section's line is the one the look
+ * round drew for a section that holds more than a plugin.
  */
 
 /** How long the page waits for the list once the site is ready: the same wait as for the beta (BETA_WAIT_MS). */
@@ -117,11 +121,14 @@ export function ConnectionsSection({
   siteId,
   timezone,
   read,
+  github,
 }: {
   siteId: string
   /** The site's timezone, for a person who shows times in the site's timezone. */
   timezone?: string | null
   read: SiteConnectionsRead
+  /** The site's GitHub row and the section's line while it is there; none without the GitHub App connection's beta. */
+  github?: { row: React.ReactNode; line: string | null }
 }) {
   const { list, reload } = read
   const { zone } = useDisplayZone(timezone)
@@ -158,8 +165,8 @@ export function ConnectionsSection({
 
   return (
     <>
-      {(list.status === 'failed' || shown.length > 0) && (
-        <KitSection title="Connections" description={LINE} icon={<Plugs />}>
+      {(list.status === 'failed' || shown.length > 0 || github?.row) && (
+        <KitSection title="Connections" description={github?.row ? (github.line ?? LINE) : LINE} icon={<Plugs />}>
           <KitRows>
             {list.status === 'failed' ? (
               <LoadErrorRow title="Couldn't load this site's connections." onRetry={() => void retry()} retrying={retrying} />
@@ -198,6 +205,7 @@ export function ConnectionsSection({
                 )
               })
             )}
+            {github?.row}
           </KitRows>
         </KitSection>
       )}

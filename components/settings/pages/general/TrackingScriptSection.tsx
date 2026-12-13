@@ -19,6 +19,7 @@ import { checkLimitLine, checkView } from './install-check'
 import { CheckLineRow } from './CheckLineRow'
 import { useInstallCheck } from '@/lib/swr/install-check'
 import { useCan } from '@/lib/auth/permissions'
+import { GitHubSettingsFlow, GitHubSettingsWayIn, useGitHubSettingsFlow } from '@/components/sites/github-edition'
 
 /** The picker in the settings copy deck's words (§3.3); onboarding keeps its own. */
 const SETTINGS_PICKER_WORDS: PlatformPickerWords = {
@@ -92,6 +93,7 @@ export function TrackingScriptSection({
   framework,
   onFrameworkSaved,
   fileSteps = false,
+  github = false,
 }: {
   siteId: string
   domain: string
@@ -105,6 +107,11 @@ export function TrackingScriptSection({
    * the script, its patch and its command, with its layout steps one click away. Off: the script as before.
    */
   fileSteps?: boolean
+  /**
+   * The GitHub App connection's beta, held by the page (R309): above a code framework's file, "Pull request on GitHub"
+   * opens a pull request that adds it; a pull request started here comes back here, its screens in the file's place.
+   */
+  github?: boolean
 }) {
   // Polls every few seconds while waiting for the first event, slowly after (lib/swr/dashboard.ts).
   const { data: install, error: installError, mutate: retryInstall } = useInstallStatus(siteId, { poll: true })
@@ -144,6 +151,8 @@ export function TrackingScriptSection({
   const waiting = state.kind === 'waiting'
   const [scriptOpen, setScriptOpen] = useState(false)
   const [picking, setPicking] = useState(false)
+  // Back from GitHub with a request started here: its screens stand where the file was (R309).
+  const githubFlow = useGitHubSettingsFlow(siteId, github)
   // Before the first visit the script is the point of the section, so it starts shown (R12).
   useEffect(() => {
     if (waiting) setScriptOpen(true)
@@ -301,7 +310,21 @@ export function TrackingScriptSection({
             />
           </KitBlock>
         )}
-        {scriptOpen && (
+        {github && !githubFlow && scriptOpen && patch && GitHubSettingsWayIn && <GitHubSettingsWayIn siteId={siteId} domain={domain} />}
+        {githubFlow && GitHubSettingsFlow && (
+          <KitBlock>
+            <GitHubSettingsFlow
+              siteId={siteId}
+              domain={domain}
+              onFile={() => setScriptOpen(true)}
+              onLayout={() => {
+                if (template) setLayoutFor(template.platform)
+                setScriptOpen(true)
+              }}
+            />
+          </KitBlock>
+        )}
+        {scriptOpen && !githubFlow && (
           <KitBlock>
             <div data-kit-script="" className="space-y-3">
               {caveat && <p className="text-xs text-muted-foreground">{caveat}</p>}

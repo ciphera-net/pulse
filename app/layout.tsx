@@ -13,6 +13,7 @@ import LayoutContent from './layout-content'
 import { rootMetadata } from '@/lib/root-metadata'
 import { themeBootScript } from '@/lib/theme'
 import { bootRecoveryScript } from '@/lib/boot-recovery'
+import { githubReturnBootScript } from '@/lib/github-return'
 import '@ciphera-net/facet/styles'
 import '../styles/globals.css'
 
@@ -52,6 +53,10 @@ export default function RootLayout({
           status page (R65). suppressHydrationWarning above covers the difference.
           ThemeSync takes over once React runs. */}
       <head>
+        {/* GitHub's way back to a site's page carries its code in the address's fragment (the GitHub App
+            connection, S1). This moves it out of the address into the page's memory before anything is drawn or
+            any other script reads the address, Pulse's own tracking tag included (lib/github-return.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: githubReturnBootScript() }} />
         <script dangerouslySetInnerHTML={{ __html: themeBootScript() }} />
         {/* A page that loaded without its files (the static host unreachable for a moment)
             reloads itself once the host answers, instead of staying on the bare skip link.

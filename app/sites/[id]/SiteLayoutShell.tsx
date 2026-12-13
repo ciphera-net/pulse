@@ -1,7 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { rememberLastSite, markSessionEntered } from '@/lib/last-site'
+import { gitHubReturnWaitsFor } from '@/lib/github-return'
+import { GitHubReturnHandler } from '@/components/sites/github-edition'
 import { useSite } from '@/lib/swr/dashboard'
 import { SiteInAnotherTeam } from '@/components/sites/SiteInAnotherTeam'
 import { isOtherTeamError } from '@/lib/api/siteErrors'
@@ -38,6 +40,10 @@ export default function SiteLayoutShell({
 }) {
   const { data: site, error } = useSite(siteId)
   const scope = useMemo(() => memberScope(siteId), [siteId])
+  // * Back from GitHub (the GitHub App connection): the head script moved GitHub's values out of the address before
+  // * anything was drawn (lib/github-return.ts); the handler hands them to the page the request was started on. It is
+  // * mounted only when values wait for this site, so no other visit asks for anything more.
+  const [githubReturn] = useState(() => gitHubReturnWaitsFor(siteId))
   // A site from another of the reader's teams (lib/api/siteErrors.ts says how it is recognised).
   const otherTeam = !site && isOtherTeamError(error)
 
@@ -79,5 +85,10 @@ export default function SiteLayoutShell({
   if (otherTeam) {
     return <SiteInAnotherTeam siteId={siteId} />
   }
-  return <SiteScopeProvider scope={scope}>{children}</SiteScopeProvider>
+  return (
+    <SiteScopeProvider scope={scope}>
+      {githubReturn && GitHubReturnHandler && <GitHubReturnHandler siteId={siteId} />}
+      {children}
+    </SiteScopeProvider>
+  )
 }

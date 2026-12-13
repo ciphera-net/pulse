@@ -1,0 +1,1863 @@
+[
+ {
+  "name": "nextjs/no/example",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "instrumentation-client.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"example.com\"\n  script.dataset.siteKey = \"0123456789abcdef\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n"
+ },
+ {
+  "name": "nextjs/no/subdomain",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "instrumentation-client.js",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"my-app.xn--bcher-kva.example.org\"\n  script.dataset.siteKey = \"f00dcafe12345678\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n"
+ },
+ {
+  "name": "nextjs/yes/example",
+  "platform": "nextjs",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "src/instrumentation-client.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"example.com\"\n  script.dataset.siteKey = \"0123456789abcdef\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n"
+ },
+ {
+  "name": "nextjs/yes/subdomain",
+  "platform": "nextjs",
+  "answer": "yes",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "src/instrumentation-client.js",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"my-app.xn--bcher-kva.example.org\"\n  script.dataset.siteKey = \"f00dcafe12345678\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n"
+ },
+ {
+  "name": "nextjs/empty-answer-is-default",
+  "platform": "nextjs",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "instrumentation-client.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"example.com\"\n  script.dataset.siteKey = \"0123456789abcdef\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n"
+ },
+ {
+  "name": "nuxt/no/example",
+  "platform": "nuxt",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "plugins/pulse-analytics.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nexport default defineNuxtPlugin(() => {\n  if (import.meta.dev) return\n  useHead({\n    script: [\n      {\n        defer: true,\n        \"data-domain\": \"example.com\",\n        \"data-site-key\": \"0123456789abcdef\",\n        src: \"https://js.ciphera.net/script.js\",\n      },\n    ],\n  })\n})\n"
+ },
+ {
+  "name": "nuxt/no/subdomain",
+  "platform": "nuxt",
+  "answer": "no",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "plugins/pulse-analytics.js",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nexport default defineNuxtPlugin(() => {\n  if (import.meta.dev) return\n  useHead({\n    script: [\n      {\n        defer: true,\n        \"data-domain\": \"my-app.xn--bcher-kva.example.org\",\n        \"data-site-key\": \"f00dcafe12345678\",\n        src: \"https://js.ciphera.net/script.js\",\n      },\n    ],\n  })\n})\n"
+ },
+ {
+  "name": "nuxt/yes/example",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "app/plugins/pulse-analytics.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nexport default defineNuxtPlugin(() => {\n  if (import.meta.dev) return\n  useHead({\n    script: [\n      {\n        defer: true,\n        \"data-domain\": \"example.com\",\n        \"data-site-key\": \"0123456789abcdef\",\n        src: \"https://js.ciphera.net/script.js\",\n      },\n    ],\n  })\n})\n"
+ },
+ {
+  "name": "nuxt/yes/subdomain",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "app/plugins/pulse-analytics.js",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nexport default defineNuxtPlugin(() => {\n  if (import.meta.dev) return\n  useHead({\n    script: [\n      {\n        defer: true,\n        \"data-domain\": \"my-app.xn--bcher-kva.example.org\",\n        \"data-site-key\": \"f00dcafe12345678\",\n        src: \"https://js.ciphera.net/script.js\",\n      },\n    ],\n  })\n})\n"
+ },
+ {
+  "name": "nuxt/empty-answer-is-default",
+  "platform": "nuxt",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "app/plugins/pulse-analytics.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nexport default defineNuxtPlugin(() => {\n  if (import.meta.dev) return\n  useHead({\n    script: [\n      {\n        defer: true,\n        \"data-domain\": \"example.com\",\n        \"data-site-key\": \"0123456789abcdef\",\n        src: \"https://js.ciphera.net/script.js\",\n      },\n    ],\n  })\n})\n"
+ },
+ {
+  "name": "svelte/default/example",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "src/hooks.client.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport { dev } from \"$app/environment\"\n\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (!dev && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"example.com\"\n  script.dataset.siteKey = \"0123456789abcdef\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n"
+ },
+ {
+  "name": "svelte/default/subdomain",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "src/hooks.client.js",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport { dev } from \"$app/environment\"\n\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (!dev && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"my-app.xn--bcher-kva.example.org\"\n  script.dataset.siteKey = \"f00dcafe12345678\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n"
+ },
+ {
+  "name": "gatsby/default/example",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "gatsby-ssr.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport React from \"react\"\n\nexport const onRenderBody = ({ setHeadComponents }) => {\n  if (process.env.NODE_ENV !== \"production\") return\n  setHeadComponents([\n    <script\n      key=\"pulse-analytics\"\n      defer\n      data-domain=\"example.com\"\n      data-site-key=\"0123456789abcdef\"\n      src=\"https://js.ciphera.net/script.js\"\n    />,\n  ])\n}\n"
+ },
+ {
+  "name": "gatsby/default/subdomain",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "gatsby-ssr.js",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport React from \"react\"\n\nexport const onRenderBody = ({ setHeadComponents }) => {\n  if (process.env.NODE_ENV !== \"production\") return\n  setHeadComponents([\n    <script\n      key=\"pulse-analytics\"\n      defer\n      data-domain=\"my-app.xn--bcher-kva.example.org\"\n      data-site-key=\"f00dcafe12345678\"\n      src=\"https://js.ciphera.net/script.js\"\n    />,\n  ])\n}\n"
+ },
+ {
+  "name": "docusaurus/default/example",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "src/theme/Root.js",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport React from \"react\"\nimport Head from \"@docusaurus/Head\"\n\nexport default function Root({ children }) {\n  return (\n    <>\n      {process.env.NODE_ENV === \"production\" && (\n        <Head>\n          <script defer=\"\" data-domain=\"example.com\" data-site-key=\"0123456789abcdef\" src=\"https://js.ciphera.net/script.js\" />\n        </Head>\n      )}\n      {children}\n    </>\n  )\n}\n"
+ },
+ {
+  "name": "docusaurus/default/subdomain",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "src/theme/Root.js",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport React from \"react\"\nimport Head from \"@docusaurus/Head\"\n\nexport default function Root({ children }) {\n  return (\n    <>\n      {process.env.NODE_ENV === \"production\" && (\n        <Head>\n          <script defer=\"\" data-domain=\"my-app.xn--bcher-kva.example.org\" data-site-key=\"f00dcafe12345678\" src=\"https://js.ciphera.net/script.js\" />\n        </Head>\n      )}\n      {children}\n    </>\n  )\n}\n"
+ },
+ {
+  "name": "remix/remix2/example",
+  "platform": "remix",
+  "answer": "remix2",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "app/entry.client.jsx",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport { RemixBrowser } from \"@remix-run/react\"\nimport { startTransition, StrictMode } from \"react\"\nimport { hydrateRoot } from \"react-dom/client\"\n\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"example.com\"\n  script.dataset.siteKey = \"0123456789abcdef\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n\nstartTransition(() => {\n  hydrateRoot(\n    document,\n    <StrictMode>\n      <RemixBrowser />\n    </StrictMode>\n  )\n})\n"
+ },
+ {
+  "name": "remix/remix2/subdomain",
+  "platform": "remix",
+  "answer": "remix2",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "app/entry.client.jsx",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport { RemixBrowser } from \"@remix-run/react\"\nimport { startTransition, StrictMode } from \"react\"\nimport { hydrateRoot } from \"react-dom/client\"\n\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"my-app.xn--bcher-kva.example.org\"\n  script.dataset.siteKey = \"f00dcafe12345678\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n\nstartTransition(() => {\n  hydrateRoot(\n    document,\n    <StrictMode>\n      <RemixBrowser />\n    </StrictMode>\n  )\n})\n"
+ },
+ {
+  "name": "remix/rr7/example",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "app/entry.client.jsx",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport { HydratedRouter } from \"react-router/dom\"\nimport { startTransition, StrictMode } from \"react\"\nimport { hydrateRoot } from \"react-dom/client\"\n\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"example.com\"\n  script.dataset.siteKey = \"0123456789abcdef\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n\nstartTransition(() => {\n  hydrateRoot(\n    document,\n    <StrictMode>\n      <HydratedRouter />\n    </StrictMode>\n  )\n})\n"
+ },
+ {
+  "name": "remix/rr7/subdomain",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "my-app.xn--bcher-kva.example.org",
+  "key": "f00dcafe12345678",
+  "path": "app/entry.client.jsx",
+  "text": "// This file adds Pulse to my-app.xn--bcher-kva.example.org.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport { HydratedRouter } from \"react-router/dom\"\nimport { startTransition, StrictMode } from \"react\"\nimport { hydrateRoot } from \"react-dom/client\"\n\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"my-app.xn--bcher-kva.example.org\"\n  script.dataset.siteKey = \"f00dcafe12345678\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n\nstartTransition(() => {\n  hydrateRoot(\n    document,\n    <StrictMode>\n      <HydratedRouter />\n    </StrictMode>\n  )\n})\n"
+ },
+ {
+  "name": "remix/empty-answer-is-default",
+  "platform": "remix",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "path": "app/entry.client.jsx",
+  "text": "// This file adds Pulse to example.com.\n// Guide: https://docs.ciphera.net/pulse/framework-guides\n// To remove Pulse, delete this file.\nimport { HydratedRouter } from \"react-router/dom\"\nimport { startTransition, StrictMode } from \"react\"\nimport { hydrateRoot } from \"react-dom/client\"\n\nconst production = process.env.NODE_ENV === \"production\"\nconst existing = document.querySelector(\"script[data-domain]\")\n\nif (production && !existing) {\n  const script = document.createElement(\"script\")\n  script.defer = true\n  script.dataset.domain = \"example.com\"\n  script.dataset.siteKey = \"0123456789abcdef\"\n  script.src = \"https://js.ciphera.net/script.js\"\n  document.head.appendChild(script)\n}\n\nstartTransition(() => {\n  hydrateRoot(\n    document,\n    <StrictMode>\n      <HydratedRouter />\n    </StrictMode>\n  )\n})\n"
+ },
+ {
+  "name": "nextjs/refuse-domain/quote",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "ex\"ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/backtick",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "ex`ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/dollar-brace",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "ex${x}.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/script-close",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "a.com</script>",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/newline",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com\nx.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/space",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "exa mple.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/upper-case",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "Example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/path",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com/a",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/port",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com:8080",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/scheme",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "https://example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/trailing-dot",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com.",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/single-label",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "localhost",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/empty",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/host-254-bytes",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/label-64-bytes",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/non-ascii",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "bücher.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/leading-hyphen-label",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "-a.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/trailing-hyphen-label",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "a-.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/comment-close",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "a*/.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/backslash",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "a\\b.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/empty-label",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "a..com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-domain/leading-dot",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": ".example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nextjs/refuse-key/empty",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/short-15",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcde",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/long-17",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcdef0",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/upper-case",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789ABCDEF",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/non-hex-letter",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcdeg",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/quote",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcd\"f",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/newline",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcde\n",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/dollar-brace",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456${x}9abcdef",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/backtick",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcd`f",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/backslash",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcd\\f",
+  "refused": "key"
+ },
+ {
+  "name": "nextjs/refuse-key/trailing-space",
+  "platform": "nextjs",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcde ",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-domain/quote",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "ex\"ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/backtick",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "ex`ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/dollar-brace",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "ex${x}.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/script-close",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "a.com</script>",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/newline",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com\nx.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/space",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "exa mple.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/upper-case",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "Example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/path",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com/a",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/port",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com:8080",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/scheme",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "https://example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/trailing-dot",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com.",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/single-label",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "localhost",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/empty",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/host-254-bytes",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/label-64-bytes",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/non-ascii",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "bücher.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/leading-hyphen-label",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "-a.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/trailing-hyphen-label",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "a-.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/comment-close",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "a*/.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/backslash",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "a\\b.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/empty-label",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "a..com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-domain/leading-dot",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": ".example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "nuxt/refuse-key/empty",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/short-15",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcde",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/long-17",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcdef0",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/upper-case",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789ABCDEF",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/non-hex-letter",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcdeg",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/quote",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcd\"f",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/newline",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcde\n",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/dollar-brace",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456${x}9abcdef",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/backtick",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcd`f",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/backslash",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcd\\f",
+  "refused": "key"
+ },
+ {
+  "name": "nuxt/refuse-key/trailing-space",
+  "platform": "nuxt",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcde ",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-domain/quote",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "ex\"ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/backtick",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "ex`ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/dollar-brace",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "ex${x}.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/script-close",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "a.com</script>",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/newline",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com\nx.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/space",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "exa mple.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/upper-case",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "Example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/path",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com/a",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/port",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com:8080",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/scheme",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "https://example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/trailing-dot",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com.",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/single-label",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "localhost",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/empty",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/host-254-bytes",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/label-64-bytes",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/non-ascii",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "bücher.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/leading-hyphen-label",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "-a.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/trailing-hyphen-label",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "a-.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/comment-close",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "a*/.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/backslash",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "a\\b.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/empty-label",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "a..com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-domain/leading-dot",
+  "platform": "svelte",
+  "answer": "",
+  "domain": ".example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "svelte/refuse-key/empty",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/short-15",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/long-17",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef0",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/upper-case",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789ABCDEF",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/non-hex-letter",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdeg",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/quote",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd\"f",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/newline",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde\n",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/dollar-brace",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456${x}9abcdef",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/backtick",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd`f",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/backslash",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd\\f",
+  "refused": "key"
+ },
+ {
+  "name": "svelte/refuse-key/trailing-space",
+  "platform": "svelte",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde ",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-domain/quote",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "ex\"ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/backtick",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "ex`ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/dollar-brace",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "ex${x}.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/script-close",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "a.com</script>",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/newline",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com\nx.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/space",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "exa mple.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/upper-case",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "Example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/path",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com/a",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/port",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com:8080",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/scheme",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "https://example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/trailing-dot",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com.",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/single-label",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "localhost",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/empty",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/host-254-bytes",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/label-64-bytes",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/non-ascii",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "bücher.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/leading-hyphen-label",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "-a.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/trailing-hyphen-label",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "a-.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/comment-close",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "a*/.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/backslash",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "a\\b.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/empty-label",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "a..com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-domain/leading-dot",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": ".example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "gatsby/refuse-key/empty",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/short-15",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/long-17",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef0",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/upper-case",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789ABCDEF",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/non-hex-letter",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdeg",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/quote",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd\"f",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/newline",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde\n",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/dollar-brace",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456${x}9abcdef",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/backtick",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd`f",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/backslash",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd\\f",
+  "refused": "key"
+ },
+ {
+  "name": "gatsby/refuse-key/trailing-space",
+  "platform": "gatsby",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde ",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-domain/quote",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "ex\"ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/backtick",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "ex`ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/dollar-brace",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "ex${x}.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/script-close",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "a.com</script>",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/newline",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com\nx.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/space",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "exa mple.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/upper-case",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "Example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/path",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com/a",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/port",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com:8080",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/scheme",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "https://example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/trailing-dot",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com.",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/single-label",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "localhost",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/empty",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/host-254-bytes",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/label-64-bytes",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/non-ascii",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "bücher.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/leading-hyphen-label",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "-a.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/trailing-hyphen-label",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "a-.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/comment-close",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "a*/.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/backslash",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "a\\b.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/empty-label",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "a..com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-domain/leading-dot",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": ".example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "docusaurus/refuse-key/empty",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/short-15",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/long-17",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef0",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/upper-case",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789ABCDEF",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/non-hex-letter",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdeg",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/quote",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd\"f",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/newline",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde\n",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/dollar-brace",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456${x}9abcdef",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/backtick",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd`f",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/backslash",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcd\\f",
+  "refused": "key"
+ },
+ {
+  "name": "docusaurus/refuse-key/trailing-space",
+  "platform": "docusaurus",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcde ",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-domain/quote",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "ex\"ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/backtick",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "ex`ample.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/dollar-brace",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "ex${x}.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/script-close",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "a.com</script>",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/newline",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com\nx.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/space",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "exa mple.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/upper-case",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "Example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/path",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com/a",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/port",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com:8080",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/scheme",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "https://example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/trailing-dot",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com.",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/single-label",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "localhost",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/empty",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/host-254-bytes",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/label-64-bytes",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/non-ascii",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "bücher.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/leading-hyphen-label",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "-a.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/trailing-hyphen-label",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "a-.example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/comment-close",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "a*/.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/backslash",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "a\\b.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/empty-label",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "a..com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-domain/leading-dot",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": ".example.com",
+  "key": "0123456789abcdef",
+  "refused": "domain"
+ },
+ {
+  "name": "remix/refuse-key/empty",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/short-15",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcde",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/long-17",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcdef0",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/upper-case",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789ABCDEF",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/non-hex-letter",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcdeg",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/quote",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcd\"f",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/newline",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcde\n",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/dollar-brace",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456${x}9abcdef",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/backtick",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcd`f",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/backslash",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcd\\f",
+  "refused": "key"
+ },
+ {
+  "name": "remix/refuse-key/trailing-space",
+  "platform": "remix",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcde ",
+  "refused": "key"
+ },
+ {
+  "name": "unknown-platform/vite",
+  "platform": "vite",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "platform"
+ },
+ {
+  "name": "unknown-platform/empty",
+  "platform": "",
+  "answer": "",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "platform"
+ },
+ {
+  "name": "unknown-platform/upper-case",
+  "platform": "NextJS",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "platform"
+ },
+ {
+  "name": "nextjs/refuse-answer/maybe",
+  "platform": "nextjs",
+  "answer": "maybe",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "answer"
+ },
+ {
+  "name": "nextjs/refuse-answer/Yes",
+  "platform": "nextjs",
+  "answer": "Yes",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "answer"
+ },
+ {
+  "name": "nuxt/refuse-answer/rr7",
+  "platform": "nuxt",
+  "answer": "rr7",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "answer"
+ },
+ {
+  "name": "remix/refuse-answer/yes",
+  "platform": "remix",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "answer"
+ },
+ {
+  "name": "remix/refuse-answer/remix3",
+  "platform": "remix",
+  "answer": "remix3",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "answer"
+ },
+ {
+  "name": "svelte/refuse-answer/yes",
+  "platform": "svelte",
+  "answer": "yes",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "answer"
+ },
+ {
+  "name": "gatsby/refuse-answer/no",
+  "platform": "gatsby",
+  "answer": "no",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "answer"
+ },
+ {
+  "name": "docusaurus/refuse-answer/x",
+  "platform": "docusaurus",
+  "answer": "x",
+  "domain": "example.com",
+  "key": "0123456789abcdef",
+  "refused": "answer"
+ }
+]

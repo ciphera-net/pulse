@@ -17,6 +17,7 @@ import { changeSiteAddress, type SiteAddressChange } from '@/lib/api/site-addres
 import { refusalLine } from '@/lib/setup/address-refusal'
 import { installPatch, patchAnswer, patchTemplate, type InstallPatch, type PatchTemplate } from '@/lib/install-patch'
 import { FileQuestion, INSTALL_FILE_WORDS, InstallFileBlock, WordsText, applyWords, floorLine, pluginIntro } from '@/components/sites/InstallFile'
+import { GitHubSetupScreen, GitHubWayIn } from '@/components/sites/github-edition'
 import { ASSISTANTS, assistantPrompt, scriptFor, tagFor, type FlowSite } from './data'
 import type { Route, SetupFlow } from './state'
 import { LiveDot, PANE } from './scene'
@@ -85,7 +86,8 @@ const TEXT_LINK = 'shrink-0 text-sm text-neutral-400 underline-offset-4 hover:te
  * Step 8's file (R199 to R201, R233 to R235; Pulse/docs/plans/08-12-2026-patch-download-look-round.md): the floor or
  * the plugin's second way, the question where the platform has one, the file in the code block with the patch and the
  * command in its foot, and the line on where to run them. The layout steps stay one click away under it, except for
- * Docusaurus, whose first way is its plugin.
+ * Docusaurus, whose first way is its plugin. Above it all, a row of its own: Pulse opens a pull request on GitHub
+ * (R306, the GitHub App connection's beta), with the file as the other way.
  */
 function FileSteps({
   template,
@@ -95,6 +97,7 @@ function FileSteps({
   onLayout,
   onTaken,
   plugin,
+  wayIn,
 }: {
   template: PatchTemplate
   patch: InstallPatch
@@ -103,9 +106,12 @@ function FileSteps({
   onLayout?: () => void
   onTaken?: () => void
   plugin: boolean
+  /** The pull request's row above the file (components/sites/github-edition.tsx), or nothing. */
+  wayIn?: ReactNode
 }) {
   return (
     <div className={plugin ? 'mt-5 space-y-3' : 'space-y-3'} data-install-file="">
+      {wayIn}
       <p className={GREY} data-install-file-floor="">
         {plugin ? pluginIntro(template, answer) : floorLine(template, answer)}
       </p>
@@ -175,6 +181,7 @@ export function SelfRoute({ site, flow, onCopy }: { site: FlowSite; flow: SetupF
         onLayout={plugin ? undefined : () => setLayoutFor(template.platform)}
         onTaken={onCopy}
         plugin={plugin}
+        wayIn={GitHubWayIn && <GitHubWayIn site={site} />}
       />
     )
   if (picking) {
@@ -272,11 +279,19 @@ export function SelfRoute({ site, flow, onCopy }: { site: FlowSite; flow: SetupF
       </>
     )
   }
-  return (
+  const body = (
     <div className="space-y-5">
       <PlatformRow site={site} flow={flow} onChange={() => setPicking(true)} />
       <ol className="space-y-5">{steps}</ol>
     </div>
+  )
+  // Back from GitHub, and while the site has a pull request Pulse opened, the GitHub screens stand in the body's place
+  // (the board's screens 3 to 6); "Add the file yourself" brings the body back.
+  if (!GitHubSetupScreen) return body
+  return (
+    <GitHubSetupScreen site={site} codeClass={CODE} onLayout={() => setLayoutFor(template?.platform ?? null)}>
+      {body}
+    </GitHubSetupScreen>
   )
 }
 

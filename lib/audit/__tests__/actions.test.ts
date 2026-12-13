@@ -40,6 +40,7 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
       'billing_checkout_started', 'billing_pay_now_started', 'billing_payment_method_update_started', 'billing_refund_failed',
       'bunny_connected', 'bunny_disconnected',
       'funnel_created', 'funnel_updated', 'funnel_deleted',
+      'github_connected', 'github_disconnected', 'github_pull_request_opened',
       'goal_created', 'goal_updated', 'goal_deleted',
       'gsc_connected', 'gsc_disconnected',
       'invite_link_created', 'invite_link_revoked',
@@ -61,8 +62,9 @@ describe('AUDIT_ACTIONS / ACTION_LABELS coverage (PULSE-73)', () => {
     // 60 since 02-12-2026: the two offer actions (admin_offer_made, admin_offer_withdrawn). 59 since 05-12-2026:
     // site_privacy_signals_changed moved to history when the Do Not Track / GPC toggles were removed. 60 again with
     // billing_pay_now_started (Pay now on Billing, beta billing-pay-now). 62 with pulse-backend's WordPress
-    // connection (one row when a site's plugin connection is made, one when it ends).
-    expect(writtenToday).toHaveLength(62)
+    // connection (one row when a site's plugin connection is made, one when it ends). 65 with the GitHub App
+    // connection's three (13-12-2026): an account linked, a pull request opened, a site's link ended.
+    expect(writtenToday).toHaveLength(65)
     // History only (10): no code writes these any more, but production still
     // holds rows carrying them.
     const historyOnly = [
