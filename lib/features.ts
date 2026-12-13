@@ -15,6 +15,9 @@ export const ME_KEY = '/api/v1/me'
  * its name here, in the same change.
  */
 export const RELEASED_FLAGS: ReadonlySet<string> = new Set([
+  // The setup flow (Monday 14-12-2026, R3, R301). Merged only after Unleash has it on for everyone: before that the
+  // server's setup routes answer 404 for a team without the flag, while this list would show it the new screens.
+  'setup-flow',
   'new-search',
   'new-funnels',
   'bots-widget',
