@@ -515,7 +515,7 @@ export function CheckDialog({ open, onClose, siteId, domain, planMinInterval, pl
                 <div className={`space-y-4 border bg-white/[0.02] p-4 ${LINE}`} data-form-card="where">
                   <div>
                     <p className={HEAD}>How often</p>
-                    <Switcher size="sm" aria-label="How often" options={EVERY} value={every} onChange={setEvery} />
+                    <Switcher size="sm" tone="solid" aria-label="How often" options={EVERY} value={every} onChange={setEvery} />
                     {tooOften ? <LimitLine words={tooOften} /> : refusal?.field === 'check_interval_seconds' && (refusal.limit ? <LimitLine words={refusal.error} /> : <p className={ERROR}>{refusal.error}</p>)}
                   </div>
                   <div>

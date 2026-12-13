@@ -2,8 +2,8 @@
 // A site's public status page, set up from the Uptime page's top bar (beta uptime-module, phase 6; round 10,
 // rulings R25 to R30), in the popup the add check and maintenance forms are (R15): publish or not, the address with Copy
 // and Open, what the page shows (the checks, planned work, past incidents), and the badge's look (R26: Figure, Words or
-// Days, on the orange tabs, R20) with its preview and the code a site pastes. From the lab's
-// Pulse/docs/data/23-11-2026-uptime-page/lab/round/v10/StatusSetup.tsx.
+// Days, on the orange tabs, R20) and colours (R65, R69: Dark or Light, a second row of tabs) with its preview and the
+// code a site pastes. From the lab's Pulse/docs/data/23-11-2026-uptime-page/lab/round/v10/StatusSetup.tsx.
 //
 // "Your own domain" (R25, release step 3) is ./StatusDomainCard: it saves at once and keeps the popup open. No Logo
 // part (R30): the page shows the site's favicon, which Sigil finds by itself.
@@ -13,7 +13,7 @@ import { Button } from '@ciphera-net/facet'
 import { BlockTabs } from '@/components/dashboard/BlockTabs'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ApiError } from '@/lib/api/client'
-import { checkUptimeStatusDomain, saveUptimeStatusPage, type StatusBadgeLook, type UptimeStatusPageView } from '@/lib/api/statusPage'
+import { checkUptimeStatusDomain, isStatusBadgeTheme, saveUptimeStatusPage, type StatusBadgeLook, type StatusBadgeTheme, type UptimeStatusPageView } from '@/lib/api/statusPage'
 import type { MonitorStatus, UptimeIncident, UptimeMaintenanceWindow } from '@/lib/api/uptime'
 import { previewBadge } from '@/components/uptime/status/preview'
 import { cn } from '@/lib/utils'
@@ -30,12 +30,17 @@ const ERROR = 'ml-1 mt-1 text-xs font-medium text-destructive'
 
 /** R26: the three badges, in the order they were shown, each with the line that says what it carries. */
 const BADGE_LOOKS: { value: StatusBadgeLook; label: string; line: string }[] = [
-  { value: 'figure', label: 'Figure', line: 'Uptime and the last 30 days as one figure.' },
+  { value: 'figure', label: 'Figure', line: 'Uptime and the last 90 days as one figure.' },
   { value: 'words', label: 'Words', line: "A dot and the page's headline, or what is wrong." },
-  { value: 'days', label: 'Days', line: 'The figure and the last 30 days as small bars.' },
+  { value: 'days', label: 'Days', line: 'The figure and the last 90 days as small bars.' },
+]
+/** R69: the badge's colours, as the Growth report picks its PDF's, under one line for both. */
+const BADGE_THEMES: { value: StatusBadgeTheme; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
 ]
 
-interface Form { on: boolean; ids: string[]; maintenance: boolean; history: boolean; look: StatusBadgeLook }
+interface Form { on: boolean; ids: string[]; maintenance: boolean; history: boolean; look: StatusBadgeLook; theme: StatusBadgeTheme }
 
 /** Why the server refused the settings, by the field it names ('' for the whole page). */
 function refusalOf(e: unknown): { field: string; error: string } {
@@ -75,6 +80,7 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
     maintenance: view.page.show_maintenance,
     history: view.page.show_history,
     look: view.page.badge_look,
+    theme: isStatusBadgeTheme(view.page.badge_theme) ? view.page.badge_theme : 'dark',
   } : null)
   const [f, setF] = useState<Form | null>(fresh)
   const [busy, setBusy] = useState(false)
@@ -93,10 +99,12 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
   const address = view?.address ?? ''
   // The badge links to the page on its own domain once that is connected (round 10).
   const base = view?.domain_address || address
-  const snippet = `<a href="${base}"><img src="${base}/badge.svg?look=${look.value}" alt="Uptime" height="24"></a>`
+  // A light badge names its colours in its address; a dark one is the badge as it always was.
+  const colours = f?.theme === 'light' ? '&theme=light' : ''
+  const snippet = `<a href="${base}"><img src="${base}/badge.svg?look=${look.value}${colours}" alt="Uptime" height="24"></a>`
   const preview = useMemo(() => {
     if (!f) return null
-    const svg = previewBadge({ site: { ...site, timezone: tz || 'UTC' }, monitors, incidents, windows, ids: f.ids, showHistory: f.history, showMaintenance: f.maintenance, look: f.look, today, now })
+    const svg = previewBadge({ site: { ...site, timezone: tz || 'UTC' }, monitors, incidents, windows, ids: f.ids, showHistory: f.history, showMaintenance: f.maintenance, look: f.look, theme: f.theme, today, now })
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   }, [f, site, tz, monitors, incidents, windows, today, now])
 
@@ -105,7 +113,7 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
     setBusy(true)
     setRefusal(null)
     try {
-      const saved = await saveUptimeStatusPage(siteId, { published: f.on, monitor_ids: f.ids, show_maintenance: f.maintenance, show_history: f.history, badge_look: f.look })
+      const saved = await saveUptimeStatusPage(siteId, { published: f.on, monitor_ids: f.ids, show_maintenance: f.maintenance, show_history: f.history, badge_look: f.look, badge_theme: f.theme })
       onSaved(saved)
       onClose()
     } catch (e) {
@@ -117,14 +125,14 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
   const saveDomain = async (domain: string) => {
     if (!f) return
     setRefusal(null)
-    onChanged(await saveUptimeStatusPage(siteId, { published: f.on, monitor_ids: f.ids, show_maintenance: f.maintenance, show_history: f.history, badge_look: f.look, domain }))
+    onChanged(await saveUptimeStatusPage(siteId, { published: f.on, monitor_ids: f.ids, show_maintenance: f.maintenance, show_history: f.history, badge_look: f.look, badge_theme: f.theme, domain }))
   }
   const checkDomain = async () => {
     const { found, view: fresh } = await checkUptimeStatusDomain(siteId)
     onChanged(fresh)
     return found
   }
-  const named = refusal && !['published', 'monitor_ids', 'badge_look', 'domain'].includes(refusal.field) ? refusal : null
+  const named = refusal && !['published', 'monitor_ids', 'badge_look', 'badge_theme', 'domain'].includes(refusal.field) ? refusal : null
   const ready = !!f && f.ids.length > 0 && !busy
 
   return (
@@ -220,8 +228,14 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
                           <p className="mt-1.5 text-xs text-neutral-500">{look.line}</p>
                           {errorOf('badge_look') && <p className={ERROR}>{errorOf('badge_look')}</p>}
                         </div>
+                        <div data-status-badge-colours="">
+                          <p className={LABEL}>Colours</p>
+                          <BlockTabs aria-label="The badge's colours" tabs={BADGE_THEMES} value={f.theme} onChange={(v) => set({ theme: v })} />
+                          <p className="mt-1.5 text-xs text-neutral-500">Light sits on a white website. Dark sits on a dark one.</p>
+                          {errorOf('badge_theme') && <p className={ERROR}>{errorOf('badge_theme')}</p>}
+                        </div>
                         {preview && (
-                          <div className="flex min-h-10 items-center" data-status-badge={f.look}>
+                          <div className="flex min-h-10 items-center" data-status-badge={f.look} data-status-badge-theme={f.theme}>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={preview} alt="" height={24} className="h-6 w-auto" />
                           </div>
@@ -230,7 +244,7 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
                           <p className={LABEL}>Put this on your site</p>
                           <CopyBox id="status-badge-code" value={snippet} lines={2} />
                         </div>
-                        <p className="text-xs text-neutral-500">The badge links to your status page and shows the last 30 days. Pulse updates it every few minutes.</p>
+                        <p className="text-xs text-neutral-500">The badge links to your status page and shows the last 90 days. Pulse updates it every few minutes.</p>
                       </div>
                     </section>
                   </>

@@ -10,12 +10,16 @@
  *  2. Nothing but a known value in the cookie changes the page: dark is the
  *     default for everyone (D2), so garbage, an absent cookie, or a marketing
  *     route all leave `dark` in place.
+ *  3. A site's public status page follows the visitor's device whatever the
+ *     cookie says (R65): /status/<name> on Pulse's host and `/` on the site's
+ *     own domain (on this app `/` is never another page).
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { isAuthedAppRoute } from '@/lib/auth/appRoutes'
 import {
   THEME_CLASS,
   applyThemeClass,
+  isDeviceThemedRoute,
   isThemedRoute,
   readThemeCookie,
   themeBootScript,
@@ -27,7 +31,7 @@ const ROUTES = [
   '/installation', '/vs/plausible', '/share/abc', '/auth/callback', '/setup/install', '/checkout',
   '/sites', '/sites/new', '/sites/3dcf0448-ef33-407a-b1a9-92503d11f083',
   '/sites/3dcf0448-ef33-407a-b1a9-92503d11f083/journeys', '/notifications',
-  '/settings', '/settings/account/profile',
+  '/settings', '/settings/account/profile', '/status/haldencycles.example', '/statuses',
 ]
 
 function clearCookie() {
@@ -53,7 +57,7 @@ afterEach(() => {
 describe('themeBootScript', () => {
   for (const path of ROUTES) {
     for (const theme of ['light', 'system', 'dark'] as Theme[]) {
-      const want = isAuthedAppRoute(path) ? THEME_CLASS[theme] : 'dark'
+      const want = isDeviceThemedRoute(path) ? THEME_CLASS.system : isAuthedAppRoute(path) ? THEME_CLASS[theme] : 'dark'
       it(`${path} with cookie ${theme} → ${want}`, () => {
         const cls = runBoot(path, theme).split(' ')
         expect(cls).toContain(want)
@@ -71,11 +75,22 @@ describe('themeBootScript', () => {
   })
 
   it('agrees with ThemeSync for a signed-out visitor on every route', () => {
-    // ThemeSync's signed-out answer is the only one the boot script can know.
+    // ThemeSync's signed-out answer is the only one the boot script can know (components/theme/ThemeSync.tsx).
     for (const path of ROUTES) {
-      const boot = runBoot(path, 'light').includes('light')
-      expect(boot, path).toBe(isThemedRoute(path, false))
+      const sync = isDeviceThemedRoute(path) ? THEME_CLASS.system : isThemedRoute(path, false) ? THEME_CLASS.light : 'dark'
+      expect(runBoot(path, 'light').split(' '), path).toContain(sync)
     }
+  })
+
+  it("follows the device on a status page, with no cookie and with any", () => {
+    for (const path of ['/status/haldencycles.example', '/']) {
+      for (const cookie of [null, 'dark', 'light', 'system', 'junk']) {
+        const cls = runBoot(path, cookie).split(' ')
+        expect(cls.filter((c) => ['dark', 'light', 'theme-system'].includes(c)), `${path} ${cookie}`).toEqual(['theme-system'])
+      }
+    }
+    expect(isDeviceThemedRoute('/statuses')).toBe(false)
+    expect(isDeviceThemedRoute('/sites')).toBe(false)
   })
 })
 

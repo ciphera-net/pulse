@@ -48,7 +48,8 @@ export default function RootLayout({
       {/* Theme before first paint (PULSE-31). The server always renders `dark`,
           the default, so every page stays static. This blocking script swaps
           the class from the device's cached copy of the account's theme before
-          the body paints. suppressHydrationWarning above covers the difference.
+          the body paints, and to the device's own setting on a site's public
+          status page (R65). suppressHydrationWarning above covers the difference.
           ThemeSync takes over once React runs. */}
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript() }} />

@@ -12,6 +12,11 @@ export type StatusBadgeLook = 'figure' | 'words' | 'days'
 export const STATUS_BADGE_LOOKS: readonly StatusBadgeLook[] = ['figure', 'words', 'days']
 export const isStatusBadgeLook = (v: unknown): v is StatusBadgeLook => STATUS_BADGE_LOOKS.includes(v as StatusBadgeLook)
 
+/** The badge's colours (R65, R69): dark for a dark website, light for a white one; the default first. */
+export type StatusBadgeTheme = 'dark' | 'light'
+export const STATUS_BADGE_THEMES: readonly StatusBadgeTheme[] = ['dark', 'light']
+export const isStatusBadgeTheme = (v: unknown): v is StatusBadgeTheme => STATUS_BADGE_THEMES.includes(v as StatusBadgeTheme)
+
 // ─── The settings (GET and PUT /sites/:id/uptime/status-page) ────────────────────────────────────────────────────
 
 /**
@@ -28,6 +33,8 @@ export interface UptimeStatusPageSettings {
   show_maintenance: boolean
   show_history: boolean
   badge_look: StatusBadgeLook
+  /** The badge's colours when its address names none (absent from a server older than them: dark). */
+  badge_theme?: StatusBadgeTheme
   /** The site's own domain for the page, null for none (absent from a server older than the domain part). */
   domain?: string | null
   domain_state?: StatusDomainState
@@ -49,7 +56,7 @@ export interface UptimeStatusPageView {
   domain_address?: string
 }
 
-export type UptimeStatusPageInput = Pick<UptimeStatusPageSettings, 'published' | 'monitor_ids' | 'show_maintenance' | 'show_history' | 'badge_look'> & {
+export type UptimeStatusPageInput = Pick<UptimeStatusPageSettings, 'published' | 'monitor_ids' | 'show_maintenance' | 'show_history' | 'badge_look' | 'badge_theme'> & {
   /** The site's own domain for the page: absent keeps the saved one, '' removes it. */
   domain?: string
 }
@@ -131,6 +138,8 @@ export interface PublicStatusPage {
   /** operational, down, inconclusive, degraded (old rows) or maintenance. */
   status: string
   badge_look: StatusBadgeLook
+  /** The badge's colours when its address names none (absent from a server older than them: dark). */
+  badge_theme?: StatusBadgeTheme
   show_history: boolean
   show_maintenance: boolean
   checks: PublicStatusCheck[]

@@ -16,7 +16,8 @@ import { GET as feed } from '../[name]/feed.xml/route'
 const ctx = (name: string) => ({ params: Promise.resolve({ name }) })
 
 // The status page's badge and feed routes. MUST FAIL ON: a badge that is not an image with its own script-free policy
-// and five minutes of cache; the look asked ignored, or a look outside the three taken; a feed that is not RSS or links
+// and five minutes of cache; the look asked ignored, or a look outside the three taken; the colours asked ignored, the
+// site's saved colours not the default, or colours outside the two taken (R65, R69); a feed that is not RSS or links
 // elsewhere; an unknown page answered with anything but a 404 nobody keeps; a name that cannot be a domain sent to the
 // server at all; the page rendered from a kept render (an unpublished page stayed on show).
 describe("the status page's routes", () => {
@@ -50,10 +51,22 @@ describe("the status page's routes", () => {
     expect(res.headers.get('cache-control')).toBe('public, max-age=300')
     expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'")
     const days = await res.text()
-    expect(days.match(/height="12"/g)).toHaveLength(30)
+    expect(days.match(/height="12"/g)).toHaveLength(90)
     const own = await (await badge(new Request('https://pulse.ciphera.net/status/haldencycles.example/badge.svg?look=big'), ctx('haldencycles.example'))).text()
     expect(own).toContain('>Uptime<')
     expect(own.match(/height="12"/g)).toBeNull()
+  })
+
+  it('serves the badge in the colours asked, else the colours the site saved', async () => {
+    const at = (query: string) => new Request(`https://pulse.ciphera.net/status/haldencycles.example/badge.svg${query}`)
+    const ground = async (query: string) => (await (await badge(at(query), ctx('haldencycles.example'))).text()).match(/<rect width="\d+" height="24" fill="([^"]+)"/)?.[1]
+    expect(await ground('?look=figure')).toBe('#171717')
+    expect(await ground('?look=figure&theme=light')).toBe('#ffffff')
+    expect(await ground('?look=figure&theme=blue')).toBe('#171717')
+    read.mockImplementation(async () => fixture({ badge_theme: 'light' }))
+    expect(await ground('?look=figure')).toBe('#ffffff')
+    expect(await ground('?look=figure&theme=dark')).toBe('#171717')
+    expect(await ground('?look=figure&theme=blue')).toBe('#ffffff')
   })
 
   it('serves the feed as RSS linking to the page', async () => {
