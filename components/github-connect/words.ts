@@ -1,8 +1,9 @@
 // Every visible string of the GitHub App connection's screens, in one place.
 //
 // The board's lines are the build's words (the look round, Pulse/docs/data/12-12-2026-github-app-look-round/mocklib.js;
-// R310: "as drawn, one fresh pass"), set here verbatim. The lines the board did not draw are marked DRAFT where they
-// stand: each went through the humanizer pass and goes to the words round before the beta is on for any team. A string
+// R310: "as drawn, one fresh pass"), set here verbatim. The lines the board did not draw are marked R317 where they
+// stand: each went through the humanizer pass and was ruled as drafted in the words round (R317, 14-12-2026). One board
+// line was not true and was replaced (R316: the list's limit). A string
 // that names code (a path, a branch, a folder) carries it as a `{ code }` part, set in the code face on the screen.
 import type { Words } from '@/lib/install-patch'
 
@@ -65,41 +66,42 @@ export const WORDS = {
   // ---- picking the repository (screen 3) ----
   pick: (domain: string) => `Pick the repository that holds ${domain}.`,
   search: 'Search repositories',
-  /** DRAFT: the account switcher's name for a screen reader. */
+  /** R317: the account switcher's name for a screen reader. */
   accounts: 'GitHub accounts',
   private: 'Private',
   archived: 'Archived',
-  /** The board's line; DRAFT for one repository. */
+  /** The board's line; R317 for one repository. */
   readOnly: (n: number) =>
     n === 1
       ? '1 more repository is left out because you can read it and not push to it. Ask someone with write access to open the pull request.'
       : `${n} more repositories are left out because you can read them and not push to them. Ask someone with write access to open the pull request.`,
   reach: 'Not here? Change which repositories Pulse can reach',
-  cut: 'This list stops at 1,000 repositories. Search for a name to find one that is missing.',
-  /** The board's head; DRAFT for one repository. */
+  /** R316: the board's line said a search finds a repository past the cap; it cannot, the cap is on what is read. */
+  cut: 'This list stops at 1,000 repositories. If yours is not here, add the file yourself.',
+  /** The board's head; R317 for one repository. */
   readOnlyHead: (n: number, login: string) => (n === 1 ? `Pulse can reach 1 repository of ${login}.` : `Pulse can reach ${n} repositories of ${login}.`),
   readOnlyTitle: (n: number) => (n === 1 ? 'You can read this repository and not push to it' : 'You can read these repositories and push to none of them'),
   readOnlyLine: 'A pull request needs write access to the repository. Ask someone with write access to open it from Pulse, or add the file yourself.',
-  /** DRAFT: an account where the person can reach no repository at all. */
+  /** R317: an account where the person can reach no repository at all. */
   emptyHead: (login: string) => `Pulse can reach no repository of ${login} for you.`,
 
   // ---- the preview (screen 4) ----
   pickOther: 'Pick another repository',
-  /** The board's line ("with a src folder"); DRAFT: without one, and Nuxt's app folder. */
+  /** The board's line ("with a src folder"); R317: without one, and Nuxt's app folder. */
   found: (pkg: string, folder: 'src' | 'app' | null): Words => [
     'Pulse found it in ',
     { code: pkg },
     ...(folder === 'src' ? [', with a ', { code: 'src' }, ' folder.'] : folder === 'app' ? [', with an ', { code: 'app' }, ' folder.'] : ['.']),
   ],
-  /** DRAFT: the version could not be read (design section 6: allowed, with a line that states the floor). */
+  /** R317: the version could not be read (design section 6: allowed, with a line that states the floor). */
   noVersion: (floor: string) => ` The file needs ${floor} or newer, and Pulse could not read the version.`,
   whichFolder: (domain: string) => `Which folder is ${domain}?`,
   branch: (base: string): Words => ['Pulse adds this one file on a new branch, ', { code: BRANCH }, ', which starts from ', { code: base }, '. Your other files stay as they are.'],
   open: 'Open pull request',
   openNote: 'Nothing is written until you press it.',
-  /** DRAFT: the plan changed between the preview and the press (409 plan_changed). */
+  /** R317: the plan changed between the preview and the press (409 plan_changed). */
   changed: 'The repository changed since the preview. Check the file again, then open the pull request.',
-  /** The board's title for two folders; DRAFT for more. */
+  /** The board's title for two folders; R317 for more. */
   chooseTitle: (n: number) => `${countWord(n)} folders in this repository hold a framework Pulse knows`,
   chooseLine: (domain: string) => `Which one is ${domain}?`,
 
@@ -117,7 +119,7 @@ export const WORDS = {
   prClosedLine: 'Nothing was added to the repository, so the script is not on your site yet.',
   openAnother: 'Open another pull request',
   viewIt: 'View it on GitHub',
-  /** DRAFT: GitHub answers 404 for the installation, the repository or the pull request (5.7 gone). */
+  /** R317: GitHub answers 404 for the installation, the repository or the pull request (5.7 gone). */
   prGoneTitle: (n: number) => `Pull request #${n} is out of reach`,
   prGoneLine: 'GitHub no longer lets Pulse see this repository.',
 
@@ -142,7 +144,7 @@ export const WORDS = {
   expiredLine: 'Pulse keeps a request to GitHub open for 30 minutes. Start again to pick the repository.',
   /**
    * The board named the organisation ("Waiting for an owner of ciphera-net."). The server does not learn which one: a
-   * request to an owner comes back with no installation (5.2a step 2). DRAFT: the same lines without the name.
+   * request to an owner comes back with no installation (5.2a step 2). R317: the same lines without the name.
    */
   askedHead: 'Waiting for an owner of the organisation.',
   askedTitle: 'An owner of the organisation must approve the App',
@@ -164,7 +166,7 @@ export const WORDS = {
   noPermissionHead: 'Your role cannot start this.',
   noPermissionTitle: 'Your role cannot connect GitHub',
   noPermissionLine: 'A pull request from Pulse needs the right to manage integrations. An owner or admin of your team has it. You can still add the file yourself.',
-  /** DRAFT: the server's own refusals the board did not draw. */
+  /** R317: the server's own refusals the board did not draw. */
   archivedTitle: 'This repository is archived',
   archivedLine: 'GitHub takes no new branch in an archived repository. Pick another repository, or add the file yourself.',
   emptyTitle: 'This repository has no commit yet',
@@ -204,21 +206,21 @@ export const WORDS = {
     after: `Pulse does not remove ${APP_NAME} from GitHub. You can remove it there if no other site uses it.`,
     view: 'View on GitHub',
     disconnect: 'Disconnect',
-    /** DRAFT: the disconnect's name for a screen reader, its hold dialog, its Undo bar and its failure. */
+    /** R317: the disconnect's name for a screen reader, its hold dialog, its Undo bar and its failure. */
     disconnectName: 'Disconnect the GitHub pull request',
     dialogTitle: 'Disconnect the GitHub pull request?',
     dialogText: `Pulse stops showing this pull request here. The pull request and its branch stay on GitHub, and ${APP_NAME} stays installed until you remove it there. After 6 seconds this can't be undone.`,
     holdLabel: 'Hold to disconnect',
     done: 'GitHub pull request disconnected',
     failure: "Couldn't disconnect the GitHub pull request. Try again.",
-    /** DRAFT: the state could not be read. */
+    /** R317: the state could not be read. */
     loadFailed: "Couldn't load this site's GitHub pull request.",
   },
 
   // ---- the sites page, back from GitHub with no request (screen 9) ----
   sites: {
     installed: { title: `${APP_NAME} is installed on GitHub.`, line: ` To open a pull request, open a site's setup or its settings and choose "Open a pull request".` },
-    /** DRAFT: the callback's two other returns to the sites page. */
+    /** R317: the callback's two other returns to the sites page. */
     expired: { title: "Pulse's request to GitHub has run out.", line: ` To try again, open the site's setup or its settings and choose "Open a pull request".` },
     unavailable: { title: 'Pulse could not finish the request to GitHub.', line: " Try again in a minute from the site's setup or its settings." },
     gotIt: 'Got it',

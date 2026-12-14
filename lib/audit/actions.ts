@@ -157,7 +157,7 @@ export const ACTION_LABELS = {
   funnel_deleted: 'Deleted funnel',
   github_connected: 'Connected GitHub',
   github_disconnected: 'Disconnected GitHub',
-  github_pull_request_opened: 'Opened pull request on GitHub',
+  github_pull_request_opened: 'Opened a pull request on GitHub',
   // An event's name (the page was called Goals until 17-11-2026, R69). The action keys are the server's.
   goal_created: 'Created event name',
   goal_updated: 'Updated event name',

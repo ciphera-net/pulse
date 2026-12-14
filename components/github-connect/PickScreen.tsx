@@ -258,7 +258,7 @@ export function PickScreen({
             ))}
           </div>
         ) : finished ? (
-          // DRAFT: a search that matches no name.
+          // R317: a search that matches no name.
           <p className={GREY}>{`No repository here has "${query.trim()}" in its name.`}</p>
         ) : (
           <SkeletonRows rows={1} />
