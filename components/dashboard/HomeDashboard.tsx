@@ -17,6 +17,7 @@ import { useCan } from '@/lib/auth/permissions'
 import { siteLimitOf } from '@/lib/plans'
 import { SitesListSkeleton, useMinimumLoading, useSkeletonFade } from '@/components/skeletons'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { GitHubSitesNotice } from '@/components/sites/github-edition'
 import { Globe } from '@phosphor-icons/react'
 
 export default function HomeDashboard() {
@@ -38,11 +39,15 @@ export default function HomeDashboard() {
   // * only site, and the switch landed on it (02-12-2026, lib/auth/teamSwitchPending.ts). Both decide once the switch
   // * has cleared the cache and the new team's lists are in.
   const switching = useTeamSwitchPending()
+  // * Back from GitHub with no request (`?github=`, the GitHub App connection's screen 9): the page says so in a line
+  // * above the sites, so neither redirect below takes the person away from it. Read once, before the line takes the
+  // * value out of the address.
+  const [heldForGitHub] = useState(() => GitHubSitesNotice !== null && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('github'))
   // * The Your Sites page (24-11-2026, every team since 30-11-2026; plan
   // * Pulse/docs/plans/23-11-2026-your-sites-page-overhaul-plan.md).
   // * R124: a team with ONE site goes straight to its dashboard, decided once both lists are in (a site waiting to be
   // * deleted keeps the page, where it can be restored). Computed in render so the list never flashes before it.
-  const oneSite = !switching && !sitesLoading && !deletedLoading
+  const oneSite = !heldForGitHub && !switching && !sitesLoading && !deletedLoading
     ? oneSiteTarget(sites.map((s) => s.id), deletedSites.length)
     : null
   const deciding = sitesLoading || deletedLoading
@@ -60,7 +65,8 @@ export default function HomeDashboard() {
   // * Not while a team switch is under way (above): it decides when the switch ends, on the new team's list.
   useEffect(() => {
     if (sitesLoading || switching) return
-    const target = entryRedirectTarget(getLastSiteId(), sites.map((s) => s.id), markSessionEntered())
+    const entered = markSessionEntered()
+    const target = heldForGitHub ? null : entryRedirectTarget(getLastSiteId(), sites.map((s) => s.id), entered)
     setEntryRedirect(target ?? false)
     if (target) router.replace(`/sites/${target}`)
   }, [sitesLoading, switching]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -115,6 +121,7 @@ export default function HomeDashboard() {
   return (
     <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8 ${fadeClass}`}>
       <FleetHeader siteCount={siteCount} siteCap={siteCap} canCreate={canCreateSite} />
+      {GitHubSitesNotice && <GitHubSitesNotice />}
       {atLimit && deletedSites.length > 0 && (
         <p className="-mt-3 mb-4 text-sm text-neutral-400">
           You have a site pending deletion. Restore it or permanently delete it to free the slot.

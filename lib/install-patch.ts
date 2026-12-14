@@ -1,5 +1,4 @@
 import { docsUrl } from '@/lib/docs'
-import { tagDomain, tagKey } from '@/lib/tracking-script'
 import { EVENTS_ORIGIN, SCRIPT_ORIGIN, TAG_NAMES_EVENTS_ORIGIN } from '@/lib/tracker-hosts'
 
 /**
@@ -16,9 +15,17 @@ import { EVENTS_ORIGIN, SCRIPT_ORIGIN, TAG_NAMES_EVENTS_ORIGIN } from '@/lib/tra
  *
  * What each file does (design section 2): the browser's own code adds the tag (Next.js, SvelteKit, Remix and React
  * Router), or the framework renders a real tag into the page's head (Nuxt, Gatsby, Docusaurus). Either way it adds the
- * tag only in a production build (the tracker has no localhost guard, R201's stated default) and carries the site's
- * domain and key through the tag's own two cuts (lib/tracking-script.ts), then JSON-encoded, so no value can leave
- * its string. The tracker itself runs once whatever the number of tags (`window.__pulseInstalled`).
+ * tag only in a production build (the tracker has no localhost guard, R201's stated default). The tracker itself runs
+ * once whatever the number of tags (`window.__pulseInstalled`).
+ *
+ * 🔴 THE BUILDER REFUSES, IT DOES NOT CUT (the GitHub App design, Pulse/docs/plans/10-12-2026-github-app-connection-
+ * design.md section 6, security review S11; since 13-12-2026). The domain and the key are its only inputs: a domain
+ * that is not a host in ASCII form, a key that is not 16 characters of 0-9a-f, a platform without a template and an
+ * answer its question does not have each give no file at all (buildInstallFile says which), never a file made from
+ * what is left after cutting. pulse-backend's twin (internal/installfile) builds the same bytes for the pull request
+ * the GitHub App opens, and both builders are held to ONE set of fixtures (install-file.json beside this file's tests,
+ * generated from this builder, committed in both repositories): a template change lands in both or fails one. A
+ * surface whose site is refused shows its layout steps instead, with the tag and its own cuts (lib/tracking-script).
  *
  * 🔴 Each template is proven by the harness in Pulse/docs/data/09-12-2026-patch-download-build/ (a fresh project at
  * the floor and the newest version, the patch applied, a production build that loads the script with the site's
@@ -144,6 +151,41 @@ export function patchAnswer(template: PatchTemplate, answer?: string | null): st
   return q.choices.some((c) => c.value === answer) ? (answer as string) : q.initial
 }
 
+// ------------------------------------------------------------------ what the builder takes
+
+/**
+ * A host in ASCII form, as the builder takes it: lower-case letters, digits, hyphens and dots only, 1 to 253 bytes, at
+ * least two labels of 1 to 63 bytes that neither start nor end with a hyphen, and no trailing dot. An internationalised
+ * domain passes in its punycode form only. pulse-backend's installfile.validDomain, rule for rule.
+ */
+export function isInstallDomain(domain: string): boolean {
+  if (domain.length < 1 || domain.length > 253) return false
+  const labels = domain.split('.')
+  if (labels.length < 2) return false
+  return labels.every((l) => l.length >= 1 && l.length <= 63 && !l.startsWith('-') && !l.endsWith('-') && /^[a-z0-9-]+$/.test(l))
+}
+
+/** A site's key exactly as the server writes it (migration 289): 16 characters of 0-9a-f. */
+export const isInstallKey = (key: string | null | undefined): key is string => typeof key === 'string' && /^[0-9a-f]{16}$/.test(key)
+
+/** What the builder refused, by the input: pulse-backend's installfile sentinels, in the order it checks them. */
+export type InstallFileRefusal = 'platform' | 'answer' | 'domain' | 'key'
+
+export type InstallFileBuild =
+  | { ok: true; template: PatchTemplate; answer: string; file: InstallFile }
+  | { ok: false; refused: InstallFileRefusal }
+
+/**
+ * The template and the answer a build is for: an answer the question has, or none for the question's own first answer.
+ * A template without a question takes no answer. Anything else is a refusal, never a quiet fall back to the default.
+ */
+function resolveAnswer(template: PatchTemplate, answer: string | null | undefined): string | null {
+  const q = template.question
+  if (answer === undefined || answer === null || answer === '') return q ? q.initial : ''
+  if (!q) return null
+  return q.choices.some((c) => c.value === answer) ? answer : null
+}
+
 // ------------------------------------------------------------------ the file
 
 const q = (s: string) => JSON.stringify(s)
@@ -197,8 +239,11 @@ export interface InstallFile {
   text: string
 }
 
-/** The file for a template, the site and an answer (cut and encoded as the tag is). */
-function fileFor(template: PatchTemplate, domain: string, key: string | null, answer: string): InstallFile {
+/**
+ * The file for a template, the site and an answer. The domain and the key have passed isInstallDomain and isInstallKey,
+ * so neither holds a character a string could be left by; they are JSON-encoded all the same.
+ */
+function fileFor(template: PatchTemplate, domain: string, key: string, answer: string): InstallFile {
   const lines = head(domain)
   const jsx = (name: string, value: string) => `${name}=${q(value)}`
   switch (template.platform) {
@@ -319,15 +364,34 @@ export function newFileDiff(file: InstallFile): string {
 export const applyCommand = (diff: string): string => `git apply <<'PULSE'\n${diff}PULSE\n`
 
 /**
- * The file, the patch and the command for a platform, a site and an answer to the platform's question; null for a
- * platform without a template. The three carry the same bytes: the diff's added lines ARE the file, and the command
- * IS the diff.
+ * The one file for a platform, a site and an answer to the platform's question (none: the question's first answer),
+ * or what was refused: a platform without a template, an answer the question does not have, a domain that is not a
+ * host in ASCII form, a key that is not a key. Checked in that order, as pulse-backend's installfile.Build checks them,
+ * and nothing is cut, trimmed or lower-cased on the way in.
+ */
+export function buildInstallFile(
+  platformId: string | null | undefined,
+  domain: string,
+  siteKey: string | null | undefined,
+  answer?: string | null,
+): InstallFileBuild {
+  const template = patchTemplate(platformId)
+  if (!template) return { ok: false, refused: 'platform' }
+  const chosen = resolveAnswer(template, answer)
+  if (chosen === null) return { ok: false, refused: 'answer' }
+  if (!isInstallDomain(domain)) return { ok: false, refused: 'domain' }
+  if (!isInstallKey(siteKey)) return { ok: false, refused: 'key' }
+  return { ok: true, template, answer: chosen, file: fileFor(template, domain, siteKey, chosen) }
+}
+
+/**
+ * The file, the patch and the command for a platform, a site and an answer to the platform's question; null when the
+ * builder refuses (buildInstallFile: no template, an answer the question lacks, a domain or a key it cannot vouch for).
+ * The three carry the same bytes: the diff's added lines ARE the file, and the command IS the diff.
  */
 export function installPatch(platformId: string | null | undefined, domain: string, siteKey: string | null | undefined, answer?: string | null): InstallPatch | null {
-  const template = patchTemplate(platformId)
-  if (!template) return null
-  const site = tagDomain(domain)
-  const file = fileFor(template, site, tagKey(siteKey), patchAnswer(template, answer))
-  const diff = newFileDiff(file)
-  return { ...file, name: `pulse-${site}-${template.platform}.patch`, diff, command: applyCommand(diff) }
+  const built = buildInstallFile(platformId, domain, siteKey, answer)
+  if (!built.ok) return null
+  const diff = newFileDiff(built.file)
+  return { ...built.file, name: `pulse-${domain}-${built.template.platform}.patch`, diff, command: applyCommand(diff) }
 }

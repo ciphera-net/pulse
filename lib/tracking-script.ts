@@ -70,8 +70,9 @@ export function featuresPayload(c: ScriptChoices): Record<string, unknown> {
 const SITE_KEY = /^[0-9a-f]{16}$/
 
 /**
- * The two cuts every text that names the site goes through (the tag here, the file of lib/install-patch.ts): the
- * domain keeps the hostname characters only, and the key is kept only when it IS a key. See trackingScript for why.
+ * The two cuts the tag goes through: the domain keeps the hostname characters only, and the key is kept only when it
+ * IS a key. See trackingScript for why. The file of lib/install-patch.ts cuts nothing: it refuses a domain or a key it
+ * cannot take as it stands (isInstallDomain, isInstallKey), as pulse-backend's twin of it does.
  */
 export const tagDomain = (domain: string): string => domain.replace(/[^a-zA-Z0-9.-]/g, '')
 export const tagKey = (siteKey: string | null | undefined): string | null => (siteKey && SITE_KEY.test(siteKey) ? siteKey : null)

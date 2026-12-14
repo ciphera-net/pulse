@@ -88,6 +88,9 @@ steps:
       - "if grep -rqF '/api/billing/subscription' .next/static .next/server; then echo 'billing in the community build' >&2; exit 1; fi"
       - "grep -qF '/api/audit?' lib/api/audit.ts"
       - "if grep -rqF '/api/audit?' .next/static .next/server; then echo 'the audit log in the community build' >&2; exit 1; fi"
+      # The GitHub App connection, Cloud only (the App is Ciphera's): a sentence of its answer parser, then no bundle.
+      - "grep -qF 'a verification that is not an object' lib/api/github-connect.ts"
+      - "if grep -rqF 'a verification that is not an object' .next/static .next/server; then echo 'the GitHub App connection in the community build' >&2; exit 1; fi"
       # The Community Edition's CSP names no other host (next.config.ts communityCsp: one origin serves everything).
       # Read from the built headers, the control first: a CSP is there at all. No backslash in this block: Woodpecker
       # removed the escapes from a regex here before the shell saw it (08-12-2026), so the check uses includes().

@@ -32,6 +32,11 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * with it, accepted at checkout) or withdraws one, from Warden (02-12-2026, PUL-105).
  * `billing_pay_now_started` is one row per press of Pay now on Billing that charged the saved payment method or
  * opened Mollie's checkout for the open amount (R164).
+ * `github_connected`, `github_pull_request_opened` and `github_disconnected` are the GitHub App connection's (design
+ * Pulse/docs/plans/10-12-2026-github-app-connection-design.md section 8): the first pull request through a GitHub
+ * account the team had not linked, each pull request Pulse opens, and a site's link ended from Site settings (or by
+ * the daily check once the App has been uninstalled for 30 days). Their metadata holds the site and its domain, never
+ * a repository's name or a pull request's number.
  * `AuditAction` is derived from this list, and `ACTION_LABELS` below closes
  * with `satisfies Record<AuditAction, string>`, so a future action added to
  * either without a label fails to build.
@@ -59,6 +64,9 @@ export const AUDIT_ACTIONS = [
   'funnel_created',
   'funnel_updated',
   'funnel_deleted',
+  'github_connected',
+  'github_disconnected',
+  'github_pull_request_opened',
   'goal_created',
   'goal_updated',
   'goal_deleted',
@@ -147,6 +155,9 @@ export const ACTION_LABELS = {
   funnel_created: 'Created funnel',
   funnel_updated: 'Updated funnel',
   funnel_deleted: 'Deleted funnel',
+  github_connected: 'Connected GitHub',
+  github_disconnected: 'Disconnected GitHub',
+  github_pull_request_opened: 'Opened a pull request on GitHub',
   // An event's name (the page was called Goals until 17-11-2026, R69). The action keys are the server's.
   goal_created: 'Created event name',
   goal_updated: 'Updated event name',

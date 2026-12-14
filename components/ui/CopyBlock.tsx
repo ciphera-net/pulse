@@ -30,6 +30,7 @@ export function CopyBlock({
   onCopy,
   actions,
   foot,
+  labelWraps = false,
   className,
 }: {
   /** The header's small caps label, e.g. "Terminal", "mcp.json", "Tracking script". */
@@ -57,6 +58,12 @@ export function CopyBlock({
    * file: "Download as a patch" and "Copy the terminal command", R233). Without them the block ends at its text.
    */
   foot?: ReactNode
+  /**
+   * The label wraps onto more lines instead of being cut with an ellipsis: a file's path that must be read whole (a
+   * monorepo's `apps/web/src/instrumentation-client.js` on a phone, the GitHub preview). Without it the label stays on
+   * one line, as it always has.
+   */
+  labelWraps?: boolean
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -107,7 +114,10 @@ export function CopyBlock({
     <div className={cn('rounded-none border border-border bg-background', className)}>
       <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-micro-label uppercase text-muted-foreground truncate">{label}</span>
+          {/* A plain string, never cn(): tailwind-merge reads text-micro-label and text-muted-foreground as one group. */}
+          <span className={`text-micro-label uppercase text-muted-foreground ${labelWraps ? 'min-w-0 [overflow-wrap:anywhere]' : 'truncate'}`} data-copy-block-label="">
+            {label}
+          </span>
           {adornment}
         </div>
         {actions ? (

@@ -88,6 +88,12 @@ vi.mock('../ConnectionsSection', () => ({
   ConnectionsSection: () => null,
 }))
 vi.mock('@/components/sites/DeleteSiteModal', () => ({ default: () => null }))
+// The beta answer above is every beta's, the GitHub App connection's too: its parts stand in as an edition without
+// them, so this page asks GitHub's routes nothing (components/github-connect/__tests__ holds them).
+vi.mock('@/components/sites/github-edition', () => ({
+  useGitHubSettingsBeta: () => false,
+  useGitHubConnectionRow: () => ({ row: null, settled: true, line: null }),
+}))
 vi.mock('@/components/settings/unified/ResetDataModal', () => ({ default: () => null }))
 
 import GeneralPage from '../GeneralPage'

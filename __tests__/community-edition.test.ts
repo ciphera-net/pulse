@@ -463,6 +463,15 @@ describe('LEFT_OUT, the paths the Community Edition leaves out', () => {
     for (const rel of ['lib/auth/appRoutes.ts', 'middleware.ts', 'app/layout-content.tsx']) expect(isLeftOut(rel), rel).toBe(false)
   })
 
+  it('leaves out the GitHub App connection, Cloud only, and keeps its seam and the head script every edition runs', () => {
+    for (const rel of ['components/github-connect/Flow.tsx', 'components/github-connect/words.ts', 'lib/api/github-connect.ts']) {
+      expect(isLeftOut(rel), rel).toBe(true)
+    }
+    for (const rel of ['components/sites/github-edition.tsx', 'lib/github-return.ts', 'components/setup-flow/routes.tsx', 'lib/install-patch.ts']) {
+      expect(isLeftOut(rel), rel).toBe(false)
+    }
+  })
+
   it('leaves out Search Console and Bing, the Data page connected services and the Notifications page, as paid (10-12-2026)', () => {
     for (const rel of [
       'app/sites/[id]/search/page.tsx',

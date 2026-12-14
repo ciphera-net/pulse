@@ -21,6 +21,7 @@ import SettingsLoadingState from '@/components/settings/SettingsLoadingState'
 import DeleteSiteModal from '@/components/sites/DeleteSiteModal'
 import ResetDataModal from '@/components/settings/unified/ResetDataModal'
 import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
+import { useGitHubConnectionRow, useGitHubSettingsBeta } from '@/components/sites/github-edition'
 import { AddressRow, EMPTY_ADDRESS, lockOf, refusalOf, useAddressLook, useHeldBeta, type AddressLock } from './AddressRow'
 import { ConnectionsSection, useConnectionsSettled, useSiteConnections } from './ConnectionsSection'
 import { KeptOutSection } from './KeptOutSection'
@@ -40,6 +41,10 @@ import { TrackingScriptSection } from './TrackingScriptSection'
  * joins the same draft and the same save, through its own route (handleSave says in which order, and why).
  *
  * While the site has a live plugin connection, a section "Connections" follows the script's (./ConnectionsSection.tsx).
+ *
+ * With the GitHub App connection's beta, Tracking script offers a pull request on GitHub above a code framework's file,
+ * and Connections carries the site's pull request in a row of its own (components/sites/github-edition.tsx). The page
+ * waits for that beta and for the pull request's read as it waits for the others.
  */
 
 const MAX_NAME = 100
@@ -104,7 +109,12 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
   // The Connections section is drawn only while the site has a live connection, so the page waits for the list as it
   // waits for the beta: the section never comes under a page already drawn.
   const connections = useSiteConnections(siteId, canManageConnections)
-  const connectionsSettled = useConnectionsSettled(connections.list, !!site)
+  // The GitHub App connection's beta, held as the Address row's is: one /me read answers both.
+  const githubBeta = useHeldBeta(useGitHubSettingsBeta(), !!site)
+  const github = githubBeta === true
+  const githubRow = useGitHubConnectionRow(siteId, github && canManageConnections, site?.timezone)
+  // The section waits for both reads, the plugins' and GitHub's, within the same wait.
+  const connectionsSettled = useConnectionsSettled(githubRow.settled ? connections.list : { status: 'loading' }, !!site)
   // The first visit locks the address. The install status is the read the script section polls while the first visit
   // is awaited (the same key, so no second request), so the row locks while the page is open.
   const { data: install, mutate: rereadInstall } = useInstallStatus(addressRow ? siteId : undefined, { poll: true })
@@ -244,7 +254,7 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
   if (error && !site) {
     return <SettingsErrorState title="Couldn't load this site" message="" onRetry={() => mutate()} retrying={isValidating} />
   }
-  if (!site || !draft || !baseline || addressRow === null || !connectionsSettled) return <SettingsLoadingState rows={3} />
+  if (!site || !draft || !baseline || addressRow === null || githubBeta === null || !connectionsSettled) return <SettingsLoadingState rows={3} />
 
   const c = draft.choices
   const toggle = (on: boolean, flip: () => void, label: string) => (
@@ -315,9 +325,10 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
         onFrameworkSaved={() => void mutate()}
         // The same beta as the Address row (held above): a code framework's file, patch and command (step 8).
         fileSteps={addressRow === true}
+        github={github}
       />
 
-      <ConnectionsSection siteId={siteId} timezone={site.timezone} read={connections} />
+      <ConnectionsSection siteId={siteId} timezone={site.timezone} read={connections} github={githubRow} />
 
       <KitSection
         title="What the script counts"

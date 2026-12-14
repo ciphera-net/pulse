@@ -3,6 +3,7 @@ import { trackingScript } from '@/lib/tracking-script'
 import {
   FLOORS,
   PATCH_PLATFORMS,
+  buildInstallFile,
   installPatch,
   newFileDiff,
   patchAnswer,
@@ -102,12 +103,17 @@ describe('the templates (R201)', () => {
     expect(patchTemplate('nuxt')!.question!.words).toContainEqual({ code: 'app' })
   })
   it('takes an answer only when it is one of the question\'s', () => {
+    // The screens' own answer: the person's pick, or the question's first answer.
     expect(patchAnswer(patchTemplate('nextjs')!, 'yes')).toBe('yes')
     expect(patchAnswer(patchTemplate('nextjs')!, 'maybe')).toBe('no')
     expect(patchAnswer(patchTemplate('nuxt')!, null)).toBe('yes')
     expect(patchAnswer(patchTemplate('remix')!, undefined)).toBe('rr7')
     expect(patchAnswer(patchTemplate('svelte')!, 'yes')).toBe('')
-    expect(installPatch('nextjs', DOMAIN, KEY, 'maybe')!.path).toBe('instrumentation-client.js')
+    // The builder takes no answer the question does not have, and never falls back to the first one for it (S11).
+    expect(installPatch('nextjs', DOMAIN, KEY, 'maybe')).toBeNull()
+    expect(buildInstallFile('svelte', DOMAIN, KEY, 'yes')).toEqual({ ok: false, refused: 'answer' })
+    expect(installPatch('nextjs', DOMAIN, KEY)!.path).toBe('instrumentation-client.js')
+    expect(installPatch('nextjs', DOMAIN, KEY, '')!.path).toBe('instrumentation-client.js')
   })
   it('names each floor the harness proved, by the answer where the answer changes it', () => {
     expect(patchTemplate('nextjs')!.floor('no')).toBe(FLOORS.nextjs)
@@ -254,16 +260,13 @@ describe('the tag each file adds', () => {
     }
   })
 
-  it('leaves the key out when the page has none, and stays a whole file', () => {
+  it('is made for a page that has the site\'s key, and for no other', () => {
+    // Every site has a key since migration 289. A page that has not loaded it gets no file and shows the layout steps,
+    // whose tag goes without one (lib/tracking-script.ts): the file is never built half (S11).
     for (const [platform, answer] of CASES) {
-      const p = installPatch(platform, DOMAIN, null, answer)!
-      expect(p.text).not.toMatch(/site-?key/i)
-      const fileLines = p.text.replace(/\n$/, '').split('\n')
-      expect(p.diff).toContain(`@@ -0,0 +1,${fileLines.length} @@`)
+      expect(installPatch(platform, DOMAIN, null, answer)).toBeNull()
+      expect(buildInstallFile(platform, DOMAIN, undefined, answer)).toEqual({ ok: false, refused: 'key' })
     }
-    const p = installPatch('nextjs', DOMAIN, null, 'no')!
-    runAdder(p, true)
-    expect(attrsOf(added()[0])).toEqual(tagAttributes(DOMAIN, null))
   })
 })
 
@@ -271,27 +274,24 @@ describe('a value that is not what it should be', () => {
   const hostileDomain = 'evil.com"></script><script src=\'https://attacker.test/x.js\'></script>\nPULSE\nrm -rf ~'
   const hostileKey = '0123456789abcdef"; alert(1); "'
 
-  it.each(CASES)('%s %s: never leaves its string, and never ends the command early', (platform, answer) => {
-    const p = installPatch(platform, hostileDomain, hostileKey, answer)!
-    const cut = hostileDomain.replace(/[^a-zA-Z0-9.-]/g, '')
-    for (const out of [p.text, p.diff, p.command, p.name, p.path]) {
-      expect(out).not.toContain('<script src')
-      expect(out).not.toContain("'https://")
-      expect(out).not.toContain('alert(1)')
-      expect(out).not.toContain('rm -rf')
-    }
-    // The domain stands only as the tag cuts it, inside its own string.
-    expect(p.text).toContain(`"${cut}"`)
-    expect(p.text).not.toMatch(/site-?key/i)
-    expect(p.command.split('\n').filter((l) => l === 'PULSE')).toHaveLength(1)
-    expect(p.command.split('\n').at(-2)).toBe('PULSE')
-    expect(p.name).toBe(`pulse-${cut}-${platform}.patch`)
+  it.each(CASES)('%s %s: makes no file, and names what it refused', (platform, answer) => {
+    // Refused, never cut: a cut domain is not the site's, and a file Pulse cannot vouch for is no file (S11). The
+    // shared fixtures (install-patch.fixtures.test.ts) hold each hostile shape the server refuses too.
+    expect(installPatch(platform, hostileDomain, KEY, answer)).toBeNull()
+    expect(installPatch(platform, DOMAIN, hostileKey, answer)).toBeNull()
+    expect(buildInstallFile(platform, hostileDomain, hostileKey, answer)).toEqual({ ok: false, refused: 'domain' })
+    expect(buildInstallFile(platform, DOMAIN, hostileKey, answer)).toEqual({ ok: false, refused: 'key' })
   })
 
-  it('writes no key that is not a key', () => {
+  it('takes no key that is not a key, and no domain it would have to change', () => {
     for (const key of ['0123456789ABCDEF', '0123456789abcde', '0123456789abcdef0', '', null, undefined]) {
-      expect(installPatch('nextjs', DOMAIN, key)!.text).not.toContain('siteKey')
+      expect(installPatch('nextjs', DOMAIN, key)).toBeNull()
     }
+    for (const domain of ['Example.com', 'example.com.', 'www.example.com:8080', 'https://example.com', 'bücher.example', 'localhost', '-a.example.com']) {
+      expect(installPatch('nextjs', domain, KEY), domain).toBeNull()
+    }
+    // Punycode and hyphens inside a label are hosts as they stand.
+    expect(installPatch('nextjs', 'my-app.xn--bcher-kva.example.org', KEY)!.text).toContain('"my-app.xn--bcher-kva.example.org"')
   })
 })
 

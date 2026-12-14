@@ -29,6 +29,11 @@ interface CardPagerProps {
   onPageChange: (page: number) => void
   /** Names the list for screen readers, e.g. "referrers". */
   label: string
+  /**
+   * The pager's own place, replacing both defaults: a list outside the dashboard's frame that puts it at the end of
+   * its foot row (the GitHub repository list) says where. Omitted: the frame's place, or the centre under the list.
+   */
+  className?: string
 }
 
 /** First, last, current±2; gaps collapse to one ellipsis each. */
@@ -51,7 +56,7 @@ const BTN =
 const GHOST = 'text-neutral-500 hover:text-neutral-300 hover:bg-neutral-800 cursor-pointer'
 const OFF = 'text-neutral-500 opacity-40 cursor-default'
 
-export function CardPager({ page, pageCount, onPageChange, label }: CardPagerProps) {
+export function CardPager({ page, pageCount, onPageChange, label, className }: CardPagerProps) {
   // In the new frame the pager sits on the block's footer row (lib/dashboard/frame.tsx, CardFooter): no margin
   // of its own, in the middle when it is alone, at the right end when a note shares the row.
   const frame = useDashboardFrame()
@@ -61,7 +66,7 @@ export function CardPager({ page, pageCount, onPageChange, label }: CardPagerPro
   }
   return (
     <nav
-      className={frame ? 'mx-auto flex shrink-0 items-center justify-center gap-0.5' : 'flex items-center justify-center gap-0.5 mt-3.5'}
+      className={className ?? (frame ? 'mx-auto flex shrink-0 items-center justify-center gap-0.5' : 'flex items-center justify-center gap-0.5 mt-3.5')}
       aria-label={`Pages of ${label}`}
     >
       <button
