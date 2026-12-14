@@ -26,7 +26,7 @@ export const BRAND_MARKS: Record<ClientBrand, string> = {
  * otherwise SiteFavicon's neutral monogram — the device Pulse already uses for
  * a site with no favicon. A self-registered app NEVER gets an image: nothing it
  * says about itself is drawn, so a look-alike cannot borrow a real logo
- * (owner ruling 24-09-2026, "we need to add logos"; options doc, "Logos").
+ * (ruling 24-09-2026 to add logos; options doc, "Logos").
  * An image that fails to load falls back to the monogram too.
  */
 export function AppMark({

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { CompactNumber } from '../compact-number'
 
-// PULSE-190 (owner ruling D11, 01-10-2026): the compact-text / exact-on-hover
+// PULSE-190 (ruling D11, 01-10-2026): the compact-text / exact-on-hover
 // device, mocked in Pulse/docs/data/01-10-2026-number-format-mocks/ — the
 // manifest's own accessibility assertion is what "aria-label equals the exact
 // value" below reproduces:

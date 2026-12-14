@@ -65,7 +65,7 @@ export const HUE_OVERRIDES: Partial<Record<(typeof THEMED_HUES)[number], Partial
   yellow: { '400': '800', '500': '800' },
 }
 
-/** Neutral light values as RGB triplets (Canvas palette, owner pick D4). */
+/** Neutral light values as RGB triplets (Canvas palette, pick D4). */
 export const NEUTRAL_LIGHT: Record<Shade, string> = {
   '50': '10 10 10',
   '100': '15 15 15',

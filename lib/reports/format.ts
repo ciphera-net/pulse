@@ -131,7 +131,7 @@ export function changeText(change: ReportChange): string {
 }
 
 /**
- * PULSE-190 (owner ruling D11): compact from 10,000, exact below it — the
+ * PULSE-190 (ruling D11): compact from 10,000, exact below it — the
  * report slides never wire a hover Tooltip onto this (RankRow's own comment:
  * "because paper has no hover" — these slides are printed to PDF), so the
  * compact text is the whole story here, not exact-on-hover.

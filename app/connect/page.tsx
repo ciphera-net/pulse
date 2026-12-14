@@ -32,7 +32,7 @@ import { trackSignedUp } from '@/lib/welcomeAnalytics'
  * pulse-api's /oauth/authorize. The person picks ONE workspace and some of its
  * sites, and approves or denies; the server builds the redirect back to the
  * assistant (with code or error, state and iss), so no path here can drop
- * `iss` (threat model T14). Option A of the options round, ruled by the owner
+ * `iss` (threat model T14). Option A of the options round, ruled
  * 24-09-2026: a single narrow card, the app's mark beside the Pulse mark.
  * Design: Pulse/docs/plans/24-09-2026-pulse-mcp-m3-ui-options.md.
  *
@@ -143,8 +143,8 @@ function ConnectContent() {
   const [sites, setSites] = useState<Site[] | null>(null)
   const [sitesFailed, setSitesFailed] = useState(false)
   // * All sites is ON by default: a first-time user with no sites yet connects
-  // * straight away, and the assistant sees each site as it is added (owner
-  // * ruling 24-09-2026, first-time users → (a)).
+  // * straight away, and the assistant sees each site as it is added (ruling
+  // * 24-09-2026, first-time users → (a)).
   const [allSites, setAllSites] = useState(true)
   const [siteIds, setSiteIds] = useState<string[]>([])
   const [busy, setBusy] = useState<null | 'switch' | 'approve' | 'deny'>(null)
@@ -171,7 +171,7 @@ function ConnectContent() {
       const [req, orgs] = await Promise.all([getConnectRequest(requestId), getUserOrganizations()])
       let memberships = Array.isArray(orgs) ? orgs : []
       let sessionOrg = user?.org_id
-      // * First-time users → (a) (owner, 24-09-2026): somebody with a Ciphera
+      // * First-time users → (a) (ruled 24-09-2026): somebody with a Ciphera
       // * account but no Pulse workspace yet gets one HERE, before the consent,
       // * and connects straight away with All sites. The sign-in callback
       // * normally provisions on the way in; this covers every path that skips

@@ -9,7 +9,7 @@ import { placeCountriesFrom } from '@/components/dashboard/filter/search/values'
 import type { DashboardData } from '@/lib/api/stats'
 
 // ---------------------------------------------------------------------------
-// The Filter menu draws every value as the dashboard's blocks draw it (16-11-2026, the owner: the menu's favicons
+// The Filter menu draws every value as the dashboard's blocks draw it (16-11-2026, reported: the menu's favicons
 // were broken images, and cities, regions, channels, languages and timezones had no picture of their own).
 // ---------------------------------------------------------------------------
 

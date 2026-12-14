@@ -140,8 +140,8 @@ describe('mergeReferrersByDisplayName domain mode (PULSE-171)', () => {
   })
 })
 
-// One row per platform in referrer-domain mode (owner, 01-10-2026: "why is reddit
-// in here twice?"). Ingest stores a platform as its host when the browser sent a
+// One row per platform in referrer-domain mode (reported 01-10-2026: reddit
+// showed twice). Ingest stores a platform as its host when the browser sent a
 // referrer (reddit.com) and as its brand name when it fell back to utm_source or
 // the in-app user agent (Reddit). Name mode merged them by display name; domain
 // mode must merge them by the platform's address. Measured in production: the

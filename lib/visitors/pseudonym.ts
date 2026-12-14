@@ -1,4 +1,4 @@
-// ─── Visitor pseudonyms (owner decisions D9 + D10) ──────────────────
+// ─── Visitor pseudonyms (decisions D9 + D10) ────────────────────────
 //
 // A row's name is derived CLIENT-SIDE from the visitor key. The wire carries the
 // key; it never carries a name. That is not an optimisation — a server-assigned
@@ -7,7 +7,7 @@
 // most.
 //
 // D9: adjective + persona, not Rybbit's colour + animal.
-// D10: ONE mixed pool drawing on both vocabularies the owner reviewed — "ways of
+// D10: ONE mixed pool drawing on both reviewed vocabularies — "ways of
 // reading" and "quiet occupations". Keep the tone calm and warm; these name
 // real people's sessions, and a mocking or cute vocabulary would read as
 // contempt on a screen a site owner shows to colleagues.

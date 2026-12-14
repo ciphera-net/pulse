@@ -418,7 +418,7 @@ export default function ScriptSetupBlock({
                 control={<Toggle checked={features[f.key]} onChange={() => toggleFeature(f.key)} disabled={disabled} />}
               />
             ))}
-            {/* ─── Interaction capture (option B, owner 11-09-2026) ───────
+            {/* ─── Interaction capture (option B, picked 11-09-2026) ───────
                 One row turns interactions on; three indented rows then
                 expose the kinds. The children render ONLY while the parent is
                 on, so the panel does not grow for a site that does not use it.

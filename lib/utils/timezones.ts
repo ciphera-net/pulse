@@ -163,7 +163,7 @@ export function browserTimeZone(): string {
 }
 
 /**
- * The date picker's caption line (owner pick "A", options round 19-09-2026):
+ * The date picker's caption line (pick "A", options round 19-09-2026):
  * the one place the dashboard says that DAYS are the site's calendar, shown
  * only while a range is being chosen. One string, so every page agrees.
  */

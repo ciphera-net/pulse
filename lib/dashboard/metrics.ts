@@ -3,7 +3,7 @@
 // 01-09-2026): the hero chart follows the selection; the dimension blocks do
 // NOT — they show fixed columns (visitors everywhere, visitors + views on the
 // Pages card) and rank by visitors, matching the server's ORDER BY. Selecting
-// a KPI affects only the chart, by owner decision (Vemetric comparison audit
+// a KPI affects only the chart, by decision (Vemetric comparison audit
 // §8, 31-08-2026).
 // ---------------------------------------------------------------------------
 

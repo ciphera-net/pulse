@@ -120,7 +120,29 @@ export { dashboardSWRConfig }
  * the page on its loading state for ever. A link's pages use their own fixed period rows instead.
  */
 export function useDataWindow(siteId: string, surface: Surface): WindowState {
-  const { data, error, available } = useSiteSWR<DataWindowResponse>(
+  return useDataWindowRead(siteId, surface).window
+}
+
+/** One page's data window as useDataWindow answers it, and whether its read failed. */
+export interface DataWindowRead {
+  /** useDataWindow's answer: `null` for no data AND for a failed read, as the view switcher needs. */
+  window: WindowState
+  /**
+   * The read failed: a `null` window then says nothing about the site's history. A rule that must tell "no day of
+   * history" from "not known" reads this (components/setup-flow/first-visit.tsx: an active site whose window read
+   * failed is not taken for a site with no stored visit).
+   */
+  failed: boolean
+  /** Asks the server again now, whatever the read's one-minute dedupe holds (SWR's bound mutate). */
+  refresh: () => Promise<unknown>
+}
+
+/**
+ * useDataWindow, with its read's failure told apart from "no data". The same read (one key, the same options, one
+ * request for every surface and every caller of either hook), so a page that reads both makes no second request.
+ */
+export function useDataWindowRead(siteId: string, surface: Surface): DataWindowRead {
+  const { data, error, available, mutate: refresh } = useSiteSWR<DataWindowResponse>(
     siteId, 'demo',
     (siteKey) => siteId ? ['dataWindow', siteKey] : null,
     (ref) => getDataWindow(ref),
@@ -134,10 +156,10 @@ export function useDataWindow(siteId: string, surface: Surface): WindowState {
   useEffect(() => {
     if (error) console.error('data window request failed; the view switcher greys nothing', error)
   }, [error])
-  if (!available) return null
-  if (error) return null
-  if (!data) return undefined
-  return data.surfaces[surface] ?? null
+  if (!available) return { window: null, failed: false, refresh }
+  if (error) return { window: null, failed: true, refresh }
+  if (!data) return { window: undefined, failed: false, refresh }
+  return { window: data.surfaces[surface] ?? null, failed: false, refresh }
 }
 
 // * Hook for site data (loads once, refreshes rarely).

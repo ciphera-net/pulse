@@ -12,6 +12,7 @@ import type { Site } from '@/lib/api/sites'
 import { useFeature } from '@/lib/features'
 import { useSite } from '@/lib/swr/dashboard'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
+import { checkLimitLine } from '@/components/settings/pages/general/install-check'
 import { SETUP_FLOW_FLAG } from './flag'
 import { FLOW_KEYFRAMES } from './motion'
 import { planSheetFor } from './plan'
@@ -186,7 +187,10 @@ function SitePicture({ w }: { w: FlowWiring }) {
   )
 }
 
-/** Pulse looking at the site by itself, as on the setup screen (R41): the latest look, the next one, "Look now". */
+/**
+ * Pulse looking at the site by itself, as on the setup screen (R41): the latest look, the next one, "Look now". Past the
+ * site's limit (R294) the latest look stays, "Look now" waits, and one line says when a look can start again.
+ */
 function WatchBlock({ w }: { w: FlowWiring }) {
   const { flow, site, canEdit, lookFailed } = w
   const view = useCheckView(site, flow, flow.asked)
@@ -206,7 +210,7 @@ function WatchBlock({ w }: { w: FlowWiring }) {
             <button
               type="button"
               onClick={flow.look}
-              disabled={flow.checking}
+              disabled={flow.checking || flow.limit !== null}
               className="font-medium text-neutral-300 hover:text-white disabled:text-neutral-600"
               data-look-now=""
             >
@@ -215,6 +219,11 @@ function WatchBlock({ w }: { w: FlowWiring }) {
           </p>
         )}
       </div>
+      {flow.limit !== null && (
+        <p className="mt-0.5 text-xs text-neutral-400" data-check-limit="">
+          {checkLimitLine(flow.limit)}
+        </p>
+      )}
       <p className="mt-0.5 text-xs text-neutral-400">{head}</p>
       <CheckRows view={view} />
       <div className="mt-auto pt-4">

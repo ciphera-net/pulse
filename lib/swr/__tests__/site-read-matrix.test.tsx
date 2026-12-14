@@ -152,6 +152,12 @@ describe('every site hook under every scope', () => {
           // The one hook that returns a WindowState, not a response: null means "no window known, load anyway",
           // undefined means "still loading". An unavailable window must not hold a page on loading for ever.
           expect(result.current === null).toBe(!expected)
+        } else if (c.name === 'useDataWindowRead') {
+          // useDataWindow's answer, with its read's failure told apart: a read the scope may not make is a known
+          // "no window", never a failure (a failed read changes what the first-visit rule says).
+          const read = result.current as { window: unknown; failed: boolean }
+          expect(read.window === null).toBe(!expected)
+          expect(read.failed).toBe(false)
         } else {
           const read = result.current as { available: boolean; data: unknown; error: unknown; isLoading: boolean }
           expect(read.available).toBe(expected)

@@ -19,7 +19,7 @@ const WidgetsFrame = dynamic(() => import('@/components/dashboard/widgets/Widget
 const DashboardBottom = dynamic(() => import('@/components/dashboard/DashboardBottom'))
 
 // ---------------------------------------------------------------------------
-// THE NEW DASHBOARD FRAME (owner rulings of 14-11-2026). Every reader's since 15-11-2026: every team (it was the
+// THE NEW DASHBOARD FRAME (rulings of 14-11-2026). Every reader's since 15-11-2026: every team (it was the
 // beta `new-dashboard` until then) and the public pages, the demo and a share link.
 //
 // The same blocks as today's page, arranged anew and told so through DashboardFrameProvider:

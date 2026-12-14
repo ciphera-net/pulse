@@ -9,7 +9,7 @@ import { VisitorMeta } from '../VisitorMeta'
  * The first version resolved browsers and operating systems through
  * `/api/favicon?domain=…` — each vendor's own website favicon, at whatever
  * aspect ratio that vendor happens to use, and not the icons the Dashboard
- * shows for the same browser. The owner spotted it immediately: some were
+ * shows for the same browser. A review spotted it immediately: some were
  * rectangular, none matched the dashboard. These tests pin the source, so a
  * second icon system cannot creep back in.
  */

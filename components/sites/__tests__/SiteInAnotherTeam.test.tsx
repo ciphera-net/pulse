@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 // PULSE-87: what every /sites/<id>/* page shows for a site in another of the
-// reader's teams. Owner pick C (26-09-2026): name the team and switch in one click
+// reader's teams. Pick C (26-09-2026): name the team and switch in one click
 // when the server says the reader is a member of it; otherwise the fallback (B).
-// The copy is the owner-approved wording from the options round, verbatim.
+// The copy is the approved wording from the options round, verbatim.
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,

@@ -32,7 +32,7 @@ import {
 // ---------------------------------------------------------------------------
 // The CDN split instrument — Edge (what Bunny absorbed) beside Origin (what got
 // through), each a rail of metrics beside a stack of strips. Since the
-// chart-consistency round (05-09-2026, owner pick B) every LINE strip is the
+// chart-consistency round (05-09-2026, pick B) every LINE strip is the
 // dashboard's chart at strip height and the two cards share ONE cursor and the
 // dashboard's card; the errors row keeps its stacked 4xx/5xx bars (the one
 // semantic colour on the page — cache hit vs miss is NOT semantic state) and
@@ -483,7 +483,7 @@ export interface CdnCardsProps {
   empty?: boolean
 }
 
-// * Edge and Origin are INDEPENDENT instruments (owner ruling 06-09-2026, reversing
+// * Edge and Origin are INDEPENDENT instruments (ruling 06-09-2026, reversing
 // * Train 5's "one cursor for both cards"): hovering one card lights nothing on the
 // * other. Each card's ChartStack owns its own hover index.
 
@@ -568,7 +568,7 @@ export function EdgeCard({ series, overview, regions, regionsTotal, regionsError
             <TermInfoTip term="cdn_served_from_regions" />
           </span>
           {/* Bunny answers for a year at most, so a longer range shows the last 12
-              months of it — and says so (owner wording, 26-09-2026). */}
+              months of it — and says so (ruled wording, 26-09-2026). */}
           <span className="truncate text-xs text-neutral-500">
             bandwidth by Bunny edge region · {regionsAgeCapped ? 'last 12 months' : 'selected range'}
           </span>

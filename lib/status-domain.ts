@@ -1,4 +1,4 @@
-// A site's status page on the site's own domain (the Uptime module's phase 6, release step 3; owner rulings R25 and
+// A site's status page on the site's own domain (the Uptime module's phase 6, release step 3; rulings R25 and
 // R41): the site owner points a subdomain at domains.pulse.ciphera.net, the status pull zone in front of this app.
 // That zone (and nothing else) sets STATUS_HOST_HEADER to the hostname the visitor asked for, overwriting any value
 // the visitor sent. pulse.ciphera.net's own zone never sets it, so a request that carries it is either a visit to a

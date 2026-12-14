@@ -28,7 +28,7 @@ import {
   isRealtimePeriod,
 } from '@/lib/dashboard/realtimeRange'
 import { PollLiveSync, SocketLiveSync } from '@/components/dashboard/LiveSync'
-// The new dashboard's filter (owner rulings R36, R46, R48 of 15-11-2026): one field, the filters on in one box.
+// The new dashboard's filter (rulings R36, R46, R48 of 15-11-2026): one field, the filters on in one box.
 import SearchFilter from '@/components/dashboard/filter/search/SearchFilter'
 import FiltersBox from '@/components/dashboard/filter/search/FiltersBox'
 import { pageValuesFrom, placeCountriesFrom } from '@/components/dashboard/filter/search/values'
@@ -38,13 +38,13 @@ import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import CustomizeControls from '@/components/dashboard/widgets/CustomizeControls'
 import { useDashboardWidgets, useWidgetsState } from '@/components/dashboard/widgets/store'
 import { DashboardEmptyNote, wholeDashboardNote } from '@/components/dashboard/CardEmptyState'
-import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
+import { neverVisitedFrom, useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { type DimensionFilter, type FilterMode, serializeFilters, parseFiltersFromURL, parseFilterMode, modeFor, canMatchAny, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import {
   useRealtime,
   useStats,
   useSite,
-  useDataWindow,
+  useDataWindowRead,
   useDailyStats,
   useInstallStatus,
 } from '@/lib/swr/dashboard'
@@ -85,6 +85,8 @@ interface SiteFacts {
   siteError: unknown
   refetchSite: () => Promise<unknown>
   dataWindow: WindowState
+  /** The data window's read failed: its `null` then says nothing about the site's history (first-visit.tsx). */
+  windowFailed: boolean
 }
 
 function useSiteFacts(siteId: string): SiteFacts {
@@ -94,8 +96,8 @@ function useSiteFacts(siteId: string): SiteFacts {
   // the zone off `dashboard.site` would be circular. This is the same
   // siteId-only fetch the sidebar already dedupes against.
   const { data: siteRecord, error: siteError, mutate: refetchSite } = useSite(siteId)
-  const dataWindow = useDataWindow(siteId, 'dashboard')
-  return { siteRecord, siteError, refetchSite, dataWindow }
+  const history = useDataWindowRead(siteId, 'dashboard')
+  return { siteRecord, siteError, refetchSite, dataWindow: history.window, windowFailed: history.failed }
 }
 
 /**
@@ -188,7 +190,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   const filtersParam = useMemo(() => serializeFilters(filters, mode), [filters, mode])
 
   // Deck metric selection lives in the URL (?metric=) like ?period= — a shared
-  // link carries it and a reload keeps it. DECOUPLED (owner decision,
+  // link carries it and a reload keeps it. DECOUPLED (decision,
   // 01-09-2026): the selection drives ONLY the hero chart. The dimension
   // blocks hold fixed columns (visitors; the Pages card adds views) and never
   // re-render on a KPI click.
@@ -230,7 +232,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   //
   // A young day cannot draw an hourly line worth reading — until THREE hours
   // of data exist, Today renders MINUTE buckets instead, the Last-1-hour
-  // instrument (owner rulings 04-09 and 05-09-2026, widened from 1h after the
+  // instrument (rulings 04-09 and 05-09-2026, widened from 1h after the
   // 01:02 two-bucket diagonal; supersedes the rejected full-day-axis attempt).
   //
   // 🔴 PULSE-201: this used to be read off the FETCHED response (span of the
@@ -359,17 +361,18 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // member's read: a public page is not served it, the hook is handed no site there and asks nothing, and a
   // public block says its heading alone anyway.
   const { data: installLive } = useInstallStatus(caps.member ? siteId : undefined)
-  // "No visitors yet" needs two things to agree: the script has never reported, AND the site has no day of history
-  // at all (its data window is `null`). A site whose history was imported from another tool has a window, and a
-  // chart full of visits, before its script ever reports; the server keeps that case on purpose (an import-only
-  // site still gets a window). An empty block beside that chart must not say nobody has come. While the window is
-  // still on its way (`undefined`) nothing is claimed.
-  const neverVisited = (installLive?.install_status ?? siteRecord?.install_status) === 'never_installed' && dataWindow === null
+  const installStatus = installLive?.install_status ?? siteRecord?.install_status
+  // "No visitors yet" needs two things to agree: the script has never reported (or its first visit's stamp is in but
+  // the visit is not stored yet, R295), AND the site has no day of history at all (its data window is `null`). A site
+  // whose history was imported from another tool has a window, and a chart full of visits, before its script ever
+  // reports; the server keeps that case on purpose (an import-only site still gets a window). An empty block beside
+  // that chart must not say nobody has come. While the window is still on its way (`undefined`) nothing is claimed.
+  // The rule is the setup module's, the one the other pages share (components/setup-flow/first-visit.tsx).
+  const neverVisited = neverVisitedFrom(installStatus, dataWindow, facts?.windowFailed ?? false) === true
 
   // The setup inside the dashboard (R42): before a site's first visit, for a member of a team with the setup flow's
   // beta, the setup stands where the page would be. The setup module owns that beta and its rule; this page asks no
   // flag itself (no-beta.test.ts).
-  const installStatus = installLive?.install_status ?? siteRecord?.install_status
   const setup = useDashboardSetup({
     member: caps.member,
     neverVisited,
@@ -508,7 +511,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   const deckStats: Stats = isLive ? { ...stats, visitors: realtime } : stats
   // Realtime's fact for an empty block: the live count is KNOWN and at zero. `realtime` above falls back to 0 while
   // nothing is known, which suits a number on screen and not a claim: "Nobody on the site" is said on a known zero
-  // only, and a block with none of its own kind says that instead (owner ruling R25, 14-11-2026).
+  // only, and a block with none of its own kind says that instead (ruling R25, 14-11-2026).
   const nobodyLive = (realtimeData?.visitors ?? dashboard?.realtime_visitors) === 0
   // The setup flow's beta (look E1, components/ui/SkeletonNote): an empty block is its skeleton with its own note, and
   // when the whole page has nothing to show (a filter that matches nothing, nobody on the site in realtime) the page

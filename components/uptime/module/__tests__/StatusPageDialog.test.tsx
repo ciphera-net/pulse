@@ -74,8 +74,38 @@ describe("the status page's popup", () => {
     expect(document.querySelector('[data-status-badge="days"] img')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml;charset=utf-8,/)
     fireEvent.click(document.querySelector('[data-status-save]') as HTMLElement)
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
-    expect(save).toHaveBeenCalledWith('s', { published: true, monitor_ids: ['b'], show_maintenance: true, show_history: false, badge_look: 'days' })
+    expect(save).toHaveBeenCalledWith('s', { published: true, monitor_ids: ['b'], show_maintenance: true, show_history: false, badge_look: 'days', badge_theme: 'dark' })
     expect(onClose).toHaveBeenCalled()
+  })
+
+  // R63, R65, R69. MUST FAIL ON: the badge's lines saying 30 days; no Colours tabs under Look; Light not turning the
+  // preview light and the code's address not naming it; a dark badge's code changed; the colours not saved, or a saved
+  // light badge opening as dark; a refusal of the colours not shown at their tabs.
+  it('picks the badge\'s colours under its look, and saves them', async () => {
+    save.mockResolvedValue(view({ published: true, badge_theme: 'light' }))
+    open(view({ published: true }))
+    expect(screen.getByText('Uptime and the last 90 days as one figure.')).toBeTruthy()
+    expect(screen.getByText('The badge links to your status page and shows the last 90 days. Pulse updates it every few minutes.')).toBeTruthy()
+    expect(screen.getByText('Light sits on a white website. Dark sits on a dark one.')).toBeTruthy()
+    const preview = () => decodeURIComponent((document.querySelector('[data-status-badge] img')?.getAttribute('src') ?? '').replace(/^data:image\/svg\+xml;charset=utf-8,/, ''))
+    expect(preview()).toContain('fill="#171717"')
+    expect(screen.getByText(`<a href="${ADDRESS}"><img src="${ADDRESS}/badge.svg?look=figure" alt="Uptime" height="24"></a>`)).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'Light' }))
+    expect(document.querySelector('[data-status-badge-theme="light"]')).toBeTruthy()
+    expect(preview()).toContain('fill="#ffffff"')
+    expect(screen.getByText(`<a href="${ADDRESS}"><img src="${ADDRESS}/badge.svg?look=figure&theme=light" alt="Uptime" height="24"></a>`)).toBeTruthy()
+    fireEvent.click(document.querySelector('[data-status-save]') as HTMLElement)
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(save).toHaveBeenCalledWith('s', expect.objectContaining({ badge_look: 'figure', badge_theme: 'light' }))
+  })
+
+  it('opens a saved light badge as Light, and shows a refusal of the colours at their tabs', async () => {
+    save.mockRejectedValue(new ApiError('refused', 422, { error: 'Choose Dark or Light for the badge.', field: 'badge_theme' }))
+    open(view({ published: true, badge_theme: 'light' }))
+    expect(screen.getByRole('radio', { name: 'Light' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(document.querySelector('[data-status-save]') as HTMLElement)
+    await waitFor(() => expect(document.querySelector('[data-status-badge-colours]')?.textContent).toContain('Choose Dark or Light for the badge.'))
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('offers Open once the page is saved published, and keeps at least one check', () => {
@@ -129,7 +159,7 @@ describe("the status page's own domain", () => {
     expect(connect().disabled).toBe(false)
     fireEvent.click(connect())
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(withDomain('waiting')))
-    expect(save).toHaveBeenCalledWith('s', { published: true, monitor_ids: ['a', 'b'], show_maintenance: true, show_history: true, badge_look: 'figure', domain: HOST })
+    expect(save).toHaveBeenCalledWith('s', { published: true, monitor_ids: ['a', 'b'], show_maintenance: true, show_history: true, badge_look: 'figure', badge_theme: 'dark', domain: HOST })
     expect(onClose).not.toHaveBeenCalled()
     expect(onSaved).not.toHaveBeenCalled()
   })

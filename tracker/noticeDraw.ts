@@ -1,4 +1,4 @@
-// * The maintenance notice's drawing (the Uptime module's phase 5; owner rulings R4, R22, R39 and R43): what a visitor
+// * The maintenance notice's drawing (the Uptime module's phase 5; rulings R4, R22, R39 and R43): what a visitor
 // * sees on a site while planned work is coming or going on. ONE file for both places it is drawn: notice.js on a site's
 // * pages (tracker/notice.ts bundles it) and the preview in the dashboard's Plan maintenance popup, so the preview is the
 // * notice. From round 8's drawing (Pulse/docs/data/23-11-2026-uptime-page/lab/static/notice.js).

@@ -143,7 +143,7 @@ describe('a member\'s empty cards say what is true and offer at most a docs link
     expect(seen.text.has(MEMBER_LINE)).toBe(true)
     for (const label of MEMBER_LINKS) expect(seen.buttons.has(label), label).toBe(true)
     expect(seen.text.has('No visits in this range')).toBe(true)
-    // 🔴 No card offers to install the script any more (owner ruling R11, 14-11-2026): six did, on sites whose
+    // 🔴 No card offers to install the script any more (ruling R11, 14-11-2026): six did, on sites whose
     // script had reported for months. The install prompt is the banner's alone.
     expect(seen.buttons.has('Install tracking script')).toBe(false)
     expect([...seen.hrefs].filter((href) => /settings/.test(href))).toEqual([])

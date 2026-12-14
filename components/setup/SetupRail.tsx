@@ -6,7 +6,7 @@ import { SETUP_COPY, SETUP_LADDER } from '@/lib/setup/copy'
 import { RailBar } from '@/components/setup/RailBar'
 
 // ---------------------------------------------------------------------------
-// The setup wizard's progress rail — direction B, picked by the owner on
+// The setup wizard's progress rail — direction B, picked on
 // 11-09-2026 from three mocked structures.
 //
 // WHAT IT REPLACES: SetupStepper, five numbered orange squares joined by
@@ -24,11 +24,11 @@ import { RailBar } from '@/components/setup/RailBar'
 // plan on the pricing page carries `pendingPlan` through the wizard and does
 // finish at checkout, so for them the rail is four steps and honest. For
 // everyone else it is three, and no step is ever shown that the person cannot
-// reach or is not going to take — the owner's words on the old stepper: "i
-// couldn't go to it. but it shouldn't show."
+// reach or is not going to take — as was said of the old stepper, a step
+// nobody can go to should not show.
 //
 // ⚠️ Facet's StepIndicator (dots-and-pill) was considered and not used: the
-// owner approved THIS shape from the mock, and the two look different. If the
+// approved mock is THIS shape, and the two look different. If the
 // rail proves itself, promoting it into Facet is the right next move; swapping
 // in a different-looking component after approval is not.
 // ---------------------------------------------------------------------------

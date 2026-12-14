@@ -1,6 +1,6 @@
 // A SYNTHETIC Fathom Custom Export: the seven CSVs of the recipe (design
 // §3.12m7, M7-c), built from the headers the spec names. No real Fathom export
-// exists yet (it is owner-held, §3.12m7 §5), so this is best evidence, not a
+// exists yet (an open item, §3.12m7 §5), so this is best evidence, not a
 // measured shape: the site-totals file's visitor-count column in particular is
 // `visitors` or `uniques` and nothing yet says which, so the fixture writes
 // either, or both (`FathomFixtureOptions.totalsVisitors`).

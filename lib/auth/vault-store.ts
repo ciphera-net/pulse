@@ -16,7 +16,7 @@
  * did when the implementation lived here.
  *
  * The decision these rules serve: `Infra/Auth/docs/plans/
- * 10-09-2026-vault-key-custody-design.md` (Option 1, owner, 10-09-2026).
+ * 10-09-2026-vault-key-custody-design.md` (Option 1, 10-09-2026).
  */
 
 import type { VaultKey } from '@ciphera-net/tessera'

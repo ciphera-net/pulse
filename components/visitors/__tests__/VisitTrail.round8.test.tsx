@@ -4,8 +4,8 @@ import { VisitTrail } from '../VisitTrail'
 import type { VisitEvent, VisitEventsResponse } from '@/lib/api/visitors'
 
 /**
- * Round 8 (owner, 11-09-2026: "make these steps a bit bigger & maybe more
- * integrated in the block" — decided "1A, 2B", i.e. option B as mocked):
+ * Round 8 (11-09-2026: steps a bit bigger and more
+ * integrated in the block; decided "1A, 2B", i.e. option B as mocked):
  *
  *   A · the size step — path text-base/medium/foreground, dwell text-sm,
  *       sentence text-base/neutral-300, glyph 16px, chips text-sm, rows gap-2,

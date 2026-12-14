@@ -49,8 +49,15 @@ vi.mock('@/lib/features', () => ({
   useFeature: (flag: string) => (flag === 'setup-flow' ? beta.setupFlow : beta.on && flag === 'banner-install-check'),
 }))
 const api = vi.hoisted(() => ({ get: vi.fn(), start: vi.fn() }))
-vi.mock('@/lib/api/install-check', () => ({ getInstallCheck: api.get, startInstallCheck: api.start }))
+vi.mock('@/lib/api/install-check', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/install-check')>()),
+  getInstallCheck: api.get,
+  startInstallCheck: api.start,
+}))
 
+import { toast } from '@ciphera-net/facet'
+import { ApiError } from '@/lib/api/client'
+import { InstallCheckLimitError } from '@/lib/api/install-check'
 import InstallBanner from '../InstallBanner'
 
 const site = (install_status?: string) => [
@@ -291,6 +298,42 @@ describe('InstallBanner with the install check (beta)', () => {
     expect(actions()).toEqual(['Troubleshooting guide'])
     await act(async () => {})
     expect(api.get).not.toHaveBeenCalled()
+  })
+
+  // R294: a site starts at most 30 checks an hour. Past it a start is refused with the time to wait: a wait, never a
+  // failure.
+  it('past the limit keeps the latest check, holds "Check again" and says when it can run again', async () => {
+    sites = site('stalled')
+    api.get.mockResolvedValue(failedMissing)
+    api.start.mockRejectedValue(new InstallCheckLimitError(600))
+    const failure = vi.spyOn(toast, 'error')
+    try {
+      mount()
+      await waitFor(() => expect(api.get).toHaveBeenCalledWith('s1'))
+      fireEvent.click(screen.getByRole('button', { name: 'Check installation' }))
+      expect(await screen.findByText('You can check again in 10 minutes.')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Check again' })).toHaveProperty('disabled', true)
+      // The latest check is still the one shown under the banner.
+      expect(document.querySelector('[data-install-check-step="tag"]')?.getAttribute('data-tone')).toBe('fail')
+      expect(failure).not.toHaveBeenCalled()
+    } finally {
+      failure.mockRestore()
+    }
+  })
+
+  it("keeps today's answer to a 429 that is not the limit: the failure is said and the action stays free", async () => {
+    sites = site('stalled')
+    api.start.mockRejectedValue(new ApiError('Too many requests', 429, { error: 'rate_limited' }))
+    const failure = vi.spyOn(toast, 'error')
+    try {
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Check installation' }))
+      await waitFor(() => expect(failure).toHaveBeenCalledWith("Couldn't start the check. Try again."))
+      expect(screen.queryByText(/You can check again/)).toBeNull()
+      expect(screen.getByRole('button', { name: 'Check installation' })).toHaveProperty('disabled', false)
+    } finally {
+      failure.mockRestore()
+    }
   })
 
   it('with the beta off, is the banner as it was and asks nothing', async () => {

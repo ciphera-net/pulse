@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { CardsThree, Path, StarFour, UsersThree } from '@phosphor-icons/react'
 import { useFeature } from '@/lib/features'
-import { useDataWindow, useInstallStatus } from '@/lib/swr/dashboard'
+import { useDataWindowRead, useInstallStatus } from '@/lib/swr/dashboard'
 import { canWrite, useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import type { InstallStatus } from '@/lib/api/sites'
 import type { WindowState } from '@/lib/view/view'
@@ -27,16 +27,32 @@ export function useSetupFlowBeta(): boolean {
 }
 
 /**
- * Whether a site has never had a visit, by the dashboard's own rule (DashboardSurface, `neverVisited`): its install
- * status is `never_installed` AND it has no day of history (no data window; a site that imported its past from another
- * tool has one). `null` while that is not known: the status has not arrived, or it says "never installed" and the
- * window is still on its way. Pure.
+ * Whether a site has never had a visit, by the one rule the dashboard (DashboardSurface, `neverVisited`), these pages
+ * and the setup screens share: no day of history (no data window for the dashboard) while the install status is
+ * `never_installed`, or `active` without one (R295, 12-12-2026). The status turns `active` at the first visit's stamp,
+ * which the server writes before the event is stored, so for the seconds until it is stored (and for good if it is
+ * lost) the status says a visit is in that no page can show yet. A visit is in once the window shows it.
+ *
+ * A site that imported its past from another tool has a window from the import, so it counts as visited by its status,
+ * as it always did. Any other status (no recent events) has had visits. A failed read of the window (`windowFailed`)
+ * proves nothing about an active site, which then counts as visited, as before R295; for a site that never reported it
+ * is no history, as the dashboard has always taken it. `null` while that is not known: the status has not arrived, or
+ * the rule needs the window and it is still on its way. Pure.
  */
-export function neverVisitedFrom(status: InstallStatus | undefined, window: WindowState): boolean | null {
+export function neverVisitedFrom(status: InstallStatus | undefined, window: WindowState, windowFailed = false): boolean | null {
   if (status === undefined) return null
-  if (status !== 'never_installed') return false
+  if (status !== 'never_installed' && status !== 'active') return false
+  if (status === 'active' && windowFailed) return false
   if (window === undefined) return null
   return window === null
+}
+
+/**
+ * Whether the setup screens may say the site's first visit is in (R295): its status is `active` and, by the rule above,
+ * the site has had a visit, so the dashboard the screen opens has something to show. Pure.
+ */
+export function firstVisitIn(status: InstallStatus | undefined, window: WindowState, windowFailed = false): boolean {
+  return status === 'active' && neverVisitedFrom(status, window, windowFailed) === false
 }
 
 export interface FirstVisitGate {
@@ -44,7 +60,8 @@ export interface FirstVisitGate {
   before: boolean
   /**
    * With the beta, the site has never reported and the data window is still on its way: the page holds its loading
-   * state rather than draw a room it would take back a moment later.
+   * state rather than draw a room it would take back a moment later. An active site is drawn as it is meanwhile: its
+   * window nearly always shows its history, and it takes the note only once the window says there is none (R295).
    */
   pending: boolean
   /** The reader is a member of the site's team: "Add the script" is theirs. A public reader gets the title and line. */
@@ -52,8 +69,21 @@ export interface FirstVisitGate {
 }
 
 /** The gate, from what the page knows. `beta` is the setup flow's beta for a member's team. Pure. */
-export function firstVisitGate({ beta, status, window, member }: { beta: boolean; status: InstallStatus | undefined; window: WindowState; member: boolean }): FirstVisitGate {
-  const never = beta && member ? neverVisitedFrom(status, window) : false
+export function firstVisitGate({
+  beta,
+  status,
+  window,
+  windowFailed = false,
+  member,
+}: {
+  beta: boolean
+  status: InstallStatus | undefined
+  window: WindowState
+  /** The data window's read failed (useDataWindowRead). */
+  windowFailed?: boolean
+  member: boolean
+}): FirstVisitGate {
+  const never = beta && member ? neverVisitedFrom(status, window, windowFailed) : false
   return { before: never === true, pending: beta && member && status === 'never_installed' && never === null, member }
 }
 
@@ -70,8 +100,8 @@ export function useFirstVisitGate(siteId: string, recordStatus: InstallStatus | 
   const asks = beta && member
   const { data: live } = useInstallStatus(asks ? siteId : undefined)
   // The dashboard's window: the one "no day of history" means, whichever page asks. One read for every surface.
-  const window = useDataWindow(asks ? siteId : '', 'dashboard')
-  return firstVisitGate({ beta, status: live?.install_status ?? recordStatus, window, member })
+  const history = useDataWindowRead(asks ? siteId : '', 'dashboard')
+  return firstVisitGate({ beta, status: live?.install_status ?? recordStatus, window: history.window, windowFailed: history.failed, member })
 }
 
 // ─── The words (the round doc, section 4 and Log 21:57; humanizer pass done) ───────────────────────────────────────

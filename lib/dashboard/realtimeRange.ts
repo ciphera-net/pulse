@@ -6,7 +6,7 @@ import type { Period } from '@/lib/hooks/periodUrl'
 // page into a live mode: the chart redraws in minute buckets, the KPI rail and every
 // block below describe the same rolling window, and a WebSocket tells the page to
 // refetch as visitors arrive. It is entered from the orb (RealtimeOrb) and nowhere else:
-// it is not a row in the view switcher (owner decision 25-09-2026).
+// it is not a row in the view switcher (decision 25-09-2026).
 
 /**
  * The live window, in rolling MINUTES — the same span as the orb's count.
@@ -14,10 +14,10 @@ import type { Period } from '@/lib/hooks/periodUrl'
  * 🔁 This was 30 until 25-09-2026, beside a comment saying the orb (the tracker's
  * five-minute presence window, internal/realtime) and the view were "two different
  * questions, deliberately two different spans — do not 'fix' them into agreement". That
- * 30 was a design default of the 22-09 build, not a ruling, and the owner saw the cost
+ * 30 was a design default of the 22-09 build, not a ruling, and its cost showed
  * side by side: realtime on, the orb reading 0 while the page's own rail read 1.
- * Owner, 25-09-2026: "the orb should show last 5 min & also the realtime should show 5
- * mins." Confirmed AFTER seeing what it costs — measured over 7 days, the share of
+ * Ruled 25-09-2026: the orb shows the last 5 minutes, and so does the realtime view.
+ * Confirmed AFTER seeing what it costs — measured over 7 days, the share of
  * minutes in which the realtime view shows at least one pageview is 25% on the busiest
  * site and 5–9% on a typical one at 5 minutes, against 72% and 24–40% at 30 (plan
  * §11.10). The view is often empty now, and says so in one line (REALTIME_EMPTY_LINE).
@@ -27,7 +27,7 @@ import type { Period } from '@/lib/hooks/periodUrl'
  */
 export const DASHBOARD_REALTIME_MINUTES = 5
 
-/** What every block in realtime mode says when the window is empty (owner copy, 25-09). */
+/** What every block in realtime mode says when the window is empty (ruled copy, 25-09). */
 export const REALTIME_EMPTY_LINE = 'Nobody on the site in the last 5 minutes.'
 
 /**

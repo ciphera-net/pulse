@@ -20,7 +20,7 @@ export type ChunkRecoveryPhase = 'pending' | 'reloading' | 'show'
  * 🔴 IT COVERS TWO FAILURE SHAPES NOW, not one. Until 09-09-2026 the predicate was
  * `isChunkLoadError`, a six-string allowlist, and anything else was painted on the
  * first frame with no attempt to recover — which is why an infinite render loop
- * (React #185) left the owner's dashboard dead every morning while the machinery
+ * (React #185) left one dashboard dead every morning while the machinery
  * that would have fixed it sat one `if` away.
  *
  * ⚠️ The ref guard is load-bearing: React StrictMode double-invokes effects in dev,

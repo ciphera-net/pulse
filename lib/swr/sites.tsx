@@ -106,7 +106,7 @@ export function upsertSite(list: Site[] | undefined, site: Site): Site[] {
  * the DEFAULT cache — a cache nothing in this app reads, with its own request
  * markers and its own (empty) list of hooks to revalidate. The `mutateSites()`
  * that used to live here was exactly that call, so it was a silent no-op.
- * Measured on the owner's fresh account, 11-09-2026: the wizard's site step
+ * Measured on a fresh account, 11-09-2026: the wizard's site step
  * cached `[]` on mount, `mutateSites()` "revalidated" the wrong cache, the
  * fleet mounted inside useSites' 30 s dedupe window and showed "No sites yet"
  * until a refresh. Same trap as the org-switch purge (`lib/swr/org-switch.ts`,

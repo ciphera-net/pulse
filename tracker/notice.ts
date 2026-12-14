@@ -1,4 +1,4 @@
-// * Pulse's maintenance notice (the Uptime module's phase 5; owner rulings R4, R22, R39 and R43). A site that plans
+// * Pulse's maintenance notice (the Uptime module's phase 5; rulings R4, R22, R39 and R43). A site that plans
 // * work with "On your site" on pastes this line beside the Pulse script, once (R39: a second tag; the tracker is not
 // * changed):
 // *

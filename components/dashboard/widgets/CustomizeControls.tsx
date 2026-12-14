@@ -2,7 +2,7 @@
 // The toolbar's part in the dashboard widgets (PUL-88). Outside Customize: the toolbar as it is, and the sliders icon
 // at its right end (ruling W8), for whoever may edit the site, from 1,024 px (phones do not edit, W7). In Customize:
 // the mode's own row in the same toolbar, in the order Copy to other sites (when the team has another site; review
-// A3, owner W21), Reset, Add a widget, Cancel, Done (W9).
+// A3, ruling W21), Reset, Add a widget, Cancel, Done (W9).
 import type { ReactNode } from 'react'
 import { ArrowCounterClockwise, Copy, Plus, SlidersHorizontal } from '@phosphor-icons/react'
 import { Button, Tooltip } from '@ciphera-net/facet'

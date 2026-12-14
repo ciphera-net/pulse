@@ -451,7 +451,7 @@ describe('SetupDonePage confetti (the visual twin of welcome_completed — F-B14
     expect(screen.getByRole('button', { name: SETUP_COPY.doneButton })).toBeTruthy()
   })
 
-  // Owner's ruling 11-09-2026: the CTA lands on the site that was just added,
+  // Ruling 11-09-2026: the CTA lands on the site that was just added,
   // not on a fleet of one card.
   it('lands the CTA on the new site\'s own dashboard', async () => {
     setSearch('')

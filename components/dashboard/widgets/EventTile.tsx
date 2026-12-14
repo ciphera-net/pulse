@@ -1,5 +1,5 @@
 'use client'
-// One event as a tile (review W20, A2; owner W21, 27-11-2026: the day bars, "similar to the bars on the Pages page"):
+// One event as a tile (review W20, A2; ruling W21, 27-11-2026: the day bars, like the bars on the Pages page):
 // "Signups" on the dashboard without the Events block. Several may be placed, each its own event (the layout entry's
 // `event`, the stored name), as the Funnels tile is for one funnel.
 //

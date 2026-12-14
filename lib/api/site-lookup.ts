@@ -1,4 +1,4 @@
-// The look at an address before a site is added (pulse-backend `POST /api/v1/sites/lookup`; owner ruling R9: look
+// The look at an address before a site is added (pulse-backend `POST /api/v1/sites/lookup`; ruling R9: look
 // and confirm, never block). One answer for a typed address: what adding it would do for this team (`add`) and,
 // when it can be added, what Pulse found there (`look`).
 //

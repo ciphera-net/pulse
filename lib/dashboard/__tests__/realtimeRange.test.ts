@@ -11,8 +11,8 @@ import { PERIODS, type Period } from '@/lib/hooks/periodUrl'
 import { PERIOD_PRESETS } from '@/lib/constants/periods'
 
 describe('the realtime window', () => {
-  // * Owner, 25-09-2026, after seeing it beside the orb's own count: "the orb should show
-  // * last 5 min & also the realtime should show 5 mins." 5 is also the API's floor
+  // * Decided 25-09-2026, after seeing it beside the orb's own count: the orb shows the
+  // * last 5 minutes and so does the realtime view. 5 is also the API's floor
   // * (pulse-backend utils_extra.go liveWindowMin) — the orb and the view agree on purpose,
   // * so nobody later "fixes" them apart again.
   it('is five minutes, matching the API floor', () => {
@@ -23,7 +23,7 @@ describe('the realtime window', () => {
     expect(PERIODS.has('realtime' as Period)).toBe(true)
   })
 
-  // * The orb is the only way in (owner decision 25-09-2026) — realtime is never a row in
+  // * The orb is the only way in (decision 25-09-2026) — realtime is never a row in
   // * the switcher's twelve, so it must not appear in the shared preset list either.
   it('is not a switcher row', () => {
     expect(PERIOD_PRESETS.some((p) => p.key === 'realtime')).toBe(false)
@@ -56,7 +56,7 @@ describe('the realtime window', () => {
 //
 // Order: the session's own previous view, then the stored view (never realtime itself),
 // then the fallback. Glancing at the live view is a DETOUR, and a detour that silently
-// rewrites where you were is a bug (owner, 23-09-2026).
+// rewrites where you were is a bug (ruled 23-09-2026).
 describe('leaving realtime', () => {
   it('returns to the view the reader was on this session', () => {
     expect(periodOnLeavingRealtime({ period: '7' }, { period: '30' }, '30')).toEqual({ period: '7' })

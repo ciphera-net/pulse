@@ -4,7 +4,7 @@ import { VisitTrail } from '../VisitTrail'
 import type { VisitEvent, VisitEventsResponse } from '@/lib/api/visitors'
 
 /**
- * Round 6 (owner, 10-09-2026): events group under the page they fired on, the
+ * Round 6 (10-09-2026): events group under the page they fired on, the
  * card carries per-type filter chips, and the two event types Pulse captures
  * itself are described in words.
  *

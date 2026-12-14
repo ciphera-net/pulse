@@ -36,6 +36,7 @@ function flowFor(platformId: string | null): SetupFlow {
     look: vi.fn(),
     asked: false,
     nextLook: 42,
+    limit: null,
     live: false,
     seen: { local: false, other: null },
   }

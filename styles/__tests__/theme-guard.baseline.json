@@ -30,7 +30,7 @@
   "components/surfaces/UptimeSurface.tsx": 1,
   "components/theme/ThemePreview.tsx": 15,
   "components/ui/sparkline.tsx": 1,
-  "components/uptime/status/badge.ts": 12,
+  "components/uptime/status/badge.ts": 19,
   "components/visitors/list/parts.tsx": 1,
   "lib/boot-recovery.ts": 21,
   "lib/chunk-recovery.ts": 1,

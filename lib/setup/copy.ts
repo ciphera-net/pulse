@@ -2,7 +2,7 @@
  * Every human-readable string in the setup wizard, in one place.
  *
  * 🔴 WHY ONE FILE. The 11-09-2026 rebuild put the words through their own round
- * (structure first, then copy — the owner picks each from options), and the
+ * (structure first, then copy — each is picked from options), and the
  * wizard's three pages used to carry their headings inline. A copy pick that
  * touches three files and a test is a copy pick that ships half-applied. Every
  * page reads from here; the tests read from here; a new voice is one diff.
@@ -41,7 +41,7 @@ export interface SetupCopy {
   installContinueToCheckout: string
 }
 
-// The "Momentum" voice — owner's pick, 11-09-2026, from a six-register writer
+// The "Momentum" voice, picked 11-09-2026, from a six-register writer
 // panel each attacked by two refuters (AI-tell hunter, truth/house-voice
 // checker). Energy builds across the three steps toward the confetti and
 // spends the set's one allowed exclamation mark on step 3. Two refuter fixes

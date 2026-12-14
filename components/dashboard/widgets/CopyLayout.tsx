@@ -1,6 +1,6 @@
 'use client'
-// Copy this site's layout to the team's other sites (review W20, A3, 27-11-2026: the Customize bar's button; owner W21:
-// "make the pop up same like other pop ups. glass."). Pulse's own glass dialog (components/ui/dialog.tsx, the funnel dialog's): the title in
+// Copy this site's layout to the team's other sites (review W20, A3, 27-11-2026: the Customize bar's button; ruling W21:
+// a glass popup like the other popups). Pulse's own glass dialog (components/ui/dialog.tsx, the funnel dialog's): the title in
 // a strip, the team's other sites as checkboxes, the buttons in a strip at the foot. Facet's Modal is glass too, but
 // its 60% overlay over Customize's 90% veils left nothing behind the panel to blur, so it read as solid. Each picked
 // site gets the layout as its team's (its own is replaced); a widget's funnel or event that site does not have falls

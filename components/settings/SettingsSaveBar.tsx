@@ -16,7 +16,7 @@ interface SettingsSaveBarProps {
 }
 
 /**
- * SettingsSaveBar — the buffered-save control for a settings tab (owner-chosen
+ * SettingsSaveBar — the buffered-save control for a settings tab (chosen
  * option C: panel-footer save). Public API is unchanged: pass dirty state + a
  * save and discard handler. It renders a full-column-width footer strip into the
  * shell's content-column-end slot, styled as panel anatomy and pinned with

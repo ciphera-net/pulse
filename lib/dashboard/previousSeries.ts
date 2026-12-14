@@ -34,7 +34,7 @@ export interface PreviousPoint {
    * The bucket predates the site's data (before `floor`): every value is null
    * because nothing was measured, and the line BREAKS here. Distinct from a
    * measured bucket with no visits, whose rates are null too but which plots
-   * at zero like the current line (owner decision 19-08-2026).
+   * at zero like the current line (decision 19-08-2026).
    */
   predatesData: boolean
   /** `avg_duration` is withheld (before ENGAGED_DURATION_SINCE): a break, not a zero. */

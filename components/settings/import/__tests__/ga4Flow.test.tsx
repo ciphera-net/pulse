@@ -4,9 +4,9 @@ import { SWRConfig } from 'swr'
 
 // ─── Settings → Data → Import history → Google Analytics (PULSE-140, M5-k; R51 option B) ───────────────────────
 //
-// The GA4 flow, state by state, against the owner's rulings of 29-09-2026 (design §3.12m5a and its Log): Connect and
+// The GA4 flow, state by state, against the rulings of 29-09-2026 (design §3.12m5a and its Log): Connect and
 // the waiting state (1 A), NO picker (the server resolves the property; the two stops), the account row (3 A),
-// hostnames as ONE line of the site's own, the others counted in its caption (owner, 30-09-2026: layout B, no
+// hostnames as ONE line of the site's own, the others counted in its caption (ruled 30-09-2026: layout B, no
 // switches), the plan, the lists, the mapping and Start (5 A), the quota pause as the progress line under an unchanged
 // "Importing" (6 A), and "Connect again" (7 A); drawn as option B: the plan as figures, the progress in the row, a
 // failure where it happened. Ported from the Import tab's suite to the Data page that runs the flow now. Mocked at
@@ -369,7 +369,7 @@ describe('choosing what to import (states 2–5)', () => {
     expect(await within(b).findByText('id.example.com and www.id.example.com, 99.3% of pageviews')).toBeInTheDocument()
     expect(h.getGA4Hostnames).toHaveBeenCalledWith('s1', 'imp-g', 'properties/556606761')
     expect(within(b).getByText("2 other hostnames, 0.7% of pageviews, aren't this site, so Pulse doesn't import them.")).toBeInTheDocument()
-    // Owner, 30-09-2026: no switch anywhere, and another website's name never shows.
+    // Ruled 30-09-2026: no switch anywhere, and another website's name never shows.
     expect(within(b).queryByRole('switch', { name: /^Keep / })).toBeNull()
     expect(within(b).queryByText(/status-mirror\.example\.org/)).toBeNull()
   })

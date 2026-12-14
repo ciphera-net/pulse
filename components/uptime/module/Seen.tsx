@@ -1,5 +1,5 @@
 'use client'
-// What the checker saw on the check that opened an incident (beta uptime-module, phase 2; owner rulings R17, R23, R24):
+// What the checker saw on the check that opened an incident (beta uptime-module, phase 2; rulings R17, R23, R24):
 // the request's steps as the timeline round 9 picked (R24, "line": each step's bar starts where the one before ended,
 // on a time axis; the failed step in Pulse's down colour with what went wrong in its place), and, when an answer came
 // back, the raw answer behind "Show the raw answer" (R17: words first, never the raw answer). From the lab's round 9

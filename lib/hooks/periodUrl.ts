@@ -29,7 +29,7 @@ export type Period =
   // dashboard and Visitors) puts the whole page on a rolling last-5-minutes window that
   // a WebSocket refreshes as visitors arrive. It is a real URL period so a live view is
   // shareable and survives a refresh, and it is deliberately NOT a menu row — the orb is
-  // the only way in (owner decision 25-09-2026).
+  // the only way in (decision 25-09-2026).
   | 'realtime'
   // 'all' is "All time": the page's whole data window, resolved by the SERVER
   // (period=all) and exempt from the 366-day cap. See PERIOD_TO_API.

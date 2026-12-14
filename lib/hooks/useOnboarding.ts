@@ -56,7 +56,7 @@ export function useOnboarding() {
   // is open).
   const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
 
-  // Org-wide onboarding facts in ONE request (WS2.4b, owner decision
+  // Org-wide onboarding facts in ONE request (WS2.4b, decision
   // 25-08-2026). The predecessor read sites[0]'s goals, so a goal on any
   // later site never completed the item — and per-site fetches from a hook
   // that mounts on every page would grow with the fleet. refreshInterval: 0 —

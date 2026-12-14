@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 // ---------------------------------------------------------------------------
-// The toolbar that stays (the new dashboard frame, owner ruling R3 of 14-11-2026).
+// The toolbar that stays (the new dashboard frame, ruling R3 of 14-11-2026).
 //
 // The live count, the filter and the date range stay at the top of the content panel while the page moves under
 // them, on the marketing header's band: glass that is not there at rest and comes in over the first 24 px of

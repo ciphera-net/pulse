@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 // P5 wizard-step tests (25-08-2026): the site step's ruled-C1 resume view —
 // an org that already has a site gets "Pick up where you left off" (fact row,
@@ -67,8 +67,10 @@ vi.mock('@ciphera-net/facet', () => ({
   GlobeIcon: () => <span />,
 }))
 
-// The setup flow's beta (part 5 on this route, R83): off here; the new screen is AddSite's own test.
-vi.mock('@/lib/features', () => ({ useFeature: () => false }))
+// The setup flow's beta (part 5 on this route, R83): off here unless a case says it is not known yet; the new screen is
+// AddSite's own test.
+let beta: boolean | null = false
+vi.mock('@/lib/features', () => ({ useFeature: () => beta, useSettledFeature: () => beta }))
 import SetupSitePage from '../page'
 
 const site = (domain: string, createdAt: string) => ({
@@ -79,6 +81,7 @@ const site = (domain: string, createdAt: string) => ({
 })
 
 beforeEach(() => {
+  beta = false
   mockPush.mockClear()
   setSite.mockClear()
   completeStep.mockClear()
@@ -154,7 +157,7 @@ describe('SetupSitePage', () => {
     expect(screen.queryByText('Pick up where you left off')).toBeNull()
   })
 
-  // best-way-B (owner ruling 05-09): the site step is a hard gate — there is no
+  // best-way-B (ruling 05-09): the site step is a hard gate — there is no
   // skip. A workspace needs one site to produce any data, so the only forward
   // move on the create form is to add a site. This test used to assert the skip
   // existed and routed to /setup/plan; it now pins that it is GONE.
@@ -171,7 +174,7 @@ describe('SetupSitePage', () => {
   // — so the onboarding wall was cleared only by completing a funnel that ends
   // in a PRICING decision. A stranger who would not pick a plan yet AND could
   // not paste a script tag was locked out of the product entirely, whatever
-  // "Skip for now" did. Measured live on Pulse's first external signup.
+  // "Skip for now" did. Measured live on a real sign-up.
   it('records onboarding completion the moment the site is created', async () => {
     createSite.mockResolvedValue({ id: 's1', name: 'example.com', domain: 'example.com' })
     render(<SetupSitePage />)
@@ -268,5 +271,34 @@ describe('SetupSitePage after the callback could not add the chosen site', () =>
     render(<SetupSitePage />)
     expect(screen.getByText('Pick up where you left off')).toBeTruthy()
     expect(screen.queryByText(REASON)).toBeNull()
+  })
+})
+
+// The team's beta decides which page this is, and its answer can come after the first draw: nothing is drawn until
+// it is known, so today's form never shows first, and the sign-up's reason reaches whichever page draws.
+describe('SetupSitePage while the beta is not known yet', () => {
+  const REASON = 'This domain is already registered to another site.'
+  const leave = (value: unknown) => sessionStorage.setItem('pulse_setup_site_handoff', JSON.stringify(value))
+
+  beforeEach(() => sessionStorage.clear())
+
+  it("draws neither page, so today's form never shows first", async () => {
+    beta = null
+    const { container } = render(<SetupSitePage />)
+    await act(async () => {})
+    expect(container.innerHTML).toBe('')
+    expect(screen.queryByLabelText('Domain')).toBeNull()
+  })
+
+  it("shows the reason from the sign-up on today's form once the beta turns out to be off", async () => {
+    leave({ domain: 'example.com', message: REASON, at: Date.now() })
+    beta = null
+    const view = render(<SetupSitePage />)
+    await act(async () => {})
+    expect(screen.queryByLabelText('Domain')).toBeNull()
+    beta = false
+    view.rerender(<SetupSitePage />)
+    expect(screen.getByLabelText('Domain')).toHaveValue('example.com')
+    expect(screen.getByText(REASON)).toBeTruthy()
   })
 })

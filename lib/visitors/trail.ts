@@ -3,7 +3,7 @@ import type { VisitEvent } from '@/lib/api/visitors'
 /**
  * The visit trail's grouping and labelling, as pure functions.
  *
- * Round-6 decision (owner, 10-09-2026): events group under the page they fired
+ * Round-6 decision (10-09-2026): events group under the page they fired
  * on, the card carries per-type filter chips, and the two event types Pulse
  * captures ITSELF are described in words instead of shown as a name chip plus a
  * url chip plus a page_path chip that repeats the row's own path.
@@ -16,7 +16,7 @@ import type { VisitEvent } from '@/lib/api/visitors'
 /**
  * The buckets the chip row filters on.
  *
- * Round 7 (owner, 11-09-2026) split what used to be one `event` bucket: our own
+ * Round 7 (11-09-2026) split what used to be one `event` bucket: our own
  * three captured types now have their own, and `event` keeps its original
  * meaning — a CUSTOMER's event, which we cannot describe. Before this, a visit
  * with ten clicks, eight copies and two customer events read `Events 20`, so
@@ -163,7 +163,7 @@ export function autoSentence(e: VisitEvent): string | null {
     case 'file_download':
       return `Downloaded ${downloadName(required)}`
     case 'pulse_click': {
-      // Wording chosen by the owner 11-09-2026: NAME THE CONTROL. `tag` is
+      // Wording chosen 11-09-2026: NAME THE CONTROL. `tag` is
       // therefore shown rather than stored-and-never-shown, which is the
       // script_features trap in miniature — a value nobody can see is a value
       // nobody notices has stopped working.
@@ -245,7 +245,7 @@ export interface TrailGroup {
 // The same pair, both ways, 31% inverted. The two fetches race and the trail
 // prints whichever won.
 //
-// The symptom the owner reported, on ciphera.net/pricing:
+// The reported symptom, on ciphera.net/pricing:
 //
 //     Left for pulse.ciphera.net/signup
 //     header_cta_get_started
