@@ -7,7 +7,6 @@ import { isPublicSiteRef, siteRefKey, type SiteRef } from '@/lib/scope/site-ref'
 import { useSiteSWR } from '@/lib/swr/site-read'
 import { dashboardSWRConfig } from '@/lib/swr/config'
 import type { Surface, WindowState } from '@/lib/view/view'
-import { getBingStatus, getBingOverview, getBingDailyTotals, type BingStatus, type BingOverview, type BingDailyRow, type BingDateBasis } from '@/lib/api/bing'
 import {
   getVisitors,
   getVisitorProfile,
@@ -64,8 +63,6 @@ import { listFunnels, getFunnel, getFunnelStats, getAllFunnelStats, getFunnelTre
 import { getPagePreview, getPublicPagePreview, type PagePreview as PagePreviewData } from '@/lib/api/page-preview'
 import { listGoals, type Goal } from '@/lib/api/goals'
 import { getBotFilterSummary, type BotFilterSummary } from '@/lib/api/quarantine'
-import { getGSCStatus, getGSCOverview, getGSCTopQueries, getGSCTopPages, getGSCDailyTotals, getGSCNewQueries, getGSCTopCountries, getGSCTopDevices, getGSCOpportunities, getGSCQueryPages, getGSCPageQueries, getGSCQueryTrend } from '@/lib/api/gsc'
-import type { GSCStatus, GSCOverview, GSCQueryResponse, GSCPageResponse, GSCDailyTotal, GSCNewQueries, GSCCountryResponse, GSCDeviceResponse, GSCOpportunityResponse, GSCQueryTrendPoint } from '@/lib/api/gsc'
 import type {
   DailyStat,
   CampaignStat,
@@ -75,9 +72,9 @@ import type {
   PageScrollData,
 } from '@/lib/api/stats'
 
-// * The hooks of the paid features (uptime, page speed, CDN) and of Cloud's billing live in their own modules, which
-// * the Community Edition's build replaces with its own (community/lib/swr/): re-exported here, so every reader keeps
-// * importing them from this file (Community Edition plan §19).
+// * The hooks of the paid features (uptime, page speed, CDN, Search Console and Bing) and of Cloud's billing live in
+// * their own modules, which the Community Edition's build replaces with its own (community/lib/swr/): re-exported here,
+// * so every reader keeps importing them from this file (Community Edition plan §19).
 export * from '@/lib/swr/dashboard-paid'
 export * from '@/lib/swr/dashboard-cloud'
 
@@ -103,16 +100,6 @@ const fetchers = {
     getJourneyEntryPoints(site, start, end, filters, period),
   funnels: (site: SiteRef) => listFunnels(site),
   goals: (site: SiteRef) => listGoals(site),
-  gscStatus: (site: SiteRef) => getGSCStatus(site),
-  bingStatus: (site: SiteRef) => getBingStatus(site),
-  gscOverview: (site: SiteRef, start: string, end: string) => getGSCOverview(site, start, end),
-  gscTopQueries: (site: SiteRef, start: string, end: string, limit: number, offset: number) => getGSCTopQueries(site, start, end, limit, offset),
-  gscTopPages: (site: SiteRef, start: string, end: string, limit: number, offset: number) => getGSCTopPages(site, start, end, limit, offset),
-  gscDailyTotals: (site: SiteRef, start: string, end: string) => getGSCDailyTotals(site, start, end),
-  gscNewQueries: (site: SiteRef, start: string, end: string) => getGSCNewQueries(site, start, end),
-  gscTopCountries: (site: SiteRef, start: string, end: string, limit: number, offset: number) => getGSCTopCountries(site, start, end, limit, offset),
-  gscTopDevices: (site: SiteRef, start: string, end: string) => getGSCTopDevices(site, start, end),
-  gscOpportunities: (site: SiteRef, start: string, end: string, limit: number) => getGSCOpportunities(site, start, end, limit),
 }
 
 export { dashboardSWRConfig }
@@ -133,7 +120,29 @@ export { dashboardSWRConfig }
  * the page on its loading state for ever. A link's pages use their own fixed period rows instead.
  */
 export function useDataWindow(siteId: string, surface: Surface): WindowState {
-  const { data, error, available } = useSiteSWR<DataWindowResponse>(
+  return useDataWindowRead(siteId, surface).window
+}
+
+/** One page's data window as useDataWindow answers it, and whether its read failed. */
+export interface DataWindowRead {
+  /** useDataWindow's answer: `null` for no data AND for a failed read, as the view switcher needs. */
+  window: WindowState
+  /**
+   * The read failed: a `null` window then says nothing about the site's history. A rule that must tell "no day of
+   * history" from "not known" reads this (components/setup-flow/first-visit.tsx: an active site whose window read
+   * failed is not taken for a site with no stored visit).
+   */
+  failed: boolean
+  /** Asks the server again now, whatever the read's one-minute dedupe holds (SWR's bound mutate). */
+  refresh: () => Promise<unknown>
+}
+
+/**
+ * useDataWindow, with its read's failure told apart from "no data". The same read (one key, the same options, one
+ * request for every surface and every caller of either hook), so a page that reads both makes no second request.
+ */
+export function useDataWindowRead(siteId: string, surface: Surface): DataWindowRead {
+  const { data, error, available, mutate: refresh } = useSiteSWR<DataWindowResponse>(
     siteId, 'demo',
     (siteKey) => siteId ? ['dataWindow', siteKey] : null,
     (ref) => getDataWindow(ref),
@@ -147,10 +156,10 @@ export function useDataWindow(siteId: string, surface: Surface): WindowState {
   useEffect(() => {
     if (error) console.error('data window request failed; the view switcher greys nothing', error)
   }, [error])
-  if (!available) return null
-  if (error) return null
-  if (!data) return undefined
-  return data.surfaces[surface] ?? null
+  if (!available) return { window: null, failed: false, refresh }
+  if (error) return { window: null, failed: true, refresh }
+  if (!data) return { window: undefined, failed: false, refresh }
+  return { window: data.surfaces[surface] ?? null, failed: false, refresh }
 }
 
 // * Hook for site data (loads once, refreshes rarely).
@@ -191,6 +200,19 @@ export function useSiteTeam(siteId: string, enabled: boolean) {
   )
 }
 
+// The install status's two cadences, made once for the life of the page. SWR
+// restarts a read's polling timer whenever its `refreshInterval` changes, and a
+// function written inside the hook is a new one on every render: a screen that
+// renders more often than the wait (the setup screen's "Looks again in N s"
+// countdown renders once a second) started the 4-second wait over each time, and
+// the status was never read again. Neither answers 0, so SWR's timer keeps going
+// and takes each next wait from the latest answer; a change of `poll` swaps the
+// function, which starts the wait over on the new cadence. Both stay functions:
+// member-reads-unchanged.golden.json records this option as one.
+const installStatusWatching = (latest?: InstallStatusResponse) =>
+  latest?.install_status !== 'active' ? 4000 : 60 * 1000
+const installStatusResting = () => 60 * 1000
+
 /**
  * Install-health for a site. Polls more eagerly while waiting for the first
  * event (so the install-flow "listening…" loop feels live), and backs off once
@@ -209,8 +231,7 @@ export function useInstallStatus(siteId: string | undefined, options?: { poll?: 
       // While actively watching for the first event, poll every 4s; otherwise
       // refresh on the slow cadence. The consumer flips `poll` on when the panel
       // is open and the install is not yet active.
-      refreshInterval: (latest) =>
-        poll && latest?.install_status !== 'active' ? 4000 : 60 * 1000,
+      refreshInterval: poll ? installStatusWatching : installStatusResting,
       dedupingInterval: 2000,
     }
   )
@@ -704,138 +725,6 @@ export function useGoals(siteId: string) {
   )
 }
 
-// * Hooks for Search Console: route class `demo` throughout (the status, the data and the drill-downs).
-// * Hook for GSC connection status
-export function useGSCStatus(siteId: string) {
-  return useSiteSWR<GSCStatus>(
-    siteId, 'demo',
-    (siteKey) => siteId ? ['gscStatus', siteKey] : null,
-    (ref) => fetchers.gscStatus(ref),
-    {
-      ...dashboardSWRConfig,
-      refreshInterval: 60 * 1000,
-      dedupingInterval: 30 * 1000,
-    }
-  )
-}
-
-// * Hook for GSC overview metrics (clicks, impressions, CTR, position)
-export function useGSCOverview(siteId: string, start: string, end: string) {
-  return useSiteSWR<GSCOverview>(
-    siteId, 'demo',
-    (siteKey) => siteId && start && end ? ['gscOverview', siteKey, start, end] : null,
-    (ref) => fetchers.gscOverview(ref, start, end),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Hook for GSC top queries
-export function useGSCTopQueries(siteId: string, start: string, end: string, limit = 50, offset = 0) {
-  return useSiteSWR<GSCQueryResponse>(
-    siteId, 'demo',
-    (siteKey) => siteId && start && end ? ['gscTopQueries', siteKey, start, end, limit, offset] : null,
-    (ref) => fetchers.gscTopQueries(ref, start, end, limit, offset),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Hook for GSC top pages
-export function useGSCTopPages(siteId: string, start: string, end: string, limit = 50, offset = 0) {
-  return useSiteSWR<GSCPageResponse>(
-    siteId, 'demo',
-    (siteKey) => siteId && start && end ? ['gscTopPages', siteKey, start, end, limit, offset] : null,
-    (ref) => fetchers.gscTopPages(ref, start, end, limit, offset),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Hook for GSC daily totals (clicks & impressions per day)
-export function useGSCDailyTotals(siteId: string, start: string, end: string) {
-  return useSiteSWR<{ daily_totals: GSCDailyTotal[] }>(
-    siteId, 'demo',
-    (siteKey) => siteId && start && end ? ['gscDailyTotals', siteKey, start, end] : null,
-    (ref) => fetchers.gscDailyTotals(ref, start, end),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Hook for GSC new queries (queries that appeared in the current period)
-export function useGSCNewQueries(siteId: string, start: string, end: string) {
-  return useSiteSWR<GSCNewQueries>(
-    siteId, 'demo',
-    (siteKey) => siteId && start && end ? ['gscNewQueries', siteKey, start, end] : null,
-    (ref) => fetchers.gscNewQueries(ref, start, end),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Hook for GSC top countries
-export function useGSCTopCountries(siteId: string, start: string, end: string, limit = 50, offset = 0) {
-  const { data: status } = useGSCStatus(siteId)
-  return useSiteSWR<GSCCountryResponse>(
-    siteId, 'demo',
-    (siteKey) => status?.connected ? [`gsc-top-countries`, siteKey, start, end, limit, offset] : null,
-    (ref) => getGSCTopCountries(ref, start, end, limit, offset),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Hook for GSC top devices
-export function useGSCTopDevices(siteId: string, start: string, end: string) {
-  const { data: status } = useGSCStatus(siteId)
-  return useSiteSWR<GSCDeviceResponse>(
-    siteId, 'demo',
-    (siteKey) => status?.connected ? [`gsc-top-devices`, siteKey, start, end] : null,
-    (ref) => getGSCTopDevices(ref, start, end),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Hook for GSC opportunities (striking-distance queries)
-export function useGSCOpportunities(siteId: string, start: string, end: string, limit = 50, offset = 0) {
-  const { data: status } = useGSCStatus(siteId)
-  return useSiteSWR<GSCOpportunityResponse>(
-    siteId, 'demo',
-    (siteKey) => status?.connected ? [`gsc-opportunities`, siteKey, start, end, limit, offset] : null,
-    (ref) => getGSCOpportunities(ref, start, end, limit, offset),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Drill-down: the pages contributing to a query (queries-view expansion). The
-// * key includes the query, so each expanded row owns its own cache entry — two
-// * quick expands can't cross-render (the old shared-state race). Null key while
-// * collapsed (query empty).
-export function useGSCQueryPages(siteId: string, query: string, start: string, end: string) {
-  return useSiteSWR<GSCPageResponse>(
-    siteId, 'demo',
-    (siteKey) => siteId && query && start && end ? ['gscQueryPages', siteKey, query, start, end] : null,
-    (ref) => getGSCQueryPages(ref, query, start, end),
-    { ...dashboardSWRConfig },
-  )
-}
-
-// * Drill-down: the queries contributing to a page (pages-view expansion).
-export function useGSCPageQueries(siteId: string, page: string, start: string, end: string) {
-  return useSiteSWR<GSCQueryResponse>(
-    siteId, 'demo',
-    (siteKey) => siteId && page && start && end ? ['gscPageQueries', siteKey, page, start, end] : null,
-    (ref) => getGSCPageQueries(ref, page, start, end),
-    { ...dashboardSWRConfig },
-  )
-}
-
-// * A single query's daily position/clicks trend (queries-view sparkline). Null
-// * key until the row is expanded (query empty).
-export function useGSCQueryTrend(siteId: string, query: string, start: string, end: string) {
-  return useSiteSWR<GSCQueryTrendPoint[]>(
-    siteId, 'demo',
-    (siteKey) => siteId && query && start && end ? ['gscQueryTrend', siteKey, query, start, end] : null,
-    (ref) => getGSCQueryTrend(ref, query, start, end),
-    { ...dashboardSWRConfig },
-  )
-}
-
 // * Hook for what the bot filter kept out, by window (and by rule for a team with the beta). Route class `member`.
 export function useBotFilterSummary(siteId: string | undefined) {
   return useSiteSWR<BotFilterSummary>(
@@ -848,54 +737,6 @@ export function useBotFilterSummary(siteId: string | undefined) {
 
 // * Re-export for convenience
 export { fetchers }
-
-// ─── Bing Webmaster Tools ────────────────────────────────────────────────────
-//
-// * Daily totals only. Bing's per-query endpoint refreshes weekly and takes no date range, so it
-// * cannot honour the Search tab's date picker — see pulse-backend migration 134.
-
-// * Bing: route class `demo` throughout.
-// * Hook for Bing connection status. Same cadence as GSC: a connect or a sync failure should
-// * appear on the settings card without a manual refresh.
-export function useBingStatus(siteId: string) {
-  return useSiteSWR<BingStatus>(
-    siteId, 'demo',
-    (siteKey) => siteId ? ['bingStatus', siteKey] : null,
-    (ref) => fetchers.bingStatus(ref),
-    {
-      ...dashboardSWRConfig,
-      refreshInterval: 60 * 1000,
-      dedupingInterval: 30 * 1000,
-    }
-  )
-}
-
-// * Hook for Bing period totals.
-// *
-// * 🔑 GATED ON status?.connected, matching every GSC data hook. Without the gate every site
-// * without a Bing connection would issue two requests per date change forever, and the endpoint
-// * would answer with empty rows that are indistinguishable from "connected, no traffic".
-export function useBingOverview(siteId: string, start: string, end: string) {
-  const { data: status } = useBingStatus(siteId)
-  return useSiteSWR<{ overview: BingOverview; date_basis: BingDateBasis }>(
-    siteId, 'demo',
-    // The dates too, as every Google read waits for them (03-12-2026, S-F5): they are '' until the period resolves.
-    (siteKey) => status?.connected && start && end ? ['bing-overview', siteKey, start, end] : null,
-    (ref) => getBingOverview(ref, start, end),
-    { ...dashboardSWRConfig }
-  )
-}
-
-// * Hook for the Bing daily series that backs the chart.
-export function useBingDailyTotals(siteId: string, start: string, end: string) {
-  const { data: status } = useBingStatus(siteId)
-  return useSiteSWR<{ daily_totals: BingDailyRow[]; date_basis: BingDateBasis }>(
-    siteId, 'demo',
-    (siteKey) => status?.connected && start && end ? ['bing-daily-totals', siteKey, start, end] : null,
-    (ref) => getBingDailyTotals(ref, start, end),
-    { ...dashboardSWRConfig }
-  )
-}
 
 // ─── Dashboard overhaul Phase 3 (F17): the six imperative fetches become SWR
 // hooks so a failed request has an ERROR state instead of masquerading as

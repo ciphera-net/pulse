@@ -41,8 +41,17 @@ const siteMutate = vi.fn()
 const previewMutate = vi.fn()
 // The team's plan: unknown (still on its way) until a test says otherwise.
 let subscription: { subscription_status: string } | undefined
+// The dashboard's data window (R295): a day of history once the first visit is stored. `stored = false` stands for the
+// seconds between the first visit's stamp, which turns the status active, and the stored visit.
+let stored = true
+const windowRefresh = vi.fn()
 vi.mock('@/lib/swr/dashboard', () => ({
   useInstallStatus: () => ({ data: status, mutate: vi.fn() }),
+  useDataWindowRead: () => ({
+    window: status.install_status === 'active' && stored ? { from: '2026-12-12', through: '2026-12-12', from_reason: 'first_data' } : null,
+    failed: false,
+    refresh: windowRefresh,
+  }),
   usePagePreview: () => ({ data: preview, mutate: previewMutate }),
   useSite: () => ({ data: undefined, mutate: siteMutate }),
   useSubscription: () => ({ data: subscription }),
@@ -58,7 +67,10 @@ vi.mock('@/lib/api/sites', () => ({
   verifySite: () => Promise.resolve(undefined),
 }))
 const startInstallCheck = vi.fn()
-vi.mock('@/lib/api/install-check', () => ({ startInstallCheck: (...a: unknown[]) => startInstallCheck(...a) }))
+vi.mock('@/lib/api/install-check', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api/install-check')>()),
+  startInstallCheck: (...a: unknown[]) => startInstallCheck(...a),
+}))
 vi.mock('@/lib/welcomeAnalytics', () => ({ trackWelcomePlatformPicked: vi.fn() }))
 vi.mock('@ciphera-net/facet', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@ciphera-net/facet')>()),
@@ -87,6 +99,7 @@ vi.mock('../routes', async (importOriginal) => ({
 }))
 
 import { DashboardSetup, SetupInPlace, nextVisitPlanStep, setupWantedFor, useDashboardSetup } from '../DashboardSetup'
+import { InstallCheckLimitError } from '@/lib/api/install-check'
 import type { Site } from '@/lib/api/sites'
 
 const SITE = { id: 's1', domain: 'example.com', name: 'Example', site_key: '0123456789abcdef', detected_framework: 'nextjs' } as unknown as Site
@@ -98,6 +111,8 @@ beforeEach(() => {
   flag = true
   canEdit = true
   status = { install_status: 'never_installed' }
+  stored = true
+  windowRefresh.mockClear()
   preview = null
   routeProps = null
   seenProps = null
@@ -257,6 +272,54 @@ describe('DashboardSetup, at the first visit', () => {
     draw()
     act(() => void vi.advanceTimersByTime(5 * 60 * 1000))
     expect(startInstallCheck).not.toHaveBeenCalled()
+  })
+  // R295: the status turns active at the first visit's stamp, which the server writes before the visit is stored.
+  it('says the first visit is in only once the window shows it, and asks for the window again meanwhile', () => {
+    status = { install_status: 'active' }
+    stored = false
+    const view = draw()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Your dashboard starts with the first visit')
+    expect(document.querySelector('[data-setup-status]')?.textContent).toBe('Waiting for the first visitor')
+    expect(screen.queryByTestId('the-dashboard')).toBeNull()
+    act(() => void vi.advanceTimersByTime(3000))
+    expect(windowRefresh).toHaveBeenCalledTimes(1)
+
+    // The visit is stored and the window shows it.
+    stored = true
+    view.rerender(
+      <DashboardSetup site={SITE} onShow={vi.fn()}>
+        <div data-testid="the-dashboard" />
+      </DashboardSetup>,
+    )
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('The first visit is in')
+    expect(screen.getByTestId('the-dashboard')).toBeTruthy()
+    act(() => void vi.advanceTimersByTime(60_000))
+    expect(windowRefresh).toHaveBeenCalledTimes(1)
+  })
+})
+
+// R294: a site starts at most 30 checks an hour. Past it a look is refused with the time to wait: a wait, never a
+// failure.
+describe('DashboardSetup, past the limit on checks', () => {
+  it('keeps the latest look, holds "Look now" and says when a look can start again', async () => {
+    startInstallCheck.mockRejectedValue(new InstallCheckLimitError(1441))
+    draw()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(startInstallCheck).toHaveBeenCalledTimes(1)
+    const watch = document.querySelector('[data-site-watch]') as HTMLElement
+    expect(watch.querySelector('[data-check-limit]')?.textContent).toBe('You can check again in 25 minutes.')
+    expect((watch.querySelector('[data-look-now]') as HTMLButtonElement).disabled).toBe(true)
+    // No failure is said, and no countdown to a look that will not go out.
+    expect(watch.textContent).not.toContain("couldn't start")
+    expect(watch.querySelector('[data-next-look]')?.textContent).toBe('')
+    expect(screen.getByTestId('check-rows')).toBeTruthy()
+    fireEvent.click(watch.querySelector('[data-look-now]') as HTMLElement)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * 60_000)
+    })
+    expect(startInstallCheck).toHaveBeenCalledTimes(1)
   })
 })
 

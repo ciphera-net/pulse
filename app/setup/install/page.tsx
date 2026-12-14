@@ -91,7 +91,7 @@ function TodayInstallPage() {
 
   return (
     <>
-      {/* Direction B (owner pick, 11-09-2026): one big centred heading, one
+      {/* Direction B (pick, 11-09-2026): one big centred heading, one
           line under it, and the person's own site as a chip — so the step is
           visibly about THEIR site and no heading has to repeat the domain.
           The icon tile above the heading is gone: tinted panels are the
@@ -134,7 +134,7 @@ function TodayInstallPage() {
       {/* ONE forward control. There is no separate "Skip for now" any more:
           it existed to bypass a pricing step that is no longer on the path,
           and it wrote nothing server-side — a door that was not a door
-          (measured on Pulse's first external signup). Leaving is free
+          (measured on a real sign-up). Leaving is free
           because Continue leads to the dashboard, and the dek says so. */}
       {site && (
         <Button onClick={handleContinue} className="w-full h-11 md:h-9">

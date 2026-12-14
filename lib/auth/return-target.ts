@@ -13,8 +13,8 @@ import { logger } from '@/lib/utils/logger'
  * wrote it**, so a target written days ago by an unrelated visit still won the
  * next sign-in, exactly once, and then vanished on read.
  *
- * That is precisely the shape of the 09-09-2026 report (audit §4n): the owner
- * signed in from the installed PWA and landed in the setup wizard on an account
+ * That is precisely the shape of the 09-09-2026 report (audit §4n): a
+ * sign-in from the installed PWA landed in the setup wizard on an account
  * whose workspace finished onboarding in April. Every other path was ruled out
  * by measurement — the completion flag is set and its read is uncached, the
  * account owns one workspace so `ensure-default` answered `created:false`, both

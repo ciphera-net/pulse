@@ -13,6 +13,7 @@ import { Sparkline } from '@/components/ui/sparkline'
 import { SPRING } from '@/lib/motion'
 import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
 import { cn } from '@/lib/utils'
+import { Message } from './ListCard'
 
 const GHOST_INK = 'var(--chart-line-secondary)'
 const DASH = '—'
@@ -37,6 +38,11 @@ export interface DeckChart {
   format: (v: number | null) => string
   tip?: (v: number | null) => string
   integer?: boolean
+  /** A point's label on the axis and its tooltip's title; a day's date when absent (an hour's chart names its hours). */
+  axisLabel?: (d: Date) => string
+  tipTitle?: (d: Date) => string
+  /** Said in the plot when it has fewer than two points to draw (a chart needs two). */
+  empty?: string
 }
 
 function LegendLine({ color, dash }: { color: string; dash?: string }) {
@@ -120,6 +126,7 @@ export function Deck({ id, items, chartFor, height = 420 }: { id: string; items:
             )}
           </div>
           <div className="min-h-[288px] flex-1 px-2.5 pb-2 pt-1" data-uptime-deck-plot="">
+            {chart.points.length < 2 && chart.empty && <Message>{chart.empty}</Message>}
             {chart.points.length >= 2 && (
               <AreaChart
                 data={chart.points as unknown as Record<string, unknown>[]}
@@ -134,11 +141,11 @@ export function Deck({ id, items, chartFor, height = 420 }: { id: string; items:
                   <Area dataKey="ghost" curve={curveLinear} fill={GHOST_INK} fillOpacity={0} stroke={GHOST_INK} strokeWidth={1.5} strokeDasharray="4 4" fadeStrokeEdges={false} breakAtMissing />
                 )}
                 <Area dataKey="main" curve={curveLinear} fill="var(--chart-1)" fillOpacity={0.15} stroke="var(--chart-1)" strokeWidth={2} gradientToOpacity={0} fadeStrokeEdges={false} breakAtMissing />
-                <XAxis numTicks={Math.min(chart.points.length, 10)} formatLabel={(d) => formatDateShortUTC(d)} />
+                <XAxis numTicks={Math.min(chart.points.length, 10)} formatLabel={(d) => (chart.axisLabel ?? formatDateShortUTC)(d)} />
                 <YAxis numTicks={6} formatValue={(v) => chart.format(v)} />
                 <ChartTooltip
                   showDatePill={false}
-                  title={(point) => formatDateFullUTC(point.dateObj instanceof Date ? point.dateObj : new Date(point.dateObj as string))}
+                  title={(point) => (chart.tipTitle ?? formatDateFullUTC)(point.dateObj instanceof Date ? point.dateObj : new Date(point.dateObj as string))}
                   rows={(point) => {
                     const current = { color: 'var(--chart-1)', label: chart.mainLabel, value: tip(point.main as number | null) }
                     if (!drawGhost) return [current]

@@ -52,6 +52,15 @@ export function isReportRoute(pathname: string): boolean {
 }
 
 /**
+ * A site's public status page, /status/<the site's domain> with its feed and badge (the Uptime module's phase 6,
+ * R41). It owns its whole viewport for EVERY visitor, like a shared report: its readers are the site's visitors, and a
+ * signed-in member opening it must see the page its visitors see. Its HTML never depends on the session.
+ */
+export function isStatusPageRoute(pathname: string | null | undefined): boolean {
+  return !!pathname && pathname.startsWith('/status/')
+}
+
+/**
  * The PDF runner's page, /r/<token>/print. It sets its own theme class on
  * <html> (the PDF theme chosen per report, R3/R5), so ThemeSync must leave it
  * alone.
@@ -97,7 +106,8 @@ export function isExemptFromOnboardingWall(pathname: string | null | undefined):
     pathname.startsWith('/join') ||
     pathname.startsWith('/connect') ||
     isReportRoute(pathname) ||
-    isPublicSiteRoute(pathname)
+    isPublicSiteRoute(pathname) ||
+    isStatusPageRoute(pathname)
   )
 }
 
@@ -110,7 +120,7 @@ export function isExemptFromOnboardingWall(pathname: string | null | undefined):
  *     handed a stray one first (the rule `shouldProvisionWorkspace` keeps for
  *     the sign-in callback);
  *   - /connect (PULSE-41) provisions the workspace ITSELF, in the open, before
- *     it shows the consent (first-time users → (a), owner 24-09-2026). Left to
+ *     it shows the consent (first-time users → (a), ruled 24-09-2026). Left to
  *     the wall, the page read "no workspace" once, rendered the dead end, and
  *     never noticed the workspace the wall created a moment later (M3 frontend
  *     review, 24-09-2026).
@@ -126,7 +136,8 @@ export function isExemptFromWorkspaceProvisioning(pathname: string | null | unde
     pathname.startsWith('/join') ||
     pathname.startsWith('/connect') ||
     isReportRoute(pathname) ||
-    isPublicSiteRoute(pathname)
+    isPublicSiteRoute(pathname) ||
+    isStatusPageRoute(pathname)
   )
 }
 

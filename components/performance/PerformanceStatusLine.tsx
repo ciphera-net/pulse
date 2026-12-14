@@ -31,7 +31,7 @@ interface PerformanceStatusLineProps {
    * The SITE's IANA timezone. Check stamps are instants and render in site
    * time, self-labelled with the zone abbreviation ("23:15 CEST") — never the
    * VIEWER's locale zone, which would make two people quote different stamps
-   * for the same check (owner decision 22-08-2026, the site-timezone
+   * for the same check (decision 22-08-2026, the site-timezone
    * alignment design; previously these stamps were pinned to UTC).
    */
   timezone: string | null

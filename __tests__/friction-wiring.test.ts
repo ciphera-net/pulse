@@ -47,7 +47,7 @@ describe('every get-started CTA opens signup, not sign-in', () => {
   it('the header still offers a real sign-in — this is not a blanket swap', () => {
     const src = stripComments(read('components/marketing/Header.tsx'))
     expect(src).toMatch(/initiateOAuthFlow\(\)/)
-    expect(src).toMatch(/initiateSignupFlow\(\)/)
+    expect(src).toMatch(/initiateSignupFlow\(undefined, \{ from: 'header' \}\)/)
   })
 })
 
@@ -91,7 +91,7 @@ describe('the onboarding wall exempts /join in BOTH branches', () => {
 // own snippet, was the one thing not on the page they were sent to. They were
 // brought back to the site's own settings.
 //
-// Since 14-11-2026 (owner ruling R11) there is ONE install prompt on the
+// Since 14-11-2026 (ruling R11) there is ONE install prompt on the
 // dashboard, the banner above the chart. Six blocks each carried their own
 // button, and showed it on sites whose script had reported for months: an
 // empty block now says why it is empty (components/dashboard/CardEmptyState.tsx)

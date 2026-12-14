@@ -22,8 +22,8 @@ const ROOT = process.cwd()
 const MEMBER_TREE = join(ROOT, 'app', 'sites', '[id]')
 const SURFACES = join(ROOT, 'components', 'surfaces')
 const PUBLIC_PAGE = join(ROOT, 'components', 'public', 'PublicPage.tsx')
-// The public router's edition seam: the paid pages' surfaces (uptime, page speed, CDN) render from there, so the
-// Community Edition's build, which replaces it, has none (Community Edition plan, D12).
+// The public router's edition seam: the paid pages' surfaces (uptime, page speed, CDN, Search Console and Bing) render
+// from there, so the Community Edition's build, which replaces it, has none (Community Edition plan, D12).
 const PUBLIC_PAGE_EDITION = join(ROOT, 'components', 'public', 'edition.tsx')
 
 /** Member routes that are never public, each with the reason. Keyed like the routes below. */

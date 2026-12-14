@@ -51,7 +51,7 @@ export function isChunkLoadError(error: unknown): boolean {
 // * error is not one of them — so every OTHER wedged-tab failure was painted on the
 // * first frame with no recovery attempted at all.
 // *
-// * That is what the owner hit: most mornings for three days the PWA showed
+// * That is what one installed PWA hit: most mornings for three days it showed
 // * "Dashboard failed to load" on /sites/<id>, and the logged error was
 // * `Minified React error #185` — React's "Maximum update depth exceeded", an
 // * infinite render loop, thrown from getRootForUpdatedFiber once nested updates
@@ -61,7 +61,7 @@ export function isChunkLoadError(error: unknown): boolean {
 // * The boundary's own "Try again" calls reset(), which re-renders the segment with
 // * the module-level SWR cache and the URL intact; production logged two crashes two
 // * seconds apart on one site (08-09 05:29:46 and :48), which is reset() re-entering
-// * the same loop. A reload drops that cached state, which is why the owner's manual
+// * the same loop. A reload drops that cached state, which is why a manual
 // * Refresh works every time.
 // *
 // * ⚠️ SO THE GUARD IS STRICTER THAN THE CHUNK ONE: once per tab, not once per 60s.
@@ -98,7 +98,7 @@ export type RecoveryAttempt = 'reloading' | 'blocked' | 'offline'
  *
  * `navigator.onLine` reads false for a beat after a laptop wakes, while Wi-Fi
  * reassociates — which is EXACTLY the moment this app is asked to recover, since
- * the failure the owner reports happens on waking a machine that sat all night.
+ * the reported failure happens on waking a machine that sat all night.
  * Reloading into a dead network would replace a recoverable page with the
  * browser's offline error, so we still refuse to reload; but the caller can wait
  * for the `online` event and try again, instead of giving up permanently on a

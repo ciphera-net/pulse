@@ -49,7 +49,13 @@ const SRC_DIR = join(ROOT, 'tracker')
 // * loads it from beside itself ONLY when the page was opened with ?pulse-ignore=on or =off, so no
 // * visitor downloads it. (A tag pinned to v1.8.0 before 07-11-2026 loads it from that v1.8.0/
 // * path, which is why the published copy there stays.)
-const SCRIPTS = ['script.js', 'script.interactions.js', 'script.note.js']
+const SCRIPTS = ['script.js', 'script.interactions.js', 'script.note.js', 'notice.js']
+
+// * notice.js (09-12-2026, the Uptime module's maintenance notice, R39): the SECOND tag a site pastes beside the tracker
+// * while it plans work; the tracker itself is not changed. It is BUNDLED from TypeScript (tracker/notice.ts, with
+// * tracker/noticeDraw.ts, which the dashboard's preview imports too, so the preview is the notice), so its readable
+// * copy is the unminified bundle rather than the raw source.
+const BUNDLED = { 'notice.js': 'notice.ts' }
 
 // * Gzip size budget per file (bytes). The core script is the one customers pay
 // * for on every page load; keep it lean. Fail the build if it regresses.
@@ -68,9 +74,27 @@ const GZIP_BUDGET = {
   'script.interactions.js': 1536, // ~1.5 KB gzipped (986B at three capture types)
   // * Loaded only by a site owner opening their own link; the ceiling keeps it a line of text.
   'script.note.js': 1024, // ~1 KB gzipped (842B at 1.8.0)
+  // * Loaded only by a site that planned work and pasted its tag, on each of its page views. Its stylesheet and two
+  // * icons are most of it (2,651 B gzipped when it was first built, 09-12-2026); the tracker's own ceiling.
+  'notice.js': 3072, // ~3 KB gzipped
+}
+
+/** A bundled script: its entry built with its imports, minified for serving or readable for the .debug.js copy. */
+async function bundle(file, minify) {
+  const result = await build({
+    entryPoints: [join(SRC_DIR, BUNDLED[file])],
+    bundle: true,
+    minify,
+    target: 'es2017',
+    format: 'iife',
+    legalComments: 'none',
+    write: false,
+  })
+  return Buffer.from(result.outputFiles[0].contents)
 }
 
 async function minify(file) {
+  if (BUNDLED[file]) return bundle(file, true)
   const src = readFileSync(join(SRC_DIR, file), 'utf8')
   const result = await build({
     stdin: { contents: src, loader: 'js', sourcefile: file },
@@ -87,8 +111,8 @@ async function main() {
   let failed = false
 
   for (const file of SCRIPTS) {
-    if (!existsSync(join(SRC_DIR, file))) {
-      console.error(`[build-scripts] missing source: tracker/${file}`)
+    if (!existsSync(join(SRC_DIR, BUNDLED[file] ?? file))) {
+      console.error(`[build-scripts] missing source: tracker/${BUNDLED[file] ?? file}`)
       process.exitCode = 1
       return
     }
@@ -108,7 +132,7 @@ async function main() {
       // The readable copy, published beside it. Minifying the served script costs
       // debuggability on a customer's site; this is what buys it back, and it is
       // why the source move is not a net loss for anyone debugging an install.
-      writeFileSync(join(PUBLIC_DIR, file.replace(/\.js$/, '.debug.js')), readFileSync(join(SRC_DIR, file)))
+      writeFileSync(join(PUBLIC_DIR, file.replace(/\.js$/, '.debug.js')), BUNDLED[file] ? await bundle(file, false) : readFileSync(join(SRC_DIR, file)))
     }
 
     console.log(

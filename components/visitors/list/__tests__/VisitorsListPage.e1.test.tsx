@@ -23,6 +23,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useSite: () => ({ data: { id: 's', domain: 'status.example.com', timezone: 'Europe/Oslo', visitor_views_enabled: h.views, install_status: h.status }, mutate: vi.fn() }),
   useInstallStatus: () => ({ data: undefined }),
   useDataWindow: () => h.window,
+  useDataWindowRead: () => ({ window: h.window, failed: false, refresh: () => Promise.resolve(undefined) }),
   useVisitorsList: () => ({ data: { visitors: [], total: 0, page: 1, page_size: 25, site_timezone: 'Europe/Oslo', active_now: 0, listOf: 'k', pageOf: 'k' }, error: undefined }),
   useVisitorsSummary: () => ({ data: undefined, error: undefined }),
 }))
@@ -95,6 +96,8 @@ describe('before the first visit', () => {
   it('with the beta, after the first visit draws today\'s page', () => {
     h.beta = true
     h.status = 'active'
+    // The first visit is stored: the dashboard's window has its day (R295).
+    h.window = { from: '2026-12-07', through: '2026-12-07', from_reason: 'first_data' }
     show()
     expect(card()).toBeNull()
     expect(screen.getByTestId('off-room')).toBeInTheDocument()

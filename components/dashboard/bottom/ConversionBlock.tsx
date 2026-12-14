@@ -31,7 +31,7 @@ import type { Funnel, FunnelStats, FunnelStepStats } from '@/lib/api/funnels'
 import type { JourneyFlow } from '@/lib/api/journeys'
 
 // ---------------------------------------------------------------------------
-// WHAT CONVERTS (the new dashboard frame's bottom, owner rulings R35 and R47 to R53 of 15-11-2026).
+// WHAT CONVERTS (the new dashboard frame's bottom, rulings R35 and R47 to R53 of 15-11-2026).
 //
 // One block in the frame's own shape (442 px, a tab row, a body, a foot). It draws the funnels and the journeys
 // themselves, small, and a press goes on to their pages (R47: "a simplified version so the user can click

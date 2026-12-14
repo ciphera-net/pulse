@@ -36,7 +36,7 @@ import {
 } from './values'
 
 // ---------------------------------------------------------------------------
-// The Search filter: ONE field (owner ruling R36 of 15-11-2026, the new dashboard's filter; the lab's option
+// The Search filter: ONE field (ruling R36 of 15-11-2026, the new dashboard's filter; the lab's option
 // "Search", Pulse/docs/data/14-11-2026-dashboard-frame-lab/lab/filter/SearchFilter.tsx).
 //
 // Type "nor" and get Norway, a page and a referrer, each with its count on this page. Enter adds the filter,

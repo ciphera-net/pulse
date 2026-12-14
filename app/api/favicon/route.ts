@@ -89,8 +89,9 @@ const TLD_HAS_LETTER = /\.[a-z0-9-]*[a-z][a-z0-9-]*$/
 // * `fallback=email`: the weekly summary email (Iris, summary_weekly) draws a favicon for each site and source, and
 // * an email cannot fall back to a monogram the way <SiteFavicon> does on error: a 404 there is a broken-image box.
 // * So, only when asked, a miss redirects to the neutral source glyph the email already uses (EMAIL_FALLBACK_GLYPH,
-// * the edition's: lib/favicon-edition.ts). The target is FIXED there (never taken from the request), and without the
-// * parameter nothing changes: the dashboard keeps its 404 and its monogram.
+// * the edition's: lib/favicon-edition.ts; none in the Community Edition, which sends no email). The target is FIXED
+// * there (never taken from the request), and without the parameter nothing changes: the dashboard keeps its 404 and
+// * its monogram.
 
 export async function GET(request: NextRequest) {
   // * Configuration is checked BEFORE the request is validated, and answers 503
@@ -197,7 +198,7 @@ export async function GET(request: NextRequest) {
   // * genuinely icon-less domain re-queries both resolvers on every render.
   // * An email asked for the glyph instead of a 404 (EMAIL_FALLBACK_GLYPH): same short cache, so a domain that gains
   // * a favicon shows it in the next email.
-  if (emailFallback) {
+  if (emailFallback && EMAIL_FALLBACK_GLYPH) {
     return new NextResponse(null, {
       status: 302,
       headers: { Location: EMAIL_FALLBACK_GLYPH, 'Cache-Control': 'public, max-age=300' },

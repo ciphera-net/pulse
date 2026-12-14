@@ -7,5 +7,8 @@
  */
 export const FAVICON_UPSTREAM_REQUIRED = true
 
-/** The neutral glyph an email gets for a site with no icon (`fallback=email`). Fixed here, never from a request. */
-export const EMAIL_FALLBACK_GLYPH = 'https://cdn.ciphera.net/email/summary-source-32x32.png'
+/**
+ * The neutral glyph an email gets for a site with no icon (`fallback=email`). Fixed here, never from a request. Null
+ * where no email is sent (the Community Edition's copy): the route then answers that case with its 404.
+ */
+export const EMAIL_FALLBACK_GLYPH: string | null = 'https://cdn.ciphera.net/email/summary-source-32x32.png'

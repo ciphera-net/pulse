@@ -22,14 +22,15 @@ import { COMMUNITY_ONLY_ROUTES } from '../scripts/community-edition.mjs'
 const ROOT = process.cwd()
 const APP = join(ROOT, 'app')
 const ROUTE_FILE = /^(page|route)\.(tsx|ts|jsx|js)$/
-// The Community Edition's own account pages: in Cloud each is a "not found" stub, so Cloud's edge never routes them
-// here (scripts/community-edition.mjs, COMMUNITY_ONLY_ROUTES).
+// The routes only the Community Edition serves: in Cloud each is a "not found" stub, so Cloud's edge never routes them
+// here (scripts/community-edition.mjs, COMMUNITY_ONLY_ROUTES; none since 10-12-2026).
 const COMMUNITY_ONLY = new Set(COMMUNITY_ONLY_ROUTES.map((path: string) => path.replace(/^app\//, '').replace(/\/$/, '')))
 const OPTIONAL_CATCH_ALL = /^\[\[\.\.\..+\]\]$/
 
 /** Files the build writes into public/ that git does not hold: next-pwa's worker and its runtime (the name carries a
- *  hash, and sw.js cannot install without it), the build id, and the import worker (scripts/build-worker.mjs). */
-const BUILD_GENERATED = ['sw.js', 'workbox-*.js', 'build-id.json', 'workers/']
+ *  hash, and sw.js cannot install without it), the build id, the edition's web manifest (scripts/web-manifest.mjs),
+ *  and the import worker (scripts/build-worker.mjs). */
+const BUILD_GENERATED = ['sw.js', 'workbox-*.js', 'build-id.json', 'manifest.json', 'workers/']
 /** Name families with one pattern each: the tracker's companion files, the app icons, the workbox runtime. */
 const FAMILIES: Array<[string, string]> = [['script', '.js'], ['icon-', '.png'], ['workbox-', '.js']]
 

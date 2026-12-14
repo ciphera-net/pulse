@@ -6,7 +6,7 @@
  * limits per visitor, a daily budget, a kill switch). The address goes in the request's body, so it is in no access
  * log, and the request carries no cookie.
  *
- * 🔴 THE PAGE NEVER WAITS ON IT AND IS NEVER BLOCKED BY IT (owner ruling R9: look and confirm, never block). There
+ * 🔴 THE PAGE NEVER WAITS ON IT AND IS NEVER BLOCKED BY IT (ruling R9: look and confirm, never block). There
  * are three answers and no error: a site that was found, an address the server calls no address, and everything
  * else. "Everything else" is a site that did not answer, a limit, a paused or busy service, a timeout and a network
  * fault alike: the person is shown "Pulse could not open …" with "Use this address", and goes on.
@@ -38,7 +38,7 @@ export type LookupAnswer =
       name: string | null
       platform: string | null
       /**
-       * A ticket to a picture of the site's first screen (owner rulings R55, R80), or null when none is coming. It
+       * A ticket to a picture of the site's first screen (rulings R55, R80), or null when none is coming. It
        * opens one picture for 30 minutes and is never kept in the tab's storage (picture.ts).
        */
       picture: string | null

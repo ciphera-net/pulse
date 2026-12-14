@@ -108,6 +108,22 @@ describe('the sidebar settings entry — site mode', () => {
     expect(isActive(link(/Site Settings/))).toBe(false)
     expect(isActive(link(/Journeys/))).toBe(true)
   })
+
+  it('ends the menu under Infrastructure, after Performance, for whoever may edit the site', () => {
+    renderSidebar('s1')
+    const hrefs = screen
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href') ?? '')
+      .filter((href) => href.startsWith('/sites/s1') || href.startsWith('/settings/site'))
+    expect(hrefs.slice(-4)).toEqual(['/sites/s1/cdn', '/sites/s1/uptime', '/sites/s1/performance', '/settings/site/general?siteId=s1'])
+    expect(screen.getByText('Infrastructure')).toBeTruthy()
+  })
+
+  it('is not listed for someone who may not edit the site', () => {
+    canEdit = false
+    renderSidebar('s1')
+    expect(screen.queryByRole('link', { name: /Site Settings/ })).toBeNull()
+  })
 })
 
 describe('the sidebar settings entry — home mode', () => {

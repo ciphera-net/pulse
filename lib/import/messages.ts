@@ -82,7 +82,7 @@ export type MatomoConnectCode = (typeof MATOMO_CONNECT_CODES)[number]
 /**
  * The codes GA4's own routes answer beyond the shared pull codes (PULSE-140,
  * §3.12m5; pulse-backend `ga4ErrorStatus`): the auth-url's `not_configured`,
- * the server-resolved property's two stops (owner ruling 29-09-2026), and the
+ * the server-resolved property's two stops (ruling 29-09-2026), and the
  * confirm's refusals. `quota_waiting` is here for a confirm refused by a quota
  * wait; on a running import it is a status, never an error (state 6 A).
  */
@@ -110,6 +110,8 @@ export const GA4_CALLBACK_CODES = [
   'import_not_active',
   'property_not_found',
   'error',
+  // A new GA4 import for a site with no first visit yet (the setup flow's beta): refused before any code is exchanged.
+  'first_visit_required',
 ] as const
 
 /** Browser codes a sibling milestone adds to errors.ts (M7-p). */
@@ -144,6 +146,14 @@ export type KnownSkipReason = SkipReason | ServerSkipReason | AnticipatedSkipRea
 const INTERNAL =
   'The import stopped because of a fault in Pulse. Nothing more was saved. Try again, and if it happens again, send the code under Details to support.'
 const UNEXPECTED = "Pulse sent an answer this page can't read. Nothing more was saved. Try again."
+
+/**
+ * Before a site's first visit (R185, R186; the setup flow's beta): the line Settings, Data shows in place of the import
+ * sources, and the sentence for the server's refusal of a new import (409 `first_visit_required`), which uses the same
+ * words. Approved text: keep it word for word.
+ */
+export const FIRST_VISIT_LINE =
+  "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
 
 interface Vars {
   /** The source's id, as the server names it ("plausible"). */
@@ -221,6 +231,7 @@ const ERROR_SENTENCES: Record<
   // refusing one means the two disagree about a rule; the code goes in Details.
   invalid_event_map: () => "Pulse couldn't use one of the event names. Check the names under Events and try again.",
   row_outside_plan: () => INTERNAL,
+  first_visit_required: () => FIRST_VISIT_LINE,
 
   // runtime
   network: () => "Pulse can't be reached. The import is paused where it was and continues when you try again.",
@@ -268,13 +279,13 @@ const ERROR_SENTENCES: Record<
   invalid_request: () => "Pulse couldn't send that request. Try again.",
   property_not_found: ({ source }) =>
     source === 'ga4'
-      ? // M5 (owner, 29-09-2026: ship as written): a reconnect by an account that can't read the property the import was planned on.
+      ? // M5 (ruled 29-09-2026: ship as written): a reconnect by an account that can't read the property the import was planned on.
         "This Google account can't read the property this import started with. Connect again with an account that can."
       : "This Matomo site no longer exists, or this token can't see it. Choose it again.",
   matomo_other_instance: () =>
     'This reconnect points at a different Matomo than the one this import started with. Use the same address, or delete the import to start again.',
 
-  // GA4 (M5). The two stops are the owner's words; the rest were ruled "ship as written" (both 29-09-2026).
+  // GA4 (M5). The two stops are the ruled words; the rest were ruled to ship as written (both 29-09-2026).
   not_configured: () => "Importing from Google Analytics isn't available right now. Try again later.",
   no_matching_property: ({ detail }) => {
     const d = domainOf(detail)
@@ -373,7 +384,7 @@ export function messageInputFromApiError(e: unknown): MessageInput {
 }
 
 /**
- * The Details line under a GA4 property stop (owner ruling 29-09-2026): the
+ * The Details line under a GA4 property stop (ruling 29-09-2026): the
  * server names the web-stream HOSTS it found ("Web data streams found: a, b"),
  * and the ruled line is "Web streams found: {hosts}.". A detail in any other
  * shape is shown as the server wrote it, never dropped.
@@ -385,7 +396,7 @@ export function ga4StreamsDetails(code: string, raw: unknown): string | null {
   return raw.trim()
 }
 
-/** Sentences for the callback codes the error map has no entry for (owner: "ship as written", 29-09-2026). */
+/** Sentences for the callback codes the error map has no entry for (ruled: ship as written, 29-09-2026). */
 const GA4_CALLBACK_ONLY: Readonly<Record<string, string>> = {
   invalid_state:
     'Google sign-in took too long, or its link was already used, so nothing was connected. Try again.',

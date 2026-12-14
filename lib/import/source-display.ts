@@ -51,7 +51,7 @@ export interface SourceDisplay {
   label: string
   /**
    * The logo's slug on the CDN (`comparisonLogoUrl`, the /vs pages' own helper). Drawn in FULL
-   * COLOUR, always (owner, Q-M11: "on the settings screen, use the colored logos"), never
+   * COLOUR, always (ruling Q-M11: the settings screen uses the logos in colour), never
    * with the Integrations tab's `grayscale opacity-60` idle treatment.
    */
   logoSlug: string
@@ -71,7 +71,7 @@ export const SOURCE_DISPLAY: Readonly<Record<SourceId, SourceDisplay>> = {
   ga4: {
     label: 'Google Analytics',
     logoSlug: 'google-analytics',
-    // Owner, 30-09-2026: the property is found from the site's domain, so there's nothing to choose.
+    // Ruled 30-09-2026: the property is found from the site's domain, so there's nothing to choose.
     how: "Sign in with Google to import this site's history.",
     verb: 'Connect',
     // GA4 has no exit-page dimension (§3.4).
@@ -136,7 +136,7 @@ export function sourceLogoUrl(id: SourceId): string {
 
 // ─── What the confirm screen says (M11-d) ─────────────────────────────────
 
-/** Lines every source shares under "Not imported". W-M12-4 (owner, 28-09-2026) replaced "Events and goals: coming in a later release". */
+/** Lines every source shares under "Not imported". W-M12-4 (ruled 28-09-2026) replaced "Events and goals: coming in a later release". */
 export const NOT_IMPORTED_ANYWHERE: readonly string[] = [
   'Event properties, and the link or page each event happened on',
   'Bounce rate and visit duration: Pulse shows only its own',
@@ -174,7 +174,7 @@ export function eventsImportedCount(included: number, total: number): string {
 }
 
 /**
- * W1 A (owner, Q-M11): the concrete visitors caveat for a source whose history
+ * W1 A (ruling Q-M11): the concrete visitors caveat for a source whose history
  * arrives as one visitor count per day. Added up over a range, a returning
  * visitor counts once per day they came.
  */
@@ -304,8 +304,8 @@ export const MATOMO_GUIDE = {
 } as const
 
 /**
- * What the Google Analytics flow says (PULSE-140, §3.12m5a; the owner ruled the
- * A line of every W-M5 row on 29-09-2026). GA4 is a pull source with no parser,
+ * What the Google Analytics flow says (PULSE-140, §3.12m5a; the A line of every
+ * W-M5 row, ruled 29-09-2026). GA4 is a pull source with no parser,
  * so its copy lives here beside MATOMO_GUIDE rather than in UPLOAD_GUIDE.
  */
 export const GA4_GUIDE = {
@@ -317,7 +317,7 @@ export const GA4_GUIDE = {
   waitingCaption: 'Finish signing in to Google in the other window. If you closed it, open it again.',
   waitingButton: 'Open Google again',
   /** §3.12m5a constraint 4: the per-source chip word while the server says awaiting_property. */
-  // Owner, 30-09-2026 (no picker since 29-09): the next step is Start the import.
+  // Ruled 30-09-2026 (no picker since 29-09): the next step is Start the import.
   awaitingChip: 'Ready to start',
   /** W-M5-6: the account row's caption. */
   accountCaption: 'Pulse reads the property with this Google account.',
@@ -345,7 +345,7 @@ export const GA4_GUIDE = {
   reconnectCaption: (email: string | null | undefined): string =>
     email
       ? `Sign in as ${email} again, or with another account that can read the property.`
-      : // Owner, 29-09-2026 ("ship as written"): an import with no stored address (none was given at sign-in).
+      : // Ruled 29-09-2026 (shipped as written): an import with no stored address (none was given at sign-in).
         'Sign in with an account that can read the property.',
   /** W-M5-18. */
   stoppedAt: (done: number, total: number): string =>

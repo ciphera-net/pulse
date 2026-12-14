@@ -177,7 +177,7 @@ export default function ContentStats({ topPages, entryPages, exitPages, domain, 
             onChange={setActiveTab}
           />
           <DimensionInfoTip tab={activeTab} className="ms-2 me-auto" />
-          {/* No denominator note in the header (owner call 19-08) — the modal
+          {/* No denominator note in the header (decided 19-08) — the modal
               keeps its explanation, where search could otherwise mislead. */}
           {/* PULSE-172: the "All pages" link retired from this header — the
               Pages view stays reachable from the sidebar. The unit label keeps

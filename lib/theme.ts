@@ -3,7 +3,7 @@
  *
  * 🔴 THE ACCOUNT IS THE SOURCE OF TRUTH. The choice lives in pulse-backend's
  * `user_preferences.theme` (migration 190) so it follows the person to every
- * device (owner ruling D3). The `pulse_theme` cookie below is a per-device CACHE
+ * device (ruling D3). The `pulse_theme` cookie below is a per-device CACHE
  * of that value, not a second preference: it exists only so the page can take
  * the right palette before first paint, and `ThemeSync` rewrites it to the
  * account's value whenever preferences load.
@@ -51,6 +51,16 @@ export function isThemedRoute(pathname: string, signedIn: boolean): boolean {
   return pathname === '/pricing' || pathname === '/installation' || pathname.startsWith('/integrations')
 }
 
+/**
+ * Routes that follow the visitor's device, light or dark, for every visitor (R65, 12-12-2026): a site's public status
+ * page. On Pulse's host its path is /status/<name>. On the site's own domain the visitor's path is `/`
+ * (lib/status-domain.ts), and on this app `/` only ever redirects (middleware.ts) unless it is that page, so a page at
+ * `/` is one. Self-contained: the boot script carries its compiled source, as it does isAuthedAppRoute's.
+ */
+export function isDeviceThemedRoute(pathname: string): boolean {
+  return pathname === '/' || pathname.startsWith('/status/')
+}
+
 /** Swap the theme class on <html>. Removes the other two so exactly one is set. */
 export function applyThemeClass(root: HTMLElement, theme: Theme): void {
   const want = THEME_CLASS[theme]
@@ -88,5 +98,6 @@ export function writeThemeCookie(theme: Theme): void {
  */
 export function themeBootScript(): string {
   const classes = JSON.stringify(THEME_CLASS)
-  return `(function(){try{var m=document.cookie.match(/(?:^|;\\s*)${THEME_COOKIE}=([^;]*)/);if(!m)return;var map=${classes};var c=map[m[1]];if(!c)return;if(!(${isAuthedAppRoute.toString()})(location.pathname))return;var h=document.documentElement;h.classList.remove('dark','light','theme-system');h.classList.add(c);}catch(e){}})();`
+  // A status page follows the device whoever looks, so it is decided before the cookie is read.
+  return `(function(){try{var map=${classes};var h=document.documentElement;var set=function(c){h.classList.remove('dark','light','theme-system');h.classList.add(c)};if((${isDeviceThemedRoute.toString()})(location.pathname)){set(map.system);return}var m=document.cookie.match(/(?:^|;\\s*)${THEME_COOKIE}=([^;]*)/);if(!m)return;var c=map[m[1]];if(!c)return;if(!(${isAuthedAppRoute.toString()})(location.pathname))return;set(c);}catch(e){}})();`
 }

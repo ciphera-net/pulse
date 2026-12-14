@@ -22,7 +22,7 @@ import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { namedSuggestions } from '@/lib/dimensions/namedSuggestions'
 
 // ---------------------------------------------------------------------------
-// What the Search filter can be on, and the page's real values for each (owner ruling R36 of 15-11-2026, built
+// What the Search filter can be on, and the page's real values for each (ruling R36 of 15-11-2026, built
 // from the lab's picked option: Pulse/docs/data/14-11-2026-dashboard-frame-lab/lab/filter/).
 //
 // Every value and count is the page's own: the suggestion reads the old picker makes (within the range and the

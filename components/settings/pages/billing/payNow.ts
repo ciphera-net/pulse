@@ -9,9 +9,6 @@ import { utcDay } from './planState'
  * planState.ts, and pure: the page passes `now` in.
  */
 
-/** The beta (pulse-backend's internal/features/betas.json, "Pay now"). Off, the page is exactly as it was before it. */
-export const PAY_NOW_FLAG = 'billing-pay-now'
-
 /**
  * R231's words, verbatim: the past-due line for the owner in each state, the button, and the line just after a declined
  * Pay now. Dates are written as the rest of the page writes them ("8 Dec"), amounts as "€15.00". The status word
@@ -42,9 +39,8 @@ export const noTryAheadAlone = (failedOn: string, movesOn: string) =>
  *  at Mollie): R231's sentence has no amount to name. */
 export const PROCESSING_AMOUNT_UNKNOWN_LINE = 'A payment is being processed.'
 
-/** A Pay now the server refused before anything was charged: a 400, 401, 403, 404 (the beta closed meanwhile), 429,
- *  500, 502 mollie_unavailable, or a 409 mollie_retrying (Mollie still retried the direct debit itself; ruling R239 has
- *  the server override that retry, so once it is live this answer does not come). */
+/** A Pay now the server refused before anything was charged: a 400, 401, 403, 404, 429, 500 or a 502
+ *  mollie_unavailable. */
 export const PAY_NOW_NOT_STARTED = "Pulse couldn't start the payment, and nothing was charged. Try again."
 
 /** A Pay now whose outcome the page cannot know: no answer at all (a dropped connection, the client's timeout), a 502
@@ -84,10 +80,10 @@ export interface PayNowView {
 export const KEEP_PAGE: PayNowView = { line: null, button: null }
 
 /**
- * The owner's past-due line and the Pay button, for a past-due team with the beta on (the page asks only then). In
- * order: just declined (the declined words, the button off while Mollie's page opens); a payment of the open amount at
- * Mollie (the processing words, no button); Pay now not offered by the server (the page's own line, no button: R231's
- * lines both ask to pay now); a try ahead; none ahead.
+ * The owner's past-due line and the Pay button, for a past-due team (the page asks only then). In order: just declined
+ * (the declined words, the button off while Mollie's page opens); a payment of the open amount at Mollie (the
+ * processing words, no button); Pay now not offered by the server (the page's own line, no button: R231's lines both
+ * ask to pay now); a try ahead; none ahead.
  * A fact a line needs and the read lacks keeps the page's own line, so no line names a date or an amount it does not
  * have.
  */
@@ -147,14 +143,13 @@ export function afterPayNow(result: PayNowResult | null | undefined): PayNowStep
 }
 
 /**
- * Anything but a 200. A 409 charged nothing: the plan is read again, and mollie_retrying is said as not started (R239:
- * the server overrides Mollie's own retry once that change is live). A gateway's or Mollie's unclear answer and no
- * answer at all may hide a payment on its way; anything else charged nothing.
+ * Anything but a 200. A 409 charged nothing: the plan is read again. A gateway's or Mollie's unclear answer and no answer
+ * at all may hide a payment on its way; anything else charged nothing.
  */
 export function afterPayNowError(err: unknown): PayNowStep {
   if (!(err instanceof ApiError)) return { kind: 'error', words: PAY_NOW_UNCONFIRMED }
   const code = typeof err.data?.code === 'string' ? err.data.code : null
-  if (err.status === 409) return code === 'mollie_retrying' ? { kind: 'error', words: PAY_NOW_NOT_STARTED } : { kind: 'reread' }
+  if (err.status === 409) return { kind: 'reread' }
   if (err.status === 0) return { kind: 'error', words: PAY_NOW_UNCONFIRMED }
   if (err.status >= 502 && err.status <= 504 && code !== 'mollie_unavailable') return { kind: 'error', words: PAY_NOW_UNCONFIRMED }
   return { kind: 'error', words: PAY_NOW_NOT_STARTED }

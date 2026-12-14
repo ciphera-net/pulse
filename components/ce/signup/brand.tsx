@@ -6,14 +6,16 @@
  */
 
 import Link from 'next/link'
+import { PulseWordmark } from '@/components/PulseWordmark'
 import { cdnUrl } from '@/lib/cdn'
 
+/** The icon and "Pulse", with the edition's name under it (components/PulseWordmark.tsx). */
 export function PulseBrand({ iconClass = 'h-8', textClass = 'text-lg' }: { iconClass?: string; textClass?: string }) {
   return (
     <span className="flex w-fit items-center gap-2.5">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="" className={`${iconClass} w-auto`} />
-      <span className={`${textClass} font-bold tracking-tight text-white`}>Pulse</span>
+      <PulseWordmark className={`${textClass} font-bold tracking-tight text-white`} />
     </span>
   )
 }

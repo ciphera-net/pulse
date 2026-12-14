@@ -1,16 +1,16 @@
 import { API_URL } from '@/lib/api/client'
 
 /**
- * The assistants Settings → Developers shows set-up steps for (PULSE-54, option A, owner 24-09-2026; the MCP page
+ * The assistants Settings → Developers shows set-up steps for (PULSE-54, option A, ruled 24-09-2026; the MCP page
  * became the Developers page's AI assistants in the settings overhaul, copy deck §11.3).
  *
  * The wording follows the MCP docs page (docs.ciphera.net/pulse/mcp) so the two never disagree.
  * Claude (web), Claude Code, Cursor and VS Code were driven end to end against Pulse in M4, and
  * Cline's CLI on 15-11-2026. Claude's steps start in its connector directory, where Pulse Analytics
  * is listed since 15-11-2026, with the custom connector as the alternative. ChatGPT, Le Chat and
- * Copilot Studio follow their vendors' documentation until the owner's hosted run (M4, PULSE-42).
+ * Copilot Studio follow their vendors' documentation until the hosted run (M4, PULSE-42).
  * Any other client has no tile: the line under the tiles says it can connect with the server URL
- * (owner's pick A1, 16-11-2026).
+ * (pick A1, 16-11-2026).
  *
  * A mark here is the VENDOR's, drawn on a picker tile to say where the steps apply. It is not a
  * claim about a connecting client's identity: rows in the connection list still draw a logo only

@@ -16,6 +16,9 @@ import {
   trackWelcomePlatformPicked,
   trackWelcomeInstallContinued,
   trackWelcomeSetupLinkEmailed,
+  trackWelcomeHeardFromShown,
+  trackWelcomeHeardFromAnswered,
+  trackWelcomeHeardFromSkipped,
   trackOnboardingChipOpened,
   trackOnboardingItemClicked,
   trackOnboardingDismissed,
@@ -81,6 +84,19 @@ describe('welcome analytics', () => {
     trackWelcomeSetupLinkEmailed()
     expect(track).toHaveBeenCalledTimes(1)
     expect(track).toHaveBeenCalledWith('welcome_setup_link_emailed', undefined, undefined)
+  })
+
+  // "How did you hear about Pulse?": shown, answered and skipped, counted with nothing else. The answer stays in Pulse's
+  // database (R168: no event property), so no event may carry it, nor the words under Other.
+  it('the question before the setup uses its three pinned names and sends nothing with them', () => {
+    trackWelcomeHeardFromShown()
+    trackWelcomeHeardFromAnswered()
+    trackWelcomeHeardFromSkipped()
+    expect(track.mock.calls).toEqual([
+      ['welcome_heard_from_shown', undefined, undefined],
+      ['welcome_heard_from_answered', undefined, undefined],
+      ['welcome_heard_from_skipped', undefined, undefined],
+    ])
   })
 
   it('chip events carry item key and completed count', () => {

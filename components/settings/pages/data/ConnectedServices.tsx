@@ -5,8 +5,8 @@ import { Button, Input, Select, toast } from '@ciphera-net/facet'
 import { HoldDialog, useUndo } from '@ciphera-net/facet-hold'
 import { Plugs } from '@phosphor-icons/react'
 import { disconnectGSC, getGSCAuthURL, type GSCStatus } from '@/lib/api/gsc'
-import { BUNNY, SERVICES_LINE, type EditionServiceStatus } from './edition'
 import { connectBing, disconnectBing, listBingSites, type BingStatus, type BingVerifiedSite } from '@/lib/api/bing'
+import { connectBunny, disconnectBunny, getBunnyPullZones, type BunnyPullZone, type BunnyStatus } from '@/lib/api/bunny'
 import { usePendingKeys, whilePending } from '@/lib/hold/pending'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { DESTRUCTIVE_OUTLINE } from '@/components/settings/unified/DangerZone'
@@ -32,6 +32,10 @@ import {
 // coral broken), and two buttons always in the same places: the connecting one, then Disconnect (dimmed while
 // nothing is connected). A connected service offers Connect again (R31): the same flow as a first connect, which
 // replaces the key or the Google sign-in and keeps what Pulse already fetched.
+//
+// All three are paid in the self-hosted editions (Community Edition plan, D12; Search Console and Bing since
+// 10-12-2026), so the Data page reaches this section only through its edition seam (./edition.tsx), and the Community
+// Edition has neither the section nor its line.
 
 export interface StatusRead<T> {
   data?: T
@@ -40,17 +44,18 @@ export interface StatusRead<T> {
   mutate: () => unknown
 }
 
-type ServiceStatus = GSCStatus | BingStatus | EditionServiceStatus
-
-/**
- * A connected service only some editions have (Bunny CDN: CDN monitoring is paid in the self-hosted editions, plan
- * D12), from ./edition: how to disconnect it, what its row names as connected, and its key setup.
- */
-export interface EditionService<S, T> {
-  disconnect: (siteId: string, opts: { keepalive: boolean }) => Promise<unknown>
-  where: (status: S) => string | undefined
-  setup: SetupConfig<T>
+/** The three statuses the section draws, as the Data page reads them (./edition.tsx), and whether one is on its way. */
+export interface ServiceReads {
+  gsc: StatusRead<GSCStatus>
+  bing: StatusRead<BingStatus>
+  bunny: StatusRead<BunnyStatus>
+  isLoading: boolean
 }
+
+type ServiceStatus = GSCStatus | BingStatus | BunnyStatus
+
+/** The section's line: the services it brings numbers from. */
+const SERVICES_LINE = 'Bring numbers from Google, Bing and Bunny into your dashboard.'
 
 const LOGO: Record<ServiceKey, React.ReactNode> = { gsc: <GoogleIcon />, bing: <BingIcon />, bunny: <BunnyIcon /> }
 
@@ -58,17 +63,7 @@ function pendingKey(service: ServiceKey, siteId: string) {
   return `integration:${service}:${siteId}`
 }
 
-export function ConnectedServices({
-  siteId,
-  gsc,
-  bing,
-  bunny,
-}: {
-  siteId: string
-  gsc: StatusRead<GSCStatus>
-  bing: StatusRead<BingStatus>
-  bunny: StatusRead<EditionServiceStatus> | null
-}) {
+export function ConnectedServices({ siteId, reads: { gsc, bing, bunny } }: { siteId: string; reads: ServiceReads }) {
   // At most one key setup open at a time: two open at once would put two Connect buttons on the page.
   const [openSetup, setOpenSetup] = useState<'bing' | 'bunny' | null>(null)
   const [confirm, setConfirm] = useState<ServiceKey | null>(null)
@@ -81,9 +76,8 @@ export function ConnectedServices({
   const { zone } = useDisplayZone()
   const now = new Date()
 
-  const reads: Partial<Record<ServiceKey, StatusRead<ServiceStatus>>> = { gsc, bing, ...(BUNNY && bunny ? { bunny } : {}) }
-  // The services this edition has, in their order: Bunny CDN only where CDN monitoring is (./edition).
-  const services = (['gsc', 'bing', 'bunny'] as const).filter((service) => reads[service] !== undefined)
+  const reads: Record<ServiceKey, StatusRead<ServiceStatus>> = { gsc, bing, bunny }
+  const services = ['gsc', 'bing', 'bunny'] as const
 
   const connectGSC = async () => {
     if (connectingGSC) return
@@ -121,8 +115,7 @@ export function ConnectedServices({
   // server's text never reaches the toast.
   const disconnect = (service: ServiceKey) => {
     const words = DISCONNECT_DIALOG[service]
-    const send = { gsc: disconnectGSC, bing: disconnectBing, bunny: BUNNY?.disconnect }[service]
-    if (!send) return
+    const send = { gsc: disconnectGSC, bing: disconnectBing, bunny: disconnectBunny }[service]
     defer(
       whilePending(pendingKey(service, siteId), {
         message: words.done,
@@ -174,7 +167,7 @@ export function ConnectedServices({
         : state === 'updating' ? <KitStatus tone="live">Updating</KitStatus>
           : state === 'broken' ? <KitStatus tone="broken">Not working</KitStatus>
             : <KitStatus tone="off">Not connected</KitStatus>
-    const where = !status ? undefined : service === 'gsc' ? (status as GSCStatus).gsc_property : service === 'bing' ? (status as BingStatus).site_url : BUNNY?.where(status as EditionServiceStatus)
+    const where = !status ? undefined : service === 'gsc' ? (status as GSCStatus).gsc_property : service === 'bing' ? (status as BingStatus).site_url : (status as BunnyStatus).pull_zone_name
     const details: React.ReactNode[] = connected
       ? [
           // The full address is the identity at Bing (http, https and www are three sites there), so it is never
@@ -244,12 +237,12 @@ export function ConnectedServices({
             }}
           />
         )}
-        {open && !waiting && service === 'bunny' && BUNNY && (
+        {open && !waiting && service === 'bunny' && (
           <KeySetup
             siteId={siteId}
-            config={BUNNY.setup}
+            config={BUNNY_SETUP}
             onConnected={() => {
-              void bunny?.mutate()
+              void bunny.mutate()
               setOpenSetup(null)
             }}
           />
@@ -337,6 +330,26 @@ const BING_SETUP: SetupConfig<BingVerifiedSite> = {
   connectFailed: "Couldn't connect Bing. Try again.",
   connected: 'Bing Webmaster Tools connected',
   connect: (siteId, apiKey, s) => connectBing(siteId, apiKey, s.url),
+}
+
+const BUNNY_SETUP: SetupConfig<BunnyPullZone> = {
+  service: 'bunny',
+  note: 'Your API key is stored encrypted, and Pulse uses it only to read CDN numbers.',
+  placeholder: 'Paste your Bunny API key',
+  loadLabel: 'Load pull zones',
+  loadFailed: "Couldn't load your Bunny CDN pull zones. Try again.",
+  load: async (siteId, apiKey) => (await getBunnyPullZones(siteId, apiKey)).pull_zones || [],
+  selectable: (zones) => zones,
+  empty: (all) => (all.length === 0 ? 'This API key has no pull zones.' : null),
+  itemLabel: 'Pull zone',
+  itemPlaceholder: 'Pick a pull zone',
+  itemAriaLabel: 'Pull zone',
+  value: (z) => String(z.id),
+  label: (z) => z.name,
+  connectLabel: 'Connect Bunny CDN',
+  connectFailed: "Couldn't connect Bunny CDN. Try again.",
+  connected: 'Bunny CDN connected',
+  connect: (siteId, apiKey, z) => connectBunny(siteId, apiKey, z.id, z.name),
 }
 
 

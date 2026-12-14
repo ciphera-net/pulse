@@ -16,7 +16,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 // --- Mocks ---------------------------------------------------------------
 
 let pathname = '/sites'
-vi.mock('next/navigation', () => ({ usePathname: () => pathname }))
+vi.mock('next/navigation', () => ({ usePathname: () => pathname, useSelectedLayoutSegments: () => pathname.split('/').filter(Boolean) }))
 vi.mock('next/link', () => ({
   default: ({ children, href, ...rest }: any) => <a href={href} {...rest}>{children}</a>,
 }))

@@ -35,7 +35,7 @@ import { formatLongDay } from '@/lib/view/view'
 
 // ─── Google Analytics: sign in with Google, then what to import (M5-k) ────
 //
-// PULSE-140, design §3.12m5 and the owner's rulings of 29-09-2026 (§3.12m5a and
+// PULSE-140, design §3.12m5 and the rulings of 29-09-2026 (§3.12m5a and
 // its Log). A pull source, like MatomoFlow, whose structure this mirrors:
 //
 //   1. Connect opens Google in a POPUP (Search Console's precedent: window.open,
@@ -44,13 +44,13 @@ import { formatLongDay } from '@/lib/view/view'
 //      it ends when the person comes back to this tab (visibilitychange), which
 //      reads the slot again. The callback's own sentence shows IN THE POPUP
 //      (the Data page reads `?ga4=`).
-//   2. NO PICKER (owner): the server resolves the property from the site's
+//   2. NO PICKER (ruled): the server resolves the property from the site's
 //      domain and this row shows it as a fact. None, or several, stop with the
-//      owner's two sentences; "Use another account" is the way out.
+//      two ruled sentences; "Use another account" is the way out.
 //   3. The Google account row, with "Use another account" (a reconnect of the
 //      same import with another sign-in).
 //   4. Hostnames: ONE line, the site's own (the server's `suggested`: its
-//      domain and www.). Owner, 30-09-2026: another website measured by the
+//      domain and www.). Ruled 30-09-2026: another website measured by the
 //      same property is never imported and has no switch; the caption counts
 //      it. The server refuses any other hostname at confirm too.
 //   5. The three lists, the M12 mapping, and "Start the import": the flow's ONE
@@ -171,7 +171,7 @@ export function GA4Flow({
     const body = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
     if (input.code === 'quota_waiting') {
       const t = waitUntilText(typeof body.wait_until === 'string' ? body.wait_until : null, now(), zone)
-      // Owner, 29-09-2026 ("ship as written"): the ruled pause words, for a confirm Google asked to wait.
+      // 29-09-2026 (shipped as written): the ruled pause words, for a confirm Google asked to wait.
       if (t) return { text: `Pulse has to wait until ${t} so your Google Analytics stays usable. Start the import then.`, details: null }
     }
     const m = importErrorMessage({ ...input, detail: { ...input.detail, domain: siteDomain ?? undefined } }, 'ga4') ?? {
@@ -315,7 +315,7 @@ export function GA4Flow({
   )
 
   const hostList = hosts?.state === 'ready' ? hosts.value : null
-  // Only the site's own hostnames are imported (owner, 30-09-2026): the server's `suggested`.
+  // Only the site's own hostnames are imported (ruled 30-09-2026): the server's `suggested`.
   const keptHosts = hostList ? hostList.filter((x) => x.suggested === true) : []
   const otherHosts = hostList ? hostList.filter((x) => x.suggested !== true) : []
   // 🔴 The web streams come from the server's property answer, never from this page.
@@ -441,7 +441,7 @@ export function GA4Flow({
         </KitRow>
       )
     } else if (hostList) {
-      // Layout B (owner, 30-09-2026): one line, the same whether or not other websites share the property.
+      // Layout B (ruled 30-09-2026): one line, the same whether or not other websites share the property.
       hostRow = (
         <KitRow label="Hostnames" caption={otherHostsCaption(otherHosts)}>
           {keptHosts.length > 0 ? (
@@ -502,7 +502,7 @@ export function GA4Flow({
               {waiting && waitingRow('account')}
               {property?.state === 'loading' && (
                 <KitRow label="Property">
-                  {/* Owner, 29-09-2026 ("ship as written"): the property is being resolved from the site's domain. */}
+                  {/* Ruled 29-09-2026 (shipped as written): the property is being resolved from the site's domain. */}
                   <span className="text-sm text-muted-foreground">{"Finding this site's property…"}</span>
                 </KitRow>
               )}
@@ -524,7 +524,7 @@ export function GA4Flow({
               {property?.state === 'ready' && <WorthKnowingRow lines={[dailyVisitorsCaveat('Google Analytics'), ...GA4_GUIDE.worthKnowing]} />}
               {property?.state === 'ready' && !previewed && !previewError && (
                 <KitRow label="Events">
-                  {/* Owner, 29-09-2026 ("ship as written"): Matomo's "Loading this site's events…", for a property. */}
+                  {/* Ruled 29-09-2026 (shipped as written): Matomo's "Loading this site's events…", for a property. */}
                   <span className="text-sm text-muted-foreground">{"Loading this property's events…"}</span>
                 </KitRow>
               )}

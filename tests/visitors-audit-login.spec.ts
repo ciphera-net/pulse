@@ -7,7 +7,7 @@ import { login } from './support/login'
  *
  * Its ONLY job is to log in once and persist the cookie jar, so that every
  * later audit walkthrough runs free. Kept separate from the walkthrough
- * deliberately: a code the owner fetches by hand must not be spent on a run
+ * deliberately: a code fetched by hand must not be spent on a run
  * that can fail for any other reason.
  *
  * 🔴 IT DELIBERATELY DOES NOT CALL test.setTimeout(). The config derives the

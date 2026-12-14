@@ -21,8 +21,11 @@ import {
   CommunityReplacementPlugin,
   isLeftOut,
   LEFT_OUT,
+  LEFT_OUT_DESTINATION,
+  leftOutRouteAddresses,
   leftOutRouteStandIns,
   ROUTE_STAND_INS,
+  routeAddress,
 } from '../scripts/community-edition.mjs'
 import {
   filesReachingRefused,
@@ -451,6 +454,38 @@ describe('LEFT_OUT, the paths the Community Edition leaves out', () => {
       expect(isLeftOut(rel), rel).toBe(false)
     }
   })
+
+  it('leaves out the public status page, its feed and its badge with the rest of Uptime monitoring', () => {
+    for (const rel of ['app/status/[name]/page.tsx', 'app/status/[name]/feed.xml/route.ts', 'app/status/[name]/badge.svg/route.ts', 'lib/api/statusPage.ts', 'lib/status-page/publicRead.ts']) {
+      expect(isLeftOut(rel), rel).toBe(true)
+    }
+    // The files that only name the route load nothing of the feature, and stay.
+    for (const rel of ['lib/auth/appRoutes.ts', 'middleware.ts', 'app/layout-content.tsx']) expect(isLeftOut(rel), rel).toBe(false)
+  })
+
+  it('leaves out Search Console and Bing, the Data page connected services and the Notifications page, as paid (10-12-2026)', () => {
+    for (const rel of [
+      'app/sites/[id]/search/page.tsx',
+      'components/search/SearchOverviewTile.tsx',
+      'components/search/v2/SearchPageV2.tsx',
+      'components/surfaces/SearchSurface.tsx',
+      'components/settings/pages/data/ConnectedServices.tsx',
+      'lib/api/gsc.ts',
+      'lib/api/bing.ts',
+      'lib/api/searchV2.ts',
+      'lib/swr/searchV2.ts',
+    ]) {
+      expect(isLeftOut(rel), rel).toBe(true)
+    }
+    // And the Notifications page, every email switch on it: the Community Edition sends no email.
+    for (const rel of ['components/settings/pages/notifications/NotificationsPage.tsx', 'components/settings/pages/notifications/SignInEmails.tsx']) {
+      expect(isLeftOut(rel), rel).toBe(true)
+    }
+    // The dashboard's filter box is not Search Console, and the Data page and its seam stay.
+    for (const rel of ['components/dashboard/filter/search/values.ts', 'components/settings/pages/data/DataPage.tsx', 'components/settings/pages/data/edition.tsx', 'components/settings/pages/data/words.ts']) {
+      expect(isLeftOut(rel), rel).toBe(false)
+    }
+  })
 })
 
 describe('leftOutRouteStandIns', () => {
@@ -464,13 +499,14 @@ describe('leftOutRouteStandIns', () => {
     writeFileSync(join(dir, path), 'export {}\n')
   }
 
-  it("maps a left-out route's page, layout and error boundary to their stand-ins, and nothing else", () => {
+  it("maps a left-out route's page, layout, error boundary and route handler to their stand-ins, and nothing else", () => {
     dir = mkdtempSync(join(tmpdir(), 'ce-routes-'))
     file('app/switch/page.tsx')
     file('app/switch/layout.tsx')
     file('app/switch/helper.ts')
     file('app/demo/[[...page]]/page.tsx')
     file('app/demo/error.tsx')
+    file('app/status/[name]/feed.xml/route.ts')
     file('app/login/page.tsx')
     const map = leftOutRouteStandIns(dir)
     expect(Object.fromEntries([...map].map(([from, to]) => [from.slice(dir.length + 1), to.slice(dir.length + 1)]))).toEqual({
@@ -478,7 +514,15 @@ describe('leftOutRouteStandIns', () => {
       'app/switch/layout.tsx': ROUTE_STAND_INS.layout,
       'app/demo/[[...page]]/page.tsx': ROUTE_STAND_INS.page,
       'app/demo/error.tsx': ROUTE_STAND_INS.error,
+      'app/status/[name]/feed.xml/route.ts': ROUTE_STAND_INS.route,
     })
+  })
+
+  it("answers every method of a left-out route handler with 404", async () => {
+    const standIn = await import('../lib/ce/routes/not-found-route')
+    for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const) {
+      expect(standIn[method]().status, method).toBe(404)
+    }
   })
 
   it('refuses a kind of route file it has no stand-in for', () => {
@@ -497,7 +541,49 @@ describe('leftOutRouteStandIns', () => {
   it('on this repository, sends every left-out route file to a stand-in that exists', () => {
     const map = leftOutRouteStandIns(ROOT)
     expect(map.get(join(ROOT, 'app/switch/page.tsx'))).toBe(join(ROOT, ROUTE_STAND_INS.page))
+    expect(map.get(join(ROOT, 'app/status/[name]/badge.svg/route.ts'))).toBe(join(ROOT, ROUTE_STAND_INS.route))
     for (const [, to] of map) expect(existsSync(to), to).toBe(true)
+  })
+})
+
+describe('leftOutRouteAddresses: a left-out route answers 404 in the community build', () => {
+  it("writes a page's or a route handler's address as a rewrite's source, and nothing for the other route files", () => {
+    expect(routeAddress('app/sites/[id]/uptime/page.tsx')).toBe('/sites/:id/uptime')
+    expect(routeAddress('app/demo/[[...page]]/page.tsx')).toBe('/demo/:page*')
+    expect(routeAddress('app/(group)/docs/[...slug]/page.tsx')).toBe('/docs/:slug+')
+    expect(routeAddress('app/status/[name]/feed.xml/route.ts')).toBe('/status/:name/feed.xml')
+    expect(routeAddress('app/switch/layout.tsx')).toBeNull()
+    expect(routeAddress('app/switch/error.tsx')).toBeNull()
+    expect(routeAddress('app/_parts/page.tsx')).toBeNull()
+    expect(routeAddress('app/@modal/page.tsx')).toBeNull()
+  })
+
+  it('stops on a folder name it cannot write, never a wrong pattern', () => {
+    expect(() => routeAddress('app/a(b)/page.tsx')).toThrow(/cannot be written as a rewrite's source/)
+  })
+
+  it("on this repository, names every left-out page's address and no free one", () => {
+    const addresses = leftOutRouteAddresses(ROOT)
+    for (const address of ['/sites/:id/uptime', '/sites/:id/cdn', '/sites/:id/performance', '/sites/:id/analyst', '/sites/:id/search', '/setup/plan', '/switch', '/demo/:page*', '/status/:name/badge.svg']) {
+      expect(addresses, address).toContain(address)
+    }
+    for (const address of ['/sites/:id', '/sites/:id/pages', '/sites/:id/funnels', '/setup/site', '/login']) expect(addresses, address).not.toContain(address)
+  })
+
+  it('rewrites to an address no route can have', () => {
+    expect(LEFT_OUT_DESTINATION.startsWith('/_')).toBe(true)
+    expect(existsSync(join(ROOT, 'app', LEFT_OUT_DESTINATION.slice(1)))).toBe(false)
+  })
+
+  it('has none in a tree without the left-out routes, as the Community Edition ships', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ce-addresses-'))
+    try {
+      mkdirSync(join(dir, 'app/sites/[id]'), { recursive: true })
+      writeFileSync(join(dir, 'app/sites/[id]/page.tsx'), 'export {}\n')
+      expect(leftOutRouteAddresses(dir)).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

@@ -1,6 +1,7 @@
 /**
  * The Community Edition's account calls (Community Edition plan §19): sign-in and its second step, a passkey, the
- * first account on a new server, joining by invite, a forgotten password and its reset, and an email change link.
+ * first account on a new server, and joining by invite. A forgotten password is the server's admin's to reset, as the
+ * edition sends no email (10-12-2026).
  *
  * The browser calls the API on its own origin, with credentials, for two reasons: the API's `pulse_device` cookie
  * (its "a browser's first sign-in" notice) is scoped to /api/v1/auth, so a server action would never carry it; and
@@ -170,19 +171,4 @@ export async function createFirstAccount(
 /** Joining by an invite link's code. */
 export async function joinByInvite(inviteCode: string, name: string, email: string, password: string): Promise<Outcome<{ kind: 'signed_in' }>> {
   return keep(await post<Tokens>('/signup', { invite_code: inviteCode, name, email, password }))
-}
-
-/** Asks for a reset link; the answer is the same whether an account uses the address or not. */
-export async function requestPasswordReset(email: string): Promise<Outcome<{ message: string }>> {
-  return post<{ message: string }>('/password/forgot', { email })
-}
-
-/** Sets a new password from a reset link. Every session ends; the person signs in again. */
-export async function resetPassword(token: string, newPassword: string): Promise<Outcome<{ message: string }>> {
-  return post<{ message: string }>('/password/reset', { token, new_password: newPassword })
-}
-
-/** Confirms an email change from its link; works without a session (the link is the proof). */
-export async function confirmEmailChange(token: string): Promise<Outcome<{ message: string; email: string }>> {
-  return post<{ message: string; email: string }>('/user/email/confirm', { token })
 }

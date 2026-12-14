@@ -32,6 +32,7 @@ import { beforeState } from './before'
 import PagesEmpty from './PagesEmpty'
 import { EMPTY_FILTER_ACTION, EMPTY_FILTER_PAGES_LINE, EMPTY_FILTER_TITLE } from '@/components/dashboard/CardEmptyState'
 import { noVisitsNote, useFirstVisitGate, useSetupFlowBeta } from '@/components/setup-flow/first-visit'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ---------------------------------------------------------------------------
 // The Pages page as one list (rulings R78 and R82, 17-11-2026; every team's since 23-11-2026). From the
@@ -67,7 +68,7 @@ export default function PagesListPage({ siteId }: { siteId: string }) {
   const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
-    if (site?.domain) document.title = `Pages · ${displayDomain(site)} | Pulse`
+    if (site?.domain) document.title = tabTitle(`Pages · ${displayDomain(site)}`)
   }, [site])
 
   const dataWindow = useDataWindow(siteId, 'pages')

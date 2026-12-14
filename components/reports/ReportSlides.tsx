@@ -30,7 +30,7 @@ import {
 } from '@/lib/reports/format'
 
 // ---------------------------------------------------------------------------
-// The shared report as slides (PULSE-133; owner ruling R2, template B; approved
+// The shared report as slides (PULSE-133; ruling R2, template B; approved
 // shots R-B-slides, P-L-slides-light, P-D-slides-dark). One idea per 16:9
 // slide: a cover, one slide per chosen section, and "How these numbers were
 // measured" last. The same markup renders the report page (`page`: stacked

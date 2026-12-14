@@ -1,3 +1,5 @@
+export type SignupFrom = 'start-plan' | 'signup' | 'invite' | 'header' | 'wordpress'
+
 type PulseEventMap = {
   // welcome_workspace_selected was removed with the old welcome wizard's
   // workspace picker — /setup auto-routes past org creation instead, so the
@@ -15,7 +17,8 @@ type PulseEventMap = {
   // marketing CTA is counted once, right before the cross-domain hop to
   // id.ciphera.net. The script sends via sendBeacon/keepalive, so the event
   // survives the navigation.
-  signup_flow_started: Record<string, never>
+  // `from` names the page the sign-up started on: a fixed word (SignupFrom), never a URL or a query.
+  signup_flow_started: { from?: SignupFrom }
   login_flow_started: Record<string, never>
   site_created_from_dashboard: Record<string, never>
   site_created_script_copied: Record<string, never>

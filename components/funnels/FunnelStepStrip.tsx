@@ -38,7 +38,7 @@ import { formatFunnelPct } from './FunnelColumns'
 // ---------------------------------------------------------------------------
 
 // * Every key the backend's ValidDimension accepts (dimensionToColumn +
-// * channel) — owner decision 30-08-2026: offer all of them, not a curated 7.
+// * channel) — decision 30-08-2026: offer all of them, not a curated 7.
 const DIMENSIONS = [
   { value: 'device', label: 'Device' },
   { value: 'browser', label: 'Browser' },

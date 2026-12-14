@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { isSubjectToOnboardingWall } from '@/lib/auth/permissions'
-import { useRouter, usePathname } from 'next/navigation'
+import { useRouter, usePathname, useSelectedLayoutSegments } from 'next/navigation'
 import { useSWRConfig } from 'swr'
 import apiRequest, {
   setAccessToken,
@@ -14,6 +14,7 @@ import apiRequest, {
 } from '@/lib/api/client'
 import { LoadingOverlay, useSessionSync, SessionExpiryWarning, useSessionRefresh } from '@ciphera-net/facet'
 import { cdnUrl } from '@/lib/cdn'
+import { PULSE_TITLE } from '@/components/PulseWordmark'
 import { logoutAction, getSessionAction, setActiveTeamAction } from '@/app/actions/auth'
 import { getUserOrganizations, getOrganization, ensureDefaultOrganization } from '@/lib/api/organization'
 import { trackSignedUp } from '@/lib/welcomeAnalytics'
@@ -21,6 +22,7 @@ import { activateTeam, switchOrganizationSession } from '@/lib/auth/switchOrgani
 import { getMe, pickActiveTeam, teamRole } from '@/lib/api/me'
 import { listSites, type Site } from '@/lib/api/sites'
 import { logger } from '@/lib/utils/logger'
+import { isStatusDomainRoute } from '@/lib/status-domain'
 import { forgetVaultKeys, loadVaultKey } from '@/lib/auth/vault-store'
 import { openVaultWithKey } from '@/lib/auth/vault-restore'
 import { cleanupStaleStorage } from '@/lib/utils/storage-cleanup'
@@ -222,6 +224,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
+  // * A status page served on a site's own domain (R25; lib/status-domain.ts), read from the matched route: no session
+  // * exists there (Pulse's session cookies belong to Pulse's own host), and the domain answers every server action
+  // * with 404 (middleware.ts, statusDomainResponse).
+  const onStatusDomain = isStatusDomainRoute(pathname, useSelectedLayoutSegments())
   const { mutate: swrMutate } = useSWRConfig()
 
   // * Returns WHY a refresh failed, not just that it did.
@@ -380,7 +386,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('user')
     localStorage.removeItem('ciphera_token_refreshed_at')
     localStorage.removeItem('ciphera_last_activity')
-    // 🔴 RULE 1 of the vault-key custody decision (owner, 10-09-2026): the
+    // 🔴 RULE 1 of the vault-key custody decision (10-09-2026): the
     // stored vault key is cleared HERE, in the same call that ends the session
     // — not "on next load". Sign-out is the moment this device stops being
     // trusted, and a key that survives it is a key nobody chose to keep.
@@ -425,7 +431,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * `AccountProfileTab` opened the vault into its OWN state — so a
    * zero-knowledge account could be named on exactly one screen, and the
    * account menu rendered "Signed in as" over two empty rows while a perfectly
-   * good key sat in IndexedDB. Reported by the owner, 11-09-2026; the write-up
+   * good key sat in IndexedDB. Reported 11-09-2026; the write-up
    * is the friction audit §4v.
    *
    * 🔑 NOTHING DOWNSTREAM NEEDS CHANGING. Facet's `UserMenu` already reads
@@ -580,14 +586,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const init = async () => {
         cleanupStaleStorage()
 
-        // * 1. Check server-side session (cookies)
+        // * 1. Check server-side session (cookies). Never on a status page on a site's own domain: there is no session
+        // * to find there, and Next's action client never reads the domain's 404, so the request stayed open in the
+        // * browser and the console showed a failed load on the customer's domain (measured 11-12-2026).
         let session: Awaited<ReturnType<typeof loadSession>> = null
-        try {
-          session = await loadSession()
-        } catch {
-          // * Stale build — treat as no session. The login page will redirect
-          // * to the auth service via window.location.href (full navigation),
-          // * which fetches fresh HTML/JS from the server on return.
+        if (!onStatusDomain) {
+          try {
+            session = await loadSession()
+          } catch {
+            // * Stale build — treat as no session. The login page will redirect
+            // * to the auth service via window.location.href (full navigation),
+            // * which fetches fresh HTML/JS from the server on return.
+          }
         }
 
         // * 2. If no access_token but user was previously logged in, try refresh.
@@ -995,7 +1005,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   // cleared only by completing a funnel that ends in a PRICING
                   // decision, and a stranger who would not pick a plan and
                   // could not install was locked out of the product entirely.
-                  // Measured: pomofocus.io, Pulse's first external signup,
+                  // Measured on a real sign-up: it
                   // reached /sites, was pushed back to /setup/install two
                   // seconds later, and never returned.
                   //
@@ -1083,7 +1093,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ user, vaultState, loading, hadPriorSession, recovering, login, logout, refresh, refreshSession }}>
-      {isLoggingOut && <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title="Pulse" />}
+      {isLoggingOut && <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title={PULSE_TITLE} />}
       {/* On app routes the takeover IS the expired surface — the modal would be
           a second voice over it. It stays for marketing routes. */}
       <SessionExpiryWarning

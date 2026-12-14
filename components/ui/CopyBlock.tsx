@@ -5,6 +5,13 @@ import { CheckIcon, CopyIcon, toast } from '@ciphera-net/facet'
 import { cn } from '@/lib/utils'
 
 /**
+ * Copy's own look: the header's Copy, and every action set beside it or in the block's foot "in Copy's own style"
+ * (12 px medium grey words, a 14 px mark), so an action added to the block cannot drift from Copy.
+ */
+export const COPY_ACTION =
+  'flex items-center gap-1.5 shrink-0 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer ease-apple'
+
+/**
  * A block of text to paste somewhere else — a tracking snippet, a terminal command, a config
  * file — with a Copy button in its header. Extracted from ScriptSetupBlock when the MCP page
  * (PULSE-54) became its second consumer, so the two cannot drift apart.
@@ -22,6 +29,7 @@ export function CopyBlock({
   copiedToast,
   onCopy,
   actions,
+  foot,
   className,
 }: {
   /** The header's small caps label, e.g. "Terminal", "mcp.json", "Tracking script". */
@@ -44,6 +52,11 @@ export function CopyBlock({
    * header is exactly what it always was.
    */
   actions?: ReactNode
+  /**
+   * Actions in the block's own foot, under its text and behind the header's hairline, in Copy's own style (step 8's
+   * file: "Download as a patch" and "Copy the terminal command", R233). Without them the block ends at its text.
+   */
+  foot?: ReactNode
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -70,7 +83,7 @@ export function CopyBlock({
       type="button"
       onClick={copy}
       aria-label={`Copy ${copyName ?? label}`}
-      className="flex items-center gap-1.5 shrink-0 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer ease-apple"
+      className={COPY_ACTION}
     >
       {copied ? (
         <>
@@ -111,6 +124,11 @@ export function CopyBlock({
       <pre className="px-4 py-4 text-[13px] leading-relaxed font-mono text-muted-foreground whitespace-pre-wrap break-words overflow-x-auto selection:bg-primary/30">
         {code}
       </pre>
+      {foot && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-border px-4 py-2.5" data-copy-block-foot="">
+          {foot}
+        </div>
+      )}
     </div>
   )
 }

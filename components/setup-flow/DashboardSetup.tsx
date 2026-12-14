@@ -12,6 +12,7 @@ import type { Site } from '@/lib/api/sites'
 import { useFeature } from '@/lib/features'
 import { useSite } from '@/lib/swr/dashboard'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
+import { checkLimitLine } from '@/components/settings/pages/general/install-check'
 import { SETUP_FLOW_FLAG } from './flag'
 import { FLOW_KEYFRAMES } from './motion'
 import { planSheetFor } from './plan'
@@ -168,7 +169,7 @@ function SitePicture({ w }: { w: FlowWiring }) {
           {/* eslint-disable-next-line @next/next/no-img-element -- a data URI, as the scroll card and the setup screen draw it */}
           <img src={preview} alt={`The home page of ${site.domain}`} className="absolute inset-0 h-full w-full object-cover object-top" />
           {/* On the picture in both themes, so it keeps the dark palette (`dark-ground`), as the site cards' chips do. */}
-          <span className="dark-ground absolute left-3 top-3 flex items-center gap-2 border border-white/[0.1] bg-black/70 px-2.5 py-1.5 text-xs font-medium text-neutral-100 backdrop-blur">
+          <span className="dark-ground absolute left-3 top-3 flex items-center gap-2 border border-white/[0.1] bg-black px-2.5 py-1.5 text-xs font-medium text-neutral-100">
             <SiteFavicon domain={site.domain} name={site.name} size={14} />
             {site.domain}
           </span>
@@ -186,7 +187,10 @@ function SitePicture({ w }: { w: FlowWiring }) {
   )
 }
 
-/** Pulse looking at the site by itself, as on the setup screen (R41): the latest look, the next one, "Look now". */
+/**
+ * Pulse looking at the site by itself, as on the setup screen (R41): the latest look, the next one, "Look now". Past the
+ * site's limit (R294) the latest look stays, "Look now" waits, and one line says when a look can start again.
+ */
 function WatchBlock({ w }: { w: FlowWiring }) {
   const { flow, site, canEdit, lookFailed } = w
   const view = useCheckView(site, flow, flow.asked)
@@ -206,7 +210,7 @@ function WatchBlock({ w }: { w: FlowWiring }) {
             <button
               type="button"
               onClick={flow.look}
-              disabled={flow.checking}
+              disabled={flow.checking || flow.limit !== null}
               className="font-medium text-neutral-300 hover:text-white disabled:text-neutral-600"
               data-look-now=""
             >
@@ -215,6 +219,11 @@ function WatchBlock({ w }: { w: FlowWiring }) {
           </p>
         )}
       </div>
+      {flow.limit !== null && (
+        <p className="mt-0.5 text-xs text-neutral-400" data-check-limit="">
+          {checkLimitLine(flow.limit)}
+        </p>
+      )}
       <p className="mt-0.5 text-xs text-neutral-400">{head}</p>
       <CheckRows view={view} />
       <div className="mt-auto pt-4">

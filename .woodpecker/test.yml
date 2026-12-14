@@ -54,9 +54,9 @@ steps:
       # The ls-files line is the gate on the gate: if a file were ever gitignored
       # or untracked, `git diff --exit-code` would return 0 forever and the check
       # would pass by never looking at anything.
-      - git ls-files --error-unmatch public/script.js public/script.debug.js public/script.interactions.js public/script.interactions.debug.js public/script.note.js public/script.note.debug.js
+      - git ls-files --error-unmatch public/script.js public/script.debug.js public/script.interactions.js public/script.interactions.debug.js public/script.note.js public/script.note.debug.js public/notice.js public/notice.debug.js
       - npm run build:scripts
-      - git diff --exit-code public/script.js public/script.debug.js public/script.interactions.js public/script.interactions.debug.js public/script.note.js public/script.note.debug.js
+      - git diff --exit-code public/script.js public/script.debug.js public/script.interactions.js public/script.interactions.debug.js public/script.note.js public/script.note.debug.js public/notice.js public/notice.debug.js
       # Types are ALREADY a gate — `next build` fails on them and has no
       # `typescript.ignoreBuildErrors` — but that gate lives in the image build,
       # which runs only on push to main/staging. So a type error used to pass

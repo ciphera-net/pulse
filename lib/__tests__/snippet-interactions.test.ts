@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { getIntegration, renderSnippet, SNIPPET_INTERACTIONS_TOKEN } from '@/lib/integrations'
 
 /**
- * The interaction companion in each framework's own idiom (option B, owner
+ * The interaction companion in each framework's own idiom (option B, picked
  * 11-09-2026).
  *
  * 🔑 These assert on RENDERED OUTPUT rather than on the templates, because the

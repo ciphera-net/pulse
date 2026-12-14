@@ -15,6 +15,7 @@ import { SearchSkeleton } from '@/components/skeletons'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { METRIC_ORDER, METRIC_LABEL } from '@/components/search/searchMetrics'
 import { SearchPageV2 } from '@/components/search/v2/SearchPageV2'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ---------------------------------------------------------------------------
 // Search: the instrument-panel layout. One range control (the picker), and the
@@ -100,7 +101,7 @@ function SearchConsolePage() {
   useEffect(() => {
     const domain = site?.domain
     // One name for the page, as the sidebar and the crumb say it (R139, 03-12-2026).
-    document.title = domain ? `Search · ${domain} | Pulse` : 'Search | Pulse'
+    document.title = tabTitle(domain ? `Search · ${domain}` : 'Search')
   }, [site?.domain])
 
   // ─── Route-level state: a DEAD status check is a failure, stated as one ──

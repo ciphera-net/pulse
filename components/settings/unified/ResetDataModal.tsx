@@ -21,11 +21,14 @@ const ALL_MODULES: { id: ResetModule; label: string; caption: string; refetched?
   { id: 'uptime', label: 'Uptime history', caption: 'Checks, daily uptime and incidents. Your monitor stays.', feature: 'uptime' },
   { id: 'pagespeed', label: 'Performance history', caption: 'Past performance checks. Your check settings stay.', feature: 'performance' },
   { id: 'cdn', label: 'Bunny CDN', caption: "Pulse's copy of your bandwidth data. Pulse fetches it again from Bunny.", refetched: true, feature: 'cdn' },
-  { id: 'search_console', label: 'Search Console', caption: "Pulse's copy of your search data. Pulse fetches it again from Google.", refetched: true },
+  { id: 'search_console', label: 'Search Console', caption: "Pulse's copy of your search data. Pulse fetches it again from Google.", refetched: true, feature: 'search' },
 ]
 
-// * The rows of this edition: uptime, page speed and CDN history only where it has them (lib/edition).
+// * The rows of this edition: uptime, page speed, CDN and Search Console history only where it has them (lib/edition).
 const MODULES = ALL_MODULES.filter((module) => !module.feature || hasFeature(module.feature))
+// * The connected services' rows (fetched again): none in an edition without them, which then has no group for them and
+// * no line about connected services.
+const REFETCHED = MODULES.filter((m) => m.refetched)
 
 /**
  * "Visits and events" for a team with Analyst (the barry beta): an analytics reset also deletes the site's Analyst chats,
@@ -93,19 +96,20 @@ export default function ResetDataModal({ open, onClose, onReset, siteDomain, sit
       control={<Checkbox checked={selected.has(m.id)} onChange={() => toggle(m.id)} aria-label={m.label} />}
     />
   )
-  const group = (heading: string, items: typeof MODULES) => (
-    <div data-dialog-group={heading}>
-      <p className="pb-1 pt-4 text-xs font-medium text-muted-foreground">{heading}</p>
-      {items.map(row)}
-    </div>
-  )
+  const group = (heading: string, items: typeof MODULES) =>
+    items.length === 0 ? null : (
+      <div data-dialog-group={heading}>
+        <p className="pb-1 pt-4 text-xs font-medium text-muted-foreground">{heading}</p>
+        {items.map(row)}
+      </div>
+    )
 
   return (
     <HoldDialog
       open={open}
       onOpenChange={(isOpen) => { if (!isOpen) handleClose() }}
       title={<KitDialogTitle icon={<ArrowCounterClockwise weight="bold" />}>Reset data for {siteDomain}?</KitDialogTitle>}
-      description="Pick what to delete. Connected services stay connected."
+      description={REFETCHED.length > 0 ? 'Pick what to delete. Connected services stay connected.' : 'Pick what to delete.'}
       holdLabel="Hold to reset"
       icon={<ArrowCounterClockwise weight="bold" className="h-4 w-4" aria-hidden="true" />}
       disabled={selected.size === 0}
@@ -119,7 +123,7 @@ export default function ResetDataModal({ open, onClose, onReset, siteDomain, sit
           control={<Checkbox checked={all} indeterminate={selected.size > 0 && !all} onChange={toggleAll} aria-label="Everything" />}
         />
         {group('Deleted for good', MODULES.filter((m) => !m.refetched))}
-        {group('Fetched again', MODULES.filter((m) => m.refetched))}
+        {group('Fetched again', REFETCHED)}
         {/* Kept in the layout while nothing is picked, so the dialog does not jump when the first box is ticked. */}
         <div className={selected.size === 0 ? 'invisible border-t border-border pt-4' : 'border-t border-border pt-4'}>
           <KitWarningLine icon={<WarningCircle weight="fill" />}>After 6 seconds this can&apos;t be undone.</KitWarningLine>

@@ -28,7 +28,7 @@ import {
   isRealtimePeriod,
 } from '@/lib/dashboard/realtimeRange'
 import { PollLiveSync, SocketLiveSync } from '@/components/dashboard/LiveSync'
-// The new dashboard's filter (owner rulings R36, R46, R48 of 15-11-2026): one field, the filters on in one box.
+// The new dashboard's filter (rulings R36, R46, R48 of 15-11-2026): one field, the filters on in one box.
 import SearchFilter from '@/components/dashboard/filter/search/SearchFilter'
 import FiltersBox from '@/components/dashboard/filter/search/FiltersBox'
 import { pageValuesFrom, placeCountriesFrom } from '@/components/dashboard/filter/search/values'
@@ -38,17 +38,17 @@ import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import CustomizeControls from '@/components/dashboard/widgets/CustomizeControls'
 import { useDashboardWidgets, useWidgetsState } from '@/components/dashboard/widgets/store'
 import { DashboardEmptyNote, wholeDashboardNote } from '@/components/dashboard/CardEmptyState'
-import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
+import { neverVisitedFrom, useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { type DimensionFilter, type FilterMode, serializeFilters, parseFiltersFromURL, parseFilterMode, modeFor, canMatchAny, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import {
-  useDashboard,
   useRealtime,
   useStats,
   useSite,
-  useDataWindow,
+  useDataWindowRead,
   useDailyStats,
   useInstallStatus,
 } from '@/lib/swr/dashboard'
+import { useDashboardRangeWait } from '@/lib/swr/dashboard-range-wait'
 import { EmptyFactsProvider, type BlockLook, type EmptyFacts } from '@/lib/dashboard/emptyFacts'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import InstallBanner from '@/components/dashboard/InstallBanner'
@@ -65,7 +65,10 @@ import { postEmbedReady } from '@/lib/scope/embed'
 import { dashboardCapabilities, type DashboardCapabilities } from '@/lib/dashboard/capabilities'
 import { isLockedShare, liveListKeyMatcher } from '@/lib/dashboard/publicView'
 import { isOtherTeamError } from '@/lib/api/siteErrors'
+import { isRangePreparing } from '@/lib/api/rangePreparing'
+import { RangePreparingLine } from '@/components/dashboard/RangePreparingLine'
 import { SetupInPlace, useDashboardSetup } from '@/components/setup-flow/DashboardSetup'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 
 
@@ -82,6 +85,8 @@ interface SiteFacts {
   siteError: unknown
   refetchSite: () => Promise<unknown>
   dataWindow: WindowState
+  /** The data window's read failed: its `null` then says nothing about the site's history (first-visit.tsx). */
+  windowFailed: boolean
 }
 
 function useSiteFacts(siteId: string): SiteFacts {
@@ -91,8 +96,8 @@ function useSiteFacts(siteId: string): SiteFacts {
   // the zone off `dashboard.site` would be circular. This is the same
   // siteId-only fetch the sidebar already dedupes against.
   const { data: siteRecord, error: siteError, mutate: refetchSite } = useSite(siteId)
-  const dataWindow = useDataWindow(siteId, 'dashboard')
-  return { siteRecord, siteError, refetchSite, dataWindow }
+  const history = useDataWindowRead(siteId, 'dashboard')
+  return { siteRecord, siteError, refetchSite, dataWindow: history.window, windowFailed: history.failed }
 }
 
 /**
@@ -185,7 +190,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   const filtersParam = useMemo(() => serializeFilters(filters, mode), [filters, mode])
 
   // Deck metric selection lives in the URL (?metric=) like ?period= — a shared
-  // link carries it and a reload keeps it. DECOUPLED (owner decision,
+  // link carries it and a reload keeps it. DECOUPLED (decision,
   // 01-09-2026): the selection drives ONLY the hero chart. The dimension
   // blocks hold fixed columns (visitors; the Pages card adds views) and never
   // re-render on a KPI click.
@@ -227,7 +232,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   //
   // A young day cannot draw an hourly line worth reading — until THREE hours
   // of data exist, Today renders MINUTE buckets instead, the Last-1-hour
-  // instrument (owner rulings 04-09 and 05-09-2026, widened from 1h after the
+  // instrument (rulings 04-09 and 05-09-2026, widened from 1h after the
   // 01:02 two-bucket diagonal; supersedes the rejected full-day-axis attempt).
   //
   // 🔴 PULSE-201: this used to be read off the FETCHED response (span of the
@@ -280,8 +285,11 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   //
   // A share link names no date at all: its request is the period token alone (the server
   // refuses a start/end on a public-scoped read), so it is handed none to carry.
+  //
+  // The read waits at most ten minutes on a range the server is still preparing, then stops asking and says it failed
+  // (lib/swr/dashboard-range-wait.ts); Retry or another range starts over.
   const datedRead = periodReady && caps.explicitDates
-  const { data: dashboard, isLoading: dashboardLoading, error: dashboardError, mutate: refetchDashboard } = useDashboard(
+  const rangeWait = useDashboardRangeWait(
     siteId,
     datedRead ? (dateRange?.start || '') : '',
     datedRead ? (dateRange?.end || '') : '',
@@ -293,6 +301,12 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
     // strings without losing the thing that makes it live.
     rollingMinutes ?? undefined,
   )
+  const { data: dashboard, isLoading: dashboardLoading, error: dashboardError, mutate: refetchDashboard } = rangeWait.dashboard
+  // A new site's longer range in its first minutes: the server is still preparing it (lib/api/rangePreparing.ts). No
+  // failure to show: the page keeps its toolbar and the cards' loading look, with one line saying what it waits for,
+  // and the read is asked again after the answer's Retry-After (lib/swr/config.ts) until data or another answer
+  // arrives, for ten minutes at most.
+  const preparing = !dashboard && isRangePreparing(dashboardError)
 
   // Server-resolved date range is the single source of truth for period-based queries.
   // null while loading — all downstream consumers must gate on this being non-null.
@@ -347,17 +361,18 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // member's read: a public page is not served it, the hook is handed no site there and asks nothing, and a
   // public block says its heading alone anyway.
   const { data: installLive } = useInstallStatus(caps.member ? siteId : undefined)
-  // "No visitors yet" needs two things to agree: the script has never reported, AND the site has no day of history
-  // at all (its data window is `null`). A site whose history was imported from another tool has a window, and a
-  // chart full of visits, before its script ever reports; the server keeps that case on purpose (an import-only
-  // site still gets a window). An empty block beside that chart must not say nobody has come. While the window is
-  // still on its way (`undefined`) nothing is claimed.
-  const neverVisited = (installLive?.install_status ?? siteRecord?.install_status) === 'never_installed' && dataWindow === null
+  const installStatus = installLive?.install_status ?? siteRecord?.install_status
+  // "No visitors yet" needs two things to agree: the script has never reported (or its first visit's stamp is in but
+  // the visit is not stored yet, R295), AND the site has no day of history at all (its data window is `null`). A site
+  // whose history was imported from another tool has a window, and a chart full of visits, before its script ever
+  // reports; the server keeps that case on purpose (an import-only site still gets a window). An empty block beside
+  // that chart must not say nobody has come. While the window is still on its way (`undefined`) nothing is claimed.
+  // The rule is the setup module's, the one the other pages share (components/setup-flow/first-visit.tsx).
+  const neverVisited = neverVisitedFrom(installStatus, dataWindow, facts?.windowFailed ?? false) === true
 
   // The setup inside the dashboard (R42): before a site's first visit, for a member of a team with the setup flow's
   // beta, the setup stands where the page would be. The setup module owns that beta and its rule; this page asks no
   // flag itself (no-beta.test.ts).
-  const installStatus = installLive?.install_status ?? siteRecord?.install_status
   const setup = useDashboardSetup({
     member: caps.member,
     neverVisited,
@@ -496,7 +511,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   const deckStats: Stats = isLive ? { ...stats, visitors: realtime } : stats
   // Realtime's fact for an empty block: the live count is KNOWN and at zero. `realtime` above falls back to 0 while
   // nothing is known, which suits a number on screen and not a claim: "Nobody on the site" is said on a known zero
-  // only, and a block with none of its own kind says that instead (owner ruling R25, 14-11-2026).
+  // only, and a block with none of its own kind says that instead (ruling R25, 14-11-2026).
   const nobodyLive = (realtimeData?.visitors ?? dashboard?.realtime_visitors) === 0
   // The setup flow's beta (look E1, components/ui/SkeletonNote): an empty block is its skeleton with its own note, and
   // when the whole page has nothing to show (a filter that matches nothing, nobody on the site in realtime) the page
@@ -520,9 +535,10 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // Show error toast on fetch failure. Never for a site from another of the reader's teams: the site layout replaces
   // this page with the other-team state for that error, so a toast over it reads as a second fault (02-12-2026: it
   // showed beside "This site is in <team>" when this page's request, which the realtime view sends without waiting
-  // for the site record, was refused before the layout's).
+  // for the site record, was refused before the layout's). Nor for a range the server is still preparing: that is no
+  // failure, and the page says what it waits for instead.
   useEffect(() => {
-    if (dashboardError && !isOtherTeamError(dashboardError)) {
+    if (dashboardError && !isOtherTeamError(dashboardError) && !isRangePreparing(dashboardError)) {
       toast.error('Failed to load dashboard analytics')
     }
   }, [dashboardError])
@@ -537,7 +553,7 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   }, [dashboard, markUpdated])
 
   useEffect(() => {
-    if (site?.domain) document.title = `${displayDomain(site)} | Pulse`
+    if (site?.domain) document.title = tabTitle(displayDomain(site))
   }, [site?.domain])
 
   // Skip the minimum-loading skeleton when SWR already has cached data
@@ -545,8 +561,9 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // `!periodReady` counts as loading. With the request suppressed SWR reports
   // isLoading:false for a null key, so without this the page would drop
   // straight past the skeleton into a body with no range — a blank dashboard
-  // instead of an honest loading state.
-  const showSkeleton = useMinimumLoading(!periodReady || (dashboardLoading && !dashboard))
+  // instead of an honest loading state. A range the server is still preparing
+  // is loading too, retries and all, so the skeleton holds without a blink.
+  const showSkeleton = useMinimumLoading(!periodReady || (dashboardLoading && !dashboard) || preparing)
   const fadeClass = useSkeletonFade(showSkeleton)
 
   // The hero frames /demo over a capture of it and swaps the capture for the frame only
@@ -675,6 +692,34 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
     return (
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8">
         {lockedShareCard}
+      </div>
+    )
+  }
+
+  // Ten minutes of answers saying the range is still being prepared, for this read: the page stopped asking
+  // (lib/swr/dashboard-range-wait.ts) and states the failure as any other, keeping the toolbar (pulse#893, below).
+  // Retry asks again; so does another range.
+  if (rangeWait.stopped) {
+    return (
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+        {liveSync}
+        {toolbarRow()}
+        {failureCard(rangeWait.stopped.answer, rangeWait.startOver)}
+      </div>
+    )
+  }
+
+  // A range the server is still preparing: the real toolbar, so another range can be picked at any time (as a failed
+  // range keeps it, pulse#893 below), the line saying what the page waits for, and the cards' skeleton under it. Asked
+  // from its first render, ahead of the skeleton gate: the minimum-loading state follows it one render later, and that
+  // render must not draw the error card.
+  if (preparing) {
+    return (
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+        {liveSync}
+        {toolbarRow()}
+        <RangePreparingLine period={period} />
+        <DashboardSkeleton cardsOnly />
       </div>
     )
   }

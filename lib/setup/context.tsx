@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/auth/context'
 import { useSites } from '@/lib/swr/sites'
 import { type Site } from '@/lib/api/sites'
+import { hasFeature } from '@/lib/edition'
 import { PLAN_CATALOG, TRAFFIC_TIERS } from '@/lib/plans'
 
 interface PendingPlan {
@@ -53,6 +54,8 @@ export function SetupProvider({ children }: { children: ReactNode }) {
   }, [site, sites])
 
   const [pendingPlan] = useState<PendingPlan | null>(() => {
+    // A build without billing (the Community Edition) has no plans and no plan page: a plan in the address is ignored.
+    if (!hasFeature('billing')) return null
     const planId = searchParams.get('plan')
     const interval = searchParams.get('interval')
     const limit = searchParams.get('limit')

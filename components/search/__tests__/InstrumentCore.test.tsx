@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, act } from '@testing-library/react'
 
 // The Search instrument on the shared chart (chart-consistency round,
-// 05-09-2026, owner pick B): every strip is the dashboard's chart at strip
+// 05-09-2026, pick B): every strip is the dashboard's chart at strip
 // height, ONE cursor runs through the stack, ONE card reads every visible
 // metric, and position draws a gap where it is unknown.
 
@@ -114,7 +114,7 @@ describe('Search InstrumentCore on the shared instrument', () => {
     expect(rects.length).toBe(4)
     for (const r of rects) expect(Number(r.getAttribute('x'))).toBeCloseTo(xs[8] - 0.5, 3)
     // exactly one card — the stack's — with the bucket's identity and four rows
-    // Grey line, ORANGE marker (owner ruling 06-09-2026 — the pre-round look):
+    // Grey line, ORANGE marker (ruling 06-09-2026 — the pre-round look):
     // every hover dot is the brand ink even though every line is #b3b1ad.
     const dots = Array.from(container.querySelectorAll('circle[r="5"]'))
     expect(dots.length).toBeGreaterThanOrEqual(1)

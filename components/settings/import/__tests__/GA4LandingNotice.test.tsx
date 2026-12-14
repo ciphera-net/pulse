@@ -45,6 +45,15 @@ describe('the GA4 code on a landing page', () => {
     expect(window.location.search).toBe('')
   })
 
+  it('says the first-visit refusal (the setup flow beta) in the approved words, and strips the code', () => {
+    window.history.replaceState({}, '', '/sites?ga4=first_visit_required')
+    render(<GA4LandingNotice />)
+    expect(toast.error).toHaveBeenCalledWith(
+      "Add the script first. After the first visit, you can bring in this site's history from another analytics tool.",
+    )
+    expect(window.location.search).toBe('')
+  })
+
   it('never shows an unknown code raw', () => {
     window.history.replaceState({}, '', '/?ga4=<b>x</b>')
     render(<GA4LandingNotice />)

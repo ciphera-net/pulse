@@ -887,7 +887,7 @@ steps:
         # 3 KB budget load-bearing; this is what buys back debuggability on a
         # customer's site. It is NOT referenced by any snippet — nothing loads it
         # unless a human asks for it by name.
-        for file in script.js script.debug.js script.interactions.js script.interactions.debug.js script.note.js script.note.debug.js; do
+        for file in script.js script.debug.js script.interactions.js script.interactions.debug.js script.note.js script.note.debug.js notice.js notice.debug.js; do
           [ -f "public/$file" ] || continue
           ct="application/javascript"
           curl -fsS --max-time 120 -X PUT \
@@ -910,7 +910,7 @@ steps:
       # geo-replicas sync asynchronously; purging early can re-cache a stale replica copy for the full TTL
       - sleep 30
       - |
-        for path in script.js script.debug.js script.interactions.js script.interactions.debug.js script.note.js script.note.debug.js; do
+        for path in script.js script.debug.js script.interactions.js script.interactions.debug.js script.note.js script.note.debug.js notice.js notice.debug.js; do
           curl -fsS -X POST \
             "https://api.bunny.net/purge?url=https://js.ciphera.net/$path&async=false" \
             -H "AccessKey: $BUNNY_API_KEY"
@@ -935,7 +935,7 @@ steps:
       # 403: a wrong BUNNY_API_KEY) fails at once instead of waiting out the retries.
       - |
         for file in script.js script.debug.js script.interactions.js script.interactions.debug.js \
-            script.note.js script.note.debug.js; do
+            script.note.js script.note.debug.js notice.js notice.debug.js; do
           served=$file
           [ -f "public/$file" ] || continue
           want=$(openssl dgst -sha384 -binary "public/$file" | openssl base64 -A)

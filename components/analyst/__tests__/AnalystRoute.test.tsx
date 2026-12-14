@@ -19,6 +19,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useSite: () => ({ data: { id: 's1', domain: 'status.example.com', install_status: h.status } }),
   useInstallStatus: () => ({ data: undefined }),
   useDataWindow: () => h.window,
+  useDataWindowRead: () => ({ window: h.window, failed: false, refresh: () => Promise.resolve(undefined) }),
 }))
 
 import AnalystRoute from '../AnalystRoute'
@@ -74,7 +75,17 @@ describe('AnalystRoute', () => {
   it('with the beta, after the first visit shows the page', () => {
     h.beta = true
     h.status = 'active'
+    h.window = { from: '2026-12-07', through: '2026-12-07', from_reason: 'first_data' }
     render(<AnalystRoute siteId="s1" />)
     expect(screen.getByTestId('analyst-page')).toBeInTheDocument()
+  })
+
+  // R295: the status turns active at the first visit's stamp, which the server writes before the visit is stored.
+  it('with the beta, keeps the note until the first visit is stored: an active site with no day of history yet', () => {
+    h.beta = true
+    h.status = 'active'
+    render(<AnalystRoute siteId="s1" />)
+    expect(screen.queryByTestId('analyst-page')).toBeNull()
+    expect(document.querySelector('[data-skeleton-note-card] h3')?.textContent).toBe('No visits yet')
   })
 })

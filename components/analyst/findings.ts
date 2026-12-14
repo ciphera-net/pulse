@@ -3,7 +3,7 @@ import { formatNumber } from '@/lib/utils/format'
 import { zoneParts } from '@/lib/utils/siteTime'
 
 // * The changes Analyst's weekly watcher noticed (PUL-78, design Pulse/docs/plans/14-11-2026-analyst-watchers-design.md
-// * §12; owner picks 14-11-2026: A1, a list under the suggestions, and O2, the opened change under a heading). The words
+// * §12; picks 14-11-2026: A1, a list under the suggestions, and O2, the opened change under a heading). The words
 // * on this page passed the humanizer rules, and every figure is one the watcher measured.
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

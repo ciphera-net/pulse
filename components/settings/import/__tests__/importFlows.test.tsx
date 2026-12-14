@@ -34,8 +34,11 @@ vi.mock('@/lib/swr/dashboard', () => {
     useGSCStatus: () => status,
     useBingStatus: () => status,
     useBunnyStatus: () => status,
+    useInstallStatus: () => ({ data: undefined, error: undefined, isLoading: false, available: true, mutate: () => undefined }),
   }
 })
+// A team without the setup flow's beta: the import starts as today (its wait for the first visit is DataPage.test.tsx's).
+vi.mock('@/lib/features', () => ({ useSettledFeature: () => false, useFeature: () => false }))
 // The services have their own suite (DataPage.test.tsx); this one is the import's.
 vi.mock('@/components/settings/pages/data/ConnectedServices', () => ({ ConnectedServices: () => null }))
 vi.mock('@/lib/hooks/useDisplayZone', () => ({ useDisplayZone: () => ({ zone: 'Europe/Brussels' }) }))
@@ -258,7 +261,7 @@ describe('the sources (A1)', () => {
     expect(order).toEqual(['ga4', 'plausible', 'matomo'])
     expect(within(block('Plausible')).getByRole('button', { name: 'Upload' })).toBeEnabled()
     expect(within(block('Matomo')).getByRole('button', { name: 'Connect' })).toBeEnabled()
-    // Full colour, always (owner, Q-M11), as a row's logo (R9). The file name is the slug in hex (lib/comparisonLogos.ts).
+    // Full colour, always (ruling Q-M11), as a row's logo (R9). The file name is the slug in hex (lib/comparisonLogos.ts).
     const files: Record<string, string> = { plausible: '_706c61757369626c65', matomo: '_6d61746f6d6f' }
     for (const id of ['plausible', 'matomo']) {
       const img = screen.getByTestId(`import-logo-${id}`)
@@ -902,6 +905,41 @@ describe('Matomo (M11-j)', () => {
     // Under the token, whose button asked: the token's row comes right before it.
     expect(alert.previousElementSibling?.textContent).toContain('Token')
     expect(within(screen.getByTestId('import-error-details')).getByText('Unable to authenticate with the provided token.')).toBeInTheDocument()
+    expect(screen.queryByText('raw')).toBeNull()
+  })
+
+  // The setup flow's beta: the server refuses a NEW connection, and Start on a waiting one, for a site with no first
+  // visit yet (409 first_visit_required). The words are the map's, never the server's text ('raw' here).
+  const FIRST_VISIT = "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
+  const firstVisitRefusal = () => Object.assign(new Error('Conflict'), { status: 409, data: { error: 'raw', code: 'first_visit_required' } })
+
+  it('says the first-visit refusal of a new connection under the token, with nothing behind Details', async () => {
+    h.connectMatomo.mockRejectedValue(firstVisitRefusal())
+    renderPage()
+    fireEvent.click(await within(await findBlock('Matomo')).findByRole('button', { name: 'Connect' }))
+    fireEvent.change(screen.getByLabelText('Matomo address'), { target: { value: 'https://stats.example.org' } })
+    fireEvent.change(screen.getByLabelText('Token'), { target: { value: 'secret-token' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Load sites' }))
+    const line = await screen.findByText(FIRST_VISIT)
+    expect(line.closest('[data-import-error="line"]')).not.toBeNull()
+    expect(screen.queryByTestId('import-error-details')).toBeNull()
+    expect(screen.queryByText('raw')).toBeNull()
+  })
+
+  it('says the first-visit refusal of Start on a waiting connection', async () => {
+    h.slot = { existing_import: awaiting }
+    h.getMatomoProperties.mockResolvedValue({
+      properties: [{ id: '3', name: 'acme.example', main_url: 'https://acme.example', timezone: 'Europe/Brussels' }],
+      suggested_id: '3',
+    })
+    h.confirmDataImport.mockRejectedValue(firstVisitRefusal())
+    renderPage()
+    await findBlock('Matomo')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start the import' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Start the import' }))
+    const line = await within(block('Matomo')).findByText(FIRST_VISIT)
+    expect(line.closest('[data-import-error="line"]')).not.toBeNull()
+    expect(h.confirmDataImport).toHaveBeenCalledWith('s1', 'imp-m', '3', {})
     expect(screen.queryByText('raw')).toBeNull()
   })
 

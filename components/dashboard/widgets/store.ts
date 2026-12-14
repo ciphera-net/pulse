@@ -3,7 +3,7 @@
 // Pulse/docs/plans/24-11-2026-dashboard-widgets-build-plan.md). The SAVED layout is the team's and lives on the server
 // (lib/api/dashboardLayout.ts, read through useDashboardWidgets below). This store holds only what this page knows:
 // whether Customize is on, the draft it edits, the gallery, and the widget a press last moved (for its brief outline).
-// Done sends the draft when Pulse's Undo bar runs out (review I4, owner W21); Cancel drops it.
+// Done sends the draft when Pulse's Undo bar runs out (review I4, ruling W21); Cancel drops it.
 import { hasFeature } from '@/lib/edition'
 import { useSyncExternalStore } from 'react'
 import { toast } from '@ciphera-net/facet'
@@ -26,7 +26,7 @@ export const DEFAULT_LAYOUT: Placed[] = [
   { id: 'events', size: 'xl' },
   { id: 'conversion', size: 'l' },
   { id: 'week', size: 'l' },
-  { id: 'search', size: 's' },
+  ...(hasFeature('search') ? [{ id: 'search', size: 's' as const }] : []),
   ...(hasFeature('uptime') ? [{ id: 'uptime', size: 's' as const }] : []),
   ...(hasFeature('performance') ? [{ id: 'performance', size: 'm' as const }] : []),
 ]
@@ -209,7 +209,7 @@ export function useDashboardWidgets(siteId: string) {
 const SAVE_FAILED = 'The layout could not be saved. Check your connection and press Done again.'
 
 /**
- * Done (I4, owner W21: Pulse's Undo bar): the draft becomes the team's layout. Customize closes at once and the page
+ * Done (I4, ruling W21: Pulse's Undo bar): the draft becomes the team's layout. Customize closes at once and the page
  * draws the draft (`pending`); the save is sent when the Undo bar runs out (`defer`, from the page's UndoProvider), or
  * at once with keepalive when the page is left. Undo sends nothing. The save names the revision Customize started
  * from, so a layout someone else saved meanwhile is answered with 409 (I3): Customize opens again on the draft with

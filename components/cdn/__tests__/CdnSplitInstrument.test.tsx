@@ -2,10 +2,10 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, fireEvent, act } from '@testing-library/react'
 
 // The CDN split instrument on the shared chart (chart-consistency round,
-// 05-09-2026, owner pick B): every line strip is the dashboard's chart at strip
+// 05-09-2026, pick B): every line strip is the dashboard's chart at strip
 // height, the errors row keeps its stacked bars on the same scale and cursor,
 // and Edge and Origin are INDEPENDENT: hovering one lights nothing on the other
-// (owner ruling 06-09-2026, reversing the one-cursor-for-both-cards design).
+// (ruling 06-09-2026, reversing the one-cursor-for-both-cards design).
 
 vi.stubGlobal('ResizeObserver', class {
   observe() {}
@@ -116,7 +116,7 @@ describe('CDN split instrument on the shared chart', () => {
 
 // PULSE-78: Bunny answers /statistics for a year at most, so the server clamps a
 // longer regions range to the last 12 months and says so (age_capped). The caption
-// must then stop claiming the selected range (owner wording, 26-09-2026).
+// must then stop claiming the selected range (ruled wording, 26-09-2026).
 //
 // MUTATION CHECK: hard-code 'selected range' in EdgeCard and the capped case fails;
 // invert the condition and both fail.

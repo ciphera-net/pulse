@@ -22,7 +22,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 /**
  * Site Settings, Analyst (P1, picked 14-11-2026): one Memories section, the switch as its first row, then the memories,
  * each with a pencil and a bin as the Goals list has them. No Add button: a memory is added by telling Analyst. Everyone
- * with Analyst reads and changes them (owner ruling, 14-11-2026), so the page asks for no permission; a team without
+ * with Analyst reads and changes them (ruling, 14-11-2026), so the page asks for no permission; a team without
  * Analyst is told so.
  */
 export default function AnalystSettingsPage({ siteId }: { siteId: string }) {

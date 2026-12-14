@@ -1,4 +1,4 @@
-// The look at an address before a site is added (pulse-backend `POST /api/v1/sites/lookup`; owner ruling R9: look
+// The look at an address before a site is added (pulse-backend `POST /api/v1/sites/lookup`; ruling R9: look
 // and confirm, never block). One answer for a typed address: what adding it would do for this team (`add`) and,
 // when it can be added, what Pulse found there (`look`).
 //
@@ -42,7 +42,15 @@ export type SiteLookup =
   | { add: 'ok'; /** The address as Pulse will register it. */ host: string; look: SiteLookupLook }
   | { add: 'invalid' }
   | { add: 'yours'; host: string; /** The team's own live site at that address. */ site_id: string }
-  | { add: 'pending_deletion'; host: string }
+  | {
+      add: 'pending_deletion'
+      host: string
+      /**
+       * The team's own site in the bin, so the screen can offer to restore it (R262). Absent when the asker's role is
+       * limited to other sites (the server's rule for "yours").
+       */
+      site_id?: string
+    }
   | { add: 'taken'; host: string }
   | { add: 'limit'; host: string; limit: { sites: number; /** The limit is an agreed offer's own. */ agreed: boolean } }
 
@@ -88,8 +96,10 @@ export function parseSiteLookup(raw: unknown): SiteLookup {
       const siteId = text(raw.site_id)
       return siteId ? { add: 'yours', host, site_id: siteId } : unknownShape('a site of yours without its id')
     }
-    case 'pending_deletion':
-      return { add: 'pending_deletion', host }
+    case 'pending_deletion': {
+      const siteId = text(raw.site_id)
+      return siteId ? { add: 'pending_deletion', host, site_id: siteId } : { add: 'pending_deletion', host }
+    }
     case 'taken':
       return { add: 'taken', host }
     case 'limit': {

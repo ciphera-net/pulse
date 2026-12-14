@@ -3,10 +3,9 @@ import { render, waitFor } from '@testing-library/react'
 
 // * ═══ A FRESH SIGNUP LANDS WHERE IT BELONGS, FIRST TIME ═══
 // *
-// * Reported by the owner walking their own signup, 08-09-2026:
-// * "it first shows pulse /sites page with the empty placeholder with no sites
-// * & then it goes to /setup/site — this happens really fast but shouldn't
-// * happen."
+// * Found on 08-09-2026 by walking a sign-up: the /sites page showed its empty
+// * placeholder with no sites first, and only then went on to /setup/site. It
+// * happened very fast, but it should not happen.
 // *
 // * Four hops, each correct alone: this page had no destination, so it fell
 // * through to `/`; the edge redirects an authenticated `/` to `/sites`;
@@ -154,7 +153,7 @@ describe('auth callback — where a completed sign-in lands', () => {
 
   it('lands a workspace whose SITE IS SILENT on the product, not the install step', async () => {
     // 🔴 11-09-2026. This test used to assert '/setup/install' — the behaviour
-    // that trapped Pulse's first external signup. A site that has never
+    // that trapped a new team on its first visit. A site that has never
     // reported an event is normal: installing happens in a CMS, a repo or a
     // deploy pipeline, usually on another machine. The account is finished
     // setting up; the install is a task ON the dashboard.

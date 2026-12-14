@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
  *
  * 🔴 LOG THE STACK. This endpoint used to keep only { message, url, timestamp }
  * and drop the `stack` and `chunkRecovery` fields the client was already
- * sending. That cost a diagnosis: the owner's PWA showed "Dashboard failed to
+ * sending. That cost a diagnosis: an installed PWA showed "Dashboard failed to
  * load" on /sites/<id> most mornings for three days, and the only trace was
  * `Minified React error #185` — an infinite render loop with no way to tell
  * WHICH component was looping, because the one field that names it was being

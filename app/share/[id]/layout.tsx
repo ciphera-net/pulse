@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import PublicShareRoot from '@/components/public/PublicShareRoot'
 import { shareCardImages, shareCardTwitter } from '@/lib/og'
+import { SITE_NAME } from '@/lib/root-metadata'
 
 // * Static, static-safe metadata for the public share dashboard.
 // *
@@ -13,7 +14,8 @@ import { shareCardImages, shareCardTwitter } from '@/lib/og'
 // * link for no observable benefit. A plain static object guarantees a sane
 // * title/description card with zero runtime dependency on the API being
 // * reachable.
-// The page's name, as the settings call it; the root layout's template adds " | Pulse Analytics".
+// The page's name, as the settings call it; the root layout's template adds the product's name (lib/root-metadata.ts:
+// " | Pulse Analytics" in Cloud, " | Pulse Community Edition" in that edition).
 const title = 'Public dashboard'
 const description = "View this site's public stats in Pulse, privacy-first web analytics."
 
@@ -30,7 +32,7 @@ export const metadata: Metadata = {
   openGraph: {
     title,
     description,
-    siteName: 'Pulse Analytics',
+    siteName: SITE_NAME,
     type: 'website',
     images: shareCardImages('share'),
   },

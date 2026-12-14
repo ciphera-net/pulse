@@ -13,7 +13,7 @@ import { valueIcon } from './SearchFilter'
 import { NameField, SavedAs, suggestName, valueText } from './saved'
 
 // ---------------------------------------------------------------------------
-// The filters now on, in the toolbar (owner rulings R46 and R48 of 15-11-2026, option "One box"). One filter shows
+// The filters now on, in the toolbar (rulings R46 and R48 of 15-11-2026, option "One box"). One filter shows
 // as itself; two or more fold into ONE box, "3 filters" with their icons, that opens their list. So the toolbar's
 // line never wraps on a computer, however many filters there are: the live count, the Filter button and the date
 // range stay where they are (before, a second filter pushed the range onto a line of its own).

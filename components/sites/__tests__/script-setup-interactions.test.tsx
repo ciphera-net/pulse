@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import ScriptSetupBlock from '@/components/sites/ScriptSetupBlock'
 
 /**
- * Interaction capture in the install panel — option B, owner 11-09-2026: one
+ * Interaction capture in the install panel — option B, picked 11-09-2026: one
  * row turns interactions on, three indented rows then expose the kinds. Since
  * tracker v1.9.0 they are the site's settings and never change the snippet.
  *

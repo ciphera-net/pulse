@@ -50,7 +50,7 @@ const ALL_NAV_GROUPS: NavGroup[] = [
       { label: 'Journeys', href: (id) => `/sites/${id}/journeys`, icon: PathIcon, matchPrefix: true, page: 'journeys' },
       { label: 'Visitors', href: (id) => `/sites/${id}/visitors`, icon: UsersThreeIcon, matchPrefix: true },
       { label: 'Funnels', href: (id) => `/sites/${id}/funnels`, icon: FunnelIcon, matchPrefix: true, page: 'funnels' },
-      { label: 'Search', href: (id) => `/sites/${id}/search`, icon: SearchIcon, matchPrefix: true, page: 'search' },
+      { label: 'Search', href: (id) => `/sites/${id}/search`, icon: SearchIcon, matchPrefix: true, page: 'search', feature: 'search' },
       { label: 'Analyst', href: (id) => `/sites/${id}/analyst`, icon: StarFourIcon, matchPrefix: true, feature: 'analyst' },
     ],
   },

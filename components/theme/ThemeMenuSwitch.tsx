@@ -10,7 +10,7 @@ import { TOOLTIP_PANEL_CLASS } from '@/lib/ui/popupSurface'
 const ICON: Record<Theme, typeof Sun> = { dark: Moon, light: Sun, system: Monitor }
 
 /**
- * The Theme row in the user menu: an inline three-icon switch (owner pick M1,
+ * The Theme row in the user menu: an inline three-icon switch (pick M1,
  * 24-09-2026), rendered through UserMenu's `endItems` so a click changes the
  * theme without closing the menu.
  *

@@ -6,6 +6,7 @@
 import { authMessageFromStatus, AUTH_ERROR_MESSAGES, type SessionRefreshResult } from '@ciphera-net/facet'
 import { generateRequestId, getRequestIdHeader, setLastRequestId } from '@/lib/utils/requestId'
 import { env } from '@/lib/env'
+import { READ_TRIES_MS } from '@/lib/edition'
 import { logger } from '@/lib/utils/logger'
 
 /** Request timeout in ms; network errors surface as user-facing "Network error, please try again." */
@@ -37,7 +38,8 @@ function isNetworkFailure(e: unknown): boolean {
 
 /**
  * One request with the client's timeouts. A GET the caller cannot cancel itself gets two tries: STALLED_READ_RETRY_MS,
- * then FETCH_TIMEOUT_MS. Anything else gets one try of FETCH_TIMEOUT_MS. A caller's own signal replaces the timeouts,
+ * then FETCH_TIMEOUT_MS, or the edition's own READ_TRIES_MS where it sets them (the Community Edition: one long try).
+ * Anything else gets one try of FETCH_TIMEOUT_MS. A caller's own signal replaces the timeouts,
  * as it always has: that caller decides when the request ends.
  *
  * Any GET that fails AT ONCE with a network error is also sent once more after NETWORK_RETRY_DELAY_MS, with or
@@ -65,7 +67,7 @@ async function fetchWithTimeouts(url: string, init: RequestInit, method: string)
     }
   }
 
-  const tries = isRead ? [STALLED_READ_RETRY_MS, FETCH_TIMEOUT_MS] : [FETCH_TIMEOUT_MS]
+  const tries = isRead ? (READ_TRIES_MS ?? [STALLED_READ_RETRY_MS, FETCH_TIMEOUT_MS]) : [FETCH_TIMEOUT_MS]
   for (let i = 0; ; i++) {
     const controller = new AbortController()
     let timedOut = false
@@ -169,7 +171,7 @@ export class ApiError extends Error {
 // * exchange's return. A full page load starts empty and is re-primed by the
 // * auth context before any data hook can fire.
 // *
-// * Stated trade, accepted by the owner 05-09-2026: a script injected into this
+// * Stated trade, accepted 05-09-2026: a script injected into this
 // * origin can read this value for its 15-minute life. It cannot read the
 // * refresh token (httpOnly), and it cannot reach Warden or the ceremony.
 let accessToken: string | null = null
@@ -677,8 +679,10 @@ async function apiRequest<T>(
 
     const errorBody = await response.json().catch(() => ({}))
 
-    // * Capture Retry-After header on 429 so callers can show precise timing
-    if (response.status === 429) {
+    // * Capture Retry-After header on 429 so callers can show precise timing, and on 503 so a read the server is not
+    // * ready to answer yet (a range it is still preparing, lib/api/rangePreparing.ts) is asked again when it says.
+    // * The API is on another origin in Cloud, where the header is readable only if the API exposes it.
+    if (response.status === 429 || response.status === 503) {
       const retryAfter = response.headers.get('Retry-After')
       if (retryAfter) {
         errorBody.retryAfter = parseInt(retryAfter, 10)

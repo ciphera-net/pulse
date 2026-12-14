@@ -30,6 +30,7 @@
     "/sites/*",
     "/start/*",
     "/startups/*",
+    "/status/*",
     "/switch",
     "/script*.js",
     "/icon-*.png",
@@ -38,6 +39,8 @@
     "/build-id.json",
     "/favicon.ico",
     "/manifest.json",
+    "/notice.debug.js",
+    "/notice.js",
     "/sw.js",
     "/workers/*",
     "/_next/image"

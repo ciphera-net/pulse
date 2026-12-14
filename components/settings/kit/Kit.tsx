@@ -186,12 +186,21 @@ export function KitStats({ items, cols = 3 }: { items: { label: string; value: R
 
 /**
  * R11 (style C): a destructive dialog's title, its icon in coral before the words. Pass it as `HoldDialog`'s `title`:
- * Facet (0.25.3) draws any title in the dialog's h3 and names the dialog by it, so this is phrasing content only.
+ * Facet (0.25.3) draws any title in the dialog's h3 and names the dialog by it, so this is phrasing content only. A
+ * dialog that takes nothing away (a new password, shown once) draws its icon in Pulse's orange instead (`tone`).
  */
-export function KitDialogTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+export function KitDialogTitle({
+  icon,
+  tone = 'coral',
+  children,
+}: {
+  icon: React.ReactNode
+  tone?: 'coral' | 'orange'
+  children: React.ReactNode
+}) {
   return (
     <span className="flex items-center gap-2">
-      <span data-kit-icon="heading" className="flex shrink-0 text-destructive [&_svg]:h-[18px] [&_svg]:w-[18px]">{icon}</span>
+      <span data-kit-icon="heading" className={`flex shrink-0 ${INK[tone]} [&_svg]:h-[18px] [&_svg]:w-[18px]`}>{icon}</span>
       {children}
     </span>
   )

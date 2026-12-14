@@ -14,10 +14,10 @@ import { Button, Input, Select, Spinner } from '@ciphera-net/facet'
 import { browserTimeZone, timezoneGroupsFor } from '@/lib/utils/timezones'
 import { displayDomain } from '@/lib/utils/displayDomain'
 import { SETUP_COPY } from '@/lib/setup/copy'
-import { claimSiteHandoff } from '@/lib/setup/chosen-site'
+import { claimSiteHandoff, type SiteHandoff } from '@/lib/setup/chosen-site'
 import { AddSitePage } from '@/components/setup-flow/AddSite'
 import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
-import { useFeature } from '@/lib/features'
+import { useSettledFeature } from '@/lib/features'
 import { useOrganization } from '@/lib/swr/organizations'
 
 function domainFromUrl(input: string): string {
@@ -60,33 +60,37 @@ function installStateLabel(site: Site): string {
  * "Just made" is in the address (`?ready=1`, CreateTeam.tsx) and the name is the active team's own record: nothing kept in
  * React state has to live through the team switch, which it did not on production (06-12-2026: the setup context's team
  * was empty by the time this page drew, so the line never showed).
+ *
+ * Nothing is drawn until the beta is known, as on the plan and done steps (the setup layout shows its loading screen
+ * meanwhile, and after a team switch this page can wait a moment for the new team's answer while the layout still holds
+ * the old one). The site a sign-up could not add, with the reason (lib/setup/chosen-site.ts), is claimed here, once,
+ * and handed to whichever page draws: when today's form drew first while the beta was on its way, it claimed the record
+ * and the add-site screen that replaced it never said why the site was not added.
  */
 export default function SetupSitePage() {
-  const flowOn = useFeature(SETUP_FLOW_FLAG) === true
+  const beta = useSettledFeature(SETUP_FLOW_FLAG)
   const searchParams = useSearchParams()
   const { organization } = useOrganization()
-  if (!flowOn) return <ClassicSetupSitePage />
-  return <AddSitePage teamReady={searchParams.get('ready') === '1' && organization ? organization.name : null} />
+  // `undefined` until claimed. Claimed in an effect, after the first draw: the record is removed on read, so a render
+  // React throws away must not be the one that read it. React's development double mount runs the effect twice, and
+  // the second finds nothing and keeps what the first found.
+  const [handoff, setHandoff] = useState<SiteHandoff | null | undefined>(undefined)
+  useEffect(() => {
+    const found = claimSiteHandoff()
+    setHandoff((claimed) => claimed ?? found)
+  }, [])
+  if (beta === null || handoff === undefined) return null
+  if (!beta) return <ClassicSetupSitePage handoff={handoff} />
+  return <AddSitePage handoff={handoff} teamReady={searchParams.get('ready') === '1' && organization ? organization.name : null} />
 }
 
-function ClassicSetupSitePage() {
+function ClassicSetupSitePage({ handoff }: { handoff: SiteHandoff | null }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { setSite, completeStep } = useSetup()
   const { user } = useAuth()
   const { sites, isLoading: sitesLoading } = useSites()
   const { addSite } = useSitesCache()
-
-  const [siteDomain, setSiteDomain] = useState('')
-  // Prefilled from the device AFTER mount (Intl on the server would prerender
-  // a different value and trip hydration). Visible, so a person creating their
-  // first site from a VPN exit node can correct it before a single day is
-  // bucketed — changing it later is an identity event (design 18-09-2026 §3).
-  const [timezone, setTimezone] = useState('')
-  useEffect(() => { setTimezone(tz => tz || browserTimeZone()) }, [])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [addingAnother, setAddingAnother] = useState(false)
 
   // * The sign-in callback tried to add the site this person named on the
   // * sign-up page and could not (the domain is already somebody's site, or
@@ -97,13 +101,17 @@ function ClassicSetupSitePage() {
   // *
   // * 🔴 NOTHING IS SUBMITTED FROM HERE. The person presses "Add site"
   // * themselves; this step never adds a site because a previous page said so.
-  // * Read once (the record is removed on read).
-  useEffect(() => {
-    const handoff = claimSiteHandoff()
-    if (!handoff) return
-    setSiteDomain((typed) => typed || handoff.domain)
-    setError(handoff.message)
-  }, [])
+  // * Read once, by the page above (the record is removed on read).
+  const [siteDomain, setSiteDomain] = useState(handoff?.domain ?? '')
+  // Prefilled from the device AFTER mount (Intl on the server would prerender
+  // a different value and trip hydration). Visible, so a person creating their
+  // first site from a VPN exit node can correct it before a single day is
+  // bucketed — changing it later is an identity event (design 18-09-2026 §3).
+  const [timezone, setTimezone] = useState('')
+  useEffect(() => { setTimezone(tz => tz || browserTimeZone()) }, [])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(handoff?.message ?? '')
+  const [addingAnother, setAddingAnother] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -123,7 +131,7 @@ function ClassicSetupSitePage() {
       // exists to wait for. Writing it at /setup/done meant the flag was set
       // only by a funnel that ends in a PRICING decision, so a stranger who
       // would not choose a plan and could not paste a script tag was held
-      // outside the product — measured on Pulse's first external signup.
+      // outside the product, as measured on a real sign-up.
       //
       // ⚠️ NOT AWAITED, AND NOT ALLOWED TO FAIL THE FORM. The site is created
       // either way; the flag is a fast path the wall can also derive from the
@@ -137,7 +145,7 @@ function ClassicSetupSitePage() {
       // window when the wizard ends. This used to be `mutateSites()` — a
       // global-cache mutate the app's provider never saw (lib/swr/sites.tsx),
       // which is why a fresh account's /sites said "No sites yet" until a
-      // refresh (owner's walk, 11-09-2026).
+      // refresh (walk-through, 11-09-2026).
       void addSite(site)
       // Fire framework detection in the background — does not block navigation.
       detectFramework(domain).then(result => {
@@ -218,7 +226,7 @@ function ClassicSetupSitePage() {
   return (
     <>
       <div className="text-center mb-8">
-        {/* Direction B (owner pick, 11-09-2026): one big centred heading and one
+        {/* Direction B (pick, 11-09-2026): one big centred heading and one
             line, from lib/setup/copy.ts. The icon tile that used to sit above
             is gone — tinted panels are the retired device. */}
         <h1 className="text-3xl font-bold tracking-tight text-white">

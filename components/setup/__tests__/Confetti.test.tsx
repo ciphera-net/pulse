@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render } from '@testing-library/react'
 import Confetti, { makePieces, stepPieces, prefersReducedMotion } from '../Confetti'
 
-// The orange confetti (owner's brief, 11-09-2026). The maths is exported so it
+// The orange confetti (brief of 11-09-2026). The maths is exported so it
 // can be pinned without a canvas; the component tests pin the two behaviours
 // that matter more than the pretty part: it respects reduced motion, and it
 // fires once.
@@ -26,8 +26,8 @@ describe('makePieces', () => {
       expect(p.h).toBeGreaterThanOrEqual(7)
       expect(p.h).toBeLessThanOrEqual(14)
     }
-    // Two origins, either side of the icon frame at heading height (owner's
-    // pick A, 12-09-2026 — the burst has to be SEEN starting).
+    // Two origins, either side of the icon frame at heading height (pick
+    // A, 12-09-2026 — the burst has to be SEEN starting).
     const xs = new Set(pieces.map((p) => Math.round(p.x)))
     expect(xs).toEqual(new Set([Math.round(1440 * 0.36), Math.round(1440 * 0.64)]))
     expect(new Set(pieces.map((p) => p.y))).toEqual(new Set([470]))

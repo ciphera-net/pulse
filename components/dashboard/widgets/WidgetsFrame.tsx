@@ -84,7 +84,7 @@ export default function WidgetsFrame({ layout, canCustomize, ...props }: FrameCt
         <style data-chart-variants="">{CHART_VARIANTS_CSS}</style>
         <div className="flex flex-col gap-3" data-dashboard-frame="" data-dashboard-widgets={editing ? 'editing' : ''}>
           {s.error && editing && <p role="alert" className="text-sm text-destructive" data-widgets-error="">{s.error}</p>}
-          {/* Two people arranging at once (review I3, owner W21: a line above the widgets). */}
+          {/* Two people arranging at once (review I3, ruling W21: a line above the widgets). */}
           {s.conflict && editing && (
             <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-widgets-conflict="">
               <span className="text-neutral-200">Someone on your team saved this layout while you were arranging it.</span>

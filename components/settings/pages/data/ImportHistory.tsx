@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { toast } from '@ciphera-net/facet'
+import Link from 'next/link'
+import { Button, toast } from '@ciphera-net/facet'
 import { HoldDialog, useUndo } from '@ciphera-net/facet-hold'
 import { ClockCounterClockwise, Trash } from '@phosphor-icons/react'
 import { deleteImport } from '@/lib/import'
 import { appTransport } from '@/lib/import/app-transport'
-import { importErrorMessage, messageInputFromApiError, type ImportMessage } from '@/lib/import/messages'
+import { FIRST_VISIT_LINE, importErrorMessage, messageInputFromApiError, type ImportMessage } from '@/lib/import/messages'
 import { sourceLabel, type SourceId } from '@/lib/import/source-display'
 import type { AvailableSource } from '@/lib/import/useImportSources'
 import type { ImportSource } from '@/lib/import/source-meta'
@@ -20,6 +21,7 @@ import { GA4Flow, RECONNECTABLE } from '@/components/settings/import/GA4Flow'
 import { ImportRecord } from '@/components/settings/import/ImportRecord'
 import type { ImportSlotState } from '@/components/settings/import/useImportSlot'
 import { slotPhase } from '@/components/settings/import/importFormat'
+import { addScriptHref } from '@/components/setup-flow/flag'
 
 // ─── Data → Import history (copy deck §8.3, §8.5, §8.7; rulings R23, R24, R32) ─────────────────────────────────
 //
@@ -33,6 +35,16 @@ import { slotPhase } from '@/components/settings/import/importFormat'
 // Anything a person acts on (a source to start, a file to read, a property or site to pick, an import moving or
 // stopped) runs its flow, drawn in the kit as option B (R51, 07-11-2026): the step's rows under the source's own row,
 // and the progress in that row.
+//
+// Before the site's first visit, with the setup flow's beta (R185, R186; the setup module decides, in
+// components/setup-flow/import-gate.ts), no import starts: the sources give way to one line and "Add the script", which
+// opens the setup as every add-the-script pointer does (addScriptHref). The section is then a heading, its line and the
+// button at the right, with no rows and no footnote. The button is offered as those pointers offer it, to people who
+// can edit the site (`sites.edit`); anyone else reads the line alone. An import the site already holds keeps its row:
+// only a new one waits.
+
+/** The button that stands in for the sources before the first visit (R186). */
+const ADD_SCRIPT_LABEL = 'Add the script'
 
 export const SECTION_LINE_EMPTY =
   "Bring this site's history from another analytics tool. Imported days are marked as imported on the dashboard and in exports."
@@ -62,6 +74,8 @@ export function ImportHistory({
   localUpload,
   onLocalUpload,
   ga4Notice,
+  waitsForFirstVisit,
+  canEditSite,
 }: {
   siteId: string
   site: Site | undefined
@@ -71,6 +85,10 @@ export function ImportHistory({
   localUpload: SourceId | null
   onLocalUpload: (update: (cur: SourceId | null) => SourceId | null) => void
   ga4Notice: ImportMessage | null
+  /** A new import waits for the site's first visit (the setup module's answer, useImportWaitsForFirstVisit). */
+  waitsForFirstVisit: boolean
+  /** `sites.edit`: who is offered "Add the script" while the import waits, as on every add-the-script pointer. */
+  canEditSite: boolean
 }) {
   const [open, setOpen] = useState<SourceId | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -205,22 +223,35 @@ export function ImportHistory({
   }
 
   const held = holder !== null
+  // Before the first visit the start of a new import waits (R185, R186); an import already held keeps its row or flow.
+  const waits = waitsForFirstVisit && !held
   return (
     <>
       <KitSection
         title="Import history"
-        description={held ? (canManage ? SECTION_LINE_HELD : SECTION_LINE_HELD_MEMBER) : SECTION_LINE_EMPTY}
+        description={waits ? FIRST_VISIT_LINE : held ? (canManage ? SECTION_LINE_HELD : SECTION_LINE_HELD_MEMBER) : SECTION_LINE_EMPTY}
         icon={<ClockCounterClockwise />}
+        aside={
+          waits && canEditSite ? (
+            <Button asChild variant="outline" size="sm">
+              <Link href={addScriptHref(siteId)} data-data-import-add-script="">
+                {ADD_SCRIPT_LABEL}
+              </Link>
+            </Button>
+          ) : undefined
+        }
       >
-        <KitRows>
-          <div className="divide-y divide-border">{body}</div>
-          <KitBlock>
-            <p data-data-import-note="" className="text-xs text-muted-foreground">
-              {WHICH_DAYS}
-              {!held && canManage && ` ${IDLE_FOOTNOTE}`}
-            </p>
-          </KitBlock>
-        </KitRows>
+        {waits ? null : (
+          <KitRows>
+            <div className="divide-y divide-border">{body}</div>
+            <KitBlock>
+              <p data-data-import-note="" className="text-xs text-muted-foreground">
+                {WHICH_DAYS}
+                {!held && canManage && ` ${IDLE_FOOTNOTE}`}
+              </p>
+            </KitBlock>
+          </KitRows>
+        )}
       </KitSection>
 
       <HoldDialog

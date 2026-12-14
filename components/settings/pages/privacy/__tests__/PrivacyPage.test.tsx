@@ -219,7 +219,8 @@ describe('PrivacyPage: data retention follows the plan (R26)', () => {
     mount(makeSite({ data_retention_months: months }), plan)
     expect(document.querySelector('[data-privacy-retention-value]')?.textContent).toBe(words)
     expect(section('Data retention').textContent).toContain(`The most your ${planName} plan allows.`)
-    expect(screen.getByRole('link', { name: 'Upgrade' })).toHaveAttribute('href', '/setup/plan')
+    // The plan page where a team that pays chooses its plan; /setup/plan is the setup flow's, for a new team's owner.
+    expect(screen.getByRole('link', { name: 'Upgrade' })).toHaveAttribute('href', '/switch')
     expect(section('Data retention').textContent).toContain('Upgrade to keep data for longer.')
   })
 

@@ -35,7 +35,7 @@ export function CardFooter({ children }: { children: ReactNode }) {
   const frame = useDashboardFrame()
   if (!frame) return <>{children}</>
   return (
-    <div className="mt-3.5 flex h-6 shrink-0 items-center gap-3 empty:hidden" data-testid="card-footer">
+    <div className="relative mt-3.5 flex h-6 shrink-0 items-center gap-3 empty:hidden" data-testid="card-footer">
       {children}
     </div>
   )

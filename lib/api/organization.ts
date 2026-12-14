@@ -141,6 +141,25 @@ export async function completeSetup(organizationId: string): Promise<void> {
   })
 }
 
+/** The answers to "How did you hear about Pulse?" (R167), as pulse-backend stores them. */
+export type HeardFromAnswer = 'google_search' | 'google_ad' | 'x' | 'linkedin' | 'friend' | 'directory' | 'ai_assistant' | 'other'
+/** What the setup writes: one of the answers, or `skipped`, which is final too (a skip is never asked again). */
+export type HeardFromValue = HeardFromAnswer | 'skipped'
+
+/**
+ * Record how the team heard about Pulse (R166 to R168): the team's owner only, once. A second write answers 409 and the
+ * first stands. `other`, the words typed under Other (200 characters at most), travels only with `other`; the server
+ * refuses it with any other answer.
+ */
+export async function saveHeardFrom(organizationId: string, answer: HeardFromValue, other?: string): Promise<void> {
+  const body: { answer: HeardFromValue; other?: string } = { answer }
+  if (answer === 'other' && other) body.other = other
+  await authFetch(`/organizations/${organizationId}/heard-from`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
 /**
  * Rename the team (owner or admin). Only the name is sent: the team's slug is internal (unique, never in a URL), so the
  * server keeps the one it has.

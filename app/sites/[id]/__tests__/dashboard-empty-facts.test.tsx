@@ -38,12 +38,16 @@ const h = vi.hoisted(() => ({
   facts: null as EmptyFacts | null,
   /** The props the Pages block (ContentStats) was handed: its `outbound` is the Outbound tab's. */
   pages: null as Record<string, unknown> | null,
+  /** The data window's read failed (useDataWindowRead). */
+  windowFailed: false,
 }))
 
 vi.mock('@/lib/swr/dashboard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/swr/dashboard')>()),
   useSite: (...a: unknown[]) => h.useSite(...a),
   useDataWindow: (...a: unknown[]) => h.useDataWindow(...a),
+  // The surface reads the window with its failure bit (first-visit.tsx); the same stand-in answers both.
+  useDataWindowRead: (...a: unknown[]) => ({ window: h.useDataWindow(...a), failed: h.windowFailed, refresh: () => Promise.resolve(undefined) }),
   useDashboard: (...a: unknown[]) => h.useDashboard(...a),
   useRealtime: (...a: unknown[]) => h.useRealtime(...a),
   useStats: (...a: unknown[]) => h.useStats(...a),
@@ -55,6 +59,14 @@ vi.mock('swr', async (importOriginal) => ({
   useSWRConfig: () => ({ mutate: vi.fn() }),
 }))
 vi.mock('@/lib/hooks/useRealtimeSync', () => ({ useRealtimeSync: () => undefined }))
+// The dashboard as it is drawn whenever the setup does not stand in its place: a site with visits, and a never-visited
+// site once its member has pressed "Show the dashboard" (useDashboardSetup's done). Since the setup flow is released
+// (lib/features.ts, RELEASED_FLAGS) a never-visited site would draw the setup here instead; its own rule is tested with
+// it (components/setup-flow/__tests__/DashboardSetup.test.tsx).
+vi.mock('@/components/setup-flow/DashboardSetup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/setup-flow/DashboardSetup')>()),
+  useDashboardSetup: () => ({ show: false, done: () => {}, leaving: false }),
+}))
 vi.mock('@/lib/scope/embed', () => ({ postEmbedReady: () => undefined }))
 vi.mock('@ciphera-net/facet', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@ciphera-net/facet')>()),
@@ -88,6 +100,10 @@ vi.mock('@/components/dashboard/filter/FilterBuilder', () => ({ default: () => n
 vi.mock('@/components/dashboard/InstallBanner', () => ({ default: () => null }))
 
 import DashboardSurface from '@/components/surfaces/DashboardSurface'
+
+// A site with history: its first visit is stored, so its dashboard window has days (R295: an active site with no
+// window is one whose first visit is not stored yet). Wide, so the view switcher greys nothing.
+const HISTORY = { from: '2020-01-01', through: '2026-10-20', from_reason: 'first_data' }
 
 const SITE = {
   id: 'site-1',
@@ -139,9 +155,10 @@ beforeEach(() => {
   mockSearchParams = new URLSearchParams()
   h.facts = null
   h.pages = null
+  h.windowFailed = false
   siteRecord = SITE
   h.useSite.mockImplementation(() => ({ data: siteRecord, error: undefined, mutate: vi.fn() }))
-  h.useDataWindow.mockImplementation(() => null)
+  h.useDataWindow.mockImplementation(() => HISTORY)
   h.useRealtime.mockImplementation(() => ({ data: { visitors: 0 } }))
   h.useStats.mockImplementation(() => ({ data: undefined }))
   h.useDailyStats.mockImplementation(() => ({ data: undefined }))
@@ -183,6 +200,7 @@ describe('a member\'s dashboard', () => {
 
   it('knows the site has never had a visit from the live install status, the banner\'s own read', async () => {
     h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
+    h.useDataWindow.mockImplementation(() => null)
     await mount()
     expect(h.facts?.neverVisited).toBe(true)
     // The same entry the banner reads: the site, and no polling asked for a second time.
@@ -191,6 +209,7 @@ describe('a member\'s dashboard', () => {
 
   it('answers from the site record while the live status has not arrived', async () => {
     h.useInstallStatus.mockImplementation(() => ({ data: undefined }))
+    h.useDataWindow.mockImplementation(() => null)
     siteRecord = { ...SITE, install_status: 'never_installed' }
     await mount()
     expect(h.facts?.neverVisited).toBe(true)
@@ -216,8 +235,22 @@ describe('a member\'s dashboard', () => {
     expect(h.facts?.neverVisited).toBe(true)
   })
 
-  it.each([['stalled'], ['active'], [undefined]])('does not call a site with status %s never visited', async (status) => {
+  it.each([['stalled'], ['active'], [undefined]])('does not call a site with status %s and a day of history never visited', async (status) => {
     h.useInstallStatus.mockImplementation(() => ({ data: status ? { install_status: status } : undefined }))
+    await mount()
+    expect(h.facts?.neverVisited).toBe(false)
+  })
+
+  // R295: the status turns active at the first visit's stamp, which the server writes before the visit is stored.
+  it('calls an active site with no day of history never visited: its first visit is not stored yet', async () => {
+    h.useDataWindow.mockImplementation(() => null)
+    await mount()
+    expect(h.facts?.neverVisited).toBe(true)
+  })
+
+  it('does not, when the window could not be read: a failed read says nothing of the history', async () => {
+    h.useDataWindow.mockImplementation(() => null)
+    h.windowFailed = true
     await mount()
     expect(h.facts?.neverVisited).toBe(false)
   })

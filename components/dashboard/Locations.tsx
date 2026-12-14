@@ -26,6 +26,7 @@ import { useFullDimensionList, type FullListKind } from '@/lib/swr/dashboard'
 import { type DimensionFilter } from '@/lib/filters'
 import { DIMENSION_ROW, MetricRowStat, MetricUnitLabel, rowBarWidth } from '@/components/dashboard/MetricRowStat'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
+import { GeoCredit } from '@/components/dashboard/GeoCredit'
 import { usePreloadImages } from '@/lib/hooks/usePreloadImages'
 import { CascadeGroup, CascadeRow, RowBar } from '@/components/dashboard/Cascade'
 import { DimensionInfoTip } from '@/components/dashboard/MetricInfoTip'
@@ -414,6 +415,7 @@ export default function Audience({ countries, cities, regions, languages, langua
       <CardFooter>
         <ImportedCardNote card={TAB_DIMENSION[activeTab] ? importedCards?.[TAB_DIMENSION[activeTab]!] : null} dimension={TAB_DIMENSION[activeTab]} />
         <CardPager page={page} pageCount={pageCount} onPageChange={setPage} label={activeTab} />
+        <GeoCredit />
       </CardFooter>
     </div>
   )

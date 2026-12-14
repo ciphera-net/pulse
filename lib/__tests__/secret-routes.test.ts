@@ -28,6 +28,7 @@ const VARIABLE = /^\[{1,2}(?:\.\.\.)?([^\]]+)\]{1,2}$/
 const NOT_SECRET: Record<string, Record<string, string>> = {
   demo: { page: "a page name of the public demo" },
   settings: { tab: 'the name of a settings tab' },
+  status: { name: "a site's domain, whose team published its status page: the address the team hands out itself" },
   share: {
     id: "the id of a site whose team made its dashboard public: the address the team hands out itself",
     page: 'a page name of the shared dashboard',

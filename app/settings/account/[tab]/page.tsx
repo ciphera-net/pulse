@@ -3,25 +3,27 @@
 import { useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
+import { EDITION_TABS } from './edition'
 
 // Your two pages of the settings overhaul (PUL-42): Account (profile, sign-in and security, recovery, devices, security
-// activity) and Notifications (every email switch, R41), each on today's route.
+// activity) and Notifications (every email switch, R41), each on today's route. Notifications comes from the edition
+// seam (./edition.ts): an edition that sends no email has none.
 const AccountPage = dynamic(() => import('@/components/settings/pages/account/AccountPage'))
-const NotificationsPage = dynamic(() => import('@/components/settings/pages/notifications/NotificationsPage'))
 
 const TAB_COMPONENTS: Record<string, React.ComponentType> = {
   profile: AccountPage,
-  notifications: NotificationsPage,
+  ...EDITION_TABS,
 }
 
 /**
  * Routes a page took in, and old slugs: each lands on its page. "security-alerts" folded into Notifications on
  * 16-10-2026 (OPS-17); security and devices are sections of Account.
+ * Where the edition has no Notifications, "security-alerts" lands on Account.
  */
 const TAB_REDIRECTS: Record<string, string> = {
   security: 'profile',
   devices: 'profile',
-  'security-alerts': 'notifications',
+  'security-alerts': EDITION_TABS.notifications ? 'notifications' : 'profile',
 }
 
 export default function AccountSettingsTabPage() {

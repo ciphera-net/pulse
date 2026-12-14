@@ -36,6 +36,13 @@ vi.mock('../TrackingScriptSection', () => ({
   ),
 }))
 vi.mock('../KeptOutSection', () => ({ KeptOutSection: () => null }))
+// The Connections section reads its own list and has its own tests (ConnectionsSection.test.tsx,
+// GeneralPage.connections.test.tsx): here the site has no connection and nothing is asked.
+vi.mock('../ConnectionsSection', () => ({
+  useSiteConnections: () => ({ list: { status: 'ready', connections: [] }, reload: vi.fn() }),
+  useConnectionsSettled: () => true,
+  ConnectionsSection: () => null,
+}))
 vi.mock('@/components/sites/DeleteSiteModal', () => ({ default: () => null }))
 vi.mock('@/components/settings/unified/ResetDataModal', () => ({ default: () => null }))
 

@@ -36,7 +36,7 @@ import { SkeletonLine } from '@/components/skeletons'
 // ---------------------------------------------------------------------------
 // The Search Console instrument — a rail of KPI rows beside a stack of strips,
 // every strip the dashboard's chart at strip height (chart-consistency round,
-// 05-09-2026, owner pick B: keep the stack, make each strip the instrument).
+// 05-09-2026, pick B: keep the stack, make each strip the instrument).
 //
 // What changed against the hand-rolled strips this replaced: the line is
 // linear and in the brand ink with the 0.15 gradient beneath it; the grid is

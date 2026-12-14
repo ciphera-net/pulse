@@ -4,7 +4,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react'
 import DashboardBottom from '@/components/dashboard/DashboardBottom'
 import ConversionBlock, { flowLabel } from '@/components/dashboard/bottom/ConversionBlock'
 import WeekHeat, { heatWeek, sayHeatValue } from '@/components/dashboard/bottom/WeekHeat'
-import { SearchTile } from '@/components/dashboard/bottom/OverviewTiles'
+import { SearchTile } from '@/components/search/SearchOverviewTile'
 import { PerformanceTile } from '@/components/performance/PerformanceOverviewTile'
 import { UptimeTile } from '@/components/uptime/UptimeOverviewTile'
 import { DashboardFrameProvider } from '@/lib/dashboard/frame'
@@ -12,7 +12,7 @@ import { EmptyFactsProvider } from '@/lib/dashboard/emptyFacts'
 import { SiteScopeProvider, SITE_PAGES, memberScope, type SiteScope } from '@/lib/scope/SiteScope'
 
 // ---------------------------------------------------------------------------
-// THE BOTTOM OF THE NEW DASHBOARD (owner ruling R35 of 15-11-2026): what converts beside the week, then Search,
+// THE BOTTOM OF THE NEW DASHBOARD (ruling R35 of 15-11-2026): what converts beside the week, then Search,
 // Uptime and Performance as three small overviews. components/dashboard/DashboardBottom.tsx.
 //
 // What these pin, state by state: a block never states a figure it was not given (a dash, a sentence, an error

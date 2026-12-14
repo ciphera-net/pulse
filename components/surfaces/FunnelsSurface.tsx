@@ -27,6 +27,7 @@ import { usePendingKeys } from '@/lib/hold/pending'
 import { canWrite, scopeHref, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/SiteScope'
 import { useFeature } from '@/lib/features'
 import FunnelsPage from '@/components/funnels/deck/FunnelsPage'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 // * ?prefill=<encodeURIComponent(JSON)> seeds the create modal (journeys lens
 // * cross-link). Parsed defensively — malformed input just opens nothing.
@@ -159,7 +160,7 @@ function FunnelsList({ scope }: { scope: SiteScope }) {
 
   useEffect(() => {
     const domain = site?.domain
-    document.title = domain ? `Funnels · ${domain} | Pulse` : 'Funnels | Pulse'
+    document.title = tabTitle(domain ? `Funnels · ${domain}` : 'Funnels')
   }, [site?.domain])
 
   // The funnel disappears at once; the delete is sent when the Undo window

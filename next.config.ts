@@ -6,9 +6,12 @@ import {
   communityCacheVersion,
   communityResolution,
   CommunityReplacementPlugin,
+  LEFT_OUT_DESTINATION,
+  leftOutRouteAddresses,
   PACKAGE_STAND_INS,
   REFUSED_PACKAGES,
 } from './scripts/community-edition.mjs'
+import { webManifestText } from './scripts/web-manifest.mjs'
 
 // * The edition this build is for (Community Edition plan, §19): `PULSE_EDITION=community` makes the community
 // * build, in which a file under community/ replaces the file at the same path (scripts/community-edition.mjs).
@@ -19,6 +22,9 @@ if (EDITION === 'community' && process.env.TURBOPACK) {
 }
 // * Its resolution table: every community/ replacement, and every left-out route's stand-in (LEFT_OUT, ROUTE_STAND_INS).
 const COMMUNITY_REPLACEMENTS = EDITION === 'community' ? communityResolution(process.cwd()) : new Map<string, string>()
+// * And the left-out routes' addresses, which answer 404 as in the Community Edition's own tree (rewrites() below; none
+// * in that tree, and none in Cloud).
+const LEFT_OUT_ADDRESSES = EDITION === 'community' ? leftOutRouteAddresses(process.cwd()) : []
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -71,7 +77,9 @@ const withPWA = withPWAInit({
   // * workers/**: the analytics-import worker (scripts/build-worker.mjs). It is
   // * fetched by path when an import starts, and a precached copy would outlive
   // * the deploy that replaced it.
-  publicExcludes: ["!script.js", "!workers/**"],
+  // * notice.js (the Uptime module's maintenance notice) is for customer sites too, and its name is one a blocker of
+  // * cookie and consent notices may kill: one blocked precache fetch would leave the dashboard with no service worker.
+  publicExcludes: ["!script.js", "!notice.js", "!notice.debug.js", "!workers/**"],
   // * 🔴 ...AND out of the RUNTIME cache. next-pwa's default runtime caching
   // * answers every `*.js` request StaleWhileRevalidate ("static-js-assets", 24 h),
   // * and a dedicated worker's script fetch goes through the page's service
@@ -253,6 +261,9 @@ const DEMO_CSP = buildCsp("'self'")
 
 const BUILD_ID = Date.now().toString()
 writeFileSync('public/build-id.json', JSON.stringify({ buildId: BUILD_ID }))
+// * The web manifest of the edition being built (scripts/web-manifest.mjs): its name differs by edition and both editions
+// * serve it from public/, so it is written here for each build rather than kept in git.
+writeFileSync('public/manifest.json', webManifestText(EDITION))
 
 const nextConfig: NextConfig = {
   env: {
@@ -276,6 +287,13 @@ const nextConfig: NextConfig = {
   // * in "Running TypeScript" right after the compile finished (.woodpecker/push.yml, next-build).
   typescript: { ignoreBuildErrors: true },
   experimental: {
+    // * The production build runs webpack's server, edge and client compilers in worker processes, each with its own
+    // * heap. Next turns that worker on by itself only for a config WITHOUT a custom `webpack` function, and this one
+    // * has one (below), so the three compilers shared one heap under push.yml's --max-old-space-size=1280. On
+    // * 09-12-2026 that heap ran out ("JavaScript heap out of memory", exit 134, pipeline 3362) right after "Compiling
+    // * for client (static)". The same tree, cold, under the same cap: out of heap with the shared heap, built in 41 s
+    // * with the worker (peak RSS of the whole build 1,747 MiB, inside the step's 3 GiB).
+    webpackBuildWorker: true,
     optimizePackageImports: ['@phosphor-icons/react'],
     // * See APP_HOST above.
     serverActions: { allowedOrigins: APP_HOST ? [APP_HOST] : [] },
@@ -398,7 +416,7 @@ const nextConfig: NextConfig = {
           // It previously read `max-age=63072000; includeSubDomains; preload`, which was
           // dead config: the wire has always carried max-age=31536000 and no `preload`.
           // 🔴 Do NOT re-add `preload` here. Preload is a one-way commitment recorded as
-          // an explicit owner decision at middlewares.yaml (`stsPreload: false`); adding
+          // an explicit decision at middlewares.yaml (`stsPreload: false`); adding
           // it in this file changes nothing on the wire and only re-creates the illusion.
           {
             key: 'Strict-Transport-Security',
@@ -493,6 +511,17 @@ const nextConfig: NextConfig = {
       // via the registry's docsSlug.
     ]
   },
+  // * The community build's left-out routes answer 404 (scripts/community-edition.mjs, leftOutRouteAddresses). Each one's
+  // * page here is a stand-in that calls notFound(), which a layout drawing its page only in the browser (the site's,
+  // * the setup flow's) turned into "Page not found" with a 200. Rewritten before the router looks, to an address no
+  // * route has, the request gets the router's own 404, as in the Community Edition's tree, where the route is absent.
+  ...(LEFT_OUT_ADDRESSES.length > 0
+    ? {
+        async rewrites() {
+          return { beforeFiles: LEFT_OUT_ADDRESSES.map((source) => ({ source, destination: LEFT_OUT_DESTINATION })), afterFiles: [], fallback: [] }
+        },
+      }
+    : {}),
 }
 
 export default withPWA(nextConfig)

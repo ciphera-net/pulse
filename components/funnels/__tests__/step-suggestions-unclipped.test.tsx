@@ -69,8 +69,9 @@ describe('funnel step suggestion list', () => {
     await screen.findByRole('radiogroup', { name: 'Step 2 type' }, { timeout: 10_000 })
     const input = await screen.findByLabelText('Step 2 event', {}, { timeout: 10_000 })
     fireEvent.focus(input)
-    const list = await screen.findByRole('listbox', { name: 'Step 2 event suggestions' })
-    await waitFor(() => expect(screen.getByRole('option', { name: /pulse_click/ })).toBeTruthy())
+    // The same 10 s as the waits above: the default 1 s failed under full-suite load.
+    const list = await screen.findByRole('listbox', { name: 'Step 2 event suggestions' }, { timeout: 10_000 })
+    await waitFor(() => expect(screen.getByRole('option', { name: /pulse_click/ })).toBeTruthy(), { timeout: 10_000 })
     // Suggestions come from the per-card routes (/pages, /goals/stats), 50 rows over 30 days.
     expect(getTopPages).toHaveBeenCalledWith('site-1', expect.any(String), expect.any(String), 50)
     expect(getGoalStats).toHaveBeenCalledWith('site-1', expect.any(String), expect.any(String), 50)

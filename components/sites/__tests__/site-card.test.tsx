@@ -73,15 +73,15 @@ describe('SiteCard', () => {
     for (const word of ['Down', 'Degraded', 'Waiting for the first event']) expect(screen.queryByText(word)).toBeNull()
   })
 
-  it('draws its band in the app glass, hairline on top, and its gear on touch screens', () => {
+  it('draws its band solid in the dark ground\'s colour, hairline on top, and its gear on touch screens', () => {
     const { container } = render(<SiteCard site={site} overview={overview()} overviewError={false} />)
     const band = container.querySelector('[data-site-band]')!
-    // The toolbar band's glass, on the dark ground's own colour (the class follows the page's theme; the card does not).
-    for (const c of ['dark-ground', 'bg-neutral-950/60', 'backdrop-blur-[24px]', 'backdrop-saturate-150', 'border-t', 'border-white/[0.08]']) {
-      expect(band.className).toContain(c)
-    }
+    // The toolbar band's recipe, solid (R54), on the dark ground's own colour (the class follows the page's theme; the
+    // card does not).
+    const classes = band.className.split(/\s+/)
+    for (const c of ['dark-ground', 'bg-neutral-950', 'border-t', 'border-white/[0.08]']) expect(classes).toContain(c)
     expect(band.className).not.toContain('glass-band')
-    expect(band.getAttribute('data-site-band')).toBe('dark')
+    expect(band.className).not.toMatch(/backdrop-|bg-neutral-950\//)
     const gear = screen.getByTitle('Site settings')
     expect(gear.className).toContain('[@media(hover:none)]:opacity-100')
   })

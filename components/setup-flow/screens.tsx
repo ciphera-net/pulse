@@ -5,16 +5,19 @@
 // while the install check looks by itself. The lab's b.tsx and c.tsx (Pulse/docs/data/02-12-2026-onboarding-flow-lab/
 // lab/) with the site's own values. The dashboard's rise is part 4: here "Open the dashboard" leaves for it. On a
 // phone the question is a sheet of its own that offers to email the link to this step (part 7, R58): the lab's
-// phone.tsx, option 2.
+// phone.tsx, option 2. An edition that sends no email hands the link over its own way there (./edition).
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button, Switcher } from '@ciphera-net/facet'
 import { CaretRight, Check } from '@phosphor-icons/react'
 import { sendSetupLink, type SetupLinkAnswer } from '@/lib/api/setup-link'
 import { useAuth } from '@/lib/auth/context'
 import type { Integration } from '@/lib/integrations'
+import { checkLimitLine } from '@/components/settings/pages/general/install-check'
 import type { FlowSite } from './data'
+import { PhoneLinkHandOff } from './edition'
 import { HorizonScene, type HorizonReach } from './horizon'
 import { fade, lift } from './motion'
+import { PHONE_SEND_BUTTON, SEND_LINE } from './phone'
 import { CheckRows, PHONE_TABS, RouteBody, RouteIcon, RouteLabel, Seen, useCheckView } from './routes'
 import { ROUTES, type Route, type SetupFlow } from './state'
 import { DashboardPeek } from './peek'
@@ -27,15 +30,14 @@ import { Device, FootScene, GLASS_PANEL, GLASS_SURFACE, Ground, LiveDot, PANE, P
  */
 export const SETUP_REACH: HorizonReach = { left: 4200, right: 3200, up: 6000, down: 4200 }
 
-const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-neutral-300 [&_svg]:h-5 [&_svg]:w-5'
+/** A route card's icon tile: 40 px, its icon 20 px in the cards' grey. */
+export const TILE = 'flex h-10 w-10 shrink-0 items-center justify-center border border-white/[0.1] bg-white/[0.03] text-neutral-300 [&_svg]:h-5 [&_svg]:w-5'
 const TITLE = 'text-balance font-display text-[2rem] font-semibold leading-[1.06] tracking-[-0.03em] text-white sm:text-[2.25rem]'
 // One size down on a phone (R120).
 const SHEET_TITLE = 'text-balance font-display text-[1.5rem] font-semibold leading-[1.08] tracking-[-0.03em] text-white sm:text-[1.875rem]'
 // The question's answers on a phone: by their titles alone, so a step lower than the wide sheet's rows (R58).
-const PHONE_CHOICE =
+export const PHONE_CHOICE =
   'flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange'
-// Under the phone's send button: where the link goes, or what kept it from going.
-const SEND_LINE = 'mt-2.5 text-pretty break-words text-center text-sm text-neutral-400'
 
 /** The three answers to the question, each with its icon (R43). */
 export function choices(platform: Integration | null): { route: Route; title: string; line: string }[] {
@@ -85,14 +87,18 @@ export interface Leave {
  * The head of a setup screen: the brand, and the way into the app. Shown at every width, so a phone is never left
  * without a way out; 16 px from a phone's edges, as the sheet below it (R120). On a phone the way out is a finger high
  * (44 px) with its words where they were: the padding that makes it so is taken back by an equal negative margin.
+ * Without a way out it holds the brand alone: the question before the setup (HeardFrom.tsx, R172) has "Skip" as its
+ * one way past.
  */
-export function SceneHeader({ leave, leaveLabel }: Pick<Leave, 'leave' | 'leaveLabel'>) {
+export function SceneHeader({ leave, leaveLabel }: { leave?: Leave['leave']; leaveLabel?: Leave['leaveLabel'] }) {
   return (
     <header className="relative z-20 flex items-center justify-between gap-6 px-4 py-4 sm:px-10 sm:py-6">
       <PulseBrand />
-      <button type="button" onClick={leave} className="shrink-0 text-sm text-neutral-400 hover:text-white max-sm:-my-3 max-sm:py-3" data-leave="">
-        {leaveLabel}
-      </button>
+      {leave && (
+        <button type="button" onClick={leave} className="shrink-0 text-sm text-neutral-400 hover:text-white max-sm:-my-3 max-sm:py-3" data-leave="">
+          {leaveLabel}
+        </button>
+      )}
     </header>
   )
 }
@@ -139,7 +145,9 @@ function faultLine(fault: SendFault): string {
  * The question on a phone (R58, "The phone asks first"; its words R123 and R124): the last step is a script in the
  * site's code, quicker on a computer, so the sheet leads with emailing the person a link back here and keeps the three
  * answers under it by their titles. After a send it says where the link went and sends it once more on request, and
- * "Go on here" brings the sheet back. Only below `sm`: the wide sheet is the question everywhere else.
+ * "Go on here" brings the sheet back. Only below `sm`: the wide sheet is the question everywhere else. An edition that
+ * sends no email (the Community Edition) draws its own way to the computer in the button's place (PhoneLinkHandOff,
+ * ./edition), and the sheet never leaves its first state.
  */
 function PhoneQuestion({ site, flow, onLinkEmailed }: { site: FlowSite; flow: SetupFlow; onLinkEmailed?: () => void }) {
   const address = useLinkAddress()
@@ -244,17 +252,24 @@ function PhoneQuestion({ site, flow, onLinkEmailed }: { site: FlowSite; flow: Se
             </p>
           </div>
           <div className="mt-7" style={fade(380, 60)}>
-            <Button onClick={send} isLoading={sending} className="h-12 w-full rounded-none text-[15px] font-semibold" data-phone-send="">
-              Email me the link
-            </Button>
-            {fault ? (
-              <p role="alert" className={SEND_LINE} data-phone-fault="">
-                {faultLine(fault)}
-              </p>
+            {PhoneLinkHandOff ? (
+              // An edition that sends no email: the phone's share menu, or a copy of the link (./edition).
+              <PhoneLinkHandOff siteId={site.id} />
             ) : (
-              <p className={SEND_LINE} data-phone-to="">
-                {address === undefined ? '\u00a0' : goesTo(address)}
-              </p>
+              <>
+                <Button onClick={send} isLoading={sending} className={PHONE_SEND_BUTTON} data-phone-send="">
+                  Email me the link
+                </Button>
+                {fault ? (
+                  <p role="alert" className={SEND_LINE} data-phone-fault="">
+                    {faultLine(fault)}
+                  </p>
+                ) : (
+                  <p className={SEND_LINE} data-phone-to="">
+                    {address === undefined ? '\u00a0' : goesTo(address)}
+                  </p>
+                )}
+              </>
             )}
             <p id={orLabel} className="mb-3 mt-8 text-sm text-neutral-400">
               Or go on here
@@ -337,7 +352,8 @@ export function QuestionScreen({
 
 /**
  * The install check over the person's site: what the latest look found, when the next one goes out, and "Look now".
- * A person who may not start a check sees no countdown and no button: the first visit still shows by itself.
+ * A person who may not start a check sees no countdown and no button: the first visit still shows by itself. Past the
+ * site's limit (R294) the latest look stays, "Look now" waits, and one line says when a look can start again.
  */
 function Watch({ site, flow, canEdit, lookFailed }: { site: FlowSite; flow: SetupFlow; canEdit: boolean; lookFailed: boolean }) {
   const view = useCheckView(site, flow, flow.asked)
@@ -357,7 +373,7 @@ function Watch({ site, flow, canEdit, lookFailed }: { site: FlowSite; flow: Setu
             <button
               type="button"
               onClick={flow.look}
-              disabled={flow.checking}
+              disabled={flow.checking || flow.limit !== null}
               className="font-medium text-neutral-300 hover:text-white disabled:text-neutral-600"
               data-look-now=""
             >
@@ -366,6 +382,11 @@ function Watch({ site, flow, canEdit, lookFailed }: { site: FlowSite; flow: Setu
           </p>
         )}
       </div>
+      {flow.limit !== null && (
+        <p className="mt-0.5 text-xs text-neutral-400" data-check-limit="">
+          {checkLimitLine(flow.limit)}
+        </p>
+      )}
       <p className="mt-0.5 text-xs text-neutral-400">{head}</p>
       <CheckRows view={view} />
     </div>

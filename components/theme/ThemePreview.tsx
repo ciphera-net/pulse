@@ -2,7 +2,7 @@ import type { Theme } from '@/lib/theme'
 
 /**
  * A miniature of the dashboard in one theme: rail, KPI column, chart line, two
- * list cards. Used by the Theme picker in Settings (owner pick A, 24-09-2026).
+ * list cards. Used by the Theme picker in Settings (pick A, 24-09-2026).
  *
  * 🔴 FIXED COLOURS, NOT THEME TOKENS (design D8). The Dark card must stay dark on
  * a light page and the Light card light on a dark one, so these colours are

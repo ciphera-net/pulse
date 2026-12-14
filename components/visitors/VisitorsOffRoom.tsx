@@ -6,6 +6,7 @@ import { UsersThree } from '@phosphor-icons/react'
 import { toast, getAuthErrorMessage } from '@ciphera-net/facet'
 import { updateSite, type Site } from '@/lib/api/sites'
 import { useCan } from '@/lib/auth/permissions'
+import { hasFeature } from '@/lib/edition'
 import { IDENTITY_COPY } from '@/lib/visitors/identityWindow'
 
 // ─── The default-OFF room (approved round 1, §9a.6) ─────────────────
@@ -28,7 +29,7 @@ interface VisitorsOffRoomProps {
    * 🔴 It used to take `domain` and send `{ name: domain }`, because the update
    * endpoint requires a name. That RENAMED THE SITE TO ITS DOMAIN on every
    * enable — measured in production: "Ciphera" became "ciphera.net" the moment
-   * the owner pressed the button. PUT /sites/:id merges omitted fields against
+   * the button was pressed. PUT /sites/:id merges omitted fields against
    * the stored row, but `name` is `binding:"required"` and so cannot be
    * omitted; the only correct value to send is the one already there, which is
    * exactly what SitePrivacyTab does (`name: site!.name`).
@@ -119,9 +120,12 @@ export function VisitorsOffRoom({ site, onEnabled }: VisitorsOffRoomProps) {
         {saving ? 'Enabling…' : 'Enable visitor views'}
       </button>
 
+      {/* The audit trail is named only where the edition keeps one (the Community Edition has no activity log). */}
       <p className="mt-3 text-center text-xs text-neutral-500">
         {canEdit
-          ? 'Owner-only · recorded in the audit trail · turn it off any time'
+          ? hasFeature('audit')
+            ? 'Owner-only · recorded in the audit trail · turn it off any time'
+            : 'Owner-only · turn it off any time'
           : 'Only an owner or admin can turn this on'}
       </p>
     </div>

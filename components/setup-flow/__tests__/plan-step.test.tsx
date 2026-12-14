@@ -29,6 +29,12 @@ vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow
 // The team's plan: unknown (still on its way) until a test says otherwise.
 let subscription: { subscription_status: string } | undefined
 vi.mock('@/lib/swr/dashboard', () => ({ useSubscription: () => ({ data: subscription }) }))
+// The build's billing: Cloud's, until a test stands in for the Community Edition, whose build has none.
+let billingInBuild = true
+vi.mock('@/lib/edition', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/edition')>()
+  return { ...real, hasFeature: (f: Parameters<typeof real.hasFeature>[0]) => (f === 'billing' ? billingInBuild : real.hasFeature(f)) }
+})
 
 import { ME_CACHE_KEY, planStepDue, teamSetupOf, usePlanStep, useTeamSetup } from '../plan-step'
 
@@ -44,6 +50,7 @@ beforeEach(() => {
   canBilling = true
   beta = true
   subscription = undefined
+  billingInBuild = true
   for (const f of [completeOnboarding, completeSetup]) f.mockReset()
   completeOnboarding.mockResolvedValue(undefined)
   completeSetup.mockResolvedValue(undefined)
@@ -109,6 +116,13 @@ describe('usePlanStep and its writes', () => {
   ])('reads the team\'s plan: a team whose status is "%s" has the step due %s', (status, due) => {
     subscription = { subscription_status: status }
     expect(renderHook(() => usePlanStep(), { wrapper }).result.current.due).toBe(due)
+  })
+  it('is never due in a build without billing (the Community Edition), whose plan page does not exist', () => {
+    expect(renderHook(() => usePlanStep(), { wrapper }).result.current.due).toBe(true)
+    billingInBuild = false
+    expect(renderHook(() => usePlanStep(), { wrapper }).result.current.due).toBe(false)
+    subscription = { subscription_status: 'canceled' }
+    expect(renderHook(() => usePlanStep(), { wrapper }).result.current.due).toBe(false)
   })
   it('is due only on the role\'s word: not for a role that is not known, nor with no one signed in', () => {
     user = { id: 'u1', org_id: 'o1', role: '' }

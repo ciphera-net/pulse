@@ -60,12 +60,23 @@ export async function updatePaymentMethod(paymentMethod?: string): Promise<{ url
  */
 export type PaymentMethodUpdateState = 'updated' | 'pending' | 'failed' | 'none'
 
-export async function getPaymentMethodUpdate(): Promise<{ state: PaymentMethodUpdateState }> {
-  return apiRequest<{ state: PaymentMethodUpdateState }>('/api/billing/payment-method-update')
+/**
+ * What an `updated` checkout did, as the server recorded it: a plain change of the payment method, the open amount
+ * paid and the plan restored, or the open amount paid with nothing restored. A server older than this build sends none.
+ */
+export type PaymentMethodUpdateOutcome = 'method_updated' | 'plan_restored' | 'paid_not_restored'
+
+export interface PaymentMethodUpdateStatus {
+  state: PaymentMethodUpdateState
+  outcome?: PaymentMethodUpdateOutcome
+}
+
+export async function getPaymentMethodUpdate(): Promise<PaymentMethodUpdateStatus> {
+  return apiRequest<PaymentMethodUpdateStatus>('/api/billing/payment-method-update')
 }
 
 /**
- * "Pay now" (beta `billing-pay-now`): pays a past-due team's open amount with its saved payment method, or answers with
+ * "Pay now": pays a past-due team's open amount with its saved payment method, or answers with
  * Mollie's checkout for it. `amount` is the open amount the page shows (the Billing read's `open_amount`), sent as it
  * came: the server charges nothing unless Mollie states the same amount now. A 409 (nothing charged), 400, 403, 500 or
  * 502 throws an ApiError carrying the answer's `code`; the server waits up to 8 s for a card to settle, within the

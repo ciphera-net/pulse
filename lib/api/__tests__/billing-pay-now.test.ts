@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// Pay now (beta billing-pay-now): POST /api/billing/pay-now carries the open amount the page shows, as the Billing read
+// Pay now: POST /api/billing/pay-now carries the open amount the page shows, as the Billing read
 // sent it, and nothing else; a refusal reaches the page as an ApiError with the answer's code. fetch is stubbed: no
 // request leaves the test.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'

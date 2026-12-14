@@ -64,6 +64,11 @@ const config: Config = {
     // Tailwind classes in its own package: the facet glob above does not match
     // it, and without this line the hold renders unstyled.
     './node_modules/@ciphera-net/facet-hold/dist/**/*.{js,mjs,cjs}',
+    // Tests are never served, so their class names must not reach the stylesheet. Read, the no-live-blur guard's
+    // own examples (`backdrop-blur-2xl`, `[backdrop-filter:blur(4px)]`, …) put six blurred utilities in the served CSS
+    // on 10-12-2026 that no element used. A class a page uses is in the page's own file, so nothing served is lost.
+    '!./**/__tests__/**',
+    '!./**/*.test.{js,ts,jsx,tsx}',
   ],
   theme: {
     extend: {

@@ -11,7 +11,7 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * Pulse/docs/plans/26-09-2026-pulse-69-72-73-words-and-icons.md §1/§4).
  * `invite_link_created`, `invite_link_revoked`, `member_left`,
  * `onboarding_completed`, `org_created` and `org_renamed` are Pulse's own
- * team-write actions (PULSE-92 Phase 5, design §12 owner ruling), and
+ * team-write actions (PULSE-92 Phase 5, design §12 ruling), and
  * `site_exported` is one row per download from Settings → Export (PULSE-132,
  * pulse-backend's testdata/audit_actions.txt), and the four `report_*` actions
  * are a shared report made or deleted (PULSE-133) and a scheduled report email
@@ -31,7 +31,7 @@ import type { ChipTone } from '@/components/settings/StatusChip'
  * `admin_offer_made` and `admin_offer_withdrawn` are one row each time Ciphera makes the team an offer (a price agreed
  * with it, accepted at checkout) or withdraws one, from Warden (02-12-2026, PUL-105).
  * `billing_pay_now_started` is one row per press of Pay now on Billing that charged the saved payment method or
- * opened Mollie's checkout for the open amount (beta `billing-pay-now`, R164).
+ * opened Mollie's checkout for the open amount (R164).
  * `AuditAction` is derived from this list, and `ACTION_LABELS` below closes
  * with `satisfies Record<AuditAction, string>`, so a future action added to
  * either without a label fails to build.
@@ -118,6 +118,8 @@ export const AUDIT_ACTIONS = [
   'subscription_canceled',
   'payment_method_update_started',
   'invoice_payment_succeeded',
+  'wordpress_connected',
+  'wordpress_disconnected',
 ] as const
 
 export type AuditAction = typeof AUDIT_ACTIONS[number]
@@ -204,6 +206,8 @@ export const ACTION_LABELS = {
   subscription_canceled: 'Cancelled subscription',
   payment_method_update_started: 'Started payment method update',
   invoice_payment_succeeded: 'Paid invoice',
+  wordpress_connected: 'Connected WordPress plugin',
+  wordpress_disconnected: 'Disconnected WordPress plugin',
 } satisfies Record<AuditAction, string>
 
 /** Narrows an unknown string to a declared audit action (own keys only). */

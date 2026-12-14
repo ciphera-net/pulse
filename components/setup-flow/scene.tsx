@@ -3,6 +3,7 @@
 // site's two tabs on the device's top edge. The values are that page's, to the character. What stands at the foot of
 // the question is the empty dashboard (R55); the lab's other feet were options of that round and are not here.
 import type { CSSProperties, ReactNode } from 'react'
+import { PulseWordmark } from '@/components/PulseWordmark'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { cdnUrl } from '@/lib/cdn'
 import { HORIZON_CSS, HorizonLight, HorizonScene, type HorizonReach } from './horizon'
@@ -13,9 +14,10 @@ export const SETTLE = 'cubic-bezier(0.32, 0.72, 0, 1)'
 /** The app's own skeleton of the dashboard in its frame, as a picture (the lab's `/skeleton`, taken by foot-shots.cjs). */
 export const DASHBOARD_SKELETON = cdnUrl('/overhaul/setup-flow-v1/dashboard-skeleton.webp')
 
-// pulse.ciphera.net's own glass, to the value (pulse-website components/overhaul/PulseHeader.tsx, SURFACE and PANEL).
-export const GLASS_SURFACE = 'border border-white/[0.08] bg-[#0f0f0f]/55 backdrop-blur-xl backdrop-saturate-150'
-export const GLASS_PANEL = 'border border-white/[0.08] bg-[#0f0f0f]/75 backdrop-blur-2xl backdrop-saturate-150'
+// pulse.ciphera.net's own glass colour (pulse-website components/overhaul/PulseHeader.tsx, SURFACE and PANEL), solid
+// and without a blur since 10-12-2026 (R54: every live blur flickered on macOS in Low Power Mode; styles/globals.css).
+export const GLASS_SURFACE = 'border border-white/[0.08] bg-[#0f0f0f]'
+export const GLASS_PANEL = 'border border-white/[0.08] bg-[#0f0f0f]'
 // A sheet in front of the horizon: the glass surface, with a soft shadow that sets it off the scene behind it.
 export const SHEET_SHADOW = 'shadow-[0_30px_80px_-24px_rgba(0,0,0,0.75)]'
 // Inside a glass sheet a solid card would be a hole in the glass: there it is a lighter pane with the ink's hairline.
@@ -23,12 +25,13 @@ export const PANE = 'border border-white/[0.08] bg-white/[0.04]'
 
 export const SCENE_STYLES = FLOW_KEYFRAMES + HORIZON_CSS
 
+/** The icon and "Pulse", with the edition's name under it (components/PulseWordmark.tsx). */
 export function PulseBrand({ iconClass = 'h-8', textClass = 'text-lg' }: { iconClass?: string; textClass?: string }) {
   return (
     <span className="flex w-fit items-center gap-2.5">
       {/* eslint-disable-next-line @next/next/no-img-element -- the brand's fixed CDN asset, as the setup layout draws it */}
       <img src={cdnUrl('/pulse_icon_no_margins.png')} alt="" className={`${iconClass} w-auto`} />
-      <span className={`${textClass} font-bold tracking-tight text-white`}>Pulse</span>
+      <PulseWordmark className={`${textClass} font-bold tracking-tight text-white`} />
     </span>
   )
 }

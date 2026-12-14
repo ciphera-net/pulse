@@ -56,6 +56,7 @@ import OpenedFunnel from './OpenedFunnel'
 import FunnelsEmpty from './FunnelsEmpty'
 import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { completed, conversion, conversionChange, entered, siteFiguresOf, stepName } from './model'
+import { tabTitle } from '@/lib/utils/tabTitle'
 
 const DASH = '—'
 const NO_PAGE_VALUES = {}
@@ -150,7 +151,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const pendingKeys = usePendingKeys()
 
   useEffect(() => {
-    document.title = site?.domain ? `Funnels · ${site.domain} | Pulse` : 'Funnels | Pulse'
+    document.title = tabTitle(site?.domain ? `Funnels · ${site.domain}` : 'Funnels')
   }, [site?.domain])
 
   const lines = useMemo<Line[]>(() => (funnels ?? []).filter((f) => !pendingKeys.has(`funnel:${f.id}`)).map((funnel) => ({

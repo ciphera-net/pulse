@@ -10,6 +10,12 @@
 
 This document defines the visual language and design patterns for Pulse Analytics. All components and pages should follow these standards to ensure consistency, accessibility, and brand alignment.
 
+> **No live blur, on any surface (since 10-12-2026).** Glass surfaces (the toolbar's band, pop-ups, menus, tooltips,
+> sheets) are drawn solid: their own colour, fully opaque, with no `backdrop-filter` and no `backdrop-blur-*` or
+> `backdrop-saturate-*` utility. A live blur flickers on macOS in Low Power Mode. `lib/ui/__tests__/no-live-blur.test.ts`
+> fails on any blur in the app's code, and on a blurred surface of Facet's that `styles/globals.css` does not switch
+> off. Where this document mentions a backdrop blur below, it is history.
+
 ---
 
 ## 🎨 Colors
@@ -71,7 +77,7 @@ Using Tailwind's neutral palette (50-950):
 - **Page:** `bg-neutral-900/80`
 - **Cards:** `bg-neutral-900/80`
 - **Subtle sections:** `bg-neutral-800/50`
-- **Overlays:** `bg-neutral-900/80` (with optional backdrop-blur)
+- **Overlays:** `bg-neutral-900/80` (never with a backdrop blur: see the note at the top)
 
 **Borders (Canonical Glass Pattern):**
 - **Standard:** `border-white/[0.08]`
@@ -273,7 +279,8 @@ focus:outline-none focus:ring-2 focus:ring-brand-orange focus:ring-inset
 
 ### `.card-glass`
 
-Glass card effect with backdrop blur (premium feel):
+Removed: no live blur on any surface (see the note at the top). Kept here as history. Glass card effect with backdrop
+blur (premium feel):
 ```css
 .card-glass {
   @apply bg-white/80 dark:bg-neutral-900/80;

@@ -290,6 +290,6 @@ describe("today's page, signed out: the sign-in never leaves the button dead (fi
     draw()
     fireEvent.click(await screen.findByRole('button', { name: /Sign up/i }))
     await waitFor(() => expect(h.initiateSignupFlow).toHaveBeenCalledTimes(1))
-    expect(h.initiateSignupFlow).toHaveBeenCalledWith()
+    expect(h.initiateSignupFlow).toHaveBeenCalledWith(undefined, { from: 'invite' })
   })
 })

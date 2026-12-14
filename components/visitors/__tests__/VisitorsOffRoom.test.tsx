@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 import { VisitorsOffRoom } from '../VisitorsOffRoom'
@@ -95,5 +95,26 @@ describe('enabling visitor views', () => {
     expect(screen.getByText('Off for ciphera.net')).toBeInTheDocument()
     expect(screen.getByText('collection unchanged')).toBeInTheDocument()
     expect(screen.getByText(/Pulse collects the same data either way/)).toBeInTheDocument()
+  })
+})
+
+describe('the line under the button', () => {
+  afterEach(() => {
+    vi.resetModules()
+    vi.doUnmock('@/lib/edition')
+  })
+
+  it('says the switch is recorded in the audit trail where the edition keeps one (Cloud)', () => {
+    renderRoom()
+    expect(screen.getByText('Owner-only · recorded in the audit trail · turn it off any time')).toBeInTheDocument()
+  })
+
+  it('leaves the audit trail out in the Community Edition, which has no activity log', async () => {
+    vi.resetModules()
+    vi.doMock('@/lib/edition', async () => await import('@/community/lib/edition'))
+    const { VisitorsOffRoom: CommunityRoom } = await import('../VisitorsOffRoom')
+    render(<CommunityRoom site={SITE} onEnabled={() => {}} />)
+    expect(screen.getByText('Owner-only · turn it off any time')).toBeInTheDocument()
+    expect(screen.queryByText(/audit trail/)).toBeNull()
   })
 })

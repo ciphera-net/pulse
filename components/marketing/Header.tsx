@@ -79,7 +79,7 @@ const compareLinks: LinkItem[] = comparisons.map((c) => ({
   description: COMPARE_DESCRIPTIONS[c.slug] ?? 'Honest side-by-side',
 }))
 
-// Guides + Resources mirror the footer's link groups (owner: the header should
+// Guides + Resources mirror the footer's link groups (ruled: the header should
 // carry what the footer carries).
 const guidesLinks: LinkItem[] = [
   { title: 'Analytics without cookies', href: '/cookieless-analytics', icon: Cookie, description: 'Counting without cookies' },
@@ -231,7 +231,7 @@ export function Header() {
                   </button>
                 </Button>
                 <Button asChild>
-                  <button type="button" onClick={() => initiateSignupFlow()}>
+                  <button type="button" onClick={() => initiateSignupFlow(undefined, { from: 'header' })}>
                     Get started
                   </button>
                 </Button>
@@ -305,7 +305,7 @@ export function Header() {
                 </button>
               </Button>
               <Button className="w-full" asChild>
-                <button type="button" onClick={() => initiateSignupFlow()}>
+                <button type="button" onClick={() => initiateSignupFlow(undefined, { from: 'header' })}>
                   Get started
                 </button>
               </Button>

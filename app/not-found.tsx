@@ -1,5 +1,6 @@
 import { AppLink } from '@/components/AppLink'
 import { Button } from '@ciphera-net/facet'
+import { hasFeature } from '@/lib/edition'
 
 export default function NotFound() {
   return (
@@ -23,15 +24,17 @@ export default function NotFound() {
 
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
           <AppLink href="/">
-            <Button variant="default" className="px-8 py-3">
+            <Button variant="default" className="h-12 px-8">
               Go back home
             </Button>
           </AppLink>
-          <AppLink href="/faq">
-            <Button variant="secondary" className="px-8 py-3">
-              View FAQ
-            </Button>
-          </AppLink>
+          {hasFeature('guides') && (
+            <AppLink href="/faq">
+              <Button variant="secondary" className="h-12 px-8">
+                View FAQ
+              </Button>
+            </AppLink>
+          )}
         </div>
       </div>
     </div>

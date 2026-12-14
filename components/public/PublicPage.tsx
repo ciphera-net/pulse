@@ -5,7 +5,6 @@ import FunnelDetailSurface from '@/components/surfaces/FunnelDetailSurface'
 import FunnelsSurface from '@/components/surfaces/FunnelsSurface'
 import JourneysSurface from '@/components/surfaces/JourneysSurface'
 import PagesSurface from '@/components/surfaces/PagesSurface'
-import SearchSurface from '@/components/surfaces/SearchSurface'
 import { NotShared } from '@/components/public/states'
 import { PaidSurface } from '@/components/public/edition'
 import { resolvePublicRoute } from '@/components/public/routes'
@@ -40,11 +39,10 @@ export default function PublicPage({ segments }: { segments: readonly string[] }
     case 'performance':
     case 'uptime':
     case 'cdn':
+    case 'search':
       // The paid pages' surfaces, from the edition seam (components/public/edition.tsx): an edition without them never
       // lists their pages in a scope, so the not-shared state here is only a guard.
       return PaidSurface ? <PaidSurface page={route.page} /> : <NotShared scope={scope} />
-    case 'search':
-      return <SearchSurface />
     default: {
       const unreachable: never = route.page
       return unreachable

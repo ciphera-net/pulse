@@ -17,6 +17,13 @@ vi.mock('@/lib/swr/sites', () => ({
   useSites: () => ({ sites: mockSites, isLoading: false }),
 }))
 
+// The build's billing: Cloud's, until a test stands in for the Community Edition, whose build has none.
+let billingInBuild = true
+vi.mock('@/lib/edition', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/edition')>()
+  return { ...real, hasFeature: (f: Parameters<typeof real.hasFeature>[0]) => (f === 'billing' ? billingInBuild : real.hasFeature(f)) }
+})
+
 import { SetupProvider, useSetup } from '../context'
 
 const wrapper = ({ children }: { children: ReactNode }) => <SetupProvider>{children}</SetupProvider>
@@ -25,6 +32,7 @@ beforeEach(() => {
   mockSearch = ''
   mockUser = { org_id: 'org_1' }
   mockSites = []
+  billingInBuild = true
 })
 
 describe('SetupContext pendingPlan validation (F-B12)', () => {
@@ -34,6 +42,13 @@ describe('SetupContext pendingPlan validation (F-B12)', () => {
     mockSearch = 'plan=business&interval=year&limit=100000'
     const { result } = renderHook(() => useSetup(), { wrapper })
     expect(result.current.pendingPlan).toEqual({ planId: 'business', interval: 'year', limit: 100000 })
+  })
+
+  it('ignores a plan in the address in a build without billing (the Community Edition has no plans)', () => {
+    mockSearch = 'plan=business&interval=year&limit=100000'
+    billingInBuild = false
+    const { result } = renderHook(() => useSetup(), { wrapper })
+    expect(result.current.pendingPlan).toBeNull()
   })
 
   it('reads the plan the checkout\'s return address carries, in the server\'s own order (pulse-backend checkoutReturnURLs)', () => {

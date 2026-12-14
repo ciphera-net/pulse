@@ -255,7 +255,7 @@ export default function PrivacyPage({ siteId }: { siteId: string }) {
                 </span>
                 {belowTopPlans && (
                   <span className="mt-1 block">
-                    <Link href="/setup/plan" className={LINK_CLS}>Upgrade</Link> to keep data for longer.
+                    <Link href="/switch" className={LINK_CLS}>Upgrade</Link> to keep data for longer.
                   </span>
                 )}
               </>

@@ -99,6 +99,22 @@ export function nextStepPath(next: NextStep): string {
 }
 
 /**
+ * The step of the setup still ahead of a plan chosen on the sheet, or null at its end. A person who pays first (R251,
+ * pay-first.ts) meets the sheet before adding the site or before its first visit: whatever they choose, the setup goes
+ * on there, as after a confirmed payment. At the end of the setup (the first visit is in) nothing is ahead and the
+ * dashboard opens (R130).
+ */
+export function setupAhead(site: Site | null): Exclude<NextStep, { kind: 'dashboard' }> | null {
+  const next = nextAfterPayment(site)
+  return next.kind === 'dashboard' ? null : next
+}
+
+/** The site a setup is about when it holds none of its own: the team's newest, as the setup context adopts it. */
+export function newestSite(sites: Site[] | null | undefined): Site | null {
+  return [...(sites ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+}
+
+/**
  * Whether /setup/done draws the payment's return as the sheet (D1) rather than today's page: only with the setup
  * flow's beta, for a return from the checkout, and for a person who is not the team's owner (finding 9: a member is
  * never told the owner has a step left). The owner's own last page without a checkout stays today's.

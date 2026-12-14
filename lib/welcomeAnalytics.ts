@@ -24,6 +24,9 @@ type WelcomeEventName =
   | 'welcome_platform_picked'
   | 'welcome_install_continued'
   | 'welcome_setup_link_emailed'
+  | 'welcome_heard_from_shown'
+  | 'welcome_heard_from_answered'
+  | 'welcome_heard_from_skipped'
   | 'welcome_completed'
   | 'site_created_from_dashboard'
   | 'site_created_script_copied'
@@ -146,6 +149,22 @@ export function trackWelcomeInstallContinued(installed: boolean) {
 // on elsewhere from the ones that left. Fired from that screen only.
 export function trackWelcomeSetupLinkEmailed() {
   emit('welcome_setup_link_emailed')
+}
+
+// "How did you hear about Pulse?", the one screen before the setup's first (components/setup-flow/HeardFrom.tsx): how
+// many teams' owners saw it, answered it and skipped it. 🔴 THE ANSWER IS NEVER SENT, and neither are the words under
+// Other: the answer stays in Pulse's database (R168, "no Dittofeed, Iris or event property"), and the counts are all
+// the funnel needs. Fired from that screen only.
+export function trackWelcomeHeardFromShown() {
+  emit('welcome_heard_from_shown')
+}
+
+export function trackWelcomeHeardFromAnswered() {
+  emit('welcome_heard_from_answered')
+}
+
+export function trackWelcomeHeardFromSkipped() {
+  emit('welcome_heard_from_skipped')
 }
 
 export function trackWelcomeCompleted(addedSite: boolean) {

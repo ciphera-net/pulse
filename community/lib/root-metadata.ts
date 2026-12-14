@@ -6,15 +6,19 @@ import type { Metadata } from 'next'
 // * - No share card (community/lib/og.ts): a shared link shows the title and the description.
 // * - Not indexed: a server's dashboard and sign-in are not a public site (its share links say noindex already).
 // * - The description leaves out Cloud's sentence on where its data is stored: here that is the operator's choice.
+// * - The name is the edition's (since 10-12-2026): the tab, its template and a link's card say "Pulse Community
+// *   Edition", where Cloud says "Pulse Analytics".
 
-const SITE_TITLE = 'Pulse Analytics: privacy-first web analytics'
+/** The product's name in this edition's metadata: the default title, each page title's suffix, and a card's site. */
+export const SITE_NAME = 'Pulse Community Edition'
+const SITE_TITLE = SITE_NAME
 const SITE_DESCRIPTION =
   'Pulse is privacy-first web analytics. It sets no cookies and does no fingerprinting. The script is about 3 KB.'
 
 export const rootMetadata: Metadata = {
   title: {
     default: SITE_TITLE,
-    template: '%s | Pulse Analytics',
+    template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
   authors: [{ name: 'Ciphera' }],
@@ -33,7 +37,7 @@ export const rootMetadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    siteName: 'Pulse Analytics',
+    siteName: SITE_NAME,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
