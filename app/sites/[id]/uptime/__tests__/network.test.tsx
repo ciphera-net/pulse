@@ -29,6 +29,12 @@ vi.mock('@/lib/api/client', async (importOriginal) => {
 })
 
 // No `useParams`, as in the page tests: the surface reads its site from the scope.
+// The old Uptime page, which this file tests: since the module is released (lib/features RELEASED_FLAGS), the surface
+// draws the module for everyone, so the old page is held here with the flag off until the flag-out removes it.
+vi.mock('@/lib/features', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/features')>()
+  return { ...real, useFeature: (flag: string) => (flag === 'uptime-module' ? false : real.useFeature(flag)) }
+})
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),

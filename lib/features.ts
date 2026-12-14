@@ -15,6 +15,9 @@ export const ME_KEY = '/api/v1/me'
  * its name here, in the same change.
  */
 export const RELEASED_FLAGS: ReadonlySet<string> = new Set([
+  // The setup flow (Monday 14-12-2026, R3, R301). Merged only after Unleash has it on for everyone: before that the
+  // server's setup routes answer 404 for a team without the flag, while this list would show it the new screens.
+  'setup-flow',
   'new-search',
   'new-funnels',
   'bots-widget',
@@ -25,6 +28,9 @@ export const RELEASED_FLAGS: ReadonlySet<string> = new Set([
   'monitoring-on-by-default',
   'daily-summary',
   'site-moments',
+  // The Uptime module (Monday 14-12-2026, R56). Merged only after Unleash has it on for everyone: before that the
+  // server's module routes answer 404 for a team without the flag, while this list would show it the module.
+  'uptime-module',
 ])
 
 // Feature flags for the ACTIVE team (OPS-27): the betas a team or a person has been given, switched
