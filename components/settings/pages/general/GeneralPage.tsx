@@ -9,7 +9,6 @@ import { useSitesCache } from '@/lib/swr/sites'
 import { getSiteFresh, updateSite, type Site } from '@/lib/api/sites'
 import { changeSiteAddress, type SiteAddressChange } from '@/lib/api/site-address'
 import { useCan } from '@/lib/auth/permissions'
-import { useSettledFeature } from '@/lib/features'
 import { usePendingKeys } from '@/lib/hold/pending'
 import { timezoneGroupsFor } from '@/lib/utils/timezones'
 import { choicesFrom, featuresPayload, type ScriptChoices } from '@/lib/tracking-script'
@@ -20,7 +19,6 @@ import { SettingsErrorState } from '@/components/settings/SettingsErrorState'
 import SettingsLoadingState from '@/components/settings/SettingsLoadingState'
 import DeleteSiteModal from '@/components/sites/DeleteSiteModal'
 import ResetDataModal from '@/components/settings/unified/ResetDataModal'
-import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
 import { useGitHubConnectionRow, useGitHubSettingsBeta } from '@/components/sites/github-edition'
 import { AddressRow, EMPTY_ADDRESS, lockOf, refusalOf, useAddressLook, useHeldBeta, type AddressLock } from './AddressRow'
 import { ConnectionsSection, useConnectionsSettled, useSiteConnections } from './ConnectionsSection'
@@ -37,8 +35,8 @@ import { TrackingScriptSection } from './TrackingScriptSection'
  * delete act at once, as before. The Do Not Track and Global Privacy Control switches were removed on 05-12-2026: every
  * site leaves out browsers that send Do Not Track and counts those that send Global Privacy Control.
  *
- * With the setup flow's beta the page has a row "Address" between Name and Timezone (./AddressRow.tsx): the address
- * joins the same draft and the same save, through its own route (handleSave says in which order, and why).
+ * The page has a row "Address" between Name and Timezone (./AddressRow.tsx): the address joins the same draft and the
+ * same save, through its own route (handleSave says in which order, and why).
  *
  * While the site has a live plugin connection, a section "Connections" follows the script's (./ConnectionsSection.tsx).
  *
@@ -51,7 +49,7 @@ const MAX_NAME = 100
 
 interface Draft {
   name: string
-  /** The site's address. Only the Address row changes it, so without the beta it is the saved one throughout. */
+  /** The site's address. Only the Address row changes it. */
   address: string
   timezone: string
   choices: ScriptChoices
@@ -103,13 +101,11 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
     setDraft(d)
   }, [site, baseline])
 
-  // The Address row is the setup flow's beta. Until the team's betas are known the page waits in its loading state, so
-  // the row never appears under a page already drawn, and the answer is held while the page is open (useHeldBeta).
-  const addressRow = useHeldBeta(useSettledFeature(SETUP_FLOW_FLAG), !!site)
-  // The Connections section is drawn only while the site has a live connection, so the page waits for the list as it
-  // waits for the beta: the section never comes under a page already drawn.
+  // The Connections section is drawn only while the site has a live connection, so the page waits for the list: the
+  // section never comes under a page already drawn.
   const connections = useSiteConnections(siteId, canManageConnections)
-  // The GitHub App connection's beta, held as the Address row's is: one /me read answers both.
+  // The GitHub App connection's beta. Until the team's betas are known the page waits in its loading state, so its parts
+  // never appear under a page already drawn, and the answer is held while the page is open (useHeldBeta).
   const githubBeta = useHeldBeta(useGitHubSettingsBeta(), !!site)
   const github = githubBeta === true
   const githubRow = useGitHubConnectionRow(siteId, github && canManageConnections, site?.timezone)
@@ -117,8 +113,8 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
   const connectionsSettled = useConnectionsSettled(githubRow.settled ? connections.list : { status: 'loading' }, !!site)
   // The first visit locks the address. The install status is the read the script section polls while the first visit
   // is awaited (the same key, so no second request), so the row locks while the page is open.
-  const { data: install, mutate: rereadInstall } = useInstallStatus(addressRow ? siteId : undefined, { poll: true })
-  const firstVisitAt = addressRow ? (install?.first_event_at ?? site?.first_event_at ?? null) : null
+  const { data: install, mutate: rereadInstall } = useInstallStatus(siteId, { poll: true })
+  const firstVisitAt = install?.first_event_at ?? site?.first_event_at ?? null
   // A lock only the server could tell, held while the page is open: a first visit the page has not read yet, or
   // something connected to the address.
   const [addressLock, setAddressLock] = useState<AddressLock | null>(null)
@@ -137,7 +133,7 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
   const savedAddress = baseline?.address ?? ''
   const refusedAtSave = addressRefused?.typed === typedAddress ? addressRefused.line : null
   // Nothing is looked at for text the change itself has just answered.
-  const look = useAddressLook(siteId, typedAddress, savedAddress, addressRow === true && canEdit && !addressOff && !refusedAtSave, onAddressLock)
+  const look = useAddressLook(siteId, typedAddress, savedAddress, canEdit && !addressOff && !refusedAtSave, onAddressLock)
   const addressError = refusedAtSave ?? (look?.kind === 'answer' ? refusalOf(look.answer, savedAddress, typedAddress) : null)
 
   // What a save sends: a box that is off keeps the saved address, whatever was typed into it before it locked.
@@ -254,7 +250,7 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
   if (error && !site) {
     return <SettingsErrorState title="Couldn't load this site" message="" onRetry={() => mutate()} retrying={isValidating} />
   }
-  if (!site || !draft || !baseline || addressRow === null || githubBeta === null || !connectionsSettled) return <SettingsLoadingState rows={3} />
+  if (!site || !draft || !baseline || githubBeta === null || !connectionsSettled) return <SettingsLoadingState rows={3} />
 
   const c = draft.choices
   const toggle = (on: boolean, flip: () => void, label: string) => (
@@ -281,19 +277,17 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
               error={nameError ?? undefined}
             />
           </KitRow>
-          {addressRow && (
-            <AddressRow
-              saved={baseline.address}
-              typed={draft.address}
-              onType={(v) => set('address', v)}
-              canEdit={canEdit}
-              firstVisitAt={firstVisitAt}
-              timezone={site.timezone}
-              lock={addressLock}
-              look={look}
-              error={addressError}
-            />
-          )}
+          <AddressRow
+            saved={baseline.address}
+            typed={draft.address}
+            onType={(v) => set('address', v)}
+            canEdit={canEdit}
+            firstVisitAt={firstVisitAt}
+            timezone={site.timezone}
+            lock={addressLock}
+            look={look}
+            error={addressError}
+          />
           <KitRow
             label="Timezone"
             caption={
@@ -323,8 +317,6 @@ export default function GeneralPage({ siteId }: { siteId: string }) {
         siteKey={site.site_key}
         framework={site.detected_framework}
         onFrameworkSaved={() => void mutate()}
-        // The same beta as the Address row (held above): a code framework's file, patch and command (step 8).
-        fileSteps={addressRow === true}
         github={github}
       />
 

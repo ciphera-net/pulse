@@ -5,8 +5,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { cn } from '@/lib/utils'
 
 // ---------------------------------------------------------------------------
-// The empty page as a skeleton with one note (look E1, ruling R170 of 08-12-2026: "Build it as drawn"), with the
-// setup flow's beta. The round and its rulings: Pulse/docs/plans/07-12-2026-empty-pages-and-emails-round.md; the
+// The empty page as a skeleton with one note (look E1, ruling R170 of 08-12-2026: "Build it as drawn"). The round and
+// its rulings: Pulse/docs/plans/07-12-2026-empty-pages-and-emails-round.md; the
 // drawing choices: Pulse/docs/data/07-12-2026-empty-pages-mocks/README.md (versions 5 and 6).
 //
 // A page or a block with nothing to show draws its own layout as a still skeleton: its frames, headings and column
@@ -42,8 +42,9 @@ export function Ghost({ children, className }: { children: ReactNode; className?
  *
  * `centre`:
  *   view   (a page's block, the default) in the middle of the part of the block the window shows when it is drawn: a
- *          block taller than the window keeps its note in view, as the board drew it. Measured as PageEmptyState
- *          measures (layout boxes against the shell's scrolling <main>), and again when either changes size.
+ *          block taller than the window keeps its note in view, as the board drew it. Measured as useRestOfMain
+ *          measures (components/ui/rest-of-main.ts: layout boxes against the shell's scrolling <main>), and again when
+ *          either changes size.
  *   block  (a block inside a card, the dashboard's) in the middle of the whole block.
  */
 export function SkeletonNote({

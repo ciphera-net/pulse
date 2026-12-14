@@ -13,8 +13,8 @@ export const COPY_ACTION =
 
 /**
  * A block of text to paste somewhere else — a tracking snippet, a terminal command, a config
- * file — with a Copy button in its header. Extracted from ScriptSetupBlock when the MCP page
- * (PULSE-54) became its second consumer, so the two cannot drift apart.
+ * file — with a Copy button in its header. Extracted from the old install panel when the MCP page
+ * (PULSE-54) became its second consumer, so the two could not drift apart.
  *
  * "Copied" is shown only once the clipboard write has RESOLVED. A browser that refuses the
  * clipboard gets an error toast asking the person to select the text themselves, instead of a

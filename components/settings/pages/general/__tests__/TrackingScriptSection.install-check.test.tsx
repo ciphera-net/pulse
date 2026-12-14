@@ -27,6 +27,8 @@ vi.mock('@ciphera-net/facet', () => ({
     </button>
   ),
   toast: { success: vi.fn(), error: vi.fn() },
+  // A code framework's file asks its question with a switcher (components/sites/InstallFile.tsx).
+  Switcher: () => null,
 }))
 
 import { toast } from '@ciphera-net/facet'
@@ -176,7 +178,10 @@ describe("the site's key in the script shown on Tracking script", () => {
   it("writes the key once into a platform's own wiring", async () => {
     api.get.mockResolvedValue({ status: 'none' })
     mount({ siteKey: KEY, framework: 'nextjs' })
-    const text = await shown()
+    fireEvent.click(await screen.findByRole('button', { name: 'Show script' }))
+    // A code framework shows its file first (TrackingScriptSection.file.test.tsx); its own wiring is the layout steps.
+    fireEvent.click(screen.getByRole('button', { name: 'Add the tag to your layout yourself' }))
+    const text = screen.getByTestId('script-code').textContent ?? ''
     expect(text).not.toMatch(/^<script defer data-domain/)
     expect(text.split(KEY)).toHaveLength(2)
   })

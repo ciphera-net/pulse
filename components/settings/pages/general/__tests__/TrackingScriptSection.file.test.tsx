@@ -6,8 +6,7 @@ import { installPatch } from '@/lib/install-patch'
 import { trackingScript } from '@/lib/tracking-script'
 
 // Step 8 in Settings → General → Tracking script (R233: the same block as the setup's, the platform row's caption
-// naming the file): only with the setup flow's beta, which the page passes as `fileSteps`. Without it the section is
-// what it was. Every read is mocked; nothing reaches a server.
+// naming the file). Every read is mocked; nothing reaches a server.
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => true }))
 vi.mock('@/lib/api/install-check', () => ({ getInstallCheck: vi.fn().mockResolvedValue({ status: 'none' }), startInstallCheck: vi.fn() }))
 vi.mock('@/lib/swr/dashboard', () => ({
@@ -26,10 +25,10 @@ import { TrackingScriptSection } from '../TrackingScriptSection'
 
 const KEY = '90a89df27dc1d0fd'
 
-function mount(framework: string, fileSteps?: boolean) {
+function mount(framework: string) {
   return render(
     <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
-      <TrackingScriptSection siteId="s1" domain="example.com" siteKey={KEY} framework={framework} onFrameworkSaved={() => {}} fileSteps={fileSteps} />
+      <TrackingScriptSection siteId="s1" domain="example.com" siteKey={KEY} framework={framework} onFrameworkSaved={() => {}} />
     </SWRConfig>,
   )
 }
@@ -46,20 +45,9 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
 })
 
-describe('without the beta', () => {
-  it('shows the script as before, with nothing about a file or a patch', () => {
-    mount('nextjs')
-    expect(caption()).toContain('In app/layout.tsx')
-    expect(label()).toBe('app/layout.tsx')
-    expect(code()).toBe(trackingScript('example.com', getIntegration('nextjs'), KEY))
-    expect(script().textContent).not.toContain('Download as a patch')
-    expect(script().querySelector('[data-install-file]')).toBeNull()
-  })
-})
-
-describe('with the beta', () => {
+describe('the file for a code framework', () => {
   it('Next.js: the lead with the floor, the src question, the file and its actions, the line and the link; the caption names the file', () => {
-    mount('nextjs', true)
+    mount('nextjs')
     expect(caption()).toContain('In instrumentation-client.js')
     const file = script().querySelector('[data-install-file]') as HTMLElement
     expect(within(file).getByText('Add this file to your project. It needs Next.js 15.3 or newer and adds the script only in a production build.')).toBeTruthy()
@@ -78,7 +66,7 @@ describe('with the beta', () => {
   })
 
   it('moves the file, the caption and the actions to src/ with "Yes"', async () => {
-    mount('nextjs', true)
+    mount('nextjs')
     fireEvent.click(screen.getByRole('radio', { name: 'Yes' }))
     expect(caption()).toContain('In src/instrumentation-client.js')
     expect(label()).toBe('src/instrumentation-client.js')
@@ -90,7 +78,7 @@ describe('with the beta', () => {
   })
 
   it('opens the layout steps on request: the script as before, and the caption back on the layout', () => {
-    mount('nextjs', true)
+    mount('nextjs')
     fireEvent.click(screen.getByRole('button', { name: 'Add the tag to your layout yourself' }))
     expect(caption()).toContain('In app/layout.tsx')
     expect(code()).toBe(trackingScript('example.com', getIntegration('nextjs'), KEY))
@@ -98,7 +86,7 @@ describe('with the beta', () => {
   })
 
   it('Docusaurus: the plugin first, then the file as the second way, with no layout link', () => {
-    mount('docusaurus', true)
+    mount('docusaurus')
     const docusaurus = getIntegration('docusaurus')!
     expect(caption()).toContain('In Docusaurus plugin')
     const link = within(script()).getByRole('link', { name: docusaurus.snippet!.cta!.text })
@@ -112,7 +100,7 @@ describe('with the beta', () => {
   })
 
   it.each(['react', 'wordpress', 'hugo', ''])('keeps the script as before for %s, with nothing about a patch', (framework) => {
-    mount(framework, true)
+    mount(framework)
     expect(script().querySelector('[data-install-file]')).toBeNull()
     expect(script().textContent).not.toContain('Download as a patch')
     expect(script().textContent).not.toContain('Add the tag to your layout yourself')

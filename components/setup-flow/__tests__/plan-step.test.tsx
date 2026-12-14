@@ -24,8 +24,6 @@ vi.mock('@/lib/auth/permissions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth/permissions')>()),
   useCan: (p: string) => (p === 'billing.manage' ? canBilling : false),
 }))
-let beta: boolean | null = true
-vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? beta : false) }))
 // The team's plan: unknown (still on its way) until a test says otherwise.
 let subscription: { subscription_status: string } | undefined
 vi.mock('@/lib/swr/dashboard', () => ({ useSubscription: () => ({ data: subscription }) }))
@@ -38,7 +36,7 @@ vi.mock('@/lib/edition', async (importOriginal) => {
 
 import { ME_CACHE_KEY, planStepDue, teamSetupOf, usePlanStep, useTeamSetup } from '../plan-step'
 
-const team = (extra: Record<string, unknown> = {}) => ({ id: 'o1', name: 'Northwind Studio', slug: 'n', role: 'owner', onboarding_completed_at: '2026-12-01T00:00:00Z', last_active_at: null, joined_at: '2026-12-01T00:00:00Z', features: ['setup-flow'], ...extra })
+const team = (extra: Record<string, unknown> = {}) => ({ id: 'o1', name: 'Northwind Studio', slug: 'n', role: 'owner', onboarding_completed_at: '2026-12-01T00:00:00Z', last_active_at: null, joined_at: '2026-12-01T00:00:00Z', features: [], ...extra })
 const answer = (extra: Record<string, unknown> = {}): MeResponse => ({ user_id: 'u1', teams: [team(extra)], default_team_id: 'o1' })
 let cache: Map<string, unknown>
 const wrapper = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => cache as never }}>{children}</SWRConfig>
@@ -48,7 +46,6 @@ beforeEach(() => {
   me = answer()
   user = { id: 'u1', org_id: 'o1', role: 'owner' }
   canBilling = true
-  beta = true
   subscription = undefined
   billingInBuild = true
   for (const f of [completeOnboarding, completeSetup]) f.mockReset()
@@ -74,23 +71,18 @@ describe('the plan step\'s fact', () => {
 
 describe('planStepDue', () => {
   const open = { supported: true, done: false }
-  it('waits for the beta, and is never due without it', () => {
-    expect(planStepDue({ beta: null, owner: true, pays: false, setup: open })).toBeNull()
-    expect(planStepDue({ beta: false, owner: true, pays: false, setup: open })).toBe(false)
-  })
   it('is never due for a team that pays: a confirmed payment is one of the step\'s choices (R146)', () => {
-    expect(planStepDue({ beta: true, owner: true, pays: true, setup: open })).toBe(false)
-    expect(planStepDue({ beta: true, owner: true, pays: true, setup: { supported: false, done: null } })).toBe(false)
+    expect(planStepDue({ owner: true, pays: true, setup: open })).toBe(false)
+    expect(planStepDue({ owner: true, pays: true, setup: { supported: false, done: null } })).toBe(false)
   })
-  it('is never due for a person who is not the team\'s owner (R146), and says so without waiting for the beta', () => {
-    expect(planStepDue({ beta: true, owner: false, pays: false, setup: open })).toBe(false)
-    expect(planStepDue({ beta: null, owner: false, pays: false, setup: open })).toBe(false)
-    expect(planStepDue({ beta: null, owner: true, pays: true, setup: open })).toBe(false)
+  it('is never due for a person who is not the team\'s owner (R146)', () => {
+    expect(planStepDue({ owner: false, pays: false, setup: open })).toBe(false)
+    expect(planStepDue({ owner: false, pays: true, setup: open })).toBe(false)
   })
   it('is due until the server says the step was passed, and while the server cannot say', () => {
-    expect(planStepDue({ beta: true, owner: true, pays: false, setup: open })).toBe(true)
-    expect(planStepDue({ beta: true, owner: true, pays: false, setup: { supported: false, done: null } })).toBe(true)
-    expect(planStepDue({ beta: true, owner: true, pays: false, setup: { supported: true, done: true } })).toBe(false)
+    expect(planStepDue({ owner: true, pays: false, setup: open })).toBe(true)
+    expect(planStepDue({ owner: true, pays: false, setup: { supported: false, done: null } })).toBe(true)
+    expect(planStepDue({ owner: true, pays: false, setup: { supported: true, done: true } })).toBe(false)
   })
 })
 

@@ -9,7 +9,7 @@ import { GhostBar, GhostChart, GhostFigure } from '@/components/ui/ghost'
 import { cn } from '@/lib/utils'
 import { RAIL_W } from './CdnSplitInstrument'
 
-// The CDN page before Bunny is connected, with the setup flow's beta (look E1, components/ui/SkeletonNote): the Edge and
+// The CDN page before Bunny is connected, for a member (look E1, components/ui/SkeletonNote): the Edge and
 // Origin cards and the live card as the page draws them once connected, every value a bar, every chart a neutral shape
 // and the regions' shares left out, and the note on the two cards. The page's title stays above it as it is; the date
 // control is left out (there is nothing to read yet).

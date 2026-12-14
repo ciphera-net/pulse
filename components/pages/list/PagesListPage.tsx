@@ -31,7 +31,7 @@ import ScrollWho from './ScrollWho'
 import { beforeState } from './before'
 import PagesEmpty from './PagesEmpty'
 import { EMPTY_FILTER_ACTION, EMPTY_FILTER_PAGES_LINE, EMPTY_FILTER_TITLE } from '@/components/dashboard/CardEmptyState'
-import { noVisitsNote, useFirstVisitGate, useSetupFlowBeta } from '@/components/setup-flow/first-visit'
+import { noVisitsNote, useFirstVisitGate } from '@/components/setup-flow/first-visit'
 import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ---------------------------------------------------------------------------
@@ -62,9 +62,8 @@ export default function PagesListPage({ siteId }: { siteId: string }) {
   const caps = useMemo(() => dashboardCapabilities(scope), [scope])
   const { data: site } = useSite(siteId)
   const searchParams = useSearchParams()
-  // The setup flow's beta: a page with nothing to show is its skeleton with one note (look E1), and before the site's
-  // first visit it says so (components/setup-flow/first-visit.tsx).
-  const beta = useSetupFlowBeta()
+  // A page with nothing to show is its skeleton with one note (look E1), and before the site's first visit it says so
+  // (components/setup-flow/first-visit.tsx).
   const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {
@@ -176,7 +175,7 @@ export default function PagesListPage({ siteId }: { siteId: string }) {
   } else if (gate.before && site) {
     // Before the site's first visit: the strip and the list as skeletons, and the note on the list.
     body = <PagesEmpty note={noVisitsNote('pages', { siteId, domain: displayDomain(site), member: gate.member })} />
-  } else if (beta && rows.length === 0 && filters.length > 0) {
+  } else if (rows.length === 0 && filters.length > 0) {
     // After it, a filter that matches nothing: the same skeleton under the filter and date bar, which stay, and the
     // way out in the note.
     body = (

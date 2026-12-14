@@ -22,8 +22,7 @@ import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { parseFiltersFromURL, serializeFilters, type DimensionFilter } from '@/lib/filters'
 import { useDataWindow, useJourneyFlow, useSite } from '@/lib/swr/dashboard'
 import { canWrite, scopeHref, useSiteScope } from '@/lib/scope/SiteScope'
-import { useFeature } from '@/lib/features'
-import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
+import { addScriptHref } from '@/components/setup-flow/add-script'
 import { displayDomain } from '@/lib/utils/displayDomain'
 import { siteDaysCaption } from '@/lib/utils/timezones'
 import { formatNumber } from '@/lib/utils/format'
@@ -60,18 +59,13 @@ export default function JourneysFlowPage({ siteId }: { siteId: string }) {
   const scope = useSiteScope()
   const caps = useMemo(() => dashboardCapabilities(scope), [scope])
   const member = canWrite(scope)
-  // "View setup guide" opens where the script is added, never the marketing page (round of 07-12-2026, section 3):
-  // with the setup flow's beta the site's dashboard, which is the setup until the first visit (R156); without it the
-  // site's settings, as every other add-the-script pointer outside the beta.
-  const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
-  const setupGuide = setupFlow
-    ? { label: 'View setup guide', href: addScriptHref(siteId) }
-    : { label: 'View setup guide', href: '/settings/site/general', onClick: () => sessionStorage.setItem('pulse_active_site', siteId) }
+  // "View setup guide" opens where the script is added, never the marketing page (round of 07-12-2026, section 3): the
+  // site's dashboard, which is the setup until the first visit (R156).
+  const setupGuide = { label: 'View setup guide', href: addScriptHref(siteId) }
   const router = useRouter()
   const searchParams = useSearchParams()
   const { data: site } = useSite(siteId)
-  // The setup flow's beta: before the site's first visit the page is its skeleton with one note (look E1,
-  // components/setup-flow/first-visit.tsx).
+  // Before the site's first visit the page is its skeleton with one note (look E1, components/setup-flow/first-visit.tsx).
   const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {

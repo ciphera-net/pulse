@@ -10,8 +10,8 @@ import AnalystEmpty from './AnalystEmpty'
 const AnalystPage = dynamic(() => import('./AnalystPage'), { ssr: false })
 
 /**
- * Analyst (PUL-78), for every team since 16-11-2026. With the setup flow's beta, before the site's first visit the
- * route draws the page as a skeleton with the note every such page has (look E1, components/setup-flow/first-visit.tsx)
+ * Analyst (PUL-78), for every team since 16-11-2026. Before the site's first visit the route draws the page as a
+ * skeleton with the note every such page has (look E1, components/setup-flow/first-visit.tsx)
  * in place of the page: there is nothing to ask about yet, and the page is not even downloaded. It mounts fresh when
  * the first visit arrives.
  */

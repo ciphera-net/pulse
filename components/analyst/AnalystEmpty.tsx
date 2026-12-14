@@ -4,11 +4,11 @@ import { useRef } from 'react'
 import { ArrowRight, ArrowUp, Compass, DeviceMobile, Files, NotePencil, TrendUp } from '@phosphor-icons/react'
 import { SkeletonNote, type Note } from '@/components/ui/SkeletonNote'
 import { GhostBar } from '@/components/ui/ghost'
-import { useRestOfMain } from '@/components/ui/PageEmptyState'
+import { useRestOfMain } from '@/components/ui/rest-of-main'
 import { cn } from '@/lib/utils'
 import { RAISED } from './raised'
 
-// Analyst before the site's first visit, with the setup flow's beta (look E1, components/ui/SkeletonNote): the page's
+// Analyst before the site's first visit (look E1, components/ui/SkeletonNote): the page's
 // welcome, question box and four suggestions in their places, every word a bar and the mark a neutral square, with no
 // glow behind them, and the note in the middle of the page. "New chat" stays where the page draws it. The page itself
 // (and assistant-ui) is not loaded: there is nothing to ask about yet.

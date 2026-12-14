@@ -59,7 +59,7 @@ afterEach(() => {
 function tracking(github: boolean) {
   return render(
     <Fresh>
-      <TrackingScriptSection siteId={SITE} domain="example.com" siteKey={KEY} framework="nextjs" onFrameworkSaved={() => {}} fileSteps github={github} />
+      <TrackingScriptSection siteId={SITE} domain="example.com" siteKey={KEY} framework="nextjs" onFrameworkSaved={() => {}} github={github} />
     </Fresh>,
   )
 }

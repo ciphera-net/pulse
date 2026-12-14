@@ -14,40 +14,34 @@
 // again; and within the setup, the step passed in this visit keeps the plan the address still names from sending the
 // person back to the sheet.
 //
-// 🔑 WHO: the team's owner, by the role (R146, as plan-step.ts), with the setup flow's beta. A team that pays already
+// 🔑 WHO: the team's owner, by the role (R146, as plan-step.ts). A team that pays already
 // is sent on by the sheet itself (/switch with the plan it brought, R129). The guard (app/setup/layout-client.tsx)
 // decides it where a person arrives and on the add-site step, so neither is drawn nor counted on the way; the setup
 // screen (SetupFlowPage) decides it after the question about Pulse.
 import { useIsOwner } from '@/lib/auth/permissions'
-import { useFeature } from '@/lib/features'
 import { useSetup } from '@/lib/setup/context'
-import { SETUP_FLOW_FLAG } from './flag'
 import { planSheetPath } from './plan'
 
 /**
- * Pure: whether the plan sheet comes before the rest of the setup. Never for a person who is not the team's owner,
- * never without a paid plan brought, and never once the step was passed in this visit (a choice on the sheet, or a
- * confirmed payment). Otherwise `null` while the beta is on its way, then the beta's answer.
+ * Pure: whether the plan sheet comes before the rest of the setup: for the team's owner with a paid plan brought,
+ * until the step was passed in this visit (a choice on the sheet, or a confirmed payment).
  */
-export function payFirstDue({ beta, owner, plan, passed }: { beta: boolean | null; owner: boolean; plan: boolean; passed: boolean }): boolean | null {
-  if (!owner || !plan || passed) return false
-  if (beta === null) return null
-  return beta
+export function payFirstDue({ owner, plan, passed }: { owner: boolean; plan: boolean; passed: boolean }): boolean {
+  return owner && plan && !passed
 }
 
 export interface PayFirst {
-  due: boolean | null
+  due: boolean
   /** The plan sheet with the plan brought chosen (`/setup/plan?plan=…&interval=…&limit=…`), or null without a plan. */
   path: string | null
 }
 
 /** Whether the plan sheet comes first, inside the setup (its context holds the plan brought and the steps passed). */
 export function usePayFirst(): PayFirst {
-  const beta = useFeature(SETUP_FLOW_FLAG)
   const owner = useIsOwner()
   const { pendingPlan, completedSteps } = useSetup()
   return {
-    due: payFirstDue({ beta, owner, plan: pendingPlan !== null, passed: completedSteps.has('plan') }),
+    due: payFirstDue({ owner, plan: pendingPlan !== null, passed: completedSteps.has('plan') }),
     path: pendingPlan ? planSheetPath(pendingPlan) : null,
   }
 }

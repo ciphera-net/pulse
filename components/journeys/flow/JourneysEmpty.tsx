@@ -4,7 +4,7 @@ import { SkeletonNote, type Note } from '@/components/ui/SkeletonNote'
 import { GhostBar } from '@/components/ui/ghost'
 import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 
-// The Journeys page before the site's first visit, with the setup flow's beta (look E1, components/ui/SkeletonNote):
+// The Journeys page before the site's first visit (look E1, components/ui/SkeletonNote):
 // the Journeys block with a made-up flow drawn in neutral shapes (its steps' names kept, every count and page a bar),
 // and the note on the block. The page's filter and date bar stand above it as they are. Five steps where the block
 // has the room, two on a phone, as the chart draws them.

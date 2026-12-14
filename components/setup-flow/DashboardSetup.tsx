@@ -9,11 +9,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, Switcher } from '@ciphera-net/facet'
 import type { Site } from '@/lib/api/sites'
-import { useFeature } from '@/lib/features'
 import { useSite } from '@/lib/swr/dashboard'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
 import { checkLimitLine } from '@/components/settings/pages/general/install-check'
-import { SETUP_FLOW_FLAG } from './flag'
 import { FLOW_KEYFRAMES } from './motion'
 import { planSheetFor } from './plan'
 import { usePlanStep } from './plan-step'
@@ -26,13 +24,11 @@ import { ROUTES, type Route } from './state'
 const BLOCK = 'glass-block flex min-w-0 flex-col rounded-none border border-white/[0.08] p-6'
 
 /**
- * Whether a site's dashboard shows the setup in its place: for a member of the team, with the setup flow's beta on,
- * while the site has never had a visit. An import-only site has a data window, so it is not "never visited" and keeps
- * its chart. A flag still on its way (`null`) is not on: the page is today's until the flag says otherwise, so a
- * failed read of the flags can never hide the dashboard. Pure.
+ * Whether a site's dashboard shows the setup in its place: for a member of the team, while the site has never had a
+ * visit. An import-only site has a data window, so it is not "never visited" and keeps its chart. Pure.
  */
-export function setupWantedFor({ member, flag, neverVisited }: { member: boolean; flag: boolean | null; neverVisited: boolean }): boolean {
-  return member && flag === true && neverVisited
+export function setupWantedFor({ member, neverVisited }: { member: boolean; neverVisited: boolean }): boolean {
+  return member && neverVisited
 }
 
 export interface DashboardSetupState {
@@ -91,9 +87,8 @@ export function useDashboardSetup({
   firstVisit?: boolean
 }): DashboardSetupState {
   const router = useRouter()
-  const flag = useFeature(SETUP_FLOW_FLAG)
   const planStep = usePlanStep()
-  const wanted = setupWantedFor({ member, flag, neverVisited })
+  const wanted = setupWantedFor({ member, neverVisited })
   const [held, setHeld] = useState(false)
   const [finished, setFinished] = useState(false)
   // Held from the render that first wants it (React's pattern for state that follows a value: set while rendering,

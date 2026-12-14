@@ -126,7 +126,7 @@ function LayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   // Setup wizard, workspace switch, invite link, MCP consent: own layout — no app shell.
-  // Except the new team's two screens for a team with the setup flow's beta (R83): the app's own frame.
+  // Except the new team's two screens (R83): the app's own frame.
   if (isAuthenticated && isStandaloneRoute(pathname)) {
     if (inAppSetupRoute(pathname)) return <SetupInAppFrame>{children}</SetupInAppFrame>
     return <>{children}</>

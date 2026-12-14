@@ -10,7 +10,7 @@ import { useInstallCheck } from '@/lib/swr/install-check'
 import { checkLimitLine, checkView } from '@/components/settings/pages/general/install-check'
 import { CheckLineRow } from '@/components/settings/pages/general/CheckLineRow'
 import { docsUrl } from '@/lib/docs'
-import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
+import { addScriptHref } from '@/components/setup-flow/add-script'
 
 // ---------------------------------------------------------------------------
 // The dashboard's install-health banner (design round 24-08-2026, B1).
@@ -73,8 +73,6 @@ export default function InstallBanner({ siteId }: { siteId: string }) {
 
   // The check is offered only with the beta on, and only to people who can start it (the POST needs sites.edit).
   const withCheck = useFeature('banner-install-check') === true && canEdit
-  // With the setup flow's beta, "Set up" opens the site's dashboard, which is the setup until the first visit (R156).
-  const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
   const { check, run, starting, checking, limit } = useInstallCheck(siteId, withCheck && shown)
   // Past the site's limit (R294) the action waits and one line says when it can run again; the latest check stays.
   const limitLine = limit === null ? null : checkLimitLine(limit)
@@ -106,11 +104,11 @@ export default function InstallBanner({ siteId }: { siteId: string }) {
       </div>
     </div>
   )
-  const toSetup = neverInstalled && setupFlow
+  // "Set up" opens the site's dashboard, which is the setup until the first visit (R156).
   const setUp = (
     <Link
-      href={toSetup ? addScriptHref(siteId) : '/settings/site/general'}
-      onClick={toSetup ? undefined : () => sessionStorage.setItem('pulse_active_site', siteId)}
+      href={neverInstalled ? addScriptHref(siteId) : '/settings/site/general'}
+      onClick={neverInstalled ? undefined : () => sessionStorage.setItem('pulse_active_site', siteId)}
       className="text-brand-ink transition-colors duration-fast ease-apple hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
     >
       {neverInstalled ? 'Set up →' : 'Check the snippet →'}

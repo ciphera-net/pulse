@@ -16,9 +16,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
   useSearchParams: () => new URLSearchParams(search),
 }))
-// The setup flow's beta (R83): off for today's form; the new screen is CreateTeam's own test.
-let flowOn: boolean | null = false
-vi.mock('@/lib/features', () => ({ useFeature: () => flowOn }))
+// The new screen on "Create team"'s own address (?new=1) is CreateTeam's own test (R83).
 vi.mock('@/components/setup-flow/CreateTeam', () => ({ CreateTeamPage: () => <div data-testid="create-team" /> }))
 
 const login = vi.fn()
@@ -167,32 +165,20 @@ describe('SetupOrgPage copy', () => {
   })
 })
 
-// The new screen for a team with the setup flow's beta, only on "Create team"'s own address (?new=1).
+// The new screen, only on "Create team"'s own address (?new=1).
 describe('SetupOrgPage and the setup flow', () => {
   afterEach(() => {
     search = ''
-    flowOn = false
   })
-  it('draws the new screen with the beta on ?new=1', () => {
+  it('draws the new screen on ?new=1', () => {
     search = 'new=1'
-    flowOn = true
     render(<SWRConfig value={{ provider: () => new Map() }}><SetupOrgPage /></SWRConfig>)
     expect(screen.getByTestId('create-team')).toBeTruthy()
   })
-  it("keeps today's form without the beta, and with it while the beta is not known", () => {
-    search = 'new=1'
-    for (const state of [false, null]) {
-      flowOn = state
-      const { unmount } = render(<SWRConfig value={{ provider: () => new Map() }}><SetupOrgPage /></SWRConfig>)
-      expect(screen.queryByTestId('create-team')).toBeNull()
-      expect(screen.getByRole('heading', { name: 'Create a team' })).toBeTruthy()
-      unmount()
-    }
-  })
-  it("keeps today's form with the beta when the address does not ask for a new team", () => {
-    flowOn = true
+  it('draws the form when the address does not ask for a new team', () => {
     render(<SWRConfig value={{ provider: () => new Map() }}><SetupOrgPage /></SWRConfig>)
     expect(screen.queryByTestId('create-team')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Create a team' })).toBeTruthy()
   })
 })
 

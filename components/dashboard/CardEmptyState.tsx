@@ -61,8 +61,8 @@ export const NOBODY_NOW_LINE = 'Visitors show here the moment they arrive.'
 export type BlockShape = 'rows' | 'chart'
 
 /**
- * An empty block, in the look the page asks for (EmptyFacts.look). `today`: Pulse's one empty state, as every block
- * has drawn it. With the setup flow's beta (look E1, components/ui/SkeletonNote): `note`, the block's own skeleton
+ * An empty block, in the look the page asks for (EmptyFacts.look). `today`: Pulse's one empty state, where no page
+ * asks for a look. The dashboard's (look E1, components/ui/SkeletonNote): `note`, the block's own skeleton
  * (six ghost rows, or the chart's plot) with the same words on a small glass note in its middle, the block's frame,
  * tabs and heads around it untouched; `ghost`, the skeleton alone, while one note speaks for the whole page.
  * `cells` are the classes of the block's number columns, so the rows' bars stand under its heads.
@@ -106,7 +106,7 @@ export function DashboardEmptyNote({ children }: { children: ReactNode }) {
 const BLOCK_CELLS: readonly string[] = ['w-10 inline-flex']
 
 /**
- * The dashboard's one note, when the whole page has nothing to show (look E1, with the setup flow's beta): under a
+ * The dashboard's one note, when the whole page has nothing to show (look E1): under a
  * filter that matches nothing ("Clear filter" where the reader can filter), or in realtime with nobody on the site (no
  * action: the orb is the way out). The page is then drawn as a skeleton under it (EmptyFacts.look `ghost`). `null`
  * when the page is drawn block by block, each empty block with its own note. `nothing`: the page's answer counted no

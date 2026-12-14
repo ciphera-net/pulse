@@ -13,8 +13,7 @@ import { usePagePreview } from '@/lib/swr/dashboard'
 import { useActiveTeam } from '@/lib/hooks/useActiveTeam'
 import { docsUrl } from '@/lib/docs'
 import { useCan } from '@/lib/auth/permissions'
-import { useFeature } from '@/lib/features'
-import { SETUP_FLOW_FLAG, addScriptHref } from '@/components/setup-flow/flag'
+import { addScriptHref } from '@/components/setup-flow/add-script'
 import { displayDomain } from '@/lib/utils/displayDomain'
 import { pctChange } from '@/lib/utils/pctChange'
 
@@ -99,9 +98,8 @@ export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
   const figures = overview && !neverInstalled ? sevenDayFigures(overview) : null
   const tint = useFaviconTint(site.domain, inView && preview === null)
   const settingsProps = activeSiteHref(site.id)
-  // "Set it up" with the setup flow's beta: the site's dashboard, which is the setup until the first visit (R156).
-  const setupFlow = useFeature(SETUP_FLOW_FLAG) === true
-  const setUpProps = setupFlow ? { href: addScriptHref(site.id), onClick: (e: React.MouseEvent) => e.stopPropagation() } : settingsProps
+  // "Set it up": the site's dashboard, which is the setup until the first visit (R156).
+  const setUpProps = { href: addScriptHref(site.id), onClick: (e: React.MouseEvent) => e.stopPropagation() }
 
   return (
     <div

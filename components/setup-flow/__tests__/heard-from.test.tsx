@@ -7,11 +7,9 @@ import type { MeResponse } from '@/lib/api/me'
 
 // "How did you hear about Pulse?" (rulings R166 to R168): who is asked, read from /me, and the one write. The server is
 // stood in for by /me's answer and the write's promise; nothing here leaves the test.
-let meTeam: Record<string, unknown> = { id: 'o1', features: ['setup-flow'], heard_from_asked: false }
+let meTeam: Record<string, unknown> = { id: 'o1', features: [], heard_from_asked: false }
 const getMe = vi.fn()
 vi.mock('@/lib/api/me', () => ({ getMe: () => getMe() }))
-let flag: boolean | null = true
-vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? flag : false) }))
 let role = 'owner'
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user: { id: 'u1', org_id: 'o1', role } }) }))
 const saveHeardFrom = vi.fn()
@@ -27,8 +25,7 @@ const me = (team: Record<string, unknown>): MeResponse => ({ user_id: 'u1', team
 const fresh = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
 
 beforeEach(() => {
-  meTeam = { id: 'o1', features: ['setup-flow'], heard_from_asked: false }
-  flag = true
+  meTeam = { id: 'o1', features: [], heard_from_asked: false }
   role = 'owner'
   getMe.mockReset()
   getMe.mockImplementation(() => Promise.resolve(me(meTeam)))
@@ -53,12 +50,10 @@ describe('heardFromAskedOf', () => {
 })
 
 describe('heardFromDue', () => {
-  it('is due only with the beta on, for the owner, when the server says the team was not asked', () => {
-    for (const beta of [null, false, true]) {
-      for (const owner of [false, true]) {
-        for (const asked of [null, false, true]) {
-          expect(heardFromDue({ beta, owner, asked })).toBe(beta === true && owner && asked === false)
-        }
+  it('is due only for the owner, when the server says the team was not asked', () => {
+    for (const owner of [false, true]) {
+      for (const asked of [null, false, true]) {
+        expect(heardFromDue({ owner, asked })).toBe(owner && asked === false)
       }
     }
   })
@@ -96,17 +91,8 @@ describe('useHeardFrom', () => {
       getMe.mockClear()
     }
   })
-  it('is not due without the beta, or while the beta is not known', async () => {
-    for (const f of [false, null]) {
-      flag = f
-      const { result, unmount } = hook()
-      await act(async () => {})
-      expect(result.current.due).toBe(false)
-      unmount()
-    }
-  })
   it('is not due for a team that was asked, or from a server that does not say', async () => {
-    for (const team of [{ id: 'o1', features: ['setup-flow'], heard_from_asked: true }, { id: 'o1', features: ['setup-flow'] }]) {
+    for (const team of [{ id: 'o1', features: [], heard_from_asked: true }, { id: 'o1', features: [] }]) {
       meTeam = team
       const { result, unmount } = hook()
       await act(async () => {})

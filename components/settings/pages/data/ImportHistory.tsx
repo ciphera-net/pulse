@@ -21,7 +21,7 @@ import { GA4Flow, RECONNECTABLE } from '@/components/settings/import/GA4Flow'
 import { ImportRecord } from '@/components/settings/import/ImportRecord'
 import type { ImportSlotState } from '@/components/settings/import/useImportSlot'
 import { slotPhase } from '@/components/settings/import/importFormat'
-import { addScriptHref } from '@/components/setup-flow/flag'
+import { addScriptHref } from '@/components/setup-flow/add-script'
 
 // ─── Data → Import history (copy deck §8.3, §8.5, §8.7; rulings R23, R24, R32) ─────────────────────────────────
 //
@@ -36,8 +36,8 @@ import { addScriptHref } from '@/components/setup-flow/flag'
 // stopped) runs its flow, drawn in the kit as option B (R51, 07-11-2026): the step's rows under the source's own row,
 // and the progress in that row.
 //
-// Before the site's first visit, with the setup flow's beta (R185, R186; the setup module decides, in
-// components/setup-flow/import-gate.ts), no import starts: the sources give way to one line and "Add the script", which
+// Before the site's first visit (R185, R186; the setup module decides, in components/setup-flow/import-gate.ts), no
+// import starts: the sources give way to one line and "Add the script", which
 // opens the setup as every add-the-script pointer does (addScriptHref). The section is then a heading, its line and the
 // button at the right, with no rows and no footnote. The button is offered as those pointers offer it, to people who
 // can edit the site (`sites.edit`); anyone else reads the line alone. An import the site already holds keeps its row:

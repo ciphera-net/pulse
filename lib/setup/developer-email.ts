@@ -11,9 +11,6 @@ import { INTEGRATIONS_URL } from '@/lib/setup/integrations-guide'
  * covers the platforms that install by plugin. Lines end in CRLF, as RFC 6068 asks of a mailto body.
  */
 
-/** The beta flag (Unleash) that shows the option: on for the Ciphera team and every team with beta features on. */
-export const SEND_TO_DEVELOPER_FLAG = 'send-to-developer'
-
 /** Every platform's guide, on Pulse's own site (lib/setup/integrations-guide.ts; none in the Community Edition). */
 export { INTEGRATIONS_URL }
 

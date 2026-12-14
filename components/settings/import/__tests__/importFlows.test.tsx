@@ -34,10 +34,11 @@ vi.mock('@/lib/swr/dashboard', () => {
     useGSCStatus: () => status,
     useBingStatus: () => status,
     useBunnyStatus: () => status,
-    useInstallStatus: () => ({ data: undefined, error: undefined, isLoading: false, available: true, mutate: () => undefined }),
+    // A site that has had its first visit: a new import may start (components/setup-flow/import-gate.ts).
+    useInstallStatus: () => ({ data: { install_status: 'active' }, error: undefined, isLoading: false, available: true, mutate: () => undefined }),
   }
 })
-// A team without the setup flow's beta: the import starts as today (its wait for the first visit is DataPage.test.tsx's).
+// No beta changes the import here (its wait for the first visit is DataPage.test.tsx's).
 vi.mock('@/lib/features', () => ({ useSettledFeature: () => false, useFeature: () => false }))
 // The services have their own suite (DataPage.test.tsx); this one is the import's.
 vi.mock('@/components/settings/pages/data/ConnectedServices', () => ({ ConnectedServices: () => null }))
@@ -908,7 +909,7 @@ describe('Matomo (M11-j)', () => {
     expect(screen.queryByText('raw')).toBeNull()
   })
 
-  // The setup flow's beta: the server refuses a NEW connection, and Start on a waiting one, for a site with no first
+  // R185: the server refuses a NEW connection, and Start on a waiting one, for a site with no first
   // visit yet (409 first_visit_required). The words are the map's, never the server's text ('raw' here).
   const FIRST_VISIT = "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
   const firstVisitRefusal = () => Object.assign(new Error('Conflict'), { status: 409, data: { error: 'raw', code: 'first_visit_required' } })

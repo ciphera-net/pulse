@@ -115,12 +115,11 @@ export function newestSite(sites: Site[] | null | undefined): Site | null {
 }
 
 /**
- * Whether /setup/done draws the payment's return as the sheet (D1) rather than today's page: only with the setup
- * flow's beta, for a return from the checkout, and for a person who is not the team's owner (finding 9: a member is
- * never told the owner has a step left). The owner's own last page without a checkout stays today's.
+ * Whether /setup/done draws the payment's return as the sheet (D1) rather than the plain page: for a return from the
+ * checkout, and for a person who is not the team's owner (finding 9: a member is never told the owner has a step left).
+ * The owner's own last page without a checkout stays the plain page.
  */
-export function doneOnSheet(beta: boolean | null, fromCheckout: boolean, role: string | null | undefined): boolean {
-  if (beta !== true) return false
+export function doneOnSheet(fromCheckout: boolean, role: string | null | undefined): boolean {
   return fromCheckout || (!!role && role !== 'owner')
 }
 

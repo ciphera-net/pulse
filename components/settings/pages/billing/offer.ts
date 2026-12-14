@@ -50,11 +50,9 @@ export function agreedPriceFigure(agreed: AgreedPrice, interval: string, renewsO
 
 /**
  * At a site limit that comes from the team's agreed offer (ruling D16, 03-12-2026): a list plan has fewer sites,
- * so the remedy is Ciphera, not an upgrade. The notice under the new-site page's title, and the pop-up when it sends the
- * person home (the server's refusal reads as the pop-up).
+ * so the remedy is Ciphera, not an upgrade. The notice the add-site page shows at the limit.
  */
 export { AGREED_LIMIT_NOTICE } from '@/lib/site-limit'
-export const agreedLimitToast = (limit: number) => `Agreed limit reached (${formatCount(limit)} sites). Contact Ciphera to add more sites.`
 
 /**
  * On the plan-change page, for a team paying an agreed price (ruling D17, 03-12-2026): a change it makes moves

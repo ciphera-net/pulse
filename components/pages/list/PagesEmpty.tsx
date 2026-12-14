@@ -9,7 +9,7 @@ import { GhostBar, GhostRows, GhostStrip } from '@/components/ui/ghost'
 import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { COLUMNS, FIRST_SORT, PHONE_OPTIONS } from './PagesList'
 
-// The Pages page with nothing to show, with the setup flow's beta (look E1, components/ui/SkeletonNote): the strip of
+// The Pages page with nothing to show (look E1, components/ui/SkeletonNote): the strip of
 // five figures and the list, as the page draws them, every value a bar, and the note on the list. Before the site's
 // first visit and under a filter that matches nothing. The page's filter and date bar stand above it as they are.
 

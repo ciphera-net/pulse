@@ -110,7 +110,7 @@ export default function EventsBlock({ goalCounts, goalsImported, siteId, dateRan
     setPane('detail')
   }
   const nameOf = (row: GoalCountStat) => labels.get(row.event_name) ?? row.event_name
-  // An empty list with the setup flow's beta (look E1, EmptyFacts.look): its skeleton and note take the whole card, and
+  // An empty list in the dashboard's look (look E1, EmptyFacts.look): its skeleton and note take the whole card, and
   // the properties pane, which has no event to show, is left out.
   const { look = 'today' } = useEmptyFacts()
   const split = memberFeatures && !(look !== 'today' && all.length === 0)

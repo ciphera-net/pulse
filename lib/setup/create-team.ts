@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * Creating a team and moving into it: the one sequence both "Create a team" screens run (`app/setup/org/page.tsx`
- * today, and `components/setup-flow/CreateTeam.tsx` for a team with the setup flow's beta, R83). Kept in one place
+ * Creating a team and moving into it: the one sequence both "Create a team" screens run (`app/setup/org/page.tsx`'s
+ * form, for a person with no team yet, and `components/setup-flow/CreateTeam.tsx`, R83). Kept in one place
  * because its order is the fix of real faults (pulse#730: the new team active BEFORE any other call; PULSE-89: the
  * role from Pulse's own /me, never guessed; the cache-wide clear, or the next screen shows the old team's site).
  *

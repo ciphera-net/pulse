@@ -22,12 +22,12 @@ import { useSetupFlow, type Route, type SetupFlow } from './state'
 export const flowSite = (site: Site): FlowSite => ({ id: site.id, domain: site.domain, name: site.name, siteKey: site.site_key ?? null })
 
 // * How the setup screens ask for a site's picture while it has none (06-12-2026). A screen opens seconds after its
-// * site is added, before the site's first picture is drawn: a few seconds later for a team with the setup flow's beta
-// * (the server asks for it at once), else at the capture sweep's next round, 0 to 15 minutes later. A change of
-// * address deletes the picture, and the same wait starts again. usePagePreview asks once and keeps that answer for five
-// * minutes, so a screen that opened first showed the site's name and icon for as long as it stayed open. So, while
-// * there is no picture: every 3 seconds for the first minute, then every 30 seconds, and nothing after 20 minutes (a
-// * picture that could not be drawn waits for the sweep's backoff, and the next visit to the screen asks again).
+// * site is added, before the site's first picture is drawn: a few seconds later (the server asks for it at once). A
+// * change of address deletes the picture, and the same wait starts again. usePagePreview asks once and keeps that
+// * answer for five minutes, so a screen that opened first showed the site's name and icon for as long as it stayed
+// * open. So, while there is no picture: every 3 seconds for the first minute, then every 30 seconds, and nothing after
+// * 20 minutes (a picture that could not be drawn waits for the sweep's backoff, and the next visit to the screen asks
+// * again).
 export const PICTURE_ASK = { fastMs: 3_000, fastForMs: 60_000, slowMs: 30_000, stopAfterMs: 20 * 60_000 } as const
 
 // * How the setup screens ask for the dashboard's data window again between the first visit's stamp and the stored

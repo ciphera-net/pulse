@@ -36,10 +36,11 @@ vi.mock('@/lib/swr/dashboard', () => {
     useGSCStatus: () => status,
     useBingStatus: () => status,
     useBunnyStatus: () => status,
-    useInstallStatus: () => ({ data: undefined, error: undefined, isLoading: false, available: true, mutate: () => undefined }),
+    // A site that has had its first visit: a new import may start (components/setup-flow/import-gate.ts).
+    useInstallStatus: () => ({ data: { install_status: 'active' }, error: undefined, isLoading: false, available: true, mutate: () => undefined }),
   }
 })
-// A team without the setup flow's beta: the import starts as today (its wait for the first visit is DataPage.test.tsx's).
+// No beta changes the import here (its wait for the first visit is DataPage.test.tsx's).
 vi.mock('@/lib/features', () => ({ useSettledFeature: () => false, useFeature: () => false }))
 vi.mock('@/components/settings/pages/data/ConnectedServices', () => ({ ConnectedServices: () => null }))
 vi.mock('@/lib/hooks/useDisplayZone', () => ({ useDisplayZone: () => ({ zone: 'Europe/Brussels' }) }))
@@ -93,7 +94,7 @@ const MATOMO = { source: 'matomo', kind: 'api_key', enabled: true }
 const GA4 = { source: 'ga4', kind: 'oauth', enabled: true }
 
 const EMAIL = 'analytics@example.com'
-// The setup flow's beta: a NEW GA4 import for a site with no first visit yet is refused at its sign-in URL, at its
+// R185: a NEW GA4 import for a site with no first visit yet is refused at its sign-in URL, at its
 // callback (?ga4=) and at Start (409 first_visit_required). The words are the map's, never the server's text.
 const FIRST_VISIT = "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
 const PROPERTY = { property_id: 'properties/556606761', name: 'Status', stream_host: 'id.example.com', stream_ids: ['11223344'] }

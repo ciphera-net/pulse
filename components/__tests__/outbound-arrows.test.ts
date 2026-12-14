@@ -11,12 +11,9 @@ import path from 'node:path'
 const ROOT = path.resolve(__dirname, '../..')
 const ARROW = /\b(ArrowSquareOut|ArrowUpRight|ArrowUpRightIcon|ExternalLinkIcon)\b/
 
-// Allowed exceptions, each with its reason.
-const EXEMPT: Record<string, string> = {
-  // A FILLED primary button: its fill is the brand orange itself, so an orange
-  // arrow on it would vanish. The arrow keeps the button's dark foreground.
-  'components/sites/ScriptSetupBlock.tsx': 'arrow on an orange-filled button',
-}
+// Allowed exceptions, each with its reason (e.g. an arrow on a button filled
+// with the brand orange, where an orange arrow would vanish). None today.
+const EXEMPT: Record<string, string> = {}
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = []
@@ -41,8 +38,8 @@ describe('outbound-link arrows turn orange on hover (PUL-22)', () => {
 
   it('finds the arrows it is meant to guard (a positive control)', () => {
     const withArrows = files.filter((f) => outboundAnchors(fs.readFileSync(path.join(ROOT, f), 'utf8')).some((a) => ARROW.test(a)))
-    // Referrers, Content, the footer, the growth report, the install snippet CTA.
-    for (const f of ['components/dashboard/Sources.tsx', 'components/dashboard/ContentStats.tsx', 'components/Footer.tsx', 'components/settings/pages/sharing/GrowthReportForm.tsx', 'components/sites/ScriptSetupBlock.tsx']) {
+    // Referrers, Content, the footer, the growth report.
+    for (const f of ['components/dashboard/Sources.tsx', 'components/dashboard/ContentStats.tsx', 'components/Footer.tsx', 'components/settings/pages/sharing/GrowthReportForm.tsx']) {
       expect(withArrows).toContain(f)
     }
   })

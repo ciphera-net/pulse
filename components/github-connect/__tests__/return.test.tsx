@@ -8,7 +8,6 @@ const h = vi.hoisted(() => ({
   api: vi.fn(),
   push: vi.fn(),
   beta: true as boolean | null,
-  setupFlow: true as boolean | null,
   status: 'never_installed' as string | undefined,
   window: null as { from: string } | null | undefined,
 }))
@@ -17,7 +16,7 @@ vi.mock('@/lib/api/client', async (importOriginal) => ({
   default: (...a: unknown[]) => h.api(...a),
 }))
 vi.mock('@/lib/features', () => ({
-  useFeature: (flag: string) => (flag === 'github-connect' ? h.beta : flag === 'setup-flow' ? h.setupFlow : false),
+  useFeature: (flag: string) => (flag === 'github-connect' ? h.beta : false),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: h.push, replace: vi.fn() }) }))
 vi.mock('@/lib/swr/dashboard', () => ({
@@ -42,7 +41,6 @@ beforeEach(() => {
   h.api.mockImplementation(answerFor)
   h.push.mockReset()
   h.beta = true
-  h.setupFlow = true
   h.status = 'never_installed'
   h.window = null
   sessionStorage.clear()
@@ -124,12 +122,13 @@ describe('where the screens stand (R309)', () => {
 
   it('waits for the page to know whether the setup is here before it decides', async () => {
     arrive()
-    h.setupFlow = null
+    // The data window still on its way: whether the site has had a visit is not known yet.
+    h.window = undefined
     on(PATHS.read, request('setup'))
     const { rerender } = render(<GitHubReturnHandler siteId={SITE} />)
     await act(async () => {})
     expect(h.api).not.toHaveBeenCalled()
-    h.setupFlow = true
+    h.window = null
     rerender(<GitHubReturnHandler siteId={SITE} />)
     await waitFor(() => expect(h.api).toHaveBeenCalledTimes(1))
   })

@@ -7,12 +7,9 @@ import { getUserOrganizations } from '@/lib/api/organization'
 import { listSites } from '@/lib/api/sites'
 import { SetupProvider } from '@/lib/setup/context'
 import SetupRail from '@/components/setup/SetupRail'
-import { useSetupFlowOn } from '@/components/setup-flow/SetupFlowPage'
-import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
 import { useHeardFrom } from '@/components/setup-flow/heard-from'
 import { usePayFirst } from '@/components/setup-flow/pay-first'
 import { doneOnSheet } from '@/components/setup-flow/plan'
-import { useSettledFeature } from '@/lib/features'
 import { trackWelcomeStepView } from '@/lib/welcomeAnalytics'
 import { preservePlanParams } from '@/lib/setup/utils'
 import { LoadingOverlay } from '@ciphera-net/facet'
@@ -54,35 +51,31 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
   // * moved them on without it, so they ended on the free plan and never reached the checkout (billing audit
   // * 06-12-2026, fault 1). Every later step reads the plan from its own address.
   const plan = preservePlanParams(searchParams)
-  // The new setup flow (beta `setup-flow`) brings its own scene: no rail, no narrow column.
-  const flowOn = useSetupFlowOn()
+  // The setup flow brings its own scene: no rail, no narrow column. It draws its own loading screen while its site is
+  // on its way (components/setup-flow/SetupFlowPage.tsx).
   const flowPage = pathname === '/setup/install'
-  // The new team's two screens (R83: "Create a team", then its "Add a site") stand in the app's own frame for a team
-  // with the beta (app/layout-content.tsx draws it, components/setup-flow/SetupInAppFrame.tsx): no rail, no column.
+  // The new team's two screens (R83: "Create a team", then its "Add a site") stand in the app's own frame
+  // (app/layout-content.tsx draws it, components/setup-flow/SetupInAppFrame.tsx): no rail, no column.
   const inAppPage = pathname === '/setup/site' || (pathname === '/setup/org' && isNewOrg)
-  const inAppOn = useSettledFeature(SETUP_FLOW_FLAG)
-  // With the beta, the plan step (R131, P1) and the payment's return (R132, D1) stand on their own sheet, so they get
-  // neither the rail nor the narrow column either; both wait for the beta, so a page never moves from one look to the
-  // other. The done page draws the sheet for a return from the checkout, and for a person who is not the team's owner
-  // (finding 9); an owner's last page without a checkout stays today's. Once the payment is confirmed the page's
-  // address says `?from=paid` (a reload shows the confirmed sheet and confirms nothing twice), or nothing without the
-  // beta, so the return is also remembered for as long as the page is open.
-  const sheetPage = pathname === '/setup/plan' || pathname === '/setup/done'
+  // The plan step (R131, P1) and the payment's return (R132, D1) stand on their own sheet, so they get neither the rail
+  // nor the narrow column either. The done page draws the sheet for a return from the checkout, and for a person who is
+  // not the team's owner (finding 9); an owner's last page without a checkout stays the plain page. Once the payment is
+  // confirmed the page's address says `?from=paid` (a reload shows the confirmed sheet and confirms nothing twice), and
+  // the return is also remembered for as long as the page is open.
   const fromCheckoutNow = pathname === '/setup/done' && (searchParams.get('from') === 'checkout' || searchParams.get('from') === 'paid')
   const [checkoutSeen, setCheckoutSeen] = useState(false)
   if (fromCheckoutNow && !checkoutSeen) setCheckoutSeen(true)
   if (pathname !== '/setup/done' && checkoutSeen) setCheckoutSeen(false)
   const checkoutReturn = fromCheckoutNow || (pathname === '/setup/done' && checkoutSeen)
-  const doneSheet = pathname === '/setup/done' && doneOnSheet(inAppOn, checkoutReturn, user?.role)
-  // A return from the checkout is shown wherever the person lands, with a site or without one (finding 3): with the
-  // beta the guard waits for it, then keeps such a return on /setup/done instead of sending it to add a site.
-  const waitForBeta = pathname === '/setup/done' && inAppOn === null
-  const keepDoneWithoutSite = checkoutReturn && inAppOn === true
+  const doneSheet = pathname === '/setup/done' && doneOnSheet(checkoutReturn, user?.role)
+  // A return from the checkout is shown wherever the person lands, with a site or without one (finding 3): the guard
+  // keeps such a return on /setup/done instead of sending it to add a site.
+  const keepDoneWithoutSite = checkoutReturn
   // R251: the team's owner who brought a paid plan meets the plan sheet first, before adding the site and the install
   // (components/setup-flow/pay-first.ts). The guard decides it where a person arrives (/setup/org) and on the add-site
-  // step, before either is drawn, so neither counts as a step seen; it waits for the beta to decide. A team with a site
-  // whose owner is asked "How did you hear about Pulse?" goes to the setup screen as today, which asks the question and
-  // then sends the person on to the sheet.
+  // step, before either is drawn, so neither counts as a step seen. A team with a site whose owner is asked "How did
+  // you hear about Pulse?" goes to the setup screen, which asks the question and then sends the person on to the
+  // sheet.
   const payFirst = usePayFirst()
   const heardFrom = useHeardFrom()
   const arriving = (pathname === '/setup/org' && !isNewOrg) || pathname === '/setup/site'
@@ -93,7 +86,6 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (authLoading || !user) return
-    if (waitForBeta || sheetFirst === null) return
 
     const guard = async () => {
       try {
@@ -147,7 +139,7 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     }
 
     guard()
-  }, [authLoading, user, pathname, router, plan, waitForBeta, keepDoneWithoutSite, sheetFirst, sheetPath, askFirst])
+  }, [authLoading, user, pathname, router, plan, keepDoneWithoutSite, sheetPath, askFirst])
 
   // Step views only AFTER the guard resolves: an arrival it redirects away
   // (e.g. /setup/org with an existing org) was never shown and must not count.
@@ -157,13 +149,13 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     if (step) trackWelcomeStepView(step, pathname.replace('/setup/', ''))
   }, [resolved, pathname])
 
-  if (authLoading || !resolved || (flowPage && flowOn === 'loading') || ((inAppPage || sheetPage) && inAppOn === null)) {
+  if (authLoading || !resolved) {
     return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title={PULSE_TITLE} />
   }
 
-  if (flowPage && flowOn === 'on') return <>{children}</>
-  if (inAppPage && inAppOn) return <>{children}</>
-  if (pathname === '/setup/plan' && inAppOn) return <>{children}</>
+  if (flowPage) return <>{children}</>
+  if (inAppPage) return <>{children}</>
+  if (pathname === '/setup/plan') return <>{children}</>
   if (doneSheet) return <>{children}</>
 
   return (

@@ -110,7 +110,7 @@ export const GA4_CALLBACK_CODES = [
   'import_not_active',
   'property_not_found',
   'error',
-  // A new GA4 import for a site with no first visit yet (the setup flow's beta): refused before any code is exchanged.
+  // A new GA4 import for a site with no first visit yet (R185): refused before any code is exchanged.
   'first_visit_required',
 ] as const
 
@@ -148,7 +148,7 @@ const INTERNAL =
 const UNEXPECTED = "Pulse sent an answer this page can't read. Nothing more was saved. Try again."
 
 /**
- * Before a site's first visit (R185, R186; the setup flow's beta): the line Settings, Data shows in place of the import
+ * Before a site's first visit (R185, R186): the line Settings, Data shows in place of the import
  * sources, and the sentence for the server's refusal of a new import (409 `first_visit_required`), which uses the same
  * words. Approved text: keep it word for word.
  */
