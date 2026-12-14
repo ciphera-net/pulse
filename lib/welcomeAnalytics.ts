@@ -29,7 +29,6 @@ type WelcomeEventName =
   | 'welcome_heard_from_skipped'
   | 'welcome_completed'
   | 'site_created_from_dashboard'
-  | 'site_created_script_copied'
   | 'signed_up'
   | 'site_first_data'
   | 'plan_purchased'
@@ -128,8 +127,7 @@ export function trackWelcomeInstallSkipped() {
 // and nothing in between: whether the script was copied, which platform was
 // picked, and whether Continue was pressed with the site reporting or without
 // (a third of the sites added in setup never sent a first event). Three events,
-// each fired from the setup install page only; /sites/new keeps its own
-// site_created_script_copied.
+// each fired from the setup install page only.
 export function trackWelcomeScriptCopied() {
   emit('welcome_script_copied')
 }
@@ -173,10 +171,6 @@ export function trackWelcomeCompleted(addedSite: boolean) {
 
 export function trackSiteCreatedFromDashboard() {
   emit('site_created_from_dashboard')
-}
-
-export function trackSiteCreatedScriptCopied() {
-  emit('site_created_script_copied')
 }
 
 // A brand-new account got its first workspace: a sign-up, whichever button led

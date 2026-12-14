@@ -1,6 +1,6 @@
 'use client'
 
-// Creating a team, for a person whose team has the setup flow's beta (R66 group c; the approved drawing: R83 option 1
+// Creating a team (R66 group c; the approved drawing: R83 option 1
 // "Its own screen", its words R85). Drawn as part 5's add-site screen is, in the app's own frame: on the left the
 // team's name and what the team starts with, on the right its first site waiting; "Create team" then opens the new
 // team's own "Add a site" (/setup/site, AddSitePage with the "is ready" line). Two screens, one look.

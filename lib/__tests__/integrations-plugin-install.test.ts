@@ -1,10 +1,11 @@
 /**
  * Registry invariants for `installMethod: 'plugin'`.
  *
- * 🔴 Why this file exists. Both renderers — the marketing page
- * (`app/integrations/[slug]/page.tsx`) and the in-app `ScriptSetupBlock` —
- * branch on `installMethod === 'plugin'` and then show ONLY
- * `snippet.note` + `snippet.cta`, hiding the code block entirely.
+ * 🔴 Why this file exists. The marketing page
+ * (`app/integrations/[slug]/page.tsx`) branches on `installMethod === 'plugin'`
+ * and then shows ONLY `snippet.note` + `snippet.cta`, hiding the code block
+ * entirely; the in-app setup and Settings (`components/setup-flow/data.ts`,
+ * `TrackingScriptSection.tsx`) branch on it too.
  *
  * So a plugin entry with no `snippet` renders an EMPTY CARD: no install
  * instructions, no link, no error, nothing that fails a build or a type check.

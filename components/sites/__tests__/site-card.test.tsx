@@ -20,9 +20,7 @@ let activeTeam: string | null = null
 vi.mock('@/lib/hooks/useActiveTeam', () => ({ useActiveTeam: () => activeTeam }))
 let canEdit = true
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => canEdit }))
-// The team's betas as /me lists them: the setup flow's, or none (null while /me has not answered).
-let setupFlow: boolean | null = false
-vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'setup-flow' ? setupFlow : false) }))
+vi.mock('@/lib/features', () => ({ useFeature: () => false }))
 
 const site: Site = {
   id: 'site-1',
@@ -51,7 +49,6 @@ function overview(o: Partial<SiteOverview> = {}): SiteOverview {
 
 beforeEach(() => {
   canEdit = true
-  setupFlow = false
   previewAsks.length = 0
   activeTeam = null
   sessionStorage.clear()
@@ -109,7 +106,7 @@ describe('SiteCard', () => {
     render(<SiteCard site={site} overview={overview({ install_status: 'never_installed', visitors_7d: 0 })} overviewError={false} />)
     expect(screen.getByText('Waiting for the first event')).toBeTruthy()
     expect(screen.getByText('Add the tracking script to the site and its visitors show here.')).toBeTruthy()
-    expect(screen.getByText('Set it up').getAttribute('href')).toBe('/settings/site/general')
+    expect(screen.getByText('Set it up').getAttribute('href')).toBe('/sites/site-1')
     expect(screen.queryByText('visitors, last 7 days')).toBeNull()
   })
 
@@ -121,8 +118,7 @@ describe('SiteCard', () => {
     expect(docs.getAttribute('target')).toBe('_blank')
   })
 
-  it('with the setup flow\'s beta, "Set it up" opens the site\'s dashboard, which is the setup (R156)', () => {
-    setupFlow = true
+  it('"Set it up" opens the site\'s dashboard, which is the setup (R156)', () => {
     render(<SiteCard site={site} overview={overview({ install_status: 'never_installed' })} overviewError={false} />)
     const setUp = screen.getByText('Set it up')
     expect(setUp.getAttribute('href')).toBe('/sites/site-1')
@@ -131,15 +127,6 @@ describe('SiteCard', () => {
     expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
     // The gear still opens the site's settings: it is not an "add the script" pointer.
     expect(screen.getByTitle('Site settings').getAttribute('href')).toBe('/settings/site/general')
-  })
-
-  it('keeps today\'s target while the beta is off or not known yet', () => {
-    for (const answer of [false, null]) {
-      setupFlow = answer
-      const { unmount } = render(<SiteCard site={site} overview={overview({ install_status: 'never_installed' })} overviewError={false} />)
-      expect(screen.getByText('Set it up').getAttribute('href')).toBe('/settings/site/general')
-      unmount()
-    }
   })
 
   it('without the right to edit the site there is no gear and no Set it up', () => {

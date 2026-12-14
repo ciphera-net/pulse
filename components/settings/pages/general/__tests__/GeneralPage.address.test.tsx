@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 /**
- * Settings → General, the Address row (the setup flow's beta; R10: a site's address can be changed until its first
- * visit; the approved drawing R57/R60, the lab's lab/address.tsx). The row edits the page's draft, a look-up runs once
+ * Settings → General, the Address row (R10: a site's address can be changed until its first visit; the approved
+ * drawing R57/R60, the lab's lab/address.tsx). The row edits the page's draft, a look-up runs once
  * the typing stops, the page's own save bar saves it through the address's own route, and the box is off after the
  * first visit and while something is connected. Every request is a stand-in: nothing here reaches a network.
  */
@@ -13,7 +13,6 @@ const h = vi.hoisted(() => ({
   site: null as Record<string, unknown> | null,
   install: undefined as Record<string, unknown> | undefined,
   installAsked: [] as (string | undefined)[],
-  beta: true as boolean | null,
   canEdit: true,
   calls: [] as string[],
   siteMutate: vi.fn(),
@@ -36,7 +35,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
 }))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: (perm: string) => (perm === 'sites.edit' ? h.canEdit : true) }))
 vi.mock('@/lib/hold/pending', () => ({ usePendingKeys: () => new Set<string>() }))
-vi.mock('@/lib/features', () => ({ useSettledFeature: () => h.beta }))
+vi.mock('@/lib/features', () => ({ useSettledFeature: () => false }))
 vi.mock('@/lib/swr/sites', () => ({ useSitesCache: () => ({ addSite: h.addSite }) }))
 vi.mock('swr', async (importOriginal) => ({
   ...(await importOriginal<typeof import('swr')>()),
@@ -88,8 +87,8 @@ vi.mock('../ConnectionsSection', () => ({
   ConnectionsSection: () => null,
 }))
 vi.mock('@/components/sites/DeleteSiteModal', () => ({ default: () => null }))
-// The beta answer above is every beta's, the GitHub App connection's too: its parts stand in as an edition without
-// them, so this page asks GitHub's routes nothing (components/github-connect/__tests__ holds them).
+// The GitHub App connection's parts stand in as an edition without them, so this page asks GitHub's routes nothing
+// (components/github-connect/__tests__ holds them).
 vi.mock('@/components/sites/github-edition', () => ({
   useGitHubSettingsBeta: () => false,
   useGitHubConnectionRow: () => ({ row: null, settled: true, line: null }),
@@ -97,7 +96,7 @@ vi.mock('@/components/sites/github-edition', () => ({
 vi.mock('@/components/settings/unified/ResetDataModal', () => ({ default: () => null }))
 
 import GeneralPage from '../GeneralPage'
-import { BETA_WAIT_MS, LOOK_AFTER_MS } from '../AddressRow'
+import { LOOK_AFTER_MS } from '../AddressRow'
 
 const SITE = {
   id: 's1',
@@ -153,7 +152,6 @@ beforeEach(() => {
   h.site = null
   h.install = undefined
   h.installAsked = []
-  h.beta = true
   h.canEdit = true
   h.calls = []
   for (const f of [h.siteMutate, h.installMutate, h.keyMutate, h.addSite, h.updateSite, h.getSiteFresh, h.lookupSiteAddress, h.changeSiteAddress, h.toastError]) f.mockReset()
@@ -164,19 +162,8 @@ beforeEach(() => {
   h.lookupSiteAddress.mockImplementation(() => new Promise(() => {}))
 })
 
-describe('the Address row and the setup flow beta', () => {
-  it("without the beta: today's page, no Address row, and no read of the install status", () => {
-    h.beta = false
-    mount()
-    expect(labels()).toEqual(['Name', 'Timezone'])
-    expect(screen.queryByLabelText('Address')).toBeNull()
-    expect(screen.queryByText(FREE_CAPTION)).toBeNull()
-    // Non-vacuous: the page asked the hook, never for the site.
-    expect(h.installAsked.length).toBeGreaterThan(0)
-    expect(h.installAsked.every((id) => id === undefined)).toBe(true)
-  })
-
-  it('with the beta: the row stands between Name and Timezone, the address in its box, no button, no save bar', () => {
+describe('the Address row', () => {
+  it('stands between Name and Timezone, the address in its box, no button, no save bar', () => {
     mount()
     expect(labels()).toEqual(['Name', 'Address', 'Timezone'])
     expect(box().value).toBe('ciphera.net')
@@ -185,31 +172,6 @@ describe('the Address row and the setup flow beta', () => {
     expect(box().closest('[data-kit-row]')!.querySelectorAll('button')).toHaveLength(0)
     expect(unsaved()).toBeNull()
     expect(h.installAsked).toContain('s1')
-  })
-
-  it('while the betas are not known: the loading state, then the page without the row once the wait is over, held', async () => {
-    h.beta = null
-    const view = mount()
-    // Non-vacuous: the page's own loading state is what stands there, not an empty page.
-    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
-    expect(document.querySelector('[data-kit-row]')).toBeNull()
-    await pause(300)
-    expect(document.querySelector('[data-kit-row]')).toBeNull()
-    await waitFor(() => expect(labels()).toEqual(['Name', 'Timezone']), { timeout: BETA_WAIT_MS + 3000 })
-    // An answer after the page is drawn puts no row under it while the page is open.
-    h.beta = true
-    view.rerender(<GeneralPage siteId="s1" />)
-    expect(labels()).toEqual(['Name', 'Timezone'])
-  })
-
-  it('an answer within the wait: the page is drawn once, with the row already in it', () => {
-    h.beta = null
-    const view = mount()
-    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
-    expect(document.querySelector('[data-kit-row]')).toBeNull()
-    h.beta = true
-    view.rerender(<GeneralPage siteId="s1" />)
-    expect(labels()).toEqual(['Name', 'Address', 'Timezone'])
   })
 })
 

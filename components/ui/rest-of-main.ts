@@ -1,23 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from 'react'
-import { EmptyState } from '@/components/ui/EmptyState'
-
-/**
- * Pulse's one empty state (EmptyState, R57) when it is all a page has to say: no card or block behind it, centred in
- * the rest of the page below the page's title (the Uptime and Performance pages before a site's first event, picked
- * 02-12-2026). Centred in the visible page, not in a box of its own height, so it sits in the middle of the screen
- * under the title whatever the window's height.
- */
-export function PageEmptyState(props: ComponentProps<typeof EmptyState>) {
-  const ref = useRef<HTMLDivElement>(null)
-  const minHeight = useRestOfMain(ref)
-  return (
-    <div ref={ref} className="flex items-center justify-center" style={minHeight === null ? undefined : { minHeight }} data-page-empty-state="">
-      <EmptyState {...props} />
-    </div>
-  )
-}
+import { useLayoutEffect, useState, type RefObject } from 'react'
 
 /**
  * The height from the element's top to the bottom of the shell's scrolling <main>, less the page's own padding under

@@ -24,7 +24,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }))
 vi.mock('@/lib/swr/dashboard', () => ({
-  // The first-visit gate's live read (components/setup-flow/first-visit.tsx): asked with the setup flow's beta only.
+  // The first-visit gate's live read (components/setup-flow/first-visit.tsx): asked for a member.
   useInstallStatus: () => ({ data: undefined }),
   useSite: (...a: unknown[]) => mockUseSite(...a),
   useDataWindow: (...a: unknown[]) => mockUseDataWindow(...a),
@@ -100,17 +100,11 @@ describe('a member', () => {
     expect(screen.getByText('No journey data yet')).toBeInTheDocument()
     expect(screen.getByText('Journeys appear here as visitors move through your site.')).toBeInTheDocument()
     const guide = screen.getByRole('link', { name: 'View setup guide' })
-    // Without the setup flow's beta: the site's settings, on this site (never the marketing page).
-    expect(guide).toHaveAttribute('href', '/settings/site/general')
+    // The setup on the site's dashboard (R156), never the marketing page. The site is in the address: nothing is
+    // remembered for a settings page that is not opened.
+    expect(guide).toHaveAttribute('href', '/sites/site-1')
     fireEvent.click(guide)
-    expect(sessionStorage.getItem('pulse_active_site')).toBe('site-1')
-  })
-
-  it('opens the setup on the site\'s dashboard with the setup flow\'s beta on (R156)', () => {
-    mockUseFeature.mockImplementation((flag: string) => flag === 'setup-flow')
-    mockUseJourneyFlow.mockReturnValue(flowState({ total_sessions: 0 }))
-    renderUnder(member)
-    expect(screen.getByRole('link', { name: 'View setup guide' })).toHaveAttribute('href', '/sites/site-1')
+    expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
   })
 
   it('says a failed request failed', () => {
@@ -158,13 +152,12 @@ describe('a scope that does not serve the page', () => {
   })
 })
 
-describe('before the site\'s first visit, with the setup flow\'s beta (look E1)', () => {
+describe('before the site\'s first visit (look E1)', () => {
   const never = () => mockUseSite.mockReturnValue({ data: { id: 'site-1', domain: 'status.example.com', timezone: 'Europe/Oslo', install_status: 'never_installed' } })
   const card = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement | null
 
   it('draws the Journeys block as a skeleton with one note on it, the board\'s words exactly', () => {
     never()
-    mockUseFeature.mockImplementation((flag: string) => flag === 'setup-flow')
     mockUseJourneyFlow.mockReturnValue(flowState({ total_sessions: 0 }))
     renderUnder(member)
     expect(card()?.querySelector('h3')?.textContent).toBe('No visits yet')
@@ -181,14 +174,5 @@ describe('before the site\'s first visit, with the setup flow\'s beta (look E1)'
     expect(screen.queryByText('No journey data yet')).toBeNull()
     // The filter and date bar stay, as the page draws them today.
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
-  })
-
-  it.each([[false], [null]])('without the beta (flag %s) keeps today\'s empty state', (flag) => {
-    never()
-    mockUseFeature.mockReturnValue(flag)
-    mockUseJourneyFlow.mockReturnValue(flowState({ total_sessions: 0 }))
-    renderUnder(member)
-    expect(card()).toBeNull()
-    expect(screen.getByText('No journey data yet')).toBeInTheDocument()
   })
 })

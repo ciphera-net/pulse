@@ -26,7 +26,8 @@ vi.mock('@/lib/swr/dashboard', () => {
     useGSCStatus: status,
     useBingStatus: status,
     useBunnyStatus: status,
-    useInstallStatus: () => ({ data: undefined, error: undefined, isLoading: false, available: true, mutate: () => undefined }),
+    // A site that has had its first visit: a new import may start (components/setup-flow/import-gate.ts).
+    useInstallStatus: () => ({ data: { install_status: 'active' }, error: undefined, isLoading: false, available: true, mutate: () => undefined }),
   }
 })
 vi.mock('@/lib/hooks/useDisplayZone', () => ({ useDisplayZone: () => ({ zone: 'Europe/Brussels' }) }))

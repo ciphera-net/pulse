@@ -29,9 +29,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
 }))
 vi.mock('@/lib/swr/monitoring-default', () => ({ useStartsAtFirstEvent: (...a: unknown[]) => seams.starts(...a) }))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: (permission: string) => seams.can(permission) }))
-// The setup flow's beta, as /me lists it for the active team (null while /me has not answered).
-const flags = vi.hoisted(() => ({ setupFlow: false as boolean | null }))
-vi.mock('@/lib/features', () => ({ useFeature: (flag: string) => (flag === 'setup-flow' ? flags.setupFlow : false) }))
+vi.mock('@/lib/features', () => ({ useFeature: () => false }))
 
 const { SetupAction } = await import('../setup')
 
@@ -49,21 +47,22 @@ beforeEach(() => {
   seams.site.mockReset()
   seams.starts.mockReset()
   seams.can.mockReset()
-  flags.setupFlow = false
   sessionStorage.clear()
 })
 afterEach(() => cleanup())
 
 describe('the Uptime and Performance widgets before the first event (beta, option A)', () => {
-  it('Uptime says it turns on by itself, names the site, and offers the script on the site\'s settings', () => {
+  it('Uptime says it turns on by itself, names the site, and offers the script on the site\'s dashboard (R156)', () => {
     given()
     const { container } = render(<SetupAction id="uptime" siteId="site-1" />)
     expect(screen.getByText('Uptime monitoring turns on by itself')).toBeInTheDocument()
     expect(screen.getByText('It starts as soon as shop.example sends its first event.')).toBeInTheDocument()
     const install = screen.getByRole('link', { name: 'Install the script' })
-    expect(install).toHaveAttribute('href', '/settings/site/general')
+    // The site's dashboard is the setup until the first visit. The site is in the address: nothing is remembered for
+    // a settings page that is not opened.
+    expect(install).toHaveAttribute('href', '/sites/site-1')
     fireEvent.click(install)
-    expect(sessionStorage.getItem('pulse_active_site')).toBe('site-1')
+    expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
     expect(screen.queryByText('No monitor yet')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Add a monitor' })).toBeNull()
     expect(container.querySelector('[data-setup-action="uptime"][data-starts-at-first-event]')).not.toBeNull()
@@ -75,7 +74,7 @@ describe('the Uptime and Performance widgets before the first event (beta, optio
     render(<SetupAction id="performance" siteId="site-1" />)
     expect(screen.getByText('Performance checks turn on by themselves')).toBeInTheDocument()
     expect(screen.getByText('They start as soon as shop.example sends its first event.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Install the script' })).toHaveAttribute('href', '/settings/site/general')
+    expect(screen.getByRole('link', { name: 'Install the script' })).toHaveAttribute('href', '/sites/site-1')
     expect(screen.queryByText('Performance checks are off')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Turn on checks' })).toBeNull()
   })
@@ -93,32 +92,6 @@ describe('the Uptime and Performance widgets before the first event (beta, optio
     expect(screen.getByText('Uptime monitoring turns on by itself')).toBeInTheDocument()
     expect(screen.getByText('Performance checks are off')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Turn on checks' })).toHaveAttribute('href', '/sites/site-1/performance')
-  })
-})
-
-describe('with the setup flow\'s beta (R156)', () => {
-  it('"Install the script" opens the site\'s dashboard, which is the setup until the first visit, on both widgets', () => {
-    flags.setupFlow = true
-    given()
-    render(<><SetupAction id="uptime" siteId="site-1" /><SetupAction id="performance" siteId="site-1" /></>)
-    const links = screen.getAllByRole('link', { name: 'Install the script' })
-    expect(links).toHaveLength(2)
-    for (const link of links) expect(link).toHaveAttribute('href', '/sites/site-1')
-    // The site is in the address: nothing is remembered for a settings page that is not opened.
-    fireEvent.click(links[0])
-    expect(sessionStorage.getItem('pulse_active_site')).toBeNull()
-  })
-
-  it('keeps Settings, General while the beta is not known yet, and still offers no button to a reader', () => {
-    flags.setupFlow = null
-    given()
-    const first = render(<SetupAction id="uptime" siteId="site-1" />)
-    expect(screen.getByRole('link', { name: 'Install the script' })).toHaveAttribute('href', '/settings/site/general')
-    first.unmount()
-    flags.setupFlow = true
-    given({ canEdit: false })
-    render(<SetupAction id="uptime" siteId="site-1" />)
-    expect(screen.queryByRole('link')).toBeNull()
   })
 })
 

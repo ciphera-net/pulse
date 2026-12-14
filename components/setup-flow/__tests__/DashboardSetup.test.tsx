@@ -17,8 +17,6 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/sites/s1',
 }))
 
-let flag: boolean | null = true
-vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? flag : false) }))
 let canEdit = true
 // The permission answer is stood in for; the plan step's gate is the real useIsOwner, on the role of `user` below
 // (R146), so a test can hand `billing.manage` to an admin, as the server's role answer could, and see the step stay the
@@ -31,7 +29,7 @@ vi.mock('@/lib/auth/permissions', async (importOriginal) => ({
 // A signed-in person only where a test of the plan step needs /me; everywhere else nobody, as before.
 let user: { id: string; org_id: string; role: string } | null = null
 vi.mock('@/lib/auth/context', () => ({ useAuth: () => ({ user }) }))
-let meTeam: Record<string, unknown> = { id: 'o1', features: ['setup-flow'] }
+let meTeam: Record<string, unknown> = { id: 'o1', features: [] }
 vi.mock('@/lib/api/me', () => ({ getMe: () => Promise.resolve({ user_id: 'u1', teams: [meTeam], default_team_id: 'o1' }) }))
 vi.mock('@/lib/api/organization', () => ({ completeOnboarding: vi.fn(), completeSetup: vi.fn() }))
 
@@ -108,7 +106,6 @@ const fresh = ({ children }: { children: ReactNode }) => <SWRConfig value={{ pro
 beforeEach(() => {
   vi.useFakeTimers()
   search = new URLSearchParams()
-  flag = true
   canEdit = true
   status = { install_status: 'never_installed' }
   stored = true
@@ -119,7 +116,7 @@ beforeEach(() => {
   canBilling = false
   user = null
   subscription = undefined
-  meTeam = { id: 'o1', features: ['setup-flow'] }
+  meTeam = { id: 'o1', features: [] }
   for (const f of [replace, push, siteMutate, previewMutate, getSiteFresh, startInstallCheck]) f.mockClear()
   startInstallCheck.mockResolvedValue({ status: 'running' })
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
@@ -130,13 +127,10 @@ afterEach(() => {
 
 describe('setupWantedFor', () => {
   it.each([
-    [{ member: true, flag: true, neverVisited: true }, true],
-    [{ member: true, flag: false, neverVisited: true }, false],
-    // A flag on its way, or a failed read of the flags: the page is today's, never a setup that could hide it.
-    [{ member: true, flag: null, neverVisited: true }, false],
-    [{ member: false, flag: true, neverVisited: true }, false],
+    [{ member: true, neverVisited: true }, true],
+    [{ member: false, neverVisited: true }, false],
     // A site with a visit, or with imported history (a data window): its dashboard.
-    [{ member: true, flag: true, neverVisited: false }, false],
+    [{ member: true, neverVisited: false }, false],
   ])('%o: %s', (input, want) => {
     expect(setupWantedFor(input)).toBe(want)
   })
@@ -146,13 +140,11 @@ describe('useDashboardSetup', () => {
   type P = { member: boolean; neverVisited: boolean; hasSite: boolean }
   const hook = (p: P) => renderHook((q: P) => useDashboardSetup(q), { initialProps: p })
 
-  it('shows the setup for a member, with the beta, before the first visit', () => {
+  it('shows the setup for a member before the first visit', () => {
     expect(hook({ member: true, neverVisited: true, hasSite: true }).result.current.show).toBe(true)
   })
-  it('never without the site record, and never without the beta', () => {
+  it('never without the site record', () => {
     expect(hook({ member: true, neverVisited: true, hasSite: false }).result.current.show).toBe(false)
-    flag = false
-    expect(hook({ member: true, neverVisited: true, hasSite: true }).result.current.show).toBe(false)
   })
   it('stays through the first visit until it is put away, and stays away', () => {
     const { result, rerender } = hook({ member: true, neverVisited: true, hasSite: true })
@@ -402,7 +394,7 @@ describe('the plan step from the dashboard', () => {
     vi.useRealTimers()
     user = { id: 'u1', org_id: 'o1', role: 'owner' }
     canBilling = true
-    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: null }
+    meTeam = { id: 'o1', features: [], setup_completed_at: null }
     const { result } = hook(nextVisit)
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/setup/plan?site=s1'))
     expect(result.current.leaving).toBe(true)
@@ -411,11 +403,11 @@ describe('the plan step from the dashboard', () => {
     vi.useRealTimers()
     user = { id: 'u1', org_id: 'o1', role: 'owner' }
     canBilling = true
-    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: '2026-12-07T09:00:00Z' }
+    meTeam = { id: 'o1', features: [], setup_completed_at: '2026-12-07T09:00:00Z' }
     const passed = hook(nextVisit)
     await act(async () => new Promise((r) => setTimeout(r, 30)))
     expect(passed.result.current.leaving).toBe(false)
-    meTeam = { id: 'o1', features: ['setup-flow'] }
+    meTeam = { id: 'o1', features: [] }
     const unknown = hook(nextVisit)
     await act(async () => new Promise((r) => setTimeout(r, 30)))
     expect(unknown.result.current.leaving).toBe(false)
@@ -425,7 +417,7 @@ describe('the plan step from the dashboard', () => {
     vi.useRealTimers()
     user = { id: 'u1', org_id: 'o1', role: 'owner' }
     subscription = { subscription_status: 'active' }
-    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: null }
+    meTeam = { id: 'o1', features: [], setup_completed_at: null }
     const { result } = hook(nextVisit)
     await act(async () => new Promise((r) => setTimeout(r, 30)))
     expect(result.current.leaving).toBe(false)
@@ -438,7 +430,7 @@ describe('the plan step from the dashboard', () => {
     vi.useRealTimers()
     user = { id: 'u2', org_id: 'o1', role }
     canBilling = billing
-    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: null }
+    meTeam = { id: 'o1', features: [], setup_completed_at: null }
     const { result } = hook(nextVisit)
     await act(async () => new Promise((r) => setTimeout(r, 30)))
     expect(result.current.leaving).toBe(false)

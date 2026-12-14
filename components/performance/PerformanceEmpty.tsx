@@ -5,7 +5,7 @@ import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { Ghost, SkeletonNote, type Note } from '@/components/ui/SkeletonNote'
 import { GhostBar, GhostChart, GhostFigure, GhostRing } from '@/components/ui/ghost'
 
-// The Performance page before its checks have started, with the setup flow's beta (look E1, components/ui/SkeletonNote):
+// The Performance page before its checks have started (look E1, components/ui/SkeletonNote):
 // its first four cards as the page draws them once a check is in (the scores, the page load timeline, the metrics and
 // the score trend), every value a bar, every gauge a ring, every picture a neutral block and the trend a neutral shape,
 // and the note on the scores. The page's title stays above it as it is; "Run Check", the strategy switch and the

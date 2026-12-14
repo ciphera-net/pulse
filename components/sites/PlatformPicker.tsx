@@ -7,8 +7,8 @@ import { categoryLabels, getIntegration, getPickerIntegrations, type Integration
 
 /**
  * The platform picker: a grid of the registry's curated platforms, a search across all of them, and "show all". Shared
- * by onboarding's install panel (ScriptSetupBlock) and the General settings page, which word it differently: the
- * defaults are the install panel's words, and General passes the settings copy deck's (§3.3).
+ * by the setup's install routes (components/setup-flow/routes.tsx) and the General settings page, which word it
+ * differently: the defaults are the install panel's words, and General passes the settings copy deck's (§3.3).
  *
  * The grid IS the picker. It used to sit behind a "Browse all platforms" disclosure with an empty Select in front of
  * it, so the panel opened on an unfilled form control and the artwork, the one part of this surface with any

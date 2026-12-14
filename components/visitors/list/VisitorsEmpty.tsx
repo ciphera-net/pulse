@@ -9,7 +9,7 @@ import { GhostBar, GhostStrip } from '@/components/ui/ghost'
 import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import VisitorsList, { FIRST_SORT, PHONE_OPTIONS } from './VisitorsList'
 
-// The Visitors page before the site's first visit, with the setup flow's beta (look E1, components/ui/SkeletonNote):
+// The Visitors page before the site's first visit (look E1, components/ui/SkeletonNote):
 // the strip of four figures and the Visitors block, as the page draws them, every value a bar, and the note on the
 // block. Whatever the site's visitor views are set to: the choice comes after the first visit, as the note says.
 

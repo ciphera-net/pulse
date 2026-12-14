@@ -238,7 +238,7 @@ export default function CommandDeck({
   layout,
 }: CommandDeckProps) {
   const frame = useDashboardFrame()
-  // The whole dashboard with nothing to show, with the setup flow's beta (look E1, EmptyFacts.look): the deck is drawn
+  // The whole dashboard with nothing to show (look E1, EmptyFacts.look): the deck is drawn
   // as a skeleton under the page's one note. Each figure is a bar under its name and line, without its change or its
   // trace; the chart is its empty state's plot. The selected metric keeps its mark.
   const ghost = useEmptyFacts().look === 'ghost'

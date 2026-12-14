@@ -1,23 +1,23 @@
 'use client'
 
 // The setup flow in the app (the flow plan, section 7.1): `/setup/install` asks the question and shows the setup
-// screen when the team has the beta `setup-flow` (R3). Everything a screen shows comes from the app's own reads
-// (site-wiring.ts): the site from the setup context, its install status (polled while the first visit is awaited), its
-// install check, its page preview and its platform. With the flag off the page is today's. Before the setup's first
-// screen, a team's owner who has not been asked yet meets "How did you hear about Pulse?" once (HeardFrom.tsx, R172),
-// and a team's owner who brought a paid plan meets the plan sheet right after it (R251, pay-first.ts).
+// screen (R3). Everything a screen shows comes from the app's own reads (site-wiring.ts): the site from the setup
+// context, its install status (polled while the first visit is awaited), its install check, its page preview and its
+// platform. Before the setup's first screen, a team's owner who has not been asked yet meets "How did you hear about
+// Pulse?" once (HeardFrom.tsx, R172), and a team's owner who brought a paid plan meets the plan sheet right after it
+// (R251, pay-first.ts).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { LoadingOverlay } from '@ciphera-net/facet'
 import { useAuth } from '@/lib/auth/context'
 import { cdnUrl } from '@/lib/cdn'
+import { PULSE_TITLE } from '@/components/PulseWordmark'
 import { completeOnboarding, type HeardFromAnswer } from '@/lib/api/organization'
 import { riseToDashboard } from '@/lib/dashboard-rise'
 import { useSetup } from '@/lib/setup/context'
 import { preservePlanParams } from '@/lib/setup/utils'
 import { SETUP_COPY } from '@/lib/setup/copy'
 import type { Site } from '@/lib/api/sites'
-import { useFeature } from '@/lib/features'
 import { useSites } from '@/lib/swr/sites'
 import {
   trackWelcomeCompleted,
@@ -28,7 +28,6 @@ import {
   trackWelcomeScriptCopied,
   trackWelcomeSetupLinkEmailed,
 } from '@/lib/welcomeAnalytics'
-import { SETUP_FLOW_FLAG } from './flag'
 import { HeardFromScreen } from './HeardFrom'
 import { useHeardFrom } from './heard-from'
 import { usePayFirst } from './pay-first'
@@ -37,28 +36,23 @@ import { usePlanStep } from './plan-step'
 import { QuestionScreen, SetupScreen } from './screens'
 import { useFlowSite } from './site-wiring'
 
-export { SETUP_FLOW_FLAG }
-
-/**
- * Whether `/setup/install` draws the new flow: `loading` until the flag and the site are known, `on` with the flag and
- * a site, `off` otherwise (today's page, which also says when no site is attached). The setup layout reads it too, to
- * leave its rail and its narrow column out for the flow's own scene.
- */
-export function useSetupFlowOn(): 'loading' | 'on' | 'off' {
-  const flag = useFeature(SETUP_FLOW_FLAG)
-  const { site } = useSetup()
-  const { isLoading } = useSites()
-  if (flag === null) return 'loading'
-  if (!flag) return 'off'
-  if (site) return 'on'
-  return isLoading ? 'loading' : 'off'
-}
-
 export function SetupFlowPage() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const { site } = useSetup()
-  // The layout draws this page only when useSetupFlowOn says `on`, which needs a site.
-  if (!site) return null
-  return <Flow site={site} />
+  const { sites, isLoading } = useSites()
+  // A team with no site belongs on the site step: the setup layout sends it there when its own reads succeed, and
+  // leaves the person here when they fail. So once this page's read is done with no site (an empty list, or a read
+  // that failed), it does the same, with the plan kept, where the old install page offered "Back to site setup".
+  // Never a blank page.
+  const noSite = !site && !isLoading && sites.length === 0
+  useEffect(() => {
+    if (noSite) router.replace('/setup/site' + preservePlanParams(searchParams))
+  }, [noSite, router, searchParams])
+  if (site) return <Flow site={site} />
+  // The loading screen until the setup has its site: the sites still on their way, the newest one about to be
+  // adopted (lib/setup/context.tsx), or the moment before the site step opens.
+  return <LoadingOverlay logoSrc={cdnUrl('/pulse_icon_no_margins.png')} title={PULSE_TITLE} />
 }
 
 function Flow({ site }: { site: Site }) {

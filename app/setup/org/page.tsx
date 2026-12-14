@@ -1,9 +1,8 @@
 'use client'
 
 /**
- * `/setup/org`: creating a team. "Create team" in the team menu opens it with `?new=1`. A person whose team has the
- * setup flow's beta gets the new screen in the app's own frame (components/setup-flow/CreateTeam.tsx: R83, R85); every
- * other person gets today's form, unchanged.
+ * `/setup/org`: creating a team. "Create team" in the team menu opens it with `?new=1`: the new screen in the app's own
+ * frame (components/setup-flow/CreateTeam.tsx: R83, R85). A person who arrives here with no team gets the plain form.
  */
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -13,14 +12,11 @@ import { orgCreateError } from '@/lib/api/orgErrors'
 import { Button, Input } from '@ciphera-net/facet'
 import { PlusIcon } from '@ciphera-net/facet'
 import { CreateTeamPage } from '@/components/setup-flow/CreateTeam'
-import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
-import { useFeature } from '@/lib/features'
 import { useCreateTeam } from '@/lib/setup/create-team'
 
 export default function SetupOrgPage() {
   const searchParams = useSearchParams()
-  const flowOn = useFeature(SETUP_FLOW_FLAG) === true
-  return flowOn && searchParams.get('new') === '1' ? <CreateTeamPage /> : <ClassicSetupOrgPage />
+  return searchParams.get('new') === '1' ? <CreateTeamPage /> : <ClassicSetupOrgPage />
 }
 
 function ClassicSetupOrgPage() {

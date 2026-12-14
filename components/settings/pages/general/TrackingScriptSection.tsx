@@ -92,7 +92,6 @@ export function TrackingScriptSection({
   siteKey,
   framework,
   onFrameworkSaved,
-  fileSteps = false,
   github = false,
 }: {
   siteId: string
@@ -102,11 +101,6 @@ export function TrackingScriptSection({
   /** The platform on record ('' or null for none). */
   framework: string | null | undefined
   onFrameworkSaved: () => void
-  /**
-   * The setup flow's beta (step 8): a code framework with a template in lib/install-patch.ts shows the file that adds
-   * the script, its patch and its command, with its layout steps one click away. Off: the script as before.
-   */
-  fileSteps?: boolean
   /**
    * The GitHub App connection's beta, held by the page (R309): above a code framework's file, "Pull request on GitHub"
    * opens a pull request that adds it; a pull request started here comes back here, its screens in the file's place.
@@ -122,7 +116,7 @@ export function TrackingScriptSection({
   // Step 8: the answer to each platform's question, by platform, and the platform whose layout steps were opened.
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [layoutFor, setLayoutFor] = useState<string | null>(null)
-  const template = fileSteps ? patchTemplate(platform?.id) : null
+  const template = patchTemplate(platform?.id)
   const answer = template ? patchAnswer(template, answers[template.platform]) : ''
   const patch = template && layoutFor !== template.platform ? installPatch(template.platform, domain, siteKey, answer) : null
   const fileBody = (plugin: boolean) =>

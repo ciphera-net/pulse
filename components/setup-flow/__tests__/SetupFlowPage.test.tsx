@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, renderHook, waitFor } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 
@@ -33,11 +33,11 @@ const completeStep = vi.fn()
 vi.mock('@/lib/setup/context', () => ({ useSetup: () => ({ site, setSite, pendingPlan, completeStep, completedSteps: new Set(passed) }) }))
 
 let sitesLoading = false
+// The team's sites as the list read answers them (the setup adopts the newest; lib/setup/context.tsx).
+let teamSites: { id: string }[] = []
 const addSite = vi.fn()
-vi.mock('@/lib/swr/sites', () => ({ useSites: () => ({ isLoading: sitesLoading }), useSitesCache: () => ({ addSite }) }))
+vi.mock('@/lib/swr/sites', () => ({ useSites: () => ({ sites: teamSites, isLoading: sitesLoading }), useSitesCache: () => ({ addSite }) }))
 
-let flag: boolean | null = true
-vi.mock('@/lib/features', () => ({ useFeature: (f: string) => (f === 'setup-flow' ? flag : false) }))
 let canEdit = true
 // The permission answer is stood in for; the plan step's gate is the real useIsOwner, on the role below (R146), so a
 // test can hand `billing.manage` to an admin, as the server's role answer could, and see the step stay the owner's.
@@ -67,7 +67,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
   useSubscription: () => ({ data: subscription }),
 }))
 // /me as the server answers it today: no `setup_completed_at` yet (the plan step's own fact is not published).
-let meTeam: Record<string, unknown> = { id: 'o1', features: ['setup-flow'] }
+let meTeam: Record<string, unknown> = { id: 'o1', features: [] }
 vi.mock('@/lib/api/me', () => ({ getMe: () => Promise.resolve({ user_id: 'u1', teams: [meTeam], default_team_id: 'o1' }) }))
 vi.mock('@/lib/swr/install-check', () => ({ useInstallCheck: () => ({ check: undefined }) }))
 
@@ -147,12 +147,12 @@ vi.mock('../HeardFrom', () => ({
 
 import { ApiError } from '@/lib/api/client'
 import { InstallCheckLimitError } from '@/lib/api/install-check'
-import { SetupFlowPage, useSetupFlowOn } from '../SetupFlowPage'
+import { SetupFlowPage } from '../SetupFlowPage'
 
 // A fresh SWR cache for every render, so one test's detection answer is never another's.
 const fresh = ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
 const draw = () => render(<SetupFlowPage />, { wrapper: fresh })
-// The setup as the app opens it: /me is in hand already (the beta came from it), so the page reads it at once.
+// The setup as the app opens it: /me is in hand already, so the page reads it at once.
 const withMe = ({ children }: { children: ReactNode }) => (
   <SWRConfig value={{ provider: () => new Map(), fallback: { '/api/v1/me': { user_id: 'u1', teams: [meTeam], default_team_id: 'o1' } } }}>{children}</SWRConfig>
 )
@@ -164,12 +164,12 @@ beforeEach(() => {
   pendingPlan = null
   passed = []
   sitesLoading = false
-  flag = true
+  teamSites = []
   canEdit = true
   canBilling = true
   role = 'owner'
   subscription = undefined
-  meTeam = { id: 'o1', features: ['setup-flow'] }
+  meTeam = { id: 'o1', features: [] }
   status = { install_status: 'never_installed' }
   question = null
   setupScreen = null
@@ -184,25 +184,32 @@ beforeEach(() => {
   startInstallCheck.mockResolvedValue({ status: 'running' })
 })
 
-describe('useSetupFlowOn', () => {
-  const on = () => renderHook(() => useSetupFlowOn()).result.current
-  it('waits for the flag', () => {
-    flag = null
-    expect(on()).toBe('loading')
-  })
-  it('is off without the beta', () => {
-    flag = false
-    expect(on()).toBe('off')
-  })
-  it('is on with the beta and a site', () => {
-    expect(on()).toBe('on')
-  })
-  it('waits for the site while the sites load, and is off when there is none', () => {
+describe('SetupFlowPage before the setup has its site', () => {
+  it('shows the loading screen while the sites are on their way, and while the newest is being adopted', () => {
     site = null
     sitesLoading = true
-    expect(on()).toBe('loading')
+    const first = draw()
+    expect(first.getByTestId('loading')).toBeTruthy()
+    first.unmount()
     sitesLoading = false
-    expect(on()).toBe('off')
+    teamSites = [{ id: 's1' }]
+    expect(draw().getByTestId('loading')).toBeTruthy()
+  })
+  it('sends a team with no site to the site step, with the plan kept, and never draws a blank page', () => {
+    site = null
+    sitesLoading = false
+    teamSites = []
+    search = new URLSearchParams('plan=business&interval=year&limit=100000&from=elsewhere')
+    const view = draw()
+    expect(view.getByTestId('loading')).toBeTruthy()
+    expect(replaced).toHaveBeenCalledWith('/setup/site?plan=business&interval=year&limit=100000')
+  })
+  it('waits for the sites before sending anyone to the site step', () => {
+    site = null
+    sitesLoading = true
+    teamSites = []
+    draw()
+    expect(replaced).not.toHaveBeenCalledWith(expect.stringContaining('/setup/site'))
   })
 })
 
@@ -301,7 +308,7 @@ describe('SetupFlowPage', () => {
     await risesStraight()
   })
   it('a team whose server says the plan step was passed: the dashboard rises at once', async () => {
-    meTeam = { id: 'o1', features: ['setup-flow'], setup_completed_at: '2026-12-07T09:00:00Z' }
+    meTeam = { id: 'o1', features: [], setup_completed_at: '2026-12-07T09:00:00Z' }
     await risesStraight()
   })
   it('a failed onboarding write does not stop the rise: the site\'s creation wrote it already', async () => {
@@ -407,7 +414,7 @@ describe('SetupFlowPage', () => {
 // "How did you hear about Pulse?" (R166, R172 to R176): one screen before the setup's first, for the team's owner the
 // server says has not been asked; the answer is written once, counted with nothing about it, and never holds the setup.
 describe('SetupFlowPage: how did you hear about Pulse?', () => {
-  const notAsked = () => (meTeam = { id: 'o1', features: ['setup-flow'], heard_from_asked: false })
+  const notAsked = () => (meTeam = { id: 'o1', features: [], heard_from_asked: false })
 
   it('asks the team\'s owner first, once, and counts that it was shown', async () => {
     notAsked()
@@ -490,18 +497,8 @@ describe('SetupFlowPage: how did you hear about Pulse?', () => {
     }
     expect(tracked.heardShown).not.toHaveBeenCalled()
   })
-  it('never asks without the beta, or while the beta is not known', () => {
-    for (const f of [false, null]) {
-      notAsked()
-      flag = f
-      const { queryByTestId, unmount } = openSetup()
-      expect(queryByTestId('heard')).toBeNull()
-      unmount()
-    }
-    expect(tracked.heardShown).not.toHaveBeenCalled()
-  })
   it('never asks a team that was asked, or when the server does not say (an older backend)', () => {
-    for (const team of [{ id: 'o1', features: ['setup-flow'], heard_from_asked: true }, { id: 'o1', features: ['setup-flow'] }]) {
+    for (const team of [{ id: 'o1', features: [], heard_from_asked: true }, { id: 'o1', features: [] }]) {
       meTeam = team
       const { getByTestId, queryByTestId, unmount } = openSetup()
       expect(queryByTestId('heard')).toBeNull()
@@ -537,7 +534,7 @@ describe('SetupFlowPage: how did you hear about Pulse?', () => {
 describe('SetupFlowPage: a person who chose a paid plan pays first (R251)', () => {
   const BUSINESS = { planId: 'business', interval: 'year', limit: 100000 }
   const SHEET = '/setup/plan?plan=business&interval=year&limit=100000'
-  const notAsked = () => (meTeam = { id: 'o1', features: ['setup-flow'], heard_from_asked: false })
+  const notAsked = () => (meTeam = { id: 'o1', features: [], heard_from_asked: false })
   beforeEach(() => {
     pendingPlan = BUSINESS
     search = new URLSearchParams('plan=business&interval=year&limit=100000')

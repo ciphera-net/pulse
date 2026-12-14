@@ -5,8 +5,8 @@
 // and a quiet line that the team's owner and admins are told. Already a member, a link that no longer works, a link not
 // found, a look-up that failed, a failed join and the moment after joining are the same sheet. Below `lg` the glass gives
 // way to the page, as the sign-in's does. The lab's drawing: Pulse/docs/data/02-12-2026-onboarding-flow-lab/lab/pdi.tsx
-// (PageJ1). Behind the setup flow's beta (R137, app/join/[code]/page.tsx): a signed-out person, and a person new to
-// Pulse, keep today's page until the release, but the sheet draws them too.
+// (PageJ1). app/join/[code]/page.tsx draws it for a signed-in person (R137); a signed-out person gets the plain page,
+// which signs them in first, but the sheet draws them too.
 //
 // The faults of today's page it fixes (the round's section 7): a server error, the look-up's limit and a network
 // failure no longer read as "not found"; a failed join keeps the invite and its button and says so; after joining, the

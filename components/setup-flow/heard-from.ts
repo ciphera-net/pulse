@@ -19,11 +19,9 @@ import { getMe, type MeResponse } from '@/lib/api/me'
 import { saveHeardFrom, type HeardFromValue } from '@/lib/api/organization'
 import { useAuth } from '@/lib/auth/context'
 import { useIsOwner } from '@/lib/auth/permissions'
-import { useFeature } from '@/lib/features'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { reportClientEvent } from '@/lib/utils/clientEvents'
 import { logger } from '@/lib/utils/logger'
-import { SETUP_FLOW_FLAG } from './flag'
 import { ME_CACHE_KEY } from './plan-step'
 
 /** The most the box under Other takes (R173), as the server checks it. */
@@ -36,12 +34,11 @@ export function heardFromAskedOf(me: MeResponse | undefined, orgId: string | nul
 }
 
 /**
- * Pure: whether the question is due for the person looking. Only with the setup flow's beta on (the screen ships behind
- * it), only for the team's owner, and only when the server says plainly that the team has not been asked: anything not
- * known yet answers no.
+ * Pure: whether the question is due for the person looking. Only for the team's owner, and only when the server says
+ * plainly that the team has not been asked: anything not known yet answers no.
  */
-export function heardFromDue({ beta, owner, asked }: { beta: boolean | null; owner: boolean; asked: boolean | null }): boolean {
-  return beta === true && owner && asked === false
+export function heardFromDue({ owner, asked }: { owner: boolean; asked: boolean | null }): boolean {
+  return owner && asked === false
 }
 
 /** The words under Other as they are sent: trimmed and at most 200 characters, or nothing. */
@@ -63,13 +60,12 @@ export interface HeardFrom {
 export function useHeardFrom(): HeardFrom {
   const { user } = useAuth()
   const isPublic = useOptionalSiteScope()?.mode === 'public'
-  // /me as useFeature reads it (the same key and options): no request of its own.
+  // /me under the app's one key and options (lib/features.ts), so every reader shares one request.
   const { data: me } = useSWR(user && !isPublic ? ME_CACHE_KEY : null, () => getMe(), { revalidateOnFocus: false, dedupingInterval: 300_000 })
   const { mutate } = useSWRConfig()
-  const beta = useFeature(SETUP_FLOW_FLAG)
   const owner = useIsOwner()
   const orgId = user?.org_id ?? null
-  const due = !isPublic && heardFromDue({ beta, owner, asked: heardFromAskedOf(me, orgId) })
+  const due = !isPublic && heardFromDue({ owner, asked: heardFromAskedOf(me, orgId) })
 
   const record = useCallback(
     (answer: HeardFromValue, other?: string) => {

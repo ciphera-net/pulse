@@ -25,10 +25,8 @@ import { completeOnboarding, completeSetup } from '@/lib/api/organization'
 import { useAuth } from '@/lib/auth/context'
 import { hasFeature } from '@/lib/edition'
 import { useIsOwner } from '@/lib/auth/permissions'
-import { useFeature } from '@/lib/features'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { useSubscription } from '@/lib/swr/dashboard'
-import { SETUP_FLOW_FLAG } from './flag'
 import { paysNow } from './plan'
 
 /** The key /me is cached under, lib/features.ts's ME_KEY (a test pins the two together): read here, never re-fetched. */
@@ -51,15 +49,12 @@ export function teamSetupOf(me: MeResponse | undefined, orgId: string | null | u
 /**
  * Pure: whether the plan step is due for the person looking. Never for a person who is not the team's owner (admins
  * and members go straight to the dashboard), and never for a team that pays (a confirmed payment is one of the step's
- * choices: the server records the step at the first payment, and the sheet records it for a team the server missed):
- * both are known at once, so neither waits for the beta. Otherwise `null` while the beta is still on its way, and
- * then due until the server says the step was passed. A team whose plan is still on its way counts as not paying: the
- * sheet decides then, and sends a paying team on.
+ * choices: the server records the step at the first payment, and the sheet records it for a team the server missed).
+ * Otherwise due until the server says the step was passed. A team whose plan is still on its way counts as not paying:
+ * the sheet decides then, and sends a paying team on.
  */
-export function planStepDue({ beta, owner, pays, setup }: { beta: boolean | null; owner: boolean; pays: boolean; setup: TeamSetup }): boolean | null {
+export function planStepDue({ owner, pays, setup }: { owner: boolean; pays: boolean; setup: TeamSetup }): boolean {
   if (!owner || pays) return false
-  if (beta === null) return null
-  if (!beta) return false
   return setup.done !== true
 }
 
@@ -82,7 +77,7 @@ export interface TeamSetupState {
 export function useTeamSetup(): TeamSetupState {
   const { user } = useAuth()
   const isPublic = useOptionalSiteScope()?.mode === 'public'
-  // /me as useFeature reads it (the same key and options): no request of its own.
+  // /me under the app's one key and options (lib/features.ts), so every reader shares one request.
   const { data: me } = useSWR(user && !isPublic ? ME_CACHE_KEY : null, () => getMe(), { revalidateOnFocus: false, dedupingInterval: 300_000 })
   const { mutate } = useSWRConfig()
   const orgId = user?.org_id ?? null
@@ -109,7 +104,7 @@ export function useTeamSetup(): TeamSetupState {
 
 /** Whether the plan step is due for the person looking, with the team's setup and its writes. */
 export interface PlanStep extends TeamSetupState {
-  due: boolean | null
+  due: boolean
 }
 
 /**
@@ -118,11 +113,10 @@ export interface PlanStep extends TeamSetupState {
  */
 export function usePlanStep(): PlanStep {
   const isPublic = useOptionalSiteScope()?.mode === 'public'
-  const beta = useFeature(SETUP_FLOW_FLAG)
   const owner = useIsOwner()
   // The team's plan as the dashboard's sidebar reads it (the same key): no request of its own.
   const { data: subscription } = useSubscription()
   const team = useTeamSetup()
-  const due = isPublic || !hasFeature('billing') ? false : planStepDue({ beta, owner, pays: paysNow(subscription), setup: team.setup })
+  const due = isPublic || !hasFeature('billing') ? false : planStepDue({ owner, pays: paysNow(subscription), setup: team.setup })
   return { ...team, due }
 }

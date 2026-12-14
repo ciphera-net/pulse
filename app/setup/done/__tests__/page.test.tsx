@@ -68,9 +68,6 @@ vi.mock('@/lib/api/billing', () => ({
   getCatalog: () => Promise.resolve(CATALOG),
 }))
 
-// The setup flow's beta (R132, D1): with it the return from the checkout, and a member's arrival, are the sheet.
-let beta: boolean | null = false
-vi.mock('@/lib/features', () => ({ useSettledFeature: () => beta }))
 let teamName: string | null = 'Northwind Studio'
 let teamLoading = false
 vi.mock('@/lib/swr/organizations', () => ({
@@ -104,13 +101,15 @@ function setSearch(search: string) {
   window.history.replaceState({}, '', '/setup/done' + search)
 }
 
+// A confirmed subscription as the server answers it: the sheet names its plan, size and next payment.
+const PAID = { subscription_status: 'active', plan_id: 'business', billing_interval: 'year', event_limit: 100000, pageview_limit: 100000, next_charge_on: '2027-12-07' }
+
 beforeEach(() => {
   meTeam = { id: 'org_1' }
   completeSetup.mockClear()
   mockSite = null
   mockPendingPlan = null
   mockRole = undefined
-  beta = false
   teamName = 'Northwind Studio'
   teamLoading = false
   mockSitesLoading = false
@@ -141,32 +140,15 @@ describe('SetupDonePage payment confirmation', () => {
 
   it('confirms an active subscription before showing success', async () => {
     setSearch('?from=checkout')
-    getSubscription.mockResolvedValue({ subscription_status: 'active' })
+    getSubscription.mockResolvedValue(PAID)
     render(<SetupDonePage />)
     // The success claim must be earned — confirming state first…
     expect(screen.getByText(/Confirming your payment/)).toBeTruthy()
     // …then flips once the subscription reads active.
-    expect(await screen.findByText(SETUP_COPY.done.heading)).toBeTruthy()
+    expect(await screen.findByText('Payment confirmed')).toBeTruthy()
     // The confirmation is the purchase, counted once for this screen.
     expect(trackPlanPurchased).toHaveBeenCalledTimes(1)
     expect(trackPlanPurchased).toHaveBeenCalledWith('setup')
-  })
-
-  it('shows the unconfirmed state when the subscription never activates', async () => {
-    vi.useFakeTimers()
-    setSearch('?from=checkout')
-    getSubscription.mockResolvedValue({ subscription_status: '' })
-    render(<SetupDonePage />)
-    expect(screen.getByText(/Confirming your payment/)).toBeTruthy()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(90_000)
-    })
-    expect(screen.getByText(/couldn't confirm your payment/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'View billing' })).toBeTruthy()
-    expect(screen.queryByText(SETUP_COPY.done.heading)).toBeNull()
-    // A payment that never confirmed is no purchase.
-    expect(trackPlanPurchased).not.toHaveBeenCalled()
   })
 
   it("resolves the server's recorded failure immediately: no 75 s wait on a payment that didn't go through", async () => {
@@ -283,10 +265,9 @@ describe('SetupDonePage completion gating (ruled B1 — F-B14)', () => {
   it('fires completion once the payment is CONFIRMED (with a site)', async () => {
     mockSite = A_SITE
     setSearch('?from=checkout')
-    getSubscription.mockResolvedValue({ subscription_status: 'active' })
+    getSubscription.mockResolvedValue(PAID)
     render(<SetupDonePage />)
-    expect(await screen.findByText(SETUP_COPY.done.heading)).toBeTruthy()
-    expect(screen.getByText(/Payment confirmed/)).toBeTruthy()
+    expect(await screen.findByText('Payment confirmed')).toBeTruthy()
     // The heading is visible as soon as React commits the poll's result; the
     // completion calls are passive effects of that commit and may flush a
     // tick later on a busy runner (pipeline 2453 failed exactly here). Wait
@@ -406,7 +387,7 @@ describe('SetupDonePage confetti (the visual twin of welcome_completed — F-B14
     getSubscription
       .mockResolvedValueOnce({ subscription_status: 'canceled' })
       .mockResolvedValueOnce({ subscription_status: 'canceled' })
-      .mockResolvedValue({ subscription_status: 'active' })
+      .mockResolvedValue(PAID)
     render(<SetupDonePage />)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(3_500)
@@ -417,17 +398,8 @@ describe('SetupDonePage confetti (the visual twin of welcome_completed — F-B14
       await vi.advanceTimersByTimeAsync(6_000)
     })
     expect(screen.queryByText(/didn.t go through/)).toBeNull()
-    expect(screen.getByText(SETUP_COPY.done.heading)).toBeTruthy()
+    expect(screen.getByText('Payment confirmed')).toBeTruthy()
     expect(trackPlanPurchased).toHaveBeenCalledTimes(1)
-  })
-
-  it('fires once the payment is CONFIRMED', async () => {
-    setSearch('?from=checkout')
-    mockSite = A_SITE
-    getSubscription.mockResolvedValue({ subscription_status: 'active' })
-    render(<SetupDonePage />)
-    expect(await screen.findByText(SETUP_COPY.done.heading)).toBeTruthy()
-    await waitFor(() => expect(confettiMounts).toHaveBeenCalledTimes(1))
   })
 
   it('never celebrates for a non-owner whose completion was refused (403)', async () => {
@@ -470,12 +442,9 @@ describe('SetupDonePage confetti (the visual twin of welcome_completed — F-B14
   })
 })
 
-// ── The setup flow's beta: the payment's return as the sheet (R132, D1; words R139, R108) ─────────────────────────────
-describe('SetupDonePage with the setup flow beta (D1)', () => {
+// ── The payment's return as the sheet (R132, D1; words R139, R108) ───────────────────────────────────────────────────
+describe('SetupDonePage: the return from the checkout (D1)', () => {
   const ACTIVE = { subscription_status: 'active', plan_id: 'business', billing_interval: 'year', event_limit: 100000, pageview_limit: 100000, next_charge_on: '2027-12-07' }
-  beforeEach(() => {
-    beta = true
-  })
 
   it('confirms first, naming the plan the return address carries, then names the team, the plan and the next payment', async () => {
     setSearch('?from=checkout&plan=business&interval=year&limit=100000')
@@ -497,7 +466,7 @@ describe('SetupDonePage with the setup flow beta (D1)', () => {
     expect(screen.getByText('Your plan is active. The next payment is on 7 December 2027.')).toBeTruthy()
     expect(screen.getByText('7 December 2027')).toBeTruthy()
     expect(confettiMounts).not.toHaveBeenCalled()
-    // The purchase and the setup's completion are counted as without the beta.
+    // The purchase and the setup's completion are counted.
     expect(trackPlanPurchased).toHaveBeenCalledWith('setup')
     expect(completeStep).toHaveBeenCalledWith('done')
   })
@@ -637,42 +606,25 @@ describe('SetupDonePage with the setup flow beta (D1)', () => {
     expect(mockPush).toHaveBeenCalledWith('/')
   })
 
-  it("keeps today's page for the owner's own last page without a checkout", () => {
+  it("keeps the plain page for the owner's own last page without a checkout", () => {
     setSearch('')
     mockRole = 'owner'
     render(<SetupDonePage />)
     expect(screen.getByText(SETUP_COPY.done.heading)).toBeTruthy()
   })
-
-  it('draws nothing while the beta is not known', () => {
-    beta = null
-    setSearch('?from=checkout')
-    getSubscription.mockReturnValue(new Promise(() => {}))
-    const { container } = render(<SetupDonePage />)
-    expect(container.innerHTML).toBe('')
-  })
 })
 
 // R145, R146 and the reload: the confirmed sheet comes back with a reload, the dashboard rises from under it, and a
 // confirmed payment records the plan step once the server publishes it.
-describe('SetupDonePage with the setup flow beta: the reload, the rise, the plan step', () => {
+describe('SetupDonePage: the reload, the rise, the plan step', () => {
   const ACTIVE = { subscription_status: 'active', plan_id: 'business', billing_interval: 'year', event_limit: 100000, pageview_limit: 100000, next_charge_on: '2027-12-07' }
-  beforeEach(() => {
-    beta = true
-  })
 
-  it('keeps ?from=paid in the address once the payment is confirmed (without the beta, nothing, as today)', async () => {
+  it('keeps ?from=paid in the address once the payment is confirmed', async () => {
     setSearch('?from=checkout&interval=year&limit=100000&plan=business')
     getSubscription.mockResolvedValue(ACTIVE)
-    const { unmount } = render(<SetupDonePage />)
+    render(<SetupDonePage />)
     await screen.findByText('Northwind Studio is on Business')
     expect(window.location.search).toBe('?from=paid')
-    unmount()
-    beta = false
-    setSearch('?from=checkout')
-    render(<SetupDonePage />)
-    await screen.findByText(SETUP_COPY.done.heading)
-    expect(window.location.search).toBe('')
   })
 
   it('a reload of the confirmed payment shows the confirmed sheet again, read once and counted never', async () => {
@@ -694,14 +646,6 @@ describe('SetupDonePage with the setup flow beta: the reload, the rise, the plan
     getSubscription.mockResolvedValue({ subscription_status: 'canceled' })
     render(<SetupDonePage />)
     expect(await screen.findByText(SETUP_COPY.done.heading)).toBeTruthy()
-  })
-
-  it('without the beta, a ?from=paid address is today\'s page and asks nothing', () => {
-    beta = false
-    setSearch('?from=paid')
-    render(<SetupDonePage />)
-    expect(screen.getByText(SETUP_COPY.done.heading)).toBeTruthy()
-    expect(getSubscription).not.toHaveBeenCalled()
   })
 
   it('the dashboard waits under the confirmed sheet and rises on "Open the dashboard" (R145)', async () => {

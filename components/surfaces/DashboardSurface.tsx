@@ -38,7 +38,7 @@ import FrameToolbar from '@/components/dashboard/FrameToolbar'
 import CustomizeControls from '@/components/dashboard/widgets/CustomizeControls'
 import { useDashboardWidgets, useWidgetsState } from '@/components/dashboard/widgets/store'
 import { DashboardEmptyNote, wholeDashboardNote } from '@/components/dashboard/CardEmptyState'
-import { neverVisitedFrom, useSetupFlowBeta } from '@/components/setup-flow/first-visit'
+import { neverVisitedFrom } from '@/components/setup-flow/first-visit'
 import { type DimensionFilter, type FilterMode, serializeFilters, parseFiltersFromURL, parseFilterMode, modeFor, canMatchAny, readEventNameAsEvent, eventFilterRoomFor, TOO_MANY_EVENT_FILTERS } from '@/lib/filters'
 import {
   useRealtime,
@@ -513,19 +513,18 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   // nothing is known, which suits a number on screen and not a claim: "Nobody on the site" is said on a known zero
   // only, and a block with none of its own kind says that instead (ruling R25, 14-11-2026).
   const nobodyLive = (realtimeData?.visitors ?? dashboard?.realtime_visitors) === 0
-  // The setup flow's beta (look E1, components/ui/SkeletonNote): an empty block is its skeleton with its own note, and
-  // when the whole page has nothing to show (a filter that matches nothing, nobody on the site in realtime) the page
-  // is drawn as a skeleton under one note. Never while the team's layout is being arranged: Customize moves the widgets
-  // themselves, and a skeleton takes no press. The beta is the setup module's to read (no-beta.test.ts).
-  const setupFlowBeta = useSetupFlowBeta()
+  // Look E1 (components/ui/SkeletonNote): an empty block is its skeleton with its own note, and when the whole page has
+  // nothing to show (a filter that matches nothing, nobody on the site in realtime) the page is drawn as a skeleton
+  // under one note. Never while the team's layout is being arranged: Customize moves the widgets themselves, and a
+  // skeleton takes no press.
   const arranging = useWidgetsState().editing === siteId
   const nothing = stats.visitors === 0 && stats.pageviews === 0
   const answered = Boolean(dashboard)
   const pageNote = useMemo(
-    () => (setupFlowBeta && !arranging && answered ? wholeDashboardNote({ filtered, nothing, live: isLive, nobodyLive, clearFilters }) : null),
-    [setupFlowBeta, arranging, answered, filtered, nothing, isLive, nobodyLive, clearFilters],
+    () => (!arranging && answered ? wholeDashboardNote({ filtered, nothing, live: isLive, nobodyLive, clearFilters }) : null),
+    [arranging, answered, filtered, nothing, isLive, nobodyLive, clearFilters],
   )
-  const look: BlockLook = !setupFlowBeta ? 'today' : pageNote ? 'ghost' : 'note'
+  const look: BlockLook = pageNote ? 'ghost' : 'note'
   const emptyFacts = useMemo<EmptyFacts>(
     () => ({ filtered, clearFilters, neverVisited, canWiden, nobodyLive, look, pageNote }),
     [filtered, clearFilters, neverVisited, canWiden, nobodyLive, look, pageNote],

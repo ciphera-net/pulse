@@ -15,7 +15,7 @@ vi.mock('@/lib/swr/dashboard', () => ({
 }))
 vi.mock('@/lib/auth/permissions', () => ({ useCan: () => true }))
 vi.mock('@/lib/hold/pending', () => ({ usePendingKeys: () => new Set<string>() }))
-// This file is about the page without the setup flow's beta: no Address row (its own file covers the row).
+// No beta changes this page here; the Address row has its own file (GeneralPage.address.test.tsx).
 vi.mock('@/lib/features', () => ({ useSettledFeature: () => false }))
 vi.mock('@/lib/swr/sites', () => ({ useSitesCache: () => ({ addSite: vi.fn() }) }))
 
@@ -183,17 +183,8 @@ describe("Settings → General and the site's key", () => {
   })
 })
 
-// Without the setup flow's beta the page is today's: no Address row, and a save is the one request it always was.
-describe('Settings → General without the setup flow beta', () => {
-  it('draws no Address row', () => {
-    mount({})
-    // Non-vacuous: the rows around it are drawn.
-    expect(screen.getByLabelText('Name')).toBeTruthy()
-    expect(screen.getByText('Timezone')).toBeTruthy()
-    expect(screen.queryByLabelText('Address')).toBeNull()
-    expect(screen.queryByText('You can change it until the first visit is counted.')).toBeNull()
-  })
-
+// A save that leaves the address as it was is the one request it always was.
+describe('Settings → General, a save without an address change', () => {
   it('saves the page with one request and never changes the address', async () => {
     mount({})
     await saveAfterTurningOffScrollDepth()

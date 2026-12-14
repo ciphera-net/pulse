@@ -21,7 +21,6 @@ import { CdnLiveCard } from '@/components/cdn/CdnLiveCard'
 import { toCdnSeries, statusMix, cdnDayLabel } from '@/components/cdn/cdnMetrics'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
 import { CdnConnectNote } from '@/components/cdn/CdnEmpty'
-import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { tabTitle } from '@/lib/utils/tabTitle'
 
 // ---------------------------------------------------------------------------
@@ -60,9 +59,6 @@ function CDNPage() {
   const settingsHref = mayWrite ? '/settings/site/integrations' : undefined
 
   const { data: site } = useSite(siteId)
-  // The setup flow's beta: a member's not-connected page is its skeleton with one note (look E1,
-  // components/ui/SkeletonNote).
-  const e1 = useSetupFlowBeta()
   // * bunny_data days are UTC days (Bunny's chart convention, verified live), so this
   // * page's view runs on the UTC WALL CLOCK: every row resolves in UTC days, the data
   // * window is in UTC days (pulse-backend), and the calendar offers UTC days, as the
@@ -151,7 +147,8 @@ function CDNPage() {
           <h1 className="text-lg font-semibold text-white">CDN</h1>
           <p className="mt-1 text-sm text-neutral-400">Bunny bandwidth, requests, cache performance and errors</p>
         </div>
-        {e1 && mayWrite ? (
+        {/* A member's not-connected page is its skeleton with one note (look E1, components/ui/SkeletonNote). */}
+        {mayWrite ? (
           <CdnConnectNote connect={CONNECT} />
         ) : (
           <IntegrationOffState

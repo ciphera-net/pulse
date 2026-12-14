@@ -1,7 +1,7 @@
 'use client'
 
-// The Address row of Settings, General, for the teams with the setup flow's beta (part 6; R10: a site's address can be
-// changed until its first visit, then it is locked). The approved drawing (R57, R60) is the lab's
+// The Address row of Settings, General (part 6; R10: a site's address can be changed until its first visit, then it is
+// locked). The approved drawing (R57, R60) is the lab's
 // Pulse/docs/data/02-12-2026-onboarding-flow-lab/lab/address.tsx: the Settings kit's row with Facet's `Input`, the
 // address in it, no button in the row. A person types over it; once the typing stops Pulse looks at the address and
 // says what it found under the box; the page's own save bar saves it (GeneralPage). After the first visit, and while
@@ -27,7 +27,7 @@ import { SiteFavicon } from '@/components/sites/SiteFavicon'
 export const LOOK_AFTER_MS = 500
 
 /**
- * How long the page waits for the team's betas once the site is in, before it is drawn without the beta's row. /me has
+ * How long the page waits for the team's betas once the site is in, before it is drawn without a beta's parts. /me has
  * nearly always answered by then; one that has not is taken as off for this visit, so a failed read never holds the page.
  */
 export const BETA_WAIT_MS = 1_500
@@ -64,8 +64,8 @@ export function refusalOf(answer: SiteAddressLookup | SiteAddressChange, saved: 
 }
 
 /**
- * Whether the page draws the beta's row: the team's answer, held for as long as the page is open, so the row never
- * comes or goes under a page that is already drawn. `null` while the answer is not known (the page waits in its
+ * Whether the page draws a beta's parts: the team's answer, held for as long as the page is open, so they never
+ * come or go under a page that is already drawn. `null` while the answer is not known (the page waits in its
  * loading state), for BETA_WAIT_MS at most once `ready`: an answer that has not come by then is taken as off.
  */
 export function useHeldBeta(flag: boolean | null, ready: boolean): boolean | null {

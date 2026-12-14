@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { RAIL_W } from './UptimePanel'
 import { UPTIME_DEFAULT_ACTIVE, UPTIME_METRIC_LABEL, UPTIME_METRIC_ORDER } from './uptimeMetrics'
 
-// The Uptime page before monitoring has started, with the setup flow's beta (look E1, components/ui/SkeletonNote): the
+// The Uptime page before monitoring has started (look E1, components/ui/SkeletonNote): the
 // availability panel, the incidents and the recent checks as the page draws them once it runs, every value a bar and
 // every strip a neutral shape, and the note on the panel. The page's title stays above it as it is; the date control
 // and "Disable monitoring" are left out (nothing runs yet).

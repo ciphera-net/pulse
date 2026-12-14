@@ -54,7 +54,6 @@ import { FigureCell, type Figure } from './DeckParts'
 import FunnelEditor from './FunnelEditor'
 import OpenedFunnel from './OpenedFunnel'
 import FunnelsEmpty from './FunnelsEmpty'
-import { useSetupFlowBeta } from '@/components/setup-flow/first-visit'
 import { completed, conversion, conversionChange, entered, siteFiguresOf, stepName } from './model'
 import { tabTitle } from '@/lib/utils/tabTitle'
 
@@ -91,8 +90,6 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   const refresh = useCallback(() => mutateAll((key) => Array.isArray(key) && FUNNEL_KEYS.has(key[0] as string)), [mutateAll])
 
   const { data: site } = useSite(siteId)
-  // The setup flow's beta: the page with no funnel is its skeleton with one note (look E1, components/ui/SkeletonNote).
-  const beta = useSetupFlowBeta()
   const { data: funnels, error: funnelsError, isLoading, mutate } = useFunnels(siteId)
   const dataWindow = useDataWindow(siteId, 'funnels')
   const { period, dateRange, periodReady, picker } = useUrlDateRange({
@@ -247,13 +244,8 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
       {funnelsError ? (
         <ErrorCard title="Couldn't load funnels" description="The funnels request failed. Your funnels are safe; this is a loading problem." onRetry={() => { void mutate() }} />
       ) : lines.length === 0 ? (
-        beta ? (
-          <FunnelsEmpty columns={COLUMNS} sort={sort} note={{ icon: <FunnelIcon />, ...noFunnel }} />
-        ) : (
-          <section className={`${FRAME_SURFACE} p-6`}>
-            <EmptyState icon={<FunnelIcon />} {...noFunnel} />
-          </section>
-        )
+        // The page with no funnel is its skeleton with one note (look E1, components/ui/SkeletonNote).
+        <FunnelsEmpty columns={COLUMNS} sort={sort} note={{ icon: <FunnelIcon />, ...noFunnel }} />
       ) : (
         <>
           <Strip list={list} prevList={prevList} before={before} funnels={funnels ?? []} failed={firstReadFailed} />

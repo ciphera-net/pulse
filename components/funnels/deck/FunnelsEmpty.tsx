@@ -8,7 +8,7 @@ import { Ghost, SkeletonNote, type Note } from '@/components/ui/SkeletonNote'
 import { GhostBar, GhostRows, GhostStrip } from '@/components/ui/ghost'
 import { FRAME_CARD_NAME, FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 
-// The Funnels page with no funnel yet, with the setup flow's beta (look E1, components/ui/SkeletonNote): the strip of
+// The Funnels page with no funnel yet (look E1, components/ui/SkeletonNote): the strip of
 // four figures and the list, as the page draws them, every value a bar, closed rows only, and the note on the list.
 // The page's filter and date bar stand above it as they are. "Create funnel" is in the note, so the list's head
 // leaves it out: there is nothing in the list to make one beside.

@@ -21,7 +21,6 @@ type PulseEventMap = {
   signup_flow_started: { from?: SignupFrom }
   login_flow_started: Record<string, never>
   site_created_from_dashboard: Record<string, never>
-  site_created_script_copied: Record<string, never>
   // A screen saw a new site's first event arrive (lib/welcomeAnalytics.ts).
   site_first_data: Record<string, never>
   // A checkout came back from Mollie and the screen saw the subscription active

@@ -3,7 +3,7 @@
 // limit agreed in an offer, and what a plan change does to an agreed price.
 import { describe, it, expect } from 'vitest'
 import type { AgreedPrice, BillingOffer } from '@/lib/api/billing'
-import { AGREED_LIMIT_NOTICE, agreedLimitToast, agreedPriceEndsLine, offerLine } from '../offer'
+import { AGREED_LIMIT_NOTICE, agreedPriceEndsLine, offerLine } from '../offer'
 
 const NOW = new Date('2026-12-03T09:00:00Z')
 const price = (cents: number) => ({ price: cents, business_price: Math.round(cents / 1.21) })
@@ -34,7 +34,6 @@ describe('the words of a custom deal', () => {
 
   it('D16: at a limit agreed in an offer, the remedy is Ciphera', () => {
     expect(AGREED_LIMIT_NOTICE).toBe('Agreed limit reached. Contact Ciphera to add more sites.')
-    expect(agreedLimitToast(60)).toBe('Agreed limit reached (60 sites). Contact Ciphera to add more sites.')
   })
 
   it("D17: a plan change ends the agreed price; the site clause only when the offer gave its own sites", () => {

@@ -18,13 +18,6 @@ vi.mock('next/navigation', () => ({
 const mockUseCan = vi.fn<(permission: string) => boolean>(() => true)
 vi.mock('@/lib/auth/permissions', () => ({ useCan: (permission: string) => mockUseCan(permission) }))
 
-// The setup flow's beta (look E1): off unless a case turns it on. Every other flag answers as it does in the app.
-let mockSetupFlow: boolean | null = false
-vi.mock('@/lib/features', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/features')>()
-  return { ...actual, useFeature: (flag: string) => (flag === 'setup-flow' ? mockSetupFlow : actual.useFeature(flag)) }
-})
-
 let rec: Recorder
 vi.mock('@/lib/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api/client')>()),
@@ -72,7 +65,6 @@ async function expectNoBunnyDataReads() {
 
 beforeEach(() => {
   search = new URLSearchParams()
-  mockSetupFlow = false
   mockUseCan.mockReset().mockReturnValue(true)
   rec = recorder(cdnRoutes())
 })
@@ -108,14 +100,6 @@ describe('CDN surface: a member (unchanged)', () => {
     expect(screen.getByRole('link', { name: 'Connect in Settings' })).toHaveAttribute('href', '/settings/site/integrations')
     expect(mockUseCan).toHaveBeenCalledWith('integrations.manage')
     await expectNoBunnyDataReads()
-  })
-
-  it('says who can connect it, when the member may not', async () => {
-    mockUseCan.mockReturnValue(false)
-    rec = recorder(cdnRoutes(NOT_CONNECTED))
-    renderInScope(<CdnSurface />, MEMBER)
-    expect(await screen.findByText('An owner or admin can connect it.')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Connect in Settings' })).toBeNull()
   })
 
   it('keeps the reassurance on a failed status check', async () => {
@@ -193,11 +177,10 @@ describe('CDN surface: a share link on another site (public-scoped)', () => {
   })
 })
 
-describe('CDN surface: not connected, with the setup flow\'s beta (look E1)', () => {
+describe('CDN surface: not connected, for a member (look E1)', () => {
   const card = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement | null
 
   it('draws the Edge and Origin cards as a skeleton with the note on them, its own words and its one action', async () => {
-    mockSetupFlow = true
     rec = recorder(cdnRoutes(NOT_CONNECTED))
     renderInScope(<CdnSurface />, MEMBER)
     expect(await screen.findByRole('heading', { name: 'Connect Bunny CDN' })).toBeInTheDocument()
@@ -215,7 +198,6 @@ describe('CDN surface: not connected, with the setup flow\'s beta (look E1)', ()
   })
 
   it('without the button for a member who may not connect it', async () => {
-    mockSetupFlow = true
     mockUseCan.mockReturnValue(false)
     rec = recorder(cdnRoutes(NOT_CONNECTED))
     renderInScope(<CdnSurface />, MEMBER)
@@ -223,13 +205,5 @@ describe('CDN surface: not connected, with the setup flow\'s beta (look E1)', ()
     expect(card()?.querySelectorAll('a, button')).toHaveLength(0)
     // Today's sentence on who can connect it stays for a member who may not (as the not-connected card says it).
     expect(card()?.textContent).toContain('An owner or admin can connect it.')
-  })
-
-  it('keeps today\'s state while the beta has not answered', async () => {
-    mockSetupFlow = null
-    rec = recorder(cdnRoutes(NOT_CONNECTED))
-    renderInScope(<CdnSurface />, MEMBER)
-    expect(await screen.findByRole('heading', { name: 'Connect Bunny CDN' })).toBeInTheDocument()
-    expect(card()).toBeNull()
   })
 })

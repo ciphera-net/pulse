@@ -46,16 +46,22 @@ describe('siteMatchesQuery', () => {
   })
 })
 
-// 🔴 The catastrophic case. ScriptSetupBlock builds the install snippet with
-// `site.domain.replace(/[^a-zA-Z0-9.-]/g, '')` — a STRIP filter, not a reject.
-// Fed a decoded "müller.de" it emits data-domain="mller.de": a valid-looking
-// hostname that matches nothing, forever, with no error anywhere. The snippet
-// must read the stored value.
+// 🔴 The catastrophic case. The install snippet's builder (lib/tracking-script.ts) cuts the domain to the hostname
+// character set: a STRIP filter, not a reject. Fed a decoded "müller.de" it emits data-domain="mller.de": a
+// valid-looking hostname that matches nothing, forever, with no error anywhere. The snippet must read the stored
+// value: the setup's site (site-wiring.ts flowSite) feeds data.ts's builders, and Settings hands the Tracking script
+// section the site's own domain.
 describe('the install snippet must never use the caption', () => {
-  it('ScriptSetupBlock builds its snippet from site.domain, not displayDomain', () => {
-    const src = code('components/sites/ScriptSetupBlock.tsx')
-    expect(src).toMatch(/site\.domain/)
-    expect(src).not.toMatch(/displayDomain/)
+  it('the setup and Settings build the snippet from site.domain, not displayDomain', () => {
+    expect(code('components/setup-flow/site-wiring.ts')).toMatch(/domain: site\.domain/)
+    for (const f of [
+      'components/setup-flow/site-wiring.ts',
+      'components/setup-flow/data.ts',
+      'components/settings/pages/general/GeneralPage.tsx',
+      'components/settings/pages/general/TrackingScriptSection.tsx',
+    ]) {
+      expect(code(f), f).not.toMatch(/displayDomain/)
+    }
   })
 
   it('the favicon proxy and outbound links use the stored domain', () => {

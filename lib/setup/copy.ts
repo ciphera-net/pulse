@@ -10,12 +10,8 @@
  * House rules these strings obey, and that a future edit must keep:
  *   - sentence case; no em or en dashes (the 03-09 customer-copy rule); at most
  *     one exclamation mark in the whole set, and only where it is earned
- *   - step 2's line carries the two facts the onboarding trap taught: someone
- *     ELSE can do the install, and you can LEAVE and come back
  *   - step 3 must be true for a site that has no data yet, which is the usual
  *     case at that moment. "You're in" is true; "you're all set" is a claim
- *   - the person's own domain is on screen as a chip from step 2, so no heading
- *     needs to repeat it
  *
  * Design: Pulse/docs/plans/11-09-2026-setup-flow-rebuild-and-two-plan-design.md §2.4
  */
@@ -28,16 +24,12 @@ export interface SetupStepCopy {
 }
 
 export interface SetupCopy {
-  site: SetupStepCopy
-  install: SetupStepCopy
   done: SetupStepCopy
   /** The done page's one button. */
   doneButton: string
   /** The rail's counter, given the 1-based step and the total. */
   railCounter: (step: number, total: number) => string
-  /** Install step: the primary button that moves on (to done, or to checkout when a plan was chosen). */
-  installContinue: string
-  /** Install step: the same button when the person arrived with a plan picked on the pricing page. */
+  /** Install step: the button that moves on when the person arrived with a plan picked on the pricing page. */
   installContinueToCheckout: string
 }
 
@@ -49,21 +41,12 @@ export interface SetupCopy {
 // over-claims for a site with no data yet; "waiting" is what is true.
 // Rejected registers and why: Pulse/docs/plans/11-09-2026-setup-flow-rebuild-and-two-plan-design.md §2.4.
 export const SETUP_COPY: SetupCopy = {
-  site: {
-    heading: 'Add your site',
-    dek: 'Just the domain. Everything else can wait.',
-  },
-  install: {
-    heading: 'Get the script running',
-    dek: 'Send it to whoever handles your site, or drop it in yourself. Leave now, pick this up later.',
-  },
   done: {
     heading: 'You’re in!',
     dek: 'The dashboard’s waiting. It fills in the moment your script sees a visitor.',
   },
   doneButton: 'Go to dashboard',
   railCounter: (step, total) => `Step ${step} of ${total}`,
-  installContinue: 'Continue',
   installContinueToCheckout: 'Continue to checkout',
 }
 

@@ -19,16 +19,16 @@ const h = vi.hoisted(() => ({
   bunny: {} as Record<string, unknown>,
   site: { data: undefined as unknown, error: undefined as unknown, mutate: vi.fn() },
   statusSiteIds: [] as string[],
-  // The setup flow's beta (null: /me has not answered) and the site's live install status, which the setup module
-  // reads for the import section (components/setup-flow/import-gate.ts). Today's tests run without the beta.
-  beta: false as boolean | null,
+  // The site's live install status, which the setup module reads for the import section
+  // (components/setup-flow/import-gate.ts). The tests outside the first-visit block run on a site that has had its
+  // first visit.
   install: undefined as unknown,
   installError: undefined as unknown,
   installAsked: [] as (string | undefined)[],
 }))
 
 vi.mock('@/lib/auth/permissions', () => ({ useCan: (p: string) => h.perms[p] ?? false }))
-vi.mock('@/lib/features', () => ({ useSettledFeature: () => h.beta, useFeature: () => h.beta }))
+vi.mock('@/lib/features', () => ({ useSettledFeature: () => false, useFeature: () => false }))
 
 const mutateGSC = vi.fn().mockResolvedValue(undefined)
 const mutateBing = vi.fn().mockResolvedValue(undefined)
@@ -149,9 +149,8 @@ vi.mock('@ciphera-net/facet-hold', async () => (await import('@/lib/hold/__tests
 
 import DataPage from '../DataPage'
 import { problemLine, exportErrorText, agoText } from '../words'
-import { addScriptHref } from '@/components/setup-flow/flag'
+import { addScriptHref } from '@/components/setup-flow/add-script'
 import { useInstallScriptAction } from '@/components/monitoring/StartsAtFirstEvent'
-import { BETA_WAIT_MS } from '@/components/settings/pages/general/AddressRow'
 import { toast } from '@ciphera-net/facet'
 import { ApiError } from '@/lib/api/client'
 import { resetDeferred, commitLast, deferred } from '@/lib/hold/__tests__/facetHoldStandIn'
@@ -220,8 +219,7 @@ beforeEach(() => {
   h.bunny = {}
   h.site = { data: SITE, error: undefined, mutate: vi.fn() }
   h.statusSiteIds = []
-  h.beta = false
-  h.install = undefined
+  h.install = { install_status: 'active' }
   h.installError = undefined
   h.installAsked = []
   getImportSlot.mockReset().mockImplementation(async () => h.slot)
@@ -488,7 +486,7 @@ describe('DataPage: import history', () => {
   })
 })
 
-describe('DataPage: import history before the first visit (setup flow beta, R185, R186)', () => {
+describe('DataPage: import history before the first visit (R185, R186)', () => {
   const LINE = "Add the script first. After the first visit, you can bring in this site's history from another analytics tool."
   const NEVER = { ...SITE, install_status: 'never_installed' }
   const SOURCE_NAMES = ['Google Analytics', 'Plausible', 'Matomo']
@@ -497,8 +495,7 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
   const addScript = () => within(section('Import history')).queryByRole('link', { name: 'Add the script' })
   const sourcesShown = () => SOURCE_NAMES.filter((name) => within(section('Import history')).queryByText(name) !== null)
 
-  it('with the beta, before the first visit: the line and the button stand in for the sources, with no footnote', async () => {
-    h.beta = true
+  it('before the first visit: the line and the button stand in for the sources, with no footnote', async () => {
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'never_installed' }
     renderPage()
@@ -530,7 +527,6 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
   it('the Google window landing with ?ga4=first_visit_required: the line once, and the code scrubbed', async () => {
     // The callback refuses a new GA4 import before the first visit and lands here; the section already says why.
     window.history.replaceState({}, '', '/settings/site/integrations?ga4=first_visit_required')
-    h.beta = true
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'never_installed' }
     renderPage()
@@ -540,8 +536,7 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
     expect(window.location.search).toBe('')
   })
 
-  it('the button opens what every add-the-script pointer opens with the beta (the setup on the site dashboard)', async () => {
-    h.beta = true
+  it('the button opens what every add-the-script pointer opens (the setup on the site dashboard)', async () => {
     h.perms = { ...h.perms, 'sites.edit': true }
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'never_installed' }
@@ -556,8 +551,7 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
     expect(addScript()!.getAttribute('href')).toBe(pointer)
   })
 
-  it('with the beta, after the first visit: the sources and the footnote, as today', async () => {
-    h.beta = true
+  it('after the first visit: the sources and the footnote', async () => {
     h.site = { data: { ...SITE, install_status: 'active' }, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'active' }
     renderPage()
@@ -570,7 +564,6 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
   })
 
   it('the live install status wins over the site record, as on the dashboard', async () => {
-    h.beta = true
     // The record still says never installed; the live read has the first visit.
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'stalled' }
@@ -579,22 +572,7 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
     expect(addScript()).toBeNull()
   })
 
-  it('without the beta, before the first visit: unchanged, and the install status is never asked for', async () => {
-    h.beta = false
-    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
-    h.install = { install_status: 'never_installed' }
-    renderPage()
-    await within(await screen.findByText('Import history').then(() => section('Import history'))).findByText('Plausible')
-    expect(sourcesShown()).toEqual(SOURCE_NAMES)
-    expect(addScript()).toBeNull()
-    expect(within(section('Import history')).getByText("Bring this site's history from another analytics tool. Imported days are marked as imported on the dashboard and in exports.")).toBeTruthy()
-    // Non-vacuous: the page asked the hook, never for the site.
-    expect(h.installAsked.length).toBeGreaterThan(0)
-    expect(h.installAsked.every((id) => id === undefined)).toBe(true)
-  })
-
   it('a site that already holds an import keeps its row, Details and Delete: only a new import waits', async () => {
-    h.beta = true
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'never_installed' }
     h.slot = { existing_import: imported() }
@@ -611,7 +589,6 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
   // sites card), never the import's own right: each case below holds one of the two without the other.
   it('a member who cannot edit the site reads the line without the button', async () => {
     h.perms = { 'integrations.manage': false, 'analytics.export': true }
-    h.beta = true
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'never_installed' }
     renderPage()
@@ -628,7 +605,6 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
 
   it('without sites.edit there is no button, even with the right to import', async () => {
     h.perms = { 'integrations.manage': true, 'analytics.export': true }
-    h.beta = true
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'never_installed' }
     renderPage()
@@ -640,7 +616,6 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
 
   it('an editor gets the line and the button, even without the right to import', async () => {
     h.perms = { 'sites.edit': true, 'integrations.manage': false, 'analytics.export': true }
-    h.beta = true
     h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
     h.install = { install_status: 'never_installed' }
     renderPage()
@@ -651,7 +626,6 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
   })
 
   it('while the install status is not known: the loading state, then the answer', async () => {
-    h.beta = true
     // A record with no status, and a live read that has not answered.
     h.site = { data: SITE, error: undefined, mutate: vi.fn() }
     h.install = undefined
@@ -673,22 +647,7 @@ describe('DataPage: import history before the first visit (setup flow beta, R185
     await waitFor(() => expect(section('Import history').querySelector('header p')?.textContent).toBe(LINE))
   })
 
-  it('while the betas are not known: the loading state, then today’s section once the wait is over', async () => {
-    h.beta = null
-    h.site = { data: NEVER, error: undefined, mutate: vi.fn() }
-    renderPage()
-    await waitFor(() => expect(getImportSlot).toHaveBeenCalled())
-    await new Promise((r) => setTimeout(r, 300))
-    expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy()
-    expect(document.querySelector('[data-kit-section="Import history"]')).toBeNull()
-    expect(screen.queryByText(LINE)).toBeNull()
-    await within(await screen.findByText('Import history', undefined, { timeout: BETA_WAIT_MS + 3000 }).then(() => section('Import history'))).findByText('Plausible')
-    expect(addScript()).toBeNull()
-    expect(h.installAsked.every((id) => id === undefined)).toBe(true)
-  })
-
-  it('when no read can tell the status: today’s section, never a page that waits forever', async () => {
-    h.beta = true
+  it('when no read can tell the status: the sources, never a page that waits forever', async () => {
     h.site = { data: SITE, error: undefined, mutate: vi.fn() }
     h.installError = new Error('boom')
     renderPage()

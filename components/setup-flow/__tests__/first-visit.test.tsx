@@ -3,7 +3,7 @@ import { render } from '@testing-library/react'
 import { firstVisitGate, firstVisitIn, neverVisitedFrom, noVisitsLine, noVisitsNote, ADD_THE_SCRIPT, NO_VISITS_TITLE } from '../first-visit'
 
 // ---------------------------------------------------------------------------
-// The rule the pages share before a site's first visit, with the setup flow's beta (look E1): the dashboard's own
+// The rule the pages share before a site's first visit (look E1): the dashboard's own
 // "never had a visit" (never installed, or active with the visit not stored yet (R295), AND no day of history), and
 // the note's words, verbatim from the round's board.
 // ---------------------------------------------------------------------------
@@ -59,27 +59,28 @@ describe('firstVisitIn', () => {
 describe('firstVisitGate', () => {
   const never = { status: 'never_installed' as const, window: null, member: true }
 
-  it('is closed without the beta, whatever the site', () => {
-    expect(firstVisitGate({ beta: false, ...never })).toEqual({ before: false, pending: false, member: true })
+  it('opens before the first visit', () => {
+    expect(firstVisitGate(never)).toEqual({ before: true, pending: false, member: true })
   })
 
-  it('opens with the beta before the first visit', () => {
-    expect(firstVisitGate({ beta: true, ...never }).before).toBe(true)
+  it('stays closed once the site has had a visit', () => {
+    expect(firstVisitGate({ ...never, window: WINDOW })).toEqual({ before: false, pending: false, member: true })
+    expect(firstVisitGate({ ...never, status: 'stalled' })).toEqual({ before: false, pending: false, member: true })
   })
 
   it('holds while the window is on its way, and only then', () => {
-    expect(firstVisitGate({ beta: true, ...never, window: undefined })).toMatchObject({ before: false, pending: true })
-    expect(firstVisitGate({ beta: true, ...never, status: 'active', window: undefined })).toMatchObject({ before: false, pending: false })
+    expect(firstVisitGate({ ...never, window: undefined })).toMatchObject({ before: false, pending: true })
+    expect(firstVisitGate({ ...never, status: 'active', window: undefined })).toMatchObject({ before: false, pending: false })
   })
 
   it('opens for an active site whose first visit is not stored yet, and not when its window read failed (R295)', () => {
-    expect(firstVisitGate({ beta: true, ...never, status: 'active' })).toMatchObject({ before: true, pending: false })
-    expect(firstVisitGate({ beta: true, ...never, status: 'active', windowFailed: true })).toMatchObject({ before: false, pending: false })
-    expect(firstVisitGate({ beta: true, ...never, status: 'active', window: IMPORTED })).toMatchObject({ before: false, pending: false })
+    expect(firstVisitGate({ ...never, status: 'active' })).toMatchObject({ before: true, pending: false })
+    expect(firstVisitGate({ ...never, status: 'active', windowFailed: true })).toMatchObject({ before: false, pending: false })
+    expect(firstVisitGate({ ...never, status: 'active', window: IMPORTED })).toMatchObject({ before: false, pending: false })
   })
 
   it('never opens for a public reader, who is not served the install status', () => {
-    expect(firstVisitGate({ beta: true, ...never, member: false })).toEqual({ before: false, pending: false, member: false })
+    expect(firstVisitGate({ ...never, member: false })).toEqual({ before: false, pending: false, member: false })
   })
 })
 

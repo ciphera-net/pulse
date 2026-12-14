@@ -115,8 +115,8 @@ export default function VisitorsListPage({ siteId }: { siteId: string }) {
   const scope = useSiteScope()
   const asked = useSearchParams()
   const { data: site, mutate: refreshSite } = useSite(siteId)
-  // The setup flow's beta: before the site's first visit the page is its skeleton with one note (look E1,
-  // components/setup-flow/first-visit.tsx), in place of the room that turns visitor views on.
+  // Before the site's first visit the page is its skeleton with one note (look E1, components/setup-flow/first-visit.tsx),
+  // in place of the room that turns visitor views on.
   const gate = useFirstVisitGate(siteId, site?.install_status)
 
   useEffect(() => {

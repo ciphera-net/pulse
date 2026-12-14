@@ -11,7 +11,6 @@
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { neverVisitedFrom } from '@/components/setup-flow/first-visit'
-import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
 import { readGitHubRequest, type GitHubFrom } from '@/lib/api/github-connect'
 import { useFeature } from '@/lib/features'
 import { useDataWindowRead, useInstallStatus, useSite } from '@/lib/swr/dashboard'
@@ -35,15 +34,14 @@ export function placeFor(from: GitHubFrom | null, setupShown: boolean): GitHubPl
 
 function ReturnRouter({ siteId }: { siteId: string }) {
   const router = useRouter()
-  // The setup stands on this page by the dashboard's own rule (components/setup-flow/first-visit.tsx): the setup
-  // flow's beta, and no visit yet. The same reads as the page's, so nothing more is asked.
-  const setupFlow = useFeature(SETUP_FLOW_FLAG)
+  // The setup stands on this page by the dashboard's own rule (components/setup-flow/first-visit.tsx): no visit yet.
+  // The same reads as the page's, so nothing more is asked.
   const { data: site } = useSite(siteId)
   const { data: install } = useInstallStatus(siteId)
   const history = useDataWindowRead(siteId, 'dashboard')
   const never = neverVisitedFrom(install?.install_status ?? site?.install_status, history.window, history.failed)
-  const decided = setupFlow === false || (setupFlow === true && never !== null)
-  const setupShown = setupFlow === true && never === true
+  const decided = never !== null
+  const setupShown = never === true
   const done = useRef(false)
 
   useEffect(() => {

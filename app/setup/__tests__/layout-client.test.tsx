@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 
-// The setup layout with the new setup flow (beta `setup-flow`): on /setup/install it draws the flow's own scene, with
-// no rail and no narrow column, and shows its loading screen while the flag or the site is not known. Everywhere else,
-// and with the flow off, the layout is today's.
+// The setup layout with the setup flow: on /setup/install it draws the flow's own scene, with no rail and no narrow
+// column (the flow draws its own loading screen while its site is on its way, SetupFlowPage.test.tsx). The steps with
+// no scene of their own keep the rail and the column.
 let pathname = '/setup/install'
 let search = ''
 const replace = vi.fn()
@@ -23,14 +23,9 @@ vi.mock('@/components/setup/SetupRail', () => ({ default: () => <div data-testid
 const stepView = vi.fn()
 vi.mock('@/lib/welcomeAnalytics', () => ({ trackWelcomeStepView: (...a: unknown[]) => stepView(...a) }))
 vi.mock('@ciphera-net/facet', () => ({ LoadingOverlay: () => <div data-testid="loading" /> }))
-let flowOn: 'loading' | 'on' | 'off' = 'off'
-vi.mock('@/components/setup-flow/SetupFlowPage', () => ({ useSetupFlowOn: () => flowOn }))
-// The beta as /setup/org?new=1 and /setup/site read it (R83: the new team's screens in the app's own frame).
-let inApp: boolean | null = false
-vi.mock('@/lib/features', () => ({ useSettledFeature: () => inApp }))
 // R251: whether the plan sheet comes first (its rule is pay-first.ts's, tested there), and whether the team's owner is
 // asked "How did you hear about Pulse?" (heard-from.ts). Neither is due unless a test says so.
-let payFirst: { due: boolean | null; path: string | null } = { due: false, path: null }
+let payFirst: { due: boolean; path: string | null } = { due: false, path: null }
 vi.mock('@/components/setup-flow/pay-first', () => ({ usePayFirst: () => payFirst }))
 let heardDue = false
 vi.mock('@/components/setup-flow/heard-from', () => ({ useHeardFrom: () => ({ due: heardDue, record: vi.fn() }) }))
@@ -46,8 +41,6 @@ const draw = () => render(
 beforeEach(() => {
   pathname = '/setup/install'
   search = ''
-  flowOn = 'off'
-  inApp = false
   role = 'owner'
   orgs = [{ organization_id: 'o1' }]
   sites = [{ id: 's1', domain: 'example.com' }]
@@ -59,73 +52,35 @@ beforeEach(() => {
 
 describe('the setup layout and the setup flow', () => {
   it('leaves the rail and the narrow column out for the flow on /setup/install', async () => {
-    flowOn = 'on'
     draw()
     await waitFor(() => expect(screen.getByTestId('page')).toBeTruthy())
     expect(screen.queryByTestId('rail')).toBeNull()
     expect(screen.getByTestId('page').parentElement?.className ?? '').not.toContain('max-w-lg')
   })
-  it('shows its loading screen while the flag or the site is not known', async () => {
-    flowOn = 'loading'
-    draw()
-    // Past the guard's own reads, so the loading screen is the flow's and not the guard's.
-    await act(async () => new Promise((r) => setTimeout(r, 30)))
-    expect(replace).not.toHaveBeenCalled()
-    expect(screen.getByTestId('loading')).toBeTruthy()
-    expect(screen.queryByTestId('page')).toBeNull()
-  })
-  it('draws today\'s rail and column when the flow is off', async () => {
-    draw()
-    await waitFor(() => expect(screen.getByTestId('rail')).toBeTruthy())
-    expect(screen.getByTestId('page').parentElement?.className).toContain('max-w-lg')
-  })
-  it('keeps the rail on every other step, the flow on or not', async () => {
-    flowOn = 'on'
-    inApp = true
-    // An owner's last page without a checkout stays today's (the setup's own leaving before the first visit, R130).
+  it('keeps the rail on an owner\'s last page without a checkout', async () => {
+    // An owner's last page without a checkout stays the plain page (the setup's own leaving before the first visit, R130).
     pathname = '/setup/done'
     draw()
     await waitFor(() => expect(screen.getByTestId('rail')).toBeTruthy())
   })
 })
 
-// The plan step and the payment's return (R129 to R132): with the beta they stand on their own sheet, so this layout
-// adds neither its rail nor its narrow column; without it, today's layout. Both wait for the beta.
+// The plan step and the payment's return (R129 to R132): they stand on their own sheet, so this layout adds neither its
+// rail nor its narrow column.
 describe('the setup layout and the plan sheets', () => {
   const bare = async () => {
     await waitFor(() => expect(screen.getByTestId('page')).toBeTruthy())
     expect(screen.queryByTestId('rail')).toBeNull()
     expect(screen.getByTestId('page').parentElement?.className ?? '').not.toContain('max-w-lg')
   }
-  it('leaves the rail and the column out on /setup/plan with the beta', async () => {
+  it('leaves the rail and the column out on /setup/plan', async () => {
     pathname = '/setup/plan'
-    inApp = true
     draw()
     await bare()
   })
-  it("keeps today's layout on /setup/plan without the beta", async () => {
-    pathname = '/setup/plan'
-    draw()
-    await waitFor(() => expect(screen.getByTestId('rail')).toBeTruthy())
-  })
-  it('shows its loading screen on /setup/plan and /setup/done while the beta is not known', async () => {
-    for (const path of ['/setup/plan', '/setup/done']) {
-      pathname = path
-      search = path === '/setup/done' ? 'from=checkout' : ''
-      inApp = null
-      const { unmount } = draw()
-      await act(async () => new Promise((r) => setTimeout(r, 30)))
-      expect(screen.getByTestId('loading')).toBeTruthy()
-      expect(screen.queryByTestId('page')).toBeNull()
-      unmount()
-    }
-    // The guard decides nothing about a return from the checkout until the beta is known.
-    expect(replace).not.toHaveBeenCalled()
-  })
-  it('draws the return from the checkout on its sheet with the beta', async () => {
+  it('draws the return from the checkout on its sheet', async () => {
     pathname = '/setup/done'
     search = 'from=checkout'
-    inApp = true
     draw()
     await bare()
   })
@@ -133,23 +88,14 @@ describe('the setup layout and the plan sheets', () => {
     pathname = '/setup/done'
     search = 'from=checkout'
     sites = []
-    inApp = true
     draw()
     await bare()
     expect(replace).not.toHaveBeenCalled()
-  })
-  it("sends a return from the checkout with no site to /setup/site without the beta, as today", async () => {
-    pathname = '/setup/done'
-    search = 'from=checkout'
-    sites = []
-    draw()
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/setup/site'))
   })
   it('draws a reload of the confirmed payment (?from=paid) on its sheet, with a site or without one', async () => {
     pathname = '/setup/done'
     search = 'from=paid'
     sites = []
-    inApp = true
     draw()
     await bare()
     expect(replace).not.toHaveBeenCalled()
@@ -158,7 +104,6 @@ describe('the setup layout and the plan sheets', () => {
     pathname = '/setup/done'
     search = 'from=checkout&interval=year&limit=100000&plan=business'
     sites = []
-    inApp = true
     draw()
     await bare()
     expect(replace).not.toHaveBeenCalled()
@@ -166,7 +111,6 @@ describe('the setup layout and the plan sheets', () => {
   it('keeps the sheet when the done page drops ?from=checkout after the payment is confirmed', async () => {
     pathname = '/setup/done'
     search = 'from=checkout'
-    inApp = true
     const { rerender } = draw()
     await bare()
     search = ''
@@ -177,9 +121,8 @@ describe('the setup layout and the plan sheets', () => {
     )
     await bare()
   })
-  it("draws a member's last page on the sheet with the beta (finding 9), and an owner's in today's layout", async () => {
+  it("draws a member's last page on the sheet (finding 9), and an owner's in the plain layout", async () => {
     pathname = '/setup/done'
-    inApp = true
     role = 'member'
     const { unmount } = draw()
     await bare()
@@ -190,37 +133,21 @@ describe('the setup layout and the plan sheets', () => {
   })
 })
 
-// The new team's two screens (R83): with the beta they stand in the app's own frame, so this layout adds neither its
-// rail nor its narrow column; without it, today's layout.
+// The new team's two screens (R83): they stand in the app's own frame, so this layout adds neither its rail nor its
+// narrow column.
 describe('the setup layout and the new team', () => {
   for (const [path, query] of [['/setup/site', ''], ['/setup/org', 'new=1']] as const) {
-    it(`leaves the rail and the column out on ${path}${query ? '?' + query : ''} with the beta`, async () => {
+    it(`leaves the rail and the column out on ${path}${query ? '?' + query : ''}`, async () => {
       pathname = path
       search = query
-      inApp = true
       draw()
       await waitFor(() => expect(screen.getByTestId('page')).toBeTruthy())
       expect(screen.queryByTestId('rail')).toBeNull()
       expect(screen.getByTestId('page').parentElement?.className ?? '').not.toContain('max-w-lg')
     })
-    it(`keeps today's layout on ${path} without the beta`, async () => {
-      pathname = path
-      search = query
-      draw()
-      await waitFor(() => expect(screen.getByTestId('rail')).toBeTruthy())
-    })
   }
-  it('shows its loading screen on /setup/site while the beta is not known', async () => {
-    pathname = '/setup/site'
-    inApp = null
-    draw()
-    await act(async () => new Promise((r) => setTimeout(r, 30)))
-    expect(screen.getByTestId('loading')).toBeTruthy()
-    expect(screen.queryByTestId('page')).toBeNull()
-  })
-  it('sends /setup/org without ?new=1 on, as today, with the beta', async () => {
+  it('sends /setup/org without ?new=1 on', async () => {
     pathname = '/setup/org'
-    inApp = true
     draw()
     await waitFor(() => expect(replace).toHaveBeenCalled())
   })
@@ -284,7 +211,6 @@ describe('the setup guard sends a person who chose a paid plan to the plan sheet
   const PICKED = 'plan=business&interval=year&limit=250000'
   const SHEET = '/setup/plan?' + PICKED
   beforeEach(() => {
-    inApp = true
     search = PICKED
     payFirst = { due: true, path: SHEET }
   })
@@ -329,29 +255,15 @@ describe('the setup guard sends a person who chose a paid plan to the plan sheet
     expect(screen.queryByTestId('page')).toBeNull()
     expect(stepView).not.toHaveBeenCalled()
   })
-  it('waits for the beta before it decides, and draws nothing meanwhile', async () => {
-    for (const path of ['/setup/org', '/setup/site']) {
-      pathname = path
-      payFirst = { due: null, path: SHEET }
-      inApp = null
-      const { unmount } = draw()
-      await act(async () => new Promise((r) => setTimeout(r, 30)))
-      expect(replace).not.toHaveBeenCalled()
-      expect(screen.getByTestId('loading')).toBeTruthy()
-      expect(screen.queryByTestId('page')).toBeNull()
-      unmount()
-    }
-  })
   it('never takes away a page the person is on: the setup screen sends them on after the question', async () => {
     pathname = '/setup/install'
-    flowOn = 'on'
     heardDue = true
     draw()
     await waitFor(() => expect(screen.getByTestId('page')).toBeTruthy())
     expect(replace).not.toHaveBeenCalled()
   })
-  it('lets the setup go on once the step was passed, or without the beta, as today', async () => {
-    // pay-first.ts answers no: the plan step was passed in this visit, the person is not the owner, or the beta is off.
+  it('lets the setup go on once the step was passed, or for a person who is not the owner', async () => {
+    // pay-first.ts answers no: the plan step was passed in this visit, or the person is not the owner.
     payFirst = { due: false, path: SHEET }
     pathname = '/setup/org'
     sites = []

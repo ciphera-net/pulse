@@ -1,13 +1,12 @@
 'use client'
 
-import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import useSWR from 'swr'
 import { WarningCircle, Prohibit } from '@phosphor-icons/react'
 import { useAuth } from '@/lib/auth/context'
-import { useSettledFeature } from '@/lib/features'
 import { useSetup } from '@/lib/setup/context'
 import { useSites } from '@/lib/swr/sites'
 import { useOrganization } from '@/lib/swr/organizations'
@@ -25,7 +24,6 @@ import InstallStateBlock from '@/components/setup/InstallStateBlock'
 import SiteChip from '@/components/setup/SiteChip'
 import Confetti from '@/components/setup/Confetti'
 import { SiteFavicon } from '@/components/sites/SiteFavicon'
-import { SETUP_FLOW_FLAG } from '@/components/setup-flow/flag'
 import { PaymentReturnSheet, type PaidPlan, type PaymentReturnView } from '@/components/setup-flow/PaymentReturn'
 import { DashboardPeek } from '@/components/setup-flow/peek'
 import { doneOnSheet, longDay, newestSite, nextAfterPayment, nextStepPath, planSheetPath } from '@/components/setup-flow/plan'
@@ -52,38 +50,27 @@ import { riseToDashboard } from '@/lib/dashboard-rise'
 type PaymentState = 'init' | 'none' | 'confirming' | 'confirmed' | 'failed' | 'error' | 'unconfirmed'
 
 /**
- * The page's logic, shared by its two looks (today's page, and the sheet the setup flow's beta draws): the payment's
- * confirmation and the setup's completion, unchanged by the look.
+ * The page's logic, shared by its two looks (the plain page, and the sheet): the payment's confirmation and the setup's
+ * completion, unchanged by the look.
  */
-const noSubscription = () => () => {}
-const readPaidAddress = () => new URLSearchParams(window.location.search).get('from') === 'paid'
-
-function useSetupDone(beta: boolean | null) {
+function useSetupDone() {
   const { user } = useAuth()
   const { site, completeStep } = useSetup()
   // The sites fetch's own loading flag: completion must not be decided while it
   // is still in flight (see the one-way-door effect below).
   const { isLoading: sitesLoading } = useSites()
-  const [paymentState, setPayment] = useState<PaymentState>('init')
+  const [payment, setPayment] = useState<PaymentState>('init')
   // Bumped by "Check again" on the error state — restarts the poll.
   const [pollNonce, setPollNonce] = useState(0)
   // The subscription as the poll saw it confirmed: the sheet names its plan, size and next payment from it.
   const [confirmed, setConfirmed] = useState<SubscriptionDetails | null>(null)
-  // With the setup flow's beta a confirmed payment keeps `?from=paid` in the address (below), so a reload shows the
-  // confirmed sheet again: read once, never polled, never counted twice. The beta as the poll last saw it decides
-  // which address a confirmation leaves.
-  const betaRef = useRef(beta)
-  useEffect(() => {
-    betaRef.current = beta
-  }, [beta])
+  // A confirmed payment keeps `?from=paid` in the address (below), so a reload shows the confirmed sheet again: read
+  // once, never polled, never counted twice.
   const restoredRef = useRef(false)
   const restoreAsked = useRef(false)
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('from') !== 'paid' || restoreAsked.current) return
-    if (beta === null) return // decided once the beta is known
     restoreAsked.current = true
-    // Without the beta the address is today's page: `payment` below reads it as one with no checkout.
-    if (!beta) return
     // The payment and the setup's completion were counted when the payment was confirmed, in the page before the reload.
     restoredRef.current = true
     let cancelled = false
@@ -104,12 +91,7 @@ function useSetupDone(beta: boolean | null) {
       cancelled = true
       restoreAsked.current = false
     }
-  }, [beta])
-
-  // The address of a confirmed payment, read as the page draws (never on the server, which has no address): a page
-  // without the beta draws it as today's page at once, with no state set from an effect.
-  const paidAddress = useSyncExternalStore(noSubscription, readPaidAddress, () => false)
-  const payment: PaymentState = paymentState === 'init' && beta === false && paidAddress ? 'none' : paymentState
+  }, [])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -141,9 +123,9 @@ function useSetupDone(beta: boolean | null) {
             if (!restoredRef.current) trackPlanPurchased('setup')
             // Only now is the param safe to drop — a refresh mid-confirmation
             // must re-enter this check, not fall through to the success page.
-            // With the beta it becomes `from=paid`: a reload shows the confirmed
-            // sheet again, read once and never counted (the restore above).
-            window.history.replaceState({}, '', betaRef.current ? `${window.location.pathname}?from=paid` : window.location.pathname)
+            // It becomes `from=paid`: a reload shows the confirmed sheet
+            // again, read once and never counted (the restore above).
+            window.history.replaceState({}, '', `${window.location.pathname}?from=paid`)
             return
           }
           if (sub.checkout_failed_at) {
@@ -296,13 +278,11 @@ function useSetupDone(beta: boolean | null) {
 type SetupDone = ReturnType<typeof useSetupDone>
 
 export default function SetupDonePage() {
-  // The setup flow's beta draws the payment's return as the plan step's sheet (R132, D1), and a member's arrival too
-  // (finding 9). Nothing is drawn until the beta is known, so the page never starts in one look and moves to the other.
-  const beta = useSettledFeature(SETUP_FLOW_FLAG)
-  const done = useSetupDone(beta)
+  // The payment's return is drawn as the plan step's sheet (R132, D1), and a member's arrival too (finding 9).
+  const done = useSetupDone()
   const { user } = useAuth()
-  if (done.payment === 'init' || beta === null) return null
-  if (doneOnSheet(beta, done.payment !== 'none', user?.role)) return <DoneSheet done={done} />
+  if (done.payment === 'init') return null
+  if (doneOnSheet(done.payment !== 'none', user?.role)) return <DoneSheet done={done} />
   return <TodayDone done={done} />
 }
 
@@ -407,7 +387,7 @@ function DoneSheet({ done }: { done: SetupDone }) {
   )
 }
 
-/** Today's page, unchanged: every team without the beta, and an owner's last page without a checkout. */
+/** The plain page: an owner's last page without a checkout. */
 function TodayDone({ done }: { done: SetupDone }) {
   const router = useRouter()
   const { site } = useSetup()

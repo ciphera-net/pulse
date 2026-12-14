@@ -41,7 +41,7 @@ export interface EmptyFacts {
   nobodyLive: boolean
   /**
    * How an empty block is drawn (components/dashboard/CardEmptyState.tsx, BlockEmpty). `today` (and absent): Pulse's
-   * one empty state in the block. With the setup flow's beta (look E1): `note`, the block's ghost rows with its words on
+   * one empty state in the block. The dashboard's (look E1): `note`, the block's ghost rows with its words on
    * a small glass note; `ghost`, its ghost rows alone, while the whole dashboard has nothing to show and one note speaks
    * for the page (a filter that matches nothing, nobody on the site in realtime).
    */

@@ -3,21 +3,19 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 // ---------------------------------------------------------------------------
-// The Pages page with nothing to show, with the setup flow's beta (look E1, components/ui/SkeletonNote): before the
-// site's first visit, and after it under a filter that matches nothing, the strip and the list are drawn as a skeleton
-// with one note on the list, the board's words exactly. Without the beta, and while the flag has not answered, the
-// page is as it was. The reads are stood in; no request leaves the test.
+// The Pages page with nothing to show (look E1, components/ui/SkeletonNote): before the site's first visit, and after it
+// under a filter that matches nothing, the strip and the list are drawn as a skeleton with one note on the list, the
+// board's words exactly. The reads are stood in; no request leaves the test.
 // ---------------------------------------------------------------------------
 
 const h = vi.hoisted(() => ({
-  beta: false as boolean | null,
   status: 'never_installed' as string,
   window: null as unknown,
   rows: [] as unknown[],
 }))
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }))
-vi.mock('@/lib/features', () => ({ useFeature: () => h.beta }))
+vi.mock('@/lib/features', () => ({ useFeature: () => true }))
 vi.mock('@/lib/swr/dashboard', () => ({
   useSite: () => ({ data: { id: 's', domain: 'status.example.com', timezone: 'Europe/Oslo', install_status: h.status } }),
   useInstallStatus: () => ({ data: undefined }),
@@ -52,15 +50,13 @@ const actions = () => [...(card()?.querySelectorAll('a, button') ?? [])]
 
 beforeEach(() => {
   window.history.replaceState({}, '', '/sites/s/pages')
-  h.beta = false
   h.status = 'never_installed'
   h.window = null
   h.rows = []
 })
 
 describe('before the first visit', () => {
-  it('with the beta draws the strip and the list as a skeleton, and one note on the list', () => {
-    h.beta = true
+  it('draws the strip and the list as a skeleton, and one note on the list', () => {
     show()
     expect(card()?.querySelector('h3')?.textContent).toBe('No visits yet')
     expect(card()?.querySelector('p')?.textContent).toBe(LINE)
@@ -81,16 +77,7 @@ describe('before the first visit', () => {
     expect(screen.queryByTestId('strip')).toBeNull()
   })
 
-  it.each([[false], [null]])('without the beta (flag %s) draws today\'s page', (beta) => {
-    h.beta = beta
-    show()
-    expect(card()).toBeNull()
-    expect(screen.getByText('No page was viewed')).toBeInTheDocument()
-    expect(screen.getByTestId('strip')).toBeInTheDocument()
-  })
-
-  it('with the beta, a site with history imported from another tool is not "before the first visit"', () => {
-    h.beta = true
+  it('a site with history imported from another tool is not "before the first visit"', () => {
     h.window = { from: '2025-01-01', to: '2026-12-07' }
     show()
     expect(card()).toBeNull()
@@ -105,8 +92,7 @@ describe('after the first visit, under a filter that matches nothing', () => {
     window.history.replaceState({}, '', `/sites/s/pages?filters=${encodeURIComponent(FILTER)}`)
   })
 
-  it('with the beta draws the same skeleton with the way out in the note', () => {
-    h.beta = true
+  it('draws the same skeleton with the way out in the note', () => {
     show()
     expect(card()?.querySelector('h3')?.textContent).toBe('Nothing matches this filter')
     expect(card()?.querySelector('p')?.textContent).toBe('Change the filter or clear it to see your pages again.')
@@ -116,14 +102,7 @@ describe('after the first visit, under a filter that matches nothing', () => {
     expect(new URL(window.location.href).searchParams.get('filters')).toBeNull()
   })
 
-  it('without the beta draws today\'s empty list', () => {
-    show()
-    expect(card()).toBeNull()
-    expect(screen.getByText('No page was viewed')).toBeInTheDocument()
-  })
-
-  it('with the beta and no filter, a range with nothing keeps today\'s state (no note was drawn for it)', () => {
-    h.beta = true
+  it('with no filter, a range with nothing keeps its empty list (no note was drawn for it)', () => {
     window.history.replaceState({}, '', '/sites/s/pages')
     show()
     expect(card()).toBeNull()

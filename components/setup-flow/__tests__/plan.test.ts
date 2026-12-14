@@ -141,18 +141,14 @@ describe('the setup ahead of the sheet (R251)', () => {
 })
 
 describe('where /setup/done draws the sheet', () => {
-  it('never without the beta, or before it is known', () => {
-    expect(doneOnSheet(false, true, 'owner')).toBe(false)
-    expect(doneOnSheet(null, true, 'member')).toBe(false)
-  })
   it('for a return from the checkout, and for a person who is not the owner (finding 9)', () => {
-    expect(doneOnSheet(true, true, 'owner')).toBe(true)
-    expect(doneOnSheet(true, false, 'member')).toBe(true)
-    expect(doneOnSheet(true, false, 'admin')).toBe(true)
+    expect(doneOnSheet(true, 'owner')).toBe(true)
+    expect(doneOnSheet(false, 'member')).toBe(true)
+    expect(doneOnSheet(false, 'admin')).toBe(true)
   })
-  it("leaves the owner's own last page without a checkout to today's page, and an unknown role too", () => {
-    expect(doneOnSheet(true, false, 'owner')).toBe(false)
-    expect(doneOnSheet(true, false, undefined)).toBe(false)
+  it("leaves the owner's own last page without a checkout to the plain page, and an unknown role too", () => {
+    expect(doneOnSheet(false, 'owner')).toBe(false)
+    expect(doneOnSheet(false, undefined)).toBe(false)
   })
 })
 

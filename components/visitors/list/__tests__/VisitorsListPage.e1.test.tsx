@@ -3,22 +3,20 @@ import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 
 // ---------------------------------------------------------------------------
-// The Visitors page before the site's first visit, with the setup flow's beta (look E1, components/ui/SkeletonNote):
-// the strip and the Visitors block as a skeleton, one note on the block, the board's words exactly; with visitor views
-// off no bar is drawn (the page draws none there today), with them on the filter and date bar stay. Without the beta,
-// and while the flag has not answered, the page is as it was: the room that turns visitor views on. No request
-// leaves the test.
+// The Visitors page before the site's first visit (look E1, components/ui/SkeletonNote): the strip and the Visitors
+// block as a skeleton, one note on the block, the board's words exactly; with visitor views off no bar is drawn (the
+// page draws none there today), with them on the filter and date bar stay. After the first visit the page is the room
+// that turns visitor views on. No request leaves the test.
 // ---------------------------------------------------------------------------
 
 const h = vi.hoisted(() => ({
-  beta: false as boolean | null,
   status: 'never_installed' as string,
   window: null as unknown,
   views: false,
 }))
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('') }))
-vi.mock('@/lib/features', () => ({ useFeature: () => h.beta }))
+vi.mock('@/lib/features', () => ({ useFeature: () => true }))
 vi.mock('@/lib/swr/dashboard', () => ({
   useSite: () => ({ data: { id: 's', domain: 'status.example.com', timezone: 'Europe/Oslo', visitor_views_enabled: h.views, install_status: h.status }, mutate: vi.fn() }),
   useInstallStatus: () => ({ data: undefined }),
@@ -49,15 +47,13 @@ const show = () => render(<SiteScopeProvider scope={memberScope('s')}><VisitorsL
 const card = () => document.querySelector('[data-skeleton-note-card]') as HTMLElement | null
 
 beforeEach(() => {
-  h.beta = false
   h.status = 'never_installed'
   h.window = null
   h.views = false
 })
 
 describe('before the first visit', () => {
-  it('with the beta draws the strip and the block as a skeleton with one note on the block', () => {
-    h.beta = true
+  it('draws the strip and the block as a skeleton with one note on the block', () => {
     show()
     expect(card()?.querySelector('h3')?.textContent).toBe('No visits yet')
     expect(card()?.querySelector('p')?.textContent).toBe(LINE)
@@ -77,8 +73,7 @@ describe('before the first visit', () => {
     expect(screen.queryByTestId('off-room')).toBeNull()
   })
 
-  it('with the beta and visitor views on, keeps the filter and date bar above the skeleton', () => {
-    h.beta = true
+  it('with visitor views on, keeps the filter and date bar above the skeleton', () => {
     h.views = true
     show()
     expect(card()?.querySelector('h3')?.textContent).toBe('No visits yet')
@@ -86,15 +81,7 @@ describe('before the first visit', () => {
     expect(screen.queryByTestId('strip')).toBeNull()
   })
 
-  it.each([[false], [null]])('without the beta (flag %s) draws today\'s room', (beta) => {
-    h.beta = beta
-    show()
-    expect(card()).toBeNull()
-    expect(screen.getByTestId('off-room')).toBeInTheDocument()
-  })
-
-  it('with the beta, after the first visit draws today\'s page', () => {
-    h.beta = true
+  it('after the first visit draws the page as it is', () => {
     h.status = 'active'
     // The first visit is stored: the dashboard's window has its day (R295).
     h.window = { from: '2026-12-07', through: '2026-12-07', from_reason: 'first_data' }

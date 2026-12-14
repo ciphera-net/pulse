@@ -321,11 +321,12 @@ describe('the new frame', () => {
   })
 
   it('knows a site that never had a visit, from the banner\'s own live read', async () => {
-    // Without the setup flow's beta: with it, the setup stands in this page's place (see the setup's own describe).
-    h.feature.mockImplementation((name: string) => name !== 'setup-flow')
     h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
     h.useDataWindow.mockImplementation(() => null)
     await mount()
+    // The setup stands in the page's place (see the setup's own describe): put away, the page's blocks are told.
+    fireEvent.click(screen.getByTestId('setup-done'))
+    await act(async () => {})
     expect(h.useInstallStatus).toHaveBeenCalledWith('site-1')
     expect(h.facts.Sources?.neverVisited).toBe(true)
     expect(h.facts.ContentSignals?.neverVisited).toBe(true)
@@ -469,7 +470,7 @@ describe('Match any', () => {
   })
 })
 
-describe('the setup in the page\'s place, with the setup flow\'s beta (R42)', () => {
+describe('the setup in the page\'s place (R42)', () => {
   const never = () => {
     h.useInstallStatus.mockImplementation(() => ({ data: { install_status: 'never_installed' } }))
     h.useDataWindow.mockImplementation(() => null)
@@ -490,18 +491,6 @@ describe('the setup in the page\'s place, with the setup flow\'s beta (R42)', ()
     expect(blockOrder().length).toBeGreaterThan(0)
   })
 
-  it.each([
-    ['off', false],
-    ['still loading, or /me failed', null],
-  ])('is not there when the beta is %s: today\'s page, banner included', async (_name, value) => {
-    never()
-    h.feature.mockImplementation((name: string) => (name === 'setup-flow' ? value : true))
-    await mount()
-    expect(screen.queryByTestId('setup-in-place')).toBeNull()
-    expect(screen.getByTestId('install-banner')).toBeTruthy()
-    expect(blockOrder().length).toBeGreaterThan(0)
-  })
-
   it('is not there for a site with imported history: it has a chart before its script reports', async () => {
     never()
     h.useDataWindow.mockImplementation(() => ({ from: '2025-01-01', through: '2026-10-20', from_reason: 'from_import' }))
@@ -519,7 +508,7 @@ describe('the setup in the page\'s place, with the setup flow\'s beta (R42)', ()
   })
 })
 
-describe('the whole page with nothing to show, with the setup flow\'s beta (look E1)', () => {
+describe('the whole page with nothing to show (look E1)', () => {
   const NOTHING = { pageviews: 0, visitors: 0, bounce_rate: null, avg_duration: null, avg_scroll_depth: null, avg_visible_duration: null }
   const FILTERED = () => new URLSearchParams({ filters: serializeFilters([{ dimension: 'page', operator: 'is', values: ['/no-page-has-this-address'] }]) })
   const nothingAnswered = () =>
@@ -566,14 +555,5 @@ describe('the whole page with nothing to show, with the setup flow\'s beta (look
     expect(document.querySelector('[data-skeleton-note]')).toBeNull()
     for (const name of blocks) expect(h.facts[name]?.look, name).toBe('note')
     expect(screen.getAllByTestId('card').every((c) => !c.closest('[data-ghost]'))).toBe(true)
-  })
-
-  it.each([[false], [null]])('without the beta (flag %s), under a filter that matches nothing, draws today\'s page', async (flag) => {
-    h.feature.mockImplementation((name: string) => (name === 'setup-flow' ? flag : true))
-    mockSearchParams = FILTERED()
-    nothingAnswered()
-    await mount()
-    expect(card()).toBeNull()
-    for (const name of blocks) expect(h.facts[name]?.look ?? 'today', name).toBe('today')
   })
 })

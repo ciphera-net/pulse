@@ -136,7 +136,7 @@ const PRIMARY = 'h-12 w-full rounded-none text-[15px] font-semibold'
 const ARRIVAL: { interval: Interval; limit: number } = { interval: 'year', limit: 100000 }
 
 /**
- * `/setup/plan` with the setup flow's beta. Only the team's owner meets the sheet (R146, by the role as the plan step's
+ * `/setup/plan`. Only the team's owner meets the sheet (R146, by the role as the plan step's
  * gate in plan-step.ts): an admin or a member gets their dashboard instead. A team that already pays never meets it
  * either: it has chosen, so its plan step is recorded as passed (the server records it at the first payment; this
  * heals a team it missed, so the dashboard never sends the owner back here), and at the end of its onboarding (the
