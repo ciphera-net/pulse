@@ -4,7 +4,7 @@
 [![Built with Next.js](https://img.shields.io/badge/Built%20with-Next.js-blue.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Hosted in Switzerland](https://img.shields.io/badge/Hosted%20in-Switzerland-red.svg)](https://en.wikipedia.org/wiki/Switzerland)
 
-**Pulse** is a privacy-first analytics platform by Ciphera. Use it as a hosted service—no self-hosting required.
+**Pulse** is a privacy-first analytics platform by Ciphera. Use Pulse Cloud, the version Ciphera hosts, or run Pulse Community Edition on your own server: its code and its one-script setup are at [github.com/ciphera-net/pulse-ce](https://github.com/ciphera-net/pulse-ce).
 
 ## Get Pulse
 
