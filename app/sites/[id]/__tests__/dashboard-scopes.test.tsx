@@ -670,6 +670,74 @@ describe('the member keeps the reassurance on a failed load', () => {
   })
 })
 
+// Ask 35 (owner's ruling 15-12-2026, option C): the card says why in the server's own words (lib/dashboard/failure-card.ts),
+// and for a refused range longer than 30 days its button shows the last 30 days, which the server always builds, where
+// Retry would only be refused again. A temporary failure keeps Retry.
+describe('the error card says why the read failed, and offers a way out that can work', () => {
+  const REFUSED = "This view can't be built for this range. Choose a shorter range."
+  const BUSY = 'Analytics are temporarily unavailable. Try again in a moment.'
+  const refused = () => Object.assign(new Error('Unprocessable Entity'), { status: 422, data: { error: REFUSED } })
+  /** A site measured since January 2025: All time is its whole window. */
+  const longHistory = () =>
+    h.useDataWindow.mockImplementation(() => ({ from: '2025-01-01', through: '2026-10-20', from_reason: 'first_data' }))
+
+  it("shows a member the server's reason for a refused All time and offers the last 30 days instead of Retry", async () => {
+    longHistory()
+    mockSearchParams = new URLSearchParams('period=all')
+    dashboardState = { error: refused() }
+    await mount(memberScope('site-1'))
+    expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
+    expect(screen.getByText(`${REFUSED} Your data is intact.`)).toBeTruthy()
+    expect(screen.queryByText(/HTTP 422/)).toBeNull()
+    expect(screen.queryByText('Retry')).toBeNull()
+    // The toolbar's own pick: 30 days is the default view, so it leaves the URL and becomes the remembered view.
+    fireEvent.click(screen.getByRole('button', { name: 'Show the last 30 days' }))
+    expect(mockReplace).toHaveBeenCalledWith('/scope-under-test', { scroll: false })
+    expect(refetchDashboard).not.toHaveBeenCalled()
+  })
+
+  it('keeps Retry for a refused range of 30 days or less, which the last 30 days would not narrow', async () => {
+    mockSearchParams = new URLSearchParams('period=7')
+    dashboardState = { error: refused() }
+    await mount(memberScope('site-1'))
+    expect(screen.getByText(`${REFUSED} Your data is intact.`)).toBeTruthy()
+    expect(screen.queryByText('Show the last 30 days')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetchDashboard).toHaveBeenCalledTimes(1)
+    expect(mockReplace).not.toHaveBeenCalled()
+  })
+
+  it("keeps Retry for a temporary failure, however long the range, with the server's sentence", async () => {
+    longHistory()
+    mockSearchParams = new URLSearchParams('period=all')
+    dashboardState = { error: Object.assign(new Error('Service Unavailable'), { status: 503, data: { error: BUSY } }) }
+    await mount(memberScope('site-1'))
+    expect(screen.getByText(`${BUSY} Your data is intact.`)).toBeTruthy()
+    expect(screen.queryByText('Show the last 30 days')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(refetchDashboard).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the status line for an answer the server words for a developer, not for the reader', async () => {
+    dashboardState = {
+      error: Object.assign(new Error('Bad Request'), {
+        status: 400,
+        data: { error: 'interval=hour supports a maximum range of 31 days (requested 400)' },
+      }),
+    }
+    await mount(memberScope('site-1'))
+    expect(screen.getByText('The analytics request failed (HTTP 400). Your data is intact.')).toBeTruthy()
+    expect(screen.queryByText(/interval=hour/)).toBeNull()
+  })
+
+  it('gives a public reader the same reason, without the reassurance', async () => {
+    dashboardState = { error: refused() }
+    await mount(shareScope)
+    expect(screen.getByText(REFUSED)).toBeTruthy()
+    expect(screen.queryByText(/Your data is intact/)).toBeNull()
+  })
+})
+
 // A new site's longer range in its first minutes: the server answers 503 range_preparing while it prepares it
 // (lib/api/rangePreparing.ts). The page keeps its toolbar, says what it waits for, and fills in by itself; after ten
 // minutes of those answers for one read it stops asking and says the read failed (lib/swr/dashboard-range-wait.ts).
@@ -799,9 +867,10 @@ describe('a range the server is still preparing', () => {
     await advance(1)
     expect(line()).toBeNull()
     expect(screen.queryByTestId('skeleton')).toBeNull()
-    // Today's error card for that read, and the toolbar, so another range is one pick away.
+    // The error card for that read, in the server's own words (ask 35), and the toolbar, so another range is one pick
+    // away.
     expect(screen.getByText("Couldn't load the dashboard")).toBeTruthy()
-    expect(screen.getByText('The analytics request failed (HTTP 503). Your data is intact.')).toBeTruthy()
+    expect(screen.getByText('This range is still being prepared. Try again in a moment. Your data is intact.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
     expect(rangeButton()).toBeTruthy()
     expect(toolbar().compareDocumentPosition(screen.getByText("Couldn't load the dashboard")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -874,6 +943,6 @@ describe('a range the server is still preparing', () => {
     expect(line()).not.toBeNull()
     expect(screen.queryByText("Couldn't load the dashboard")).toBeNull()
     await advance(4 * 60 * 1000)
-    expect(screen.getByText('The analytics request failed (HTTP 503). Your data is intact.')).toBeTruthy()
+    expect(screen.getByText('This range is still being prepared. Try again in a moment. Your data is intact.')).toBeTruthy()
   })
 })
