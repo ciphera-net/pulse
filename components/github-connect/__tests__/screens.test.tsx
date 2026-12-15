@@ -450,6 +450,33 @@ describe('screen 5 and 6: opening the pull request', () => {
     }
   })
 
+  it('502 branch_left: the branch Pulse left, named, and "Try again" sends the same pull request again (R321)', async () => {
+    const { container } = await toPreview()
+    on(PATHS.open, refuse(502, 'branch_left', { branch: 'pulse/add-analytics-2' }))
+    fireEvent.click(screen.getByRole('button', { name: WORDS.open }))
+    await waitFor(() => expect(stateTitle(container)).toBe(WORDS.branchLeftTitle))
+    expect(container.querySelector('[data-github-state]')?.getAttribute('data-github-state')).toBe('branch_left')
+    expect(container.querySelector('[data-github-state] [data-code]')?.textContent).toBe('pulse/add-analytics-2')
+    expect(stateLine(container)).toBe(
+      'Pulse made the branch pulse/add-analytics-2 and added its file, then another commit landed on it. Pulse left the branch as it is and opened no pull request. Delete the branch on GitHub if nobody needs it, then try again.',
+    )
+    expect([...container.querySelectorAll('[data-github-state] button')].map((b) => b.textContent)).toEqual([WORDS.tryAgain, WORDS.back])
+    on(PATHS.open, () => ({ state: 'open', number: 4, url: 'https://github.com/ciphera-net/pulse-github-fixture-single/pull/4' }))
+    on(PATHS.link, () => ({ state: 'open', number: 4, url: null, checked_at: null }))
+    fireEvent.click(screen.getByRole('button', { name: WORDS.tryAgain }))
+    await waitFor(() => expect(stateTitle(container)).toBe(WORDS.prOpenTitle(4)))
+  })
+
+  it('an open answer whose address is not GitHub\'s: the pull request is shown, with no link to that address (F4)', async () => {
+    const { container } = await toPreview()
+    on(PATHS.open, () => ({ state: 'open', number: 9, url: 'https://example.com/ciphera-net/pulse-github-fixture-single/pull/9', branch: 'pulse/add-analytics' }))
+    on(PATHS.link, () => ({ state: 'open', number: 9, url: null, checked_at: null }))
+    fireEvent.click(screen.getByRole('button', { name: WORDS.open }))
+    await waitFor(() => expect(stateTitle(container)).toBe(WORDS.prOpenTitle(9)))
+    await act(async () => {})
+    expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '').filter((h) => h.includes('example.com'))).toEqual([])
+  })
+
   it('a path taken since the preview: the file-exists state, at the preview\'s path', async () => {
     const { container } = await toPreview()
     on(PATHS.open, refuse(409, 'path_taken'))

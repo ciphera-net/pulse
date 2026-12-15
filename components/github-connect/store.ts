@@ -6,7 +6,7 @@
 // is opened. GitHub's code never goes into storage: it waits in this module's memory (pendingValues) until the
 // verification takes it, and a reload drops it.
 import { useCallback, useSyncExternalStore } from 'react'
-import type { GitHubFrom, GitHubReturnValues } from '@/lib/api/github-connect'
+import { gitHubPullUrlOf, type GitHubFrom, type GitHubReturnValues } from '@/lib/api/github-connect'
 
 /** Where the screens stand: the setup's route card, or Site settings' Tracking script (R309). */
 export type GitHubPlace = 'setup' | 'settings'
@@ -97,7 +97,8 @@ export function parseEntry(raw: string | null, siteId: string, now = Date.now())
     if (typeof o.number === 'number' && Number.isInteger(o.number) && o.number > 0) {
       opened = {
         number: o.number,
-        url: typeof o.url === 'string' ? o.url : null,
+        // Only GitHub's own address of a pull request becomes a link (final review F4): the tab's storage can be edited.
+        url: gitHubPullUrlOf(o.url),
         path: typeof o.path === 'string' ? o.path : null,
         // An entry written before the open's answer named its branch has none: the screen reads 5.7's.
         branch: typeof o.branch === 'string' && o.branch !== '' ? o.branch : null,

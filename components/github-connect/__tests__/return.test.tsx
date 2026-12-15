@@ -217,6 +217,14 @@ describe('the entry a tab keeps', () => {
     expect(parseEntry(raw({ rid: null, opened: { ...opened, branch: 7 } }), SITE, at)?.opened?.branch).toBeNull()
   })
 
+  it('reads back only GitHub\'s own address of the pull request: an edited entry gives none (F4)', () => {
+    const opened = { number: 12, path: 'a.js', branch: null }
+    expect(parseEntry(raw({ rid: null, opened: { ...opened, url: 'https://github.com/o/r/pull/12' } }), SITE, at)?.opened?.url).toBe('https://github.com/o/r/pull/12')
+    for (const url of ['https://example.com/o/r/pull/12', 'javascript:alert(1)', 12]) {
+      expect(parseEntry(raw({ rid: null, opened: { ...opened, url } }), SITE, at)?.opened).toEqual({ ...opened, url: null })
+    }
+  })
+
   it('forgets an entry from hours ago', () => {
     expect(parseEntry(raw(), SITE, at + 7 * 60 * 60 * 1000)).toBeNull()
   })

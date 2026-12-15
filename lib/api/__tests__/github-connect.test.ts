@@ -100,6 +100,13 @@ describe('the calls', () => {
     await expect(disconnectGitHub(SITE, { keepalive: true })).resolves.toEqual({ manageUrl: 'https://github.com/apps/pulse-analytics-app' })
     expect(apiRequest).toHaveBeenCalledWith(`/sites/${SITE}/github`, { method: 'DELETE', keepalive: true })
   })
+
+  it('disconnect reads an address that is not the App\'s page on GitHub as none, and still ends the link (F4)', async () => {
+    for (const manage of ['https://example.com/apps/pulse-analytics-app', 'https://github.com/settings/apps', 'javascript:alert(1)', 'https://github.com/apps/', 7]) {
+      apiRequest.mockResolvedValueOnce({ state: 'none', manage_url: manage })
+      await expect(disconnectGitHub(SITE)).resolves.toEqual({ manageUrl: null })
+    }
+  })
 })
 
 describe('parseVerify', () => {
@@ -223,6 +230,22 @@ describe('parsePlan', () => {
 describe('parseLink', () => {
   const APP = 'https://github.com/apps/pulse-analytics-test'
 
+  it('keeps only GitHub\'s own address of a pull request; any other text reads as none (F4)', () => {
+    const at = (url: unknown) => parseLink({ state: 'open', number: 7, url, checked_at: null }).url
+    expect(at('https://github.com/ciphera-net/site/pull/7')).toBe('https://github.com/ciphera-net/site/pull/7')
+    for (const url of [
+      'https://example.com/ciphera-net/site/pull/7',
+      'https://github.com.example.com/ciphera-net/site/pull/7',
+      'http://github.com/ciphera-net/site/pull/7',
+      'https://github.com/ciphera-net/site/pull/7/files',
+      'https://github.com/ciphera-net/site/issues/7',
+      'javascript:alert(1)//https://github.com/o/r/pull/7',
+    ]) {
+      expect(at(url)).toBeNull()
+    }
+    expect(() => at(7)).toThrow()
+  })
+
   it('reads every state 5.7 answers, and a site with none, from answers older than the branch, date and App fields', () => {
     // As the server wrote them before pulse-backend#1562: each new field reads as null, nothing is refused.
     expect(parseLink({ state: 'none', number: null, url: null, checked_at: null })).toEqual({
@@ -314,6 +337,13 @@ describe('gitHubFailure', () => {
     expect(failure(502, { error: 'github_failed' })).toEqual({ kind: 'github_failed' })
     expect(failure(429, { error: 'rate_limited' })).toEqual({ kind: 'limited' })
     for (const code of ['blocked', 'path_taken', 'branch_taken', 'open_in_progress', 'pull_request_exists']) expect(failure(409, { error: code })).toEqual({ kind: code })
+  })
+
+  it('reads a branch Pulse left (502 branch_left) with its name, and a name Pulse does not make as Pulse not answering', () => {
+    expect(failure(502, { error: 'branch_left', branch: 'pulse/add-analytics' })).toEqual({ kind: 'branch_left', branch: 'pulse/add-analytics' })
+    expect(failure(502, { error: 'branch_left', branch: 'pulse/add-analytics-5' })).toEqual({ kind: 'branch_left', branch: 'pulse/add-analytics-5' })
+    for (const branch of ['main', 'pulse/add-analytics-6', '<b>x</b>', 7, undefined]) expect(failure(502, { error: 'branch_left', branch })).toEqual({ kind: 'unavailable' })
+    expect(failure(502, {})).toEqual({ kind: 'github_failed' })
   })
 
   it('reads the router\'s own 404, which a gated route answers while the switch is engaged, as paused (5.9)', () => {

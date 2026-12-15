@@ -143,14 +143,33 @@ interface Picked {
 }
 
 /** A failure the screen shows in place, with its way on: it ends nothing, and a reload starts from the repositories. */
-type LocalFailure = 'no_access' | 'github_failed' | 'unavailable' | 'limited' | 'blocked' | 'path_taken' | 'branch_taken' | 'open_in_progress' | 'pull_request_exists'
+type LocalFailure =
+  | 'no_access'
+  | 'github_failed'
+  | 'unavailable'
+  | 'limited'
+  | 'blocked'
+  | 'path_taken'
+  | 'branch_taken'
+  | 'branch_left'
+  | 'open_in_progress'
+  | 'pull_request_exists'
 
 type Step =
   | { k: 'loading' }
   | { k: 'pick'; view: GitHubRequestView }
   | { k: 'planning'; view: GitHubRequestView; picked: Picked; directory: string }
   | { k: 'plan'; view: GitHubRequestView; picked: Picked; plan: GitHubPlan; changed: boolean; opening: boolean }
-  | { k: 'failed'; view: GitHubRequestView | null; picked: Picked | null; failure: LocalFailure; retry: (() => void) | null; path: string | null }
+  | {
+      k: 'failed'
+      view: GitHubRequestView | null
+      picked: Picked | null
+      failure: LocalFailure
+      retry: (() => void) | null
+      path: string | null
+      /** The branch Pulse left (branch_left), drawn as code. */
+      branch: string | null
+    }
 
 /** The verification sent for a request, shared by every mount of its screen: the code is sent once (S17). */
 const verifications = new Map<string, Promise<GitHubVerifyAnswer>>()
@@ -210,7 +229,7 @@ function RequestScreen({ site, entry, rid, onFile, onLayout, codeClass }: FlowPr
         case 'plan_changed':
           return
         default:
-          set({ k: 'failed', view: ctx.view, picked: ctx.picked, failure: f.kind, retry: ctx.retry, path: ctx.path ?? null })
+          set({ k: 'failed', view: ctx.view, picked: ctx.picked, failure: f.kind, retry: ctx.retry, path: ctx.path ?? null, branch: f.kind === 'branch_left' ? f.branch : null })
       }
     },
     [end, set],
@@ -621,6 +640,16 @@ function FailedScreen({ step, onFile, onPickOther }: { step: Extract<Step, { k: 
         )
       case 'branch_taken':
         return <StatePane kind="branch_taken" tone="off" title={WORDS.branchTakenTitle} line={<WordsLine words={WORDS.branchTakenLine()} />} actions={<>{again}{self}</>} />
+      case 'branch_left':
+        return (
+          <StatePane
+            kind="branch_left"
+            tone="off"
+            title={WORDS.branchLeftTitle}
+            line={step.branch ? <WordsLine words={WORDS.branchLeftLine(step.branch)} /> : undefined}
+            actions={<>{again}{self}</>}
+          />
+        )
       case 'open_in_progress':
         return <StatePane kind="open_in_progress" tone="off" title={WORDS.busyTitle} line={WORDS.busyLine} actions={<>{again}{self}</>} />
       case 'pull_request_exists':
