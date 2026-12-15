@@ -5,7 +5,7 @@
 // carries no address and no branch (both name the repository, and the server stores no name), so the page keeps the
 // last address and branch it was given for the same pull request, in its memory only.
 import useSWR, { useSWRConfig } from 'swr'
-import { readGitHubLink, type GitHubLink } from '@/lib/api/github-connect'
+import { GITHUB_PULL_URL, readGitHubLink, type GitHubLink } from '@/lib/api/github-connect'
 
 interface PullNames {
   url: string | null
@@ -41,7 +41,7 @@ export function forgetPullsForTest() {
 /** Pure: `owner/name` from a pull request's address on github.com, or null. Shown as text, never followed elsewhere. */
 export function repositoryOf(url: string | null): string | null {
   if (!url) return null
-  const m = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/[0-9]+$/.exec(url)
+  const m = GITHUB_PULL_URL.exec(url)
   return m ? m[1] : null
 }
 

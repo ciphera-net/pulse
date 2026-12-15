@@ -179,6 +179,13 @@ export const WORDS = {
     { code: `${BRANCH}-5` },
     ' already. Delete the ones you do not need on GitHub, then try again.',
   ],
+  // R321 (option A, design 16c): the server's 502 branch_left.
+  branchLeftTitle: 'The new branch changed before the pull request opened',
+  branchLeftLine: (branch: string): Words => [
+    'Pulse made the branch ',
+    { code: branch },
+    ' and added its file, then another commit landed on it. Pulse left the branch as it is and opened no pull request. Delete the branch on GitHub if nobody needs it, then try again.',
+  ],
   busyTitle: 'Pulse is already opening this pull request',
   busyLine: 'A second press or another tab started it just now. Try again in a moment.',
   pullExistsTitle: 'The new branch already has a pull request',

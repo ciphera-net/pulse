@@ -156,10 +156,29 @@ const APP_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
  */
 function appPageOf(v: unknown): string | null {
   if (v === null || v === undefined) return null
-  const slug = typeof v === 'string' && v.startsWith(APP_PAGE_PREFIX) ? v.slice(APP_PAGE_PREFIX.length) : ''
-  if (slug.length === 0 || slug.length > 64 || !APP_SLUG.test(slug)) return unknownShape("an App address that is not GitHub's")
-  return v as string
+  if (!isAppPage(v)) return unknownShape("an App address that is not GitHub's")
+  return v
 }
+
+function isAppPage(v: unknown): v is string {
+  const slug = typeof v === 'string' && v.startsWith(APP_PAGE_PREFIX) ? v.slice(APP_PAGE_PREFIX.length) : ''
+  return slug.length > 0 && slug.length <= 64 && APP_SLUG.test(slug)
+}
+
+/** A pull request's address on github.com; the group is `owner/name`. */
+export const GITHUB_PULL_URL = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/[0-9]+$/
+
+/**
+ * A pull request's address the screens may put in a link: GitHub's own, or null (final review F4). The server builds
+ * these addresses itself, so any other text is a wrong answer, and it never becomes a link to another site. Also used
+ * on an address read back from the tab's storage.
+ */
+export function gitHubPullUrlOf(v: unknown): string | null {
+  return typeof v === 'string' && GITHUB_PULL_URL.test(v) ? v : null
+}
+
+/** The branches Pulse makes: `pulse/add-analytics`, then `-2` to `-5` (5.6). */
+const PULSE_BRANCH = /^pulse\/add-analytics(?:-[2-5])?$/
 
 /** 5.1: `{"redirect": "<address>"}`. Where the address may lead is followGitHub's to decide, not the parser's. */
 export function parseStart(raw: unknown): string {
@@ -265,7 +284,7 @@ export function parseLink(raw: unknown): GitHubLink {
   const state = oneOf(LINK_STATES, raw.state) ?? unknownShape('a link state this app does not know')
   const number = countOf(raw.number, 'a pull request number that is not a number')
   if (state !== 'none' && !number) return unknownShape('a link without its pull request')
-  const url = raw.url === null || raw.url === undefined ? null : text(raw.url) ?? unknownShape('an address that is not text')
+  const url = gitHubPullUrlOf(raw.url === null || raw.url === undefined ? null : text(raw.url) ?? unknownShape('an address that is not text'))
   const branch = raw.branch === null || raw.branch === undefined ? null : text(raw.branch) ?? unknownShape('a branch that is not text')
   const checkedAt = raw.checked_at === null || raw.checked_at === undefined ? null : text(raw.checked_at)
   if (checkedAt !== null && Number.isNaN(Date.parse(checkedAt))) return unknownShape('a check time that is not a date')
@@ -282,10 +301,13 @@ export function parseLink(raw: unknown): GitHubLink {
   }
 }
 
-/** 5.8: `{"state": "none", "manage_url": "https://github.com/apps/<slug>" | null}`. */
+/**
+ * 5.8: `{"state": "none", "manage_url": "https://github.com/apps/<slug>" | null}`. The link has ended by the time this
+ * answer arrives, so an address that is not the App's page on GitHub becomes null rather than failing the answer (F4).
+ */
 export function parseDisconnect(raw: unknown): { manageUrl: string | null } {
   if (!isRecord(raw) || raw.state !== 'none') return unknownShape('a disconnect that did not end the link')
-  return { manageUrl: raw.manage_url === null || raw.manage_url === undefined ? null : text(raw.manage_url) }
+  return { manageUrl: isAppPage(raw.manage_url) ? raw.manage_url : null }
 }
 
 // ------------------------------------------------------------------ failures
@@ -308,6 +330,7 @@ export type GitHubFailure =
   | { kind: 'branch_taken' }
   | { kind: 'open_in_progress' }
   | { kind: 'pull_request_exists' }
+  | { kind: 'branch_left'; branch: string }
   | { kind: 'plan_changed'; plan: GitHubPlan }
 
 export function gitHubFailure(err: unknown): GitHubFailure {
@@ -338,8 +361,14 @@ export function gitHubFailure(err: unknown): GitHubFailure {
       return { kind: 'unavailable' }
     case 429:
       return { kind: 'limited' }
-    case 502:
-      return { kind: 'github_failed' }
+    case 502: {
+      // branch_left (final review F7): another commit landed on the branch Pulse had just made, so Pulse left the
+      // branch and opened nothing. The answer names the branch; a name Pulse does not make is an answer this app
+      // does not know.
+      if (code !== 'branch_left') return { kind: 'github_failed' }
+      const branch = err.data?.branch
+      return typeof branch === 'string' && PULSE_BRANCH.test(branch) ? { kind: 'branch_left', branch } : { kind: 'unavailable' }
+    }
     case 503:
       return code === 'paused' ? { kind: 'paused' } : { kind: 'unavailable' }
     default:
