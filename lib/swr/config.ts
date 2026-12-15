@@ -32,6 +32,14 @@ function askAfter(cache: unknown, key: string, ms: number, ask: () => void) {
   }, ms)
 }
 
+/**
+ * A 4xx answer that a retry cannot change (owner, 15-12-2026): every 4xx but 408 (Request Timeout) and 425 (Too
+ * Early). 429 has its own branch in onErrorRetry. Anything else, a 5xx included, is not a refusal.
+ */
+export function isFinalRefusal(status: unknown): boolean {
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 425
+}
+
 // * Standard SWR config for dashboard data
 export const dashboardSWRConfig = {
   // 🔁 CORRECTED (PULSE-226): this used to say "Keep stale data visible while
@@ -89,7 +97,11 @@ export const dashboardSWRConfig = {
       toast.error(message, { id: 'rate-limit' })
       return
     }
-    if (error?.status === 401 || error?.status === 403) return
+    // * A refusal is final (owner, 15-12-2026): a 4xx means the request itself cannot succeed (a range the server will
+    // * not build, a malformed filter, a signed-out session, a site that is not there), so asking again repeats the
+    // * same answer and its toast ("Failed to load dashboard analytics", three times for one refused range). 408 and
+    // * 425 are the 4xx a retry can pass; 429 is answered above. A temporary failure (5xx) still retries.
+    if (isFinalRefusal(error?.status)) return
     if (retryCount >= 3) return
     setTimeout(() => revalidate({ ...opts, dedupe: true }), 5000 * Math.pow(2, retryCount))
   },

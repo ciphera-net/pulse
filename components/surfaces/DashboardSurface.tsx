@@ -66,6 +66,7 @@ import { dashboardCapabilities, type DashboardCapabilities } from '@/lib/dashboa
 import { isLockedShare, liveListKeyMatcher } from '@/lib/dashboard/publicView'
 import { isOtherTeamError } from '@/lib/api/siteErrors'
 import { isRangePreparing } from '@/lib/api/rangePreparing'
+import { failureReason, offersLastThirtyDays } from '@/lib/dashboard/failure-card'
 import { RangePreparingLine } from '@/components/dashboard/RangePreparingLine'
 import { SetupInPlace, useDashboardSetup } from '@/components/setup-flow/DashboardSetup'
 import { tabTitle } from '@/lib/utils/tabTitle'
@@ -587,16 +588,25 @@ function SiteDashboard({ scope, caps, facts }: { scope: SiteScope; caps: Dashboa
   )
   const lockedShare = !caps.member && isLockedShare(dashboardError)
 
+  // The card says why the read failed, in the server's own words, and offers the way out that can work (ask 35,
+  // 15-12-2026, lib/dashboard/failure-card.ts): a refused range longer than 30 days gets "Show the last 30 days",
+  // through the toolbar's own period setter, so the URL, the picker and the view memory move together; any other
+  // failure keeps Retry. The server words only its refusals (422) and temporary failures (503) for the reader: any
+  // other answer, and one with no sentence, keeps the status line.
   const failureCard = (failure: unknown, retry: () => void) => {
     if (!caps.member && isLockedShare(failure)) return lockedShareCard
     const status = (failure as { status?: number })?.status
     // "Your data is intact" speaks to the site's owner: a public reader has no data here.
     const reassurance = caps.member ? ' Your data is intact.' : ''
+    const reason =
+      failureReason(failure) ?? (status ? `The analytics request failed (HTTP ${status}).` : 'The analytics request failed.')
+    const narrow = offersLastThirtyDays(failure, dateRange)
     return (
       <ErrorCard
         title="Couldn't load the dashboard"
-        description={status ? `The analytics request failed (HTTP ${status}).${reassurance}` : `The analytics request failed.${reassurance}`}
-        onRetry={retry}
+        description={`${reason}${reassurance}`}
+        onRetry={narrow ? () => urlRange.setPeriod('30') : retry}
+        actionLabel={narrow ? 'Show the last 30 days' : undefined}
       />
     )
   }
