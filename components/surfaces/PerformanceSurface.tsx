@@ -25,7 +25,7 @@ import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { PerformanceTrend } from '@/components/performance/PerformanceTrend'
 import { auditDescription } from '@/lib/performance/descriptions'
 import { formatMetricValue, metricBand } from '@/lib/performance/metrics'
-import { remapLearnUrl } from '@/lib/learn-links'
+import { auditDocsUrl } from '@/lib/performance/docs-links'
 import { ErrorCard } from '@/components/ui/ErrorCard'
 import { SkeletonBar, useMinimumLoading } from '@/components/skeletons'
 import { TermInfoTip } from '@/components/dashboard/MetricInfoTip'
@@ -1121,6 +1121,7 @@ function AuditRow({ audit }: { audit: AuditSummary }) {
   // * is the correct degradation for a check from an older engine — better a
   // * title alone than another version's guidance attributed to this run.
   const description = auditDescription(audit.id)
+  const docsUrl = auditDocsUrl(audit.id)
   return (
     <details className="group">
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-none px-2 py-3 hover:bg-neutral-800/50">
@@ -1150,6 +1151,11 @@ function AuditRow({ audit }: { audit: AuditSummary }) {
             <AuditDescription text={description} />
           </p>
         )}
+        {docsUrl && (
+          <a href={docsUrl} target="_blank" rel="noopener" className="mb-3 inline-block text-xs text-brand-ink hover:underline" data-audit-docs="">
+            How to fix it
+          </a>
+        )}
         {audit.details && Array.isArray(audit.details) && audit.details.length > 0 && (
           <div className="space-y-2">
             {audit.details.slice(0, 10).map((item, idx) => (
@@ -1165,35 +1171,21 @@ function AuditRow({ audit }: { audit: AuditSummary }) {
   )
 }
 
-// * Renders Lighthouse's own markdown: [text](url) links, remapped to our
-// * /learn articles where we have one, and `code` spans. The backticks are real
-// * markdown in the source strings — PSI's renderer used to strip them before we
-// * ever saw them, so they are new here, and they wrap identifiers like
-// * `offsetWidth`, which is exactly what font-mono is FOR.
-function AuditDescription({ text }: { text: string }) {
-  const parts = text.split(/(\[[^\]]+\]\([^)]+\)|`[^`]+`)/g)
+// * Renders Lighthouse's own markdown: its `code` spans, and its [text](url) links as their words alone. No link on
+// * this page leaves Ciphera (15-12-2026): a check's explanation is the "How to fix it" link to its page on
+// * docs.ciphera.net (lib/performance/docs-links.ts), and Lighthouse's own "Learn more" links are left out, as their
+// * words mean nothing without the link. The backticks are real markdown in the source strings and wrap identifiers
+// * like `offsetWidth`, which is exactly what font-mono is FOR.
+export function AuditDescription({ text }: { text: string }) {
+  // A sentence that only sends the reader elsewhere ("Learn more about [forced reflows](...) and possible mitigations.")
+  // goes with its link.
+  const own = text.replace(/\s*\bLearn (?:more|how)\b[^.]*?\[[^\]]+\]\([^)]+\)[^.]*\.?/gi, '')
+  const parts = own.split(/(\[[^\]]+\]\([^)]+\)|`[^`]+`)/g)
   return (
     <>
       {parts.map((part, i) => {
         const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
-        if (link) {
-          const href = remapLearnUrl(link[2])
-          const isInternal =
-            href.startsWith('https://ciphera.net') ||
-            href.startsWith('https://pulse.ciphera.net') ||
-            href.startsWith('https://pulse-staging.ciphera.net')
-          return (
-            <a
-              key={i}
-              href={href}
-              target="_blank"
-              rel={isInternal ? 'noopener' : 'noopener noreferrer'}
-              className="text-brand-ink hover:underline"
-            >
-              {link[1]}
-            </a>
-          )
-        }
+        if (link) return /^learn\b/i.test(link[1].trim()) ? null : <span key={i}>{link[1]}</span>
         const code = part.match(/^`([^`]+)`$/)
         if (code) {
           return (

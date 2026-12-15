@@ -56,7 +56,6 @@ export const LEFT_OUT = {
     'components/surfaces/PerformanceSurface.tsx',
     'lib/api/performance.ts',
     'lib/performance/',
-    'lib/learn-links.ts',
     // CDN monitoring.
     'app/sites/[id]/cdn/',
     'components/cdn/',
