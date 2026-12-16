@@ -279,6 +279,8 @@ describe('every function of the site API modules is classified', () => {
     'sites.resetSiteData', 'sites.verifySite', 'sites.setSiteFramework', 'sites.restoreSite',
     'sites.permanentDeleteSite', 'sites.listDeletedSites', 'sites.detectFramework',
     'funnels.createFunnel', 'funnels.updateFunnel', 'funnels.deleteFunnel', 'funnels.previewFunnel',
+    // Numbers a save's steps by their place in the list: made in the browser, no request.
+    'funnels.numberedSteps',
     'performance.updatePerformanceConfig', 'performance.triggerPerformanceCheck', 'performance.getPublicPagePreview',
     'bing.listBingSites', 'bing.connectBing', 'bing.disconnectBing',
     'bunny.getBunnyPullZones', 'bunny.connectBunny', 'bunny.disconnectBunny',

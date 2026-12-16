@@ -134,17 +134,27 @@ export async function getFunnel(site: SiteRef, funnelId: string): Promise<Funnel
   return apiRequest<Funnel>(sitePath(site, `/funnels/${funnelId}`))
 }
 
+/**
+ * The steps as the server reads them: each one's `order` is its place in the list, 0, 1, 2, … The editors build steps
+ * without it, and a save without it was refused 400 ("steps must have sequential order"), which the editor showed as
+ * "Couldn't save the funnel. Try again." (16-12-2026). Every request that sends steps numbers them here, the preview
+ * included, so a save and its preview can never disagree about the order again.
+ */
+export function numberedSteps(steps: Omit<FunnelStep, 'order'>[]): FunnelStep[] {
+  return steps.map((s, i) => ({ ...s, order: i }))
+}
+
 export async function createFunnel(siteId: string, data: CreateFunnelRequest): Promise<Funnel> {
   return apiRequest<Funnel>(`/sites/${siteId}/funnels`, {
     method: 'POST',
-    body: JSON.stringify(data),
+    body: JSON.stringify({ ...data, steps: numberedSteps(data.steps) }),
   })
 }
 
 export async function updateFunnel(siteId: string, funnelId: string, data: CreateFunnelRequest): Promise<Funnel> {
   return apiRequest<Funnel>(`/sites/${siteId}/funnels/${funnelId}`, {
     method: 'PUT',
-    body: JSON.stringify(data),
+    body: JSON.stringify({ ...data, steps: numberedSteps(data.steps) }),
   })
 }
 
@@ -163,7 +173,7 @@ export async function previewFunnel(siteId: string, steps: Omit<FunnelStep, 'ord
   return apiRequest<FunnelStats>(`/sites/${siteId}/funnels/preview?${params.toString()}`, {
     method: 'POST',
     // `visits`: the unsaved funnel's, measured as they would count once saved.
-    body: JSON.stringify({ steps: steps.map((s, i) => ({ ...s, order: i })), ...(visits?.length ? { visits } : {}) }),
+    body: JSON.stringify({ steps: numberedSteps(steps), ...(visits?.length ? { visits } : {}) }),
     ...(signal ? { signal } : {}),
   })
 }
