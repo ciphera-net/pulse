@@ -192,7 +192,7 @@ function PlacesBlock({ model }: { model: CheckModel }) {
 
 export function ListsBlock({ model, zone }: { model: CheckModel; zone: string }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid gap-3 lg:grid-cols-2">
       <EventsBlock model={model} zone={zone} />
       <PlacesBlock model={model} />
     </div>

@@ -230,7 +230,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-4 px-4 pb-8 sm:px-6" data-funnels-page="">
+    <div className="mx-auto w-full max-w-7xl px-4 pb-8 sm:px-6" data-funnels-page="">
       <FrameToolbar>
         <div className="hidden flex-1 sm:block" />
         {caps.filters && (
@@ -241,122 +241,124 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
         )}
         <DateRangePicker {...picker} />
       </FrameToolbar>
-      {funnelsError ? (
-        <ErrorCard title="Couldn't load funnels" description="The funnels request failed. Your funnels are safe; this is a loading problem." onRetry={() => { void mutate() }} />
-      ) : lines.length === 0 ? (
-        // The page with no funnel is its skeleton with one note (look E1, components/ui/SkeletonNote).
-        <FunnelsEmpty columns={COLUMNS} sort={sort} note={{ icon: <FunnelIcon />, ...noFunnel }} />
-      ) : (
-        <>
-          <Strip list={list} prevList={prevList} before={before} funnels={funnels ?? []} failed={firstReadFailed} />
-          <section className={`${FRAME_SURFACE} min-w-0 p-6 [container-type:inline-size]`} data-funnels-list="">
-            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="flex items-center gap-1.5">
-                <span className={FRAME_CARD_NAME}>Funnels</span>
-                <TermInfoTip term="funnel_provenance" />
-              </span>
-              <span className="me-auto text-[11px] text-neutral-500">{lines.length === 1 ? '1 funnel' : `${lines.length} funnels`}</span>
-              <div className="w-full cq-[380px]:w-60">
-                <Input icon={<MagnifyingGlass className="h-4 w-4" aria-hidden="true" />} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search funnels" aria-label="Search funnels" className="h-9 pl-10 text-sm" />
+      <div className="space-y-3" data-funnels-body="">
+        {funnelsError ? (
+          <ErrorCard title="Couldn't load funnels" description="The funnels request failed. Your funnels are safe; this is a loading problem." onRetry={() => { void mutate() }} />
+        ) : lines.length === 0 ? (
+          // The page with no funnel is its skeleton with one note (look E1, components/ui/SkeletonNote).
+          <FunnelsEmpty columns={COLUMNS} sort={sort} note={{ icon: <FunnelIcon />, ...noFunnel }} />
+        ) : (
+          <>
+            <Strip list={list} prevList={prevList} before={before} funnels={funnels ?? []} failed={firstReadFailed} />
+            <section className={`${FRAME_SURFACE} min-w-0 p-6 [container-type:inline-size]`} data-funnels-list="">
+              <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="flex items-center gap-1.5">
+                  <span className={FRAME_CARD_NAME}>Funnels</span>
+                  <TermInfoTip term="funnel_provenance" />
+                </span>
+                <span className="me-auto text-[11px] text-neutral-500">{lines.length === 1 ? '1 funnel' : `${lines.length} funnels`}</span>
+                <div className="w-full cq-[380px]:w-60">
+                  <Input icon={<MagnifyingGlass className="h-4 w-4" aria-hidden="true" />} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search funnels" aria-label="Search funnels" className="h-9 pl-10 text-sm" />
+                </div>
+                {canManage && (
+                  <Button variant="default" size="toolbar" className="gap-2" onClick={openCreate}>
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Create funnel
+                  </Button>
+                )}
               </div>
-              {canManage && (
-                <Button variant="default" size="toolbar" className="gap-2" onClick={openCreate}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Create funnel
-                </Button>
+              {listError && list && (
+                // F5: a failed refresh keeps the numbers drawn, and says so.
+                <p className="mb-2 text-[11px] text-neutral-500">{"Couldn't refresh the numbers. These are the last ones loaded."} <button type="button" className="underline underline-offset-2 hover:text-white" onClick={() => { void retryList() }}>Try again</button></p>
               )}
-            </div>
-            {listError && list && (
-              // F5: a failed refresh keeps the numbers drawn, and says so.
-              <p className="mb-2 text-[11px] text-neutral-500">{"Couldn't refresh the numbers. These are the last ones loaded."} <button type="button" className="underline underline-offset-2 hover:text-white" onClick={() => { void retryList() }}>Try again</button></p>
-            )}
-            <div className="mb-1 flex h-6 items-center justify-between">
-              <span className="min-w-0 flex-1 text-[11px] text-neutral-500">Funnel</span>
-              <span className="ml-4 hidden w-[168px] shrink-0 text-[11px] text-neutral-500 cq-[880px]:block">Steps</span>
-              <SortHead columns={COLUMNS} sort={sort} onSort={setSort} className="ml-4 gap-3" />
-            </div>
-            {shown.length === 0 ? (
-              <EmptyState icon={<MagnifyingGlass />} title="No funnel matches" description={`No funnel or step is called "${query.trim()}".`} className="py-10" />
-            ) : (
-              <CascadeGroup flipKey={`${sort.key}-${sort.dir}-${q}-${page}`} className="space-y-2">
-                {shown.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((l, i) => {
-                  const isOpen = open === l.funnel.id
-                  const missing = firstReadFailed || (list !== undefined && !l.stats)
-                  const press = () => setOpen(isOpen ? null : l.funnel.id)
-                  const firstStep = l.funnel.steps[0]
-                  return (
-                    <CascadeRow key={l.funnel.id} index={Math.min(i, 14)}>
-                      <div className={`interactive-row ${ROW} cursor-pointer${isOpen ? ' bg-white/[0.04]' : ''}`} data-funnel-line={l.funnel.id}>
-                        <button type="button" className="absolute inset-0 h-full w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} ${l.funnel.name}`} onClick={press} />
-                        <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
-                          <CaretRight weight="bold" className={cn('h-3 w-3 shrink-0 transition-[transform,color] duration-fast ease-apple', isOpen ? 'rotate-90 text-brand-ink' : 'text-neutral-600 group-hover:text-neutral-300')} aria-hidden="true" />
-                          <FunnelIcon className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
-                          <span className="min-w-0 shrink-[0.1] truncate text-sm text-white" title={l.funnel.name}>{l.funnel.name}</span>
-                          <span className="hidden shrink-0 text-[11px] text-neutral-500 cq-[550px]:inline">{l.funnel.steps.length} steps</span>
-                          {/* R177: the visits the funnel counts, beside its name. */}
-                          <VisitsTag funnel={l.funnel} className="hidden max-w-[220px] cq-[550px]:inline-flex" />
-                        </div>
-                        {/* Above the row's button, as the Pages rows' bars are, so a bar answers a hover (R145); a press on
-                            it opens the row as the rest of the row does. */}
-                        <span className="relative z-10 ml-4 hidden w-[168px] shrink-0 cq-[880px]:block" onClick={press}>
-                          {l.stats ? (
-                            <DayBars values={l.stats.steps.map((st) => st.visitors)} hours={l.stats.steps.map((st) => stepName(st.step))} kind="day" buckets={[]} live={false} unit={{ one: 'visitor', many: 'visitors' }} className="w-full" />
-                          ) : !missing ? <SkeletonLine className="h-[22px] w-full" /> : null}
-                        </span>
-                        {missing ? (
-                          // F6: a funnel the server could not measure says so where its numbers go, with a retry.
-                          <span className="relative z-10 ml-4 flex shrink-0 items-center gap-2 text-[11px] text-neutral-500">
-                            {COULD_NOT_LOAD}
-                            <button type="button" className="underline underline-offset-2 hover:text-white" onClick={() => { void retryList() }}>Try again</button>
-                          </span>
-                        ) : (
-                          <div className="pointer-events-none relative ml-4 flex shrink-0 items-center gap-3">
-                            {!l.stats ? (
-                              // This range's counts are on the way (08-12-2026): shapes where the numbers go, never the last range's
-                              // numbers and never the dash that says there is nothing.
-                              <>
-                                <span className={cn(cls('entered'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-3.5 w-10" /></span>
-                                <span className={cn(cls('completed'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-3.5 w-10" /></span>
-                                <span className={cn(cls('conversion'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-4 w-12" /></span>
-                                <span className={cn(cls('change'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-2.5 w-8" /></span>
-                              </>
-                            ) : (
-                              <>
-                                <CompactNumber value={entered(l.stats)} className={cn(cls('entered'), ROW_NUMBER, 'justify-end')} />
-                                <CompactNumber value={completed(l.stats)} className={cn(cls('completed'), ROW_NUMBER, 'justify-end')} />
-                                <span className={`${cls('conversion')} justify-end text-sm font-semibold tabular-nums text-white`}>{conversion(l.stats) == null ? DASH : formatFunnelPct(conversion(l.stats)!)}</span>
-                                <span className={`${cls('change')} items-center justify-end`} data-funnel-change={l.funnel.id}>
-                                  {before === 'loading' ? <SkeletonLine className="h-2.5 w-8" /> : l.change == null ? <span className="text-sm text-neutral-600">{DASH}</span> : <RailDelta change={l.change} />}
-                                </span>
-                              </>
-                            )}
+              <div className="mb-1 flex h-6 items-center justify-between">
+                <span className="min-w-0 flex-1 text-[11px] text-neutral-500">Funnel</span>
+                <span className="ml-4 hidden w-[168px] shrink-0 text-[11px] text-neutral-500 cq-[880px]:block">Steps</span>
+                <SortHead columns={COLUMNS} sort={sort} onSort={setSort} className="ml-4 gap-3" />
+              </div>
+              {shown.length === 0 ? (
+                <EmptyState icon={<MagnifyingGlass />} title="No funnel matches" description={`No funnel or step is called "${query.trim()}".`} className="py-10" />
+              ) : (
+                <CascadeGroup flipKey={`${sort.key}-${sort.dir}-${q}-${page}`} className="space-y-2">
+                  {shown.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((l, i) => {
+                    const isOpen = open === l.funnel.id
+                    const missing = firstReadFailed || (list !== undefined && !l.stats)
+                    const press = () => setOpen(isOpen ? null : l.funnel.id)
+                    const firstStep = l.funnel.steps[0]
+                    return (
+                      <CascadeRow key={l.funnel.id} index={Math.min(i, 14)}>
+                        <div className={`interactive-row ${ROW} cursor-pointer${isOpen ? ' bg-white/[0.04]' : ''}`} data-funnel-line={l.funnel.id}>
+                          <button type="button" className="absolute inset-0 h-full w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-orange" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} ${l.funnel.name}`} onClick={press} />
+                          <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
+                            <CaretRight weight="bold" className={cn('h-3 w-3 shrink-0 transition-[transform,color] duration-fast ease-apple', isOpen ? 'rotate-90 text-brand-ink' : 'text-neutral-600 group-hover:text-neutral-300')} aria-hidden="true" />
+                            <FunnelIcon className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
+                            <span className="min-w-0 shrink-[0.1] truncate text-sm text-white" title={l.funnel.name}>{l.funnel.name}</span>
+                            <span className="hidden shrink-0 text-[11px] text-neutral-500 cq-[550px]:inline">{l.funnel.steps.length} steps</span>
+                            {/* R177: the visits the funnel counts, beside its name. */}
+                            <VisitsTag funnel={l.funnel} className="hidden max-w-[220px] cq-[550px]:inline-flex" />
                           </div>
+                          {/* Above the row's button, as the Pages rows' bars are, so a bar answers a hover (R145); a press on
+                              it opens the row as the rest of the row does. */}
+                          <span className="relative z-10 ml-4 hidden w-[168px] shrink-0 cq-[880px]:block" onClick={press}>
+                            {l.stats ? (
+                              <DayBars values={l.stats.steps.map((st) => st.visitors)} hours={l.stats.steps.map((st) => stepName(st.step))} kind="day" buckets={[]} live={false} unit={{ one: 'visitor', many: 'visitors' }} className="w-full" />
+                            ) : !missing ? <SkeletonLine className="h-[22px] w-full" /> : null}
+                          </span>
+                          {missing ? (
+                            // F6: a funnel the server could not measure says so where its numbers go, with a retry.
+                            <span className="relative z-10 ml-4 flex shrink-0 items-center gap-2 text-[11px] text-neutral-500">
+                              {COULD_NOT_LOAD}
+                              <button type="button" className="underline underline-offset-2 hover:text-white" onClick={() => { void retryList() }}>Try again</button>
+                            </span>
+                          ) : (
+                            <div className="pointer-events-none relative ml-4 flex shrink-0 items-center gap-3">
+                              {!l.stats ? (
+                                // This range's counts are on the way (08-12-2026): shapes where the numbers go, never the last range's
+                                // numbers and never the dash that says there is nothing.
+                                <>
+                                  <span className={cn(cls('entered'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-3.5 w-10" /></span>
+                                  <span className={cn(cls('completed'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-3.5 w-10" /></span>
+                                  <span className={cn(cls('conversion'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-4 w-12" /></span>
+                                  <span className={cn(cls('change'), 'justify-end')} aria-hidden="true"><SkeletonLine className="h-2.5 w-8" /></span>
+                                </>
+                              ) : (
+                                <>
+                                  <CompactNumber value={entered(l.stats)} className={cn(cls('entered'), ROW_NUMBER, 'justify-end')} />
+                                  <CompactNumber value={completed(l.stats)} className={cn(cls('completed'), ROW_NUMBER, 'justify-end')} />
+                                  <span className={`${cls('conversion')} justify-end text-sm font-semibold tabular-nums text-white`}>{conversion(l.stats) == null ? DASH : formatFunnelPct(conversion(l.stats)!)}</span>
+                                  <span className={`${cls('change')} items-center justify-end`} data-funnel-change={l.funnel.id}>
+                                    {before === 'loading' ? <SkeletonLine className="h-2.5 w-8" /> : l.change == null ? <span className="text-sm text-neutral-600">{DASH}</span> : <RailDelta change={l.change} />}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        {isOpen && (
+                          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DURATION_FAST, ease: EASE_APPLE }} className="mt-2 border border-white/[0.08]">
+                            <OpenedFunnel
+                              range={blockRange}
+                              prev={prevRange}
+                              funnel={l.funnel}
+                              onFilter={caps.filters ? addFilter : undefined}
+                              actions={{
+                                onEdit: canManage ? () => { setEditing(l.funnel); setModalOpen(true) } : undefined,
+                                onDelete: canManage ? () => setDeleting(l.funnel) : undefined,
+                                journeysHref: firstStep && firstStep.category !== 'event' && firstStep.type === 'exact' ? scopeHref(scope, 'journeys', `?entry=${encodeURIComponent(firstStep.value)}`) : null,
+                              }}
+                            />
+                          </motion.div>
                         )}
-                      </div>
-                      {isOpen && (
-                        <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: DURATION_FAST, ease: EASE_APPLE }} className="mt-2 border border-white/[0.08]">
-                          <OpenedFunnel
-                            range={blockRange}
-                            prev={prevRange}
-                            funnel={l.funnel}
-                            onFilter={caps.filters ? addFilter : undefined}
-                            actions={{
-                              onEdit: canManage ? () => { setEditing(l.funnel); setModalOpen(true) } : undefined,
-                              onDelete: canManage ? () => setDeleting(l.funnel) : undefined,
-                              journeysHref: firstStep && firstStep.category !== 'event' && firstStep.type === 'exact' ? scopeHref(scope, 'journeys', `?entry=${encodeURIComponent(firstStep.value)}`) : null,
-                            }}
-                          />
-                        </motion.div>
-                      )}
-                    </CascadeRow>
-                  )
-                })}
-              </CascadeGroup>
-            )}
-            {pages > 1 && <div className="pt-3"><CardPager page={page} pageCount={pages} onPageChange={setPage} label="funnels" /></div>}
-          </section>
-        </>
-      )}
+                      </CascadeRow>
+                    )
+                  })}
+                </CascadeGroup>
+              )}
+              {pages > 1 && <div className="pt-3"><CardPager page={page} pageCount={pages} onPageChange={setPage} label="funnels" /></div>}
+            </section>
+          </>
+        )}
+      </div>
       {canManage && (
         <DeleteFunnelDialog open={!!deleting} funnelName={deleting?.name ?? ''} onCancel={() => setDeleting(null)} onConfirm={remove} />
       )}
