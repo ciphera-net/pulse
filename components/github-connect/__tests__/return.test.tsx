@@ -225,6 +225,12 @@ describe('the entry a tab keeps', () => {
     }
   })
 
+  it('keeps a paused outcome for a minute only, so a reload after the switch is lifted asks again', () => {
+    expect(parseEntry(raw({ rid: null, outcome: 'paused' }), SITE, at + 59_000)?.outcome).toBe('paused')
+    expect(parseEntry(raw({ rid: null, outcome: 'paused' }), SITE, at + 61_000)).toBeNull()
+    expect(parseEntry(raw({ rid: null, outcome: 'no_permission' }), SITE, at + 61_000)?.outcome).toBe('no_permission')
+  })
+
   it('forgets an entry from hours ago', () => {
     expect(parseEntry(raw(), SITE, at + 7 * 60 * 60 * 1000)).toBeNull()
   })
