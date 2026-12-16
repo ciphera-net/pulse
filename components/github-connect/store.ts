@@ -51,6 +51,12 @@ export interface GitHubFlowEntry {
 const KEY = (siteId: string) => `pulse_github_flow:${siteId}`
 /** An entry older than this is gone: the request ends after 30 minutes, and a pull request lives on in 5.7. */
 const MAX_AGE_MS = 6 * 60 * 60 * 1000
+/**
+ * A `paused` outcome is kept for a minute only. The kill switch is lifted without a word to the tab, so a reload after
+ * that asks again instead of saying "paused" for hours; while the page stays open, the screen keeps it (measured in
+ * the switch's trial on production, 16-12-2026).
+ */
+const PAUSED_MAX_AGE_MS = 60 * 1000
 
 const listeners = new Set<() => void>()
 const cache = new Map<string, { raw: string | null; entry: GitHubFlowEntry | null }>()
@@ -90,7 +96,8 @@ export function parseEntry(raw: string | null, siteId: string, now = Date.now())
   if (e.siteId !== siteId || !PLACES.includes(e.place as GitHubPlace) || typeof e.at !== 'number' || now - e.at > MAX_AGE_MS) return null
   const rid = typeof e.rid === 'string' && /^[a-z2-7]{26}$/.test(e.rid) ? e.rid : null
   const from = e.from === 'setup' || e.from === 'settings' ? e.from : null
-  const outcome = OUTCOMES.includes(e.outcome as GitHubOutcome) ? (e.outcome as GitHubOutcome) : null
+  const kept = OUTCOMES.includes(e.outcome as GitHubOutcome) ? (e.outcome as GitHubOutcome) : null
+  const outcome = kept === 'paused' && now - e.at > PAUSED_MAX_AGE_MS ? null : kept
   let opened: GitHubOpened | null = null
   if (typeof e.opened === 'object' && e.opened !== null) {
     const o = e.opened as Record<string, unknown>
