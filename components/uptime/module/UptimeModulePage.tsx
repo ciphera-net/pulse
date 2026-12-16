@@ -340,7 +340,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
   let body: React.ReactNode
   if (failed) {
     body = (
-      <div className="mt-6">
+      <div>
         <ErrorCard
           title="Couldn't load uptime"
           description="The request failed. Your monitoring is unaffected: this is a loading problem."
@@ -349,11 +349,11 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
       </div>
     )
   } else if (noChecks) {
-    body = <section className={`${FRAME_SURFACE} mt-6`}><EmptyState icon={<Heartbeat />} title="No checks yet" description={canManage ? 'Add a check to start watching this site.' : 'No check watches this site yet.'} /></section>
+    body = <section className={FRAME_SURFACE}><EmptyState icon={<Heartbeat />} title="No checks yet" description={canManage ? 'Add a check to start watching this site.' : 'No check watches this site yet.'} /></section>
   } else if (picked && expiry && monitor && domain) {
     // R32: one card under the actions line; R38: the line says how often Pulse reads and when it warns.
     body = (
-      <div className="mt-6 space-y-6" data-uptime-page="module" data-uptime-check={picked.check.id}>
+      <div className="space-y-3" data-uptime-page="module" data-uptime-check={picked.check.id}>
         <div>
           {actionsLine(monitor, [picked.check.target, 'once a day', `warns ${warnDaysOf(monitor)} days before`])}
           <DomainCard view={domain} />
@@ -362,7 +362,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     )
   } else if (picked && expiry && domainRead.error && domainRead.data === undefined) {
     body = (
-      <div className="mt-6">
+      <div>
         <ErrorCard
           title="Couldn't load the registration"
           description="The request failed. Your monitoring is unaffected: this is a loading problem."
@@ -371,10 +371,10 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
       </div>
     )
   } else if (picked && expiry) {
-    body = <div className="mt-6" aria-hidden="true"><SkeletonCard className="h-[220px]" /></div>
+    body = <div aria-hidden="true"><SkeletonCard className="h-[220px]" /></div>
   } else if (!ready || !model || !picked) {
     body = (
-      <div className="mt-6 space-y-6" aria-hidden="true">
+      <div className="space-y-3" aria-hidden="true">
         <SkeletonCard className="h-[148px]" />
         <SkeletonCard className="h-[422px]" />
       </div>
@@ -389,7 +389,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
     )
     const line = actionsLine(model.monitor, [picked.check.target, picked.check.every, picked.check.late ?? `from ${placeCount === 1 ? onePlace : `${placeCount} places`}`])
     body = (
-      <div className="mt-6 space-y-6" data-uptime-page="module" data-uptime-check={picked.check.id}>
+      <div className="space-y-3" data-uptime-page="module" data-uptime-check={picked.check.id}>
         <CouldntCheckNote model={model} />
         <div>{line}<StatusTiles row={tilesRow ?? picked} head={head} /></div>
         <ResponseBlock model={model} name={picked.check.name} />
