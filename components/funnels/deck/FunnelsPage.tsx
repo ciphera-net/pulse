@@ -180,13 +180,18 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
     url.searchParams.set('open', next ?? 'none')
     window.history.replaceState({}, '', url.toString())
   }, [])
-  // A funnel opened from an old link (R141 (1)) or by a press shows on its own page of the list.
+  // Whether the open funnel's row has its counts. Until they come it sorts last, so the page it is turned to can be the
+  // wrong one once they do (16-12-2026, measured on production: a funnel just saved was opened on page 2 with no counts,
+  // then its counts sorted it onto page 1, and the list stayed on page 2, so the funnel just made was not in view).
+  const openRanked = useMemo(() => Boolean(open && lines.find((l) => l.funnel.id === open)?.rank), [lines, open])
+  // A funnel opened from an old link (R141 (1)), by a press or by a save shows on its own page of the list, and again
+  // when its first counts move it. Nothing else turns the page: a later answer leaves the reader where they paged to.
   useEffect(() => {
     if (!open) return
     const at = shown.findIndex((l) => l.funnel.id === open)
     if (at >= 0) setPage(Math.floor(at / PER_PAGE) + 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, shown.length])
+  }, [open, shown.length, openRanked])
 
   const save = async (data: CreateFunnelRequest) => {
     if (editing) {
