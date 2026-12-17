@@ -16,7 +16,7 @@ const h = vi.hoisted(() => {
     pathname: '/sites',
     push: vi.fn((path: string) => { order.push(`router.push ${path}`) }),
     refresh: vi.fn(async () => { order.push('auth.refresh') }),
-    setActiveTeamAction: vi.fn(async (_id: string | null) => { order.push('setActiveTeamAction'); return { success: true } }),
+    setActiveTeamAction: vi.fn<(id: string | null) => Promise<{ success: boolean }>>(async () => { order.push('setActiveTeamAction'); return { success: true } }),
     setActiveTeam: vi.fn((id: string | null) => { order.push(`setActiveTeam ${id}`) }),
     error: vi.fn(),
     warn: vi.fn(),
@@ -43,7 +43,7 @@ vi.mock('@/lib/utils/logger', () => ({ logger: { error: h.error, warn: h.warn, i
 import { useOrgSwitcher, LEAVE_PAGE_TIMEOUT_MS } from '@/lib/hooks/useOrgSwitcher'
 import { isTeamSwitchPending } from '@/lib/auth/teamSwitchPending'
 
-const SWITCH = (id: string) => [`setActiveTeam ${id}`, 'setActiveTeamAction', 'auth.refresh']
+const SWITCH = (id: string) => ['setActiveTeamAction', `setActiveTeam ${id}`, 'auth.refresh']
 
 beforeEach(() => {
   h.order.length = 0
@@ -76,7 +76,8 @@ describe('useOrgSwitcher.switchOrganization on Your Sites', () => {
 
     await act(async () => { await result.current.switchOrganization('org_b') })
 
-    expect(h.order).toEqual(['setActiveTeam org_b', 'setActiveTeamAction'])
+    expect(h.order).toEqual(['setActiveTeamAction'])
+    expect(h.setActiveTeam).not.toHaveBeenCalled()
     expect(h.refresh).not.toHaveBeenCalled()
     expect(h.push).not.toHaveBeenCalled()
     expect(h.error).toHaveBeenCalledTimes(1)
