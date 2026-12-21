@@ -222,7 +222,10 @@ function buildCsp(frameAncestors: "'none'" | "'self'"): string {
     // storage zone with its own write credential (Woodpecker org secret
     // `app_static_storage_password`) rather than the shared cdn.ciphera.net assets bucket:
     // the credential used for routine image uploads must not gain script execution here.
-    `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://js.ciphera.net https://api.help.ciphera.net ${ASSET_CDN}${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
+    // js.tiptoey.com (21-12-2026): pulse.ciphera.net's own analytics tag (components/PulseOwnTracker.tsx) and the
+    // files that tag loads from beside itself (its note and its interaction companion). It sends to
+    // events.tiptoey.com (connect-src).
+    `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://js.ciphera.net https://js.tiptoey.com https://api.help.ciphera.net ${ASSET_CDN}${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
     `style-src 'self' 'unsafe-inline' ${ASSET_CDN}`,
     // * google/gstatic were only ever here for favicons — those now go through
     // * the same-origin /api/favicon proxy, and CSP enforces that nothing
@@ -232,7 +235,7 @@ function buildCsp(frameAncestors: "'none'" | "'self'"): string {
     // cdn.ciphera.net (01-12-2026): the copy of Geist the boot message uses when the static host is what failed
     // (lib/boot-recovery.ts, BOOT_MESSAGE_FONT). Fonts only: this zone stays out of script-src (see above).
     `font-src 'self' ${ASSET_CDN} https://cdn.ciphera.net`,
-    `connect-src 'self' https://*.ciphera.net wss://*.ciphera.net https://ciphera.net https://cdn.jsdelivr.net https://*.cartocdn.com ${ASSET_CDN}${process.env.NODE_ENV === 'development' ? ' http://localhost:* ws://localhost:*' : ''}`,
+    `connect-src 'self' https://*.ciphera.net wss://*.ciphera.net https://ciphera.net https://events.tiptoey.com https://cdn.jsdelivr.net https://*.cartocdn.com ${ASSET_CDN}${process.env.NODE_ENV === 'development' ? ' http://localhost:* ws://localhost:*' : ''}`,
     "worker-src 'self' blob:",
     // 🔴 FRAMING NEEDS PERMISSION ON BOTH SIDES, AND MISSING EITHER IS SILENT.
     // `frame-ancestors` on id.ciphera.net says who may frame IT; `frame-src` here

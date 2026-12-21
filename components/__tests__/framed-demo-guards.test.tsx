@@ -4,7 +4,7 @@ import { render } from '@testing-library/react'
 
 /**
  * pulse.ciphera.net's home page frames /demo for every desktop visitor. A framed page is not a
- * visit, so Pulse's own tracker must not load in it, and the dashboard's service worker must not
+ * visit, so the site's own tracker must not load in it, and the dashboard's service worker must not
  * register from it. A top-level page keeps both (the controls below), so nothing changes for a
  * person on the dashboard or on /demo itself.
  */
@@ -20,19 +20,22 @@ vi.mock('next/script', () => ({
 import PulseOwnTracker from '@/components/PulseOwnTracker'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 
-const TRACKER = 'script[src="https://js.ciphera.net/script.js"]'
+const TRACKER = 'script[src="https://js.tiptoey.com/script.js"]'
 
-describe("Pulse's own tracker", () => {
+describe("pulse.ciphera.net's own tracker", () => {
   beforeEach(() => {
     framed = false
   })
 
-  it('loads in a top-level window, with its site and outbound tracking off (control)', () => {
+  it("loads in a top-level window as Tiptoey's tag, with the site's domain and key (control)", () => {
     const { container } = render(<PulseOwnTracker />)
     const tag = container.querySelector(TRACKER)
     expect(tag).not.toBeNull()
     expect(tag!.getAttribute('data-domain')).toBe('pulse.ciphera.net')
-    expect(tag!.hasAttribute('data-no-outbound')).toBe(true)
+    expect(tag!.getAttribute('data-site-key')).toBe('4d10545b55a21dd9')
+    expect(tag!.hasAttribute('defer')).toBe(true)
+    // * Pulse's own tag is gone (21-12-2026): the two share one install guard, so they cannot run in one page.
+    expect(container.querySelector('script[src*="js.ciphera.net"]')).toBeNull()
   })
 
   it('does not load in a frame (the hero on the home page)', () => {
@@ -42,7 +45,7 @@ describe("Pulse's own tracker", () => {
   })
 
   it('is not in the server HTML (it is decided after mount, as next/script injected it before)', () => {
-    expect(renderToString(<PulseOwnTracker />)).not.toContain('js.ciphera.net')
+    expect(renderToString(<PulseOwnTracker />)).not.toContain('js.tiptoey.com')
   })
 })
 
