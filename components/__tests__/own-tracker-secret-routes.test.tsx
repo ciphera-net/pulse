@@ -19,7 +19,7 @@ vi.mock('next/script', () => ({
 
 import PulseOwnTracker from '@/components/PulseOwnTracker'
 
-const TRACKER = 'script[src="https://js.ciphera.net/script.js"]'
+const TRACKER = 'script[src="https://js.tiptoey.com/script.js"]'
 /** Puts the window and the router on one address, as a load of that address does. */
 function at(pathname: string) {
   window.history.replaceState({}, '', pathname)

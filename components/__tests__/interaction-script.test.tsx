@@ -5,10 +5,9 @@ import { renderToString } from 'react-dom/server'
 import { render } from '@testing-library/react'
 
 /**
- * The interaction-capture companion records the label of a clicked control. In
- * the app that label can be a site or team name, so it loads on the signed-out
- * pages only — decided by a pathname allow-list, with the page HTML as the
- * evidence.
+ * The interaction-capture fence. Since 21-12-2026 the own tag is Tiptoey's, whose core loads its own companion on every
+ * page when its site settings ask for it, so this component loads no script; it keeps the body attributes that the
+ * companion skips on every route that is not a signed-out page.
  */
 let mockPath = '/'
 /** The matched route's segments; null derives them from the path, as a route served at its own address has them. */
@@ -16,9 +15,6 @@ let mockSegments: string[] | null = null
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPath,
   useSelectedLayoutSegments: () => mockSegments ?? mockPath.split('/').filter(Boolean),
-}))
-vi.mock('next/script', () => ({
-  default: ({ src, defer }: { src: string; defer?: boolean }) => <script src={src} defer={defer} />,
 }))
 
 import InteractionScript from '@/components/InteractionScript'
@@ -45,39 +41,12 @@ function pagePaths(dir: string, out: string[] = []): string[] {
   return out
 }
 
-describe('script.interactions.js', () => {
-  it('is in the HTML of the signed-out pages', () => {
-    for (const path of ['/', '/demo', '/login', '/signup']) {
-      expect(htmlAt(path), path).toContain(SCRIPT)
-    }
-  })
-
-  it("is not in a status page's HTML on the site's own domain, served at `/` (R25)", () => {
-    mockSegments = ['status', 'status.haldencycles.example']
-    try {
-      expect(htmlAt('/')).not.toContain(SCRIPT)
-    } finally {
-      mockSegments = null
-    }
-    expect(htmlAt('/'), 'the same address on Pulse (control)').toContain(SCRIPT)
-  })
-
-  it('is in the HTML of no app route', () => {
-    for (const path of [
-      '/sites', '/sites/abc-123', '/sites/abc-123/visitors', '/sites/new', '/notifications',
-      '/settings', '/settings/account/profile', '/settings/organization/members',
-      '/setup/org', '/switch', '/connect', '/join/abc', '/r/abc', '/share/abc', '/auth/callback',
-      '/checkout', '/start/plan',
-    ]) {
-      expect(htmlAt(path), path).not.toContain(SCRIPT)
-    }
-  })
-
-  it('is in the HTML of every page the app has except the four signed-out ones', () => {
+describe("Pulse's companion (script.interactions.js)", () => {
+  it('is in the HTML of no page any more (the own tag loads its own)', () => {
     const routes = pagePaths(join(process.cwd(), 'app'))
     expect(routes.length).toBeGreaterThan(20)
-    const loaded = routes.filter((route) => htmlAt(route).includes(SCRIPT)).sort()
-    expect(loaded).toEqual(['/demo', '/login', '/signup'])
+    expect(routes.filter((route) => htmlAt(route).includes(SCRIPT))).toEqual([])
+    expect(htmlAt('/login')).toBe('')
   })
 
   it('is mounted by the root layout through the guard, never as a bare tag', () => {
@@ -107,6 +76,7 @@ describe('data-pulse-ignore on the body', () => {
     for (const d of detach) d()
     detach = []
     document.body.removeAttribute('data-pulse-ignore')
+    document.body.removeAttribute('data-tiptoey-ignore')
     delete (window as unknown as { pulse?: unknown }).pulse
   })
 
@@ -114,10 +84,12 @@ describe('data-pulse-ignore on the body', () => {
     mockPath = '/sites/abc-123'
     const view = render(<InteractionScript />)
     expect(document.body.hasAttribute('data-pulse-ignore')).toBe(true)
+    expect(document.body.hasAttribute('data-tiptoey-ignore')).toBe(true)
 
     mockPath = '/login'
     view.rerender(<InteractionScript />)
     expect(document.body.hasAttribute('data-pulse-ignore')).toBe(false)
+    expect(document.body.hasAttribute('data-tiptoey-ignore')).toBe(false)
 
     mockPath = '/settings/account/profile'
     view.rerender(<InteractionScript />)
@@ -125,6 +97,22 @@ describe('data-pulse-ignore on the body', () => {
 
     view.unmount()
     expect(document.body.hasAttribute('data-pulse-ignore')).toBe(false)
+    expect(document.body.hasAttribute('data-tiptoey-ignore')).toBe(false)
+  })
+
+  it("is set on a status page served at `/` on the site's own domain (R25), and not at the same address on Pulse", () => {
+    mockPath = '/'
+    mockSegments = ['status', 'status.haldencycles.example']
+    try {
+      const view = render(<InteractionScript />)
+      expect(document.body.hasAttribute('data-pulse-ignore')).toBe(true)
+      view.unmount()
+    } finally {
+      mockSegments = null
+    }
+    const control = render(<InteractionScript />)
+    expect(document.body.hasAttribute('data-pulse-ignore')).toBe(false)
+    control.unmount()
   })
 
   it('stops a loaded companion recording a click in a portal on an app route', () => {

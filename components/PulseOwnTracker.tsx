@@ -8,8 +8,10 @@ import { isSecretPath } from '@/lib/secret-routes'
 import { isStatusDomainRoute } from '@/lib/status-domain'
 
 /**
- * Pulse's own tracking tag (pulse.ciphera.net, tracked by Pulse), loaded in a top-level
- * window only.
+ * pulse.ciphera.net's own analytics tag, loaded in a top-level window only. Since 21-12-2026 it is Tiptoey's tag (the
+ * marketing pages on the same host carry the same one); until then it was Pulse's own. Tiptoey's script is a fork of
+ * Pulse's tracker that sets the same install guard (window.__pulseInstalled) and window.pulse, so the two tags can never
+ * run in one page.
  *
  * pulse.ciphera.net's home page frames /demo in its hero, at idle, for every desktop visitor.
  * A tracker in that frame would record a second pageview, /demo, for every home view: a visit
@@ -18,24 +20,24 @@ import { isStatusDomainRoute } from '@/lib/status-domain'
  * tag is decided after mount, when the window is known. Nothing changes for a top-level page:
  * next/script injects the tag on the client either way, so it was never in the server HTML.
  *
- * The interaction-capture companion (InteractionScript) needs no guard of its own: it fires
- * only through the core's window.pulse, which a framed page never gets.
+ * Tiptoey's core loads its own interaction companion when its site settings ask for it, so a framed page, which never
+ * gets the core, never gets the companion either. components/InteractionScript.tsx keeps the fence that keeps the
+ * companion away from the app's own controls.
  *
- * Outbound-link tracking is OFF on Pulse's own install. A customer clicking a link from inside
- * their dashboard would otherwise record THEIR destination — their own pages, and the sites
- * they link out to — into Pulse's own analytics (ruling, 08-09-2026). File downloads
- * stay on: they resolve to Ciphera's own domains and carry no customer destination.
+ * Outbound links: from 08-09-2026 Pulse's tag carried data-no-outbound, so a customer clicking out of their dashboard
+ * did not record their destination. Tiptoey's script reads no such attribute; the Tiptoey site's own settings decide,
+ * and outbound links are on there (ruling, 21-12-2026).
  *
  * The tag does not load on a page whose address is a secret (a report link, a team invite:
  * lib/secret-routes.ts). The tag sends the page's address, and there the address is the right
  * itself. The decision is made again at every move inside the app, so someone who lands on such
  * a page and goes on into the app is counted from the first page after it. Once the tag is in
  * the page it stays, because a script cannot be taken back out; a move INTO such a page is kept
- * out of the data by the site's own page rules (the second fence, named in that file).
+ * out of the data only by the site's own page rules (the second fence, named in that file).
  */
 export default function PulseOwnTracker() {
   const pathname = usePathname()
-  // * Pulse's own analytics never run on a site's own domain (a status page served there, R25): that is the site
+  // * The own analytics never run on a site's own domain (a status page served there, R25): that is the site
   // * owner's domain, not Pulse's.
   const onStatusDomain = isStatusDomainRoute(pathname, useSelectedLayoutSegments())
   const [load, setLoad] = useState(false)
@@ -47,8 +49,8 @@ export default function PulseOwnTracker() {
     <Script
       defer
       data-domain="pulse.ciphera.net"
-      data-no-outbound=""
-      src="https://js.ciphera.net/script.js"
+      data-site-key="4d10545b55a21dd9"
+      src="https://js.tiptoey.com/script.js"
     />
   )
 }

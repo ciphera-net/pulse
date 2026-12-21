@@ -72,12 +72,12 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        {/* Pulse's own tracking tag, in a top-level window only: the home page
-            frames /demo, and a frame is not a visit. Outbound-link tracking stays
-            OFF on it (ruling, 08-09-2026); see components/PulseOwnTracker.tsx. */}
+        {/* pulse.ciphera.net's own analytics tag (Tiptoey's since 21-12-2026), in a
+            top-level window only: the home page frames /demo, and a frame is not a
+            visit; see components/PulseOwnTracker.tsx. */}
         <PulseOwnTracker />
         <ServiceWorkerRegister />
-        {/* Interaction capture loads on the signed-out pages only; see
+        {/* The fence that keeps interaction capture to the signed-out pages; see
             components/InteractionScript.tsx. */}
         <InteractionScript />
         <SWRProvider>
