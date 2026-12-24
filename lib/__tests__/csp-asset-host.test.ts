@@ -73,3 +73,33 @@ describe('the CSP allows the host the build loads its files from', () => {
     expect(blocking(csp, 'https://example.org')).toEqual(DIRECTIVES)
   })
 })
+
+/**
+ * A page's script-src is only half of what a cross-origin script needs here. The app's service worker (scoped to `/`,
+ * next-pwa's default `cross-origin` rule) fetches such a file itself, and a worker's fetch is held to the connect-src
+ * served with /sw.js. A script host missing there works on a first visit and fails for every returning browser, with no
+ * error a pipeline can see: from 21-12 to 24-12-2026 the own analytics tag was lost that way.
+ */
+describe('the service worker may fetch every script the pages may run', () => {
+  /** Whether one source of a directive covers an origin, the `*.` form included. */
+  const covers = (source: string, origin: string) =>
+    source === origin || (source.startsWith('https://*.') && origin.startsWith('https://') && origin.endsWith(source.slice('https://*'.length)))
+
+  it('every script-src host is allowed in connect-src of the same CSP', async () => {
+    let hosts = 0
+    for (const csp of await servedCsps()) {
+      for (const origin of sources(csp, 'script-src').filter((x) => x.startsWith('https://'))) {
+        hosts++
+        expect(sources(csp, 'connect-src').some((x) => covers(x, origin)), `${origin} is in script-src and not in connect-src`).toBe(true)
+      }
+    }
+    expect(hosts).toBeGreaterThanOrEqual(3)
+  })
+
+  it('control: a host in script-src alone is caught, and a wildcard covers only its own subdomains', () => {
+    expect(covers('https://*.ciphera.net', 'https://js.ciphera.net')).toBe(true)
+    expect(covers('https://*.ciphera.net', 'https://js.tiptoey.com')).toBe(false)
+    expect(covers('https://*.ciphera.net', 'https://ciphera.net')).toBe(false)
+    expect(covers('https://events.tiptoey.com', 'https://js.tiptoey.com')).toBe(false)
+  })
+})
