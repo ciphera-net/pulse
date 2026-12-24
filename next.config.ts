@@ -235,7 +235,11 @@ function buildCsp(frameAncestors: "'none'" | "'self'"): string {
     // cdn.ciphera.net (01-12-2026): the copy of Geist the boot message uses when the static host is what failed
     // (lib/boot-recovery.ts, BOOT_MESSAGE_FONT). Fonts only: this zone stays out of script-src (see above).
     `font-src 'self' ${ASSET_CDN} https://cdn.ciphera.net`,
-    `connect-src 'self' https://*.ciphera.net wss://*.ciphera.net https://ciphera.net https://events.tiptoey.com https://cdn.jsdelivr.net https://*.cartocdn.com ${ASSET_CDN}${process.env.NODE_ENV === 'development' ? ' http://localhost:* ws://localhost:*' : ''}`,
+    // js.tiptoey.com is here as well as in script-src (24-12-2026): once a browser has this app's service worker, the
+    // worker fetches every cross-origin file itself, the own analytics tag included, and a worker's fetches are held to
+    // the connect-src served with /sw.js. Without it the tag loaded for a first visit and failed for every returning
+    // browser, on the marketing pages too (the worker is scoped to /).
+    `connect-src 'self' https://*.ciphera.net wss://*.ciphera.net https://ciphera.net https://js.tiptoey.com https://events.tiptoey.com https://cdn.jsdelivr.net https://*.cartocdn.com ${ASSET_CDN}${process.env.NODE_ENV === 'development' ? ' http://localhost:* ws://localhost:*' : ''}`,
     "worker-src 'self' blob:",
     // 🔴 FRAMING NEEDS PERMISSION ON BOTH SIDES, AND MISSING EITHER IS SILENT.
     // `frame-ancestors` on id.ciphera.net says who may frame IT; `frame-src` here
