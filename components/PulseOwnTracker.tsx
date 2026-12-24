@@ -8,10 +8,8 @@ import { isSecretPath } from '@/lib/secret-routes'
 import { isStatusDomainRoute } from '@/lib/status-domain'
 
 /**
- * pulse.ciphera.net's own analytics tag, loaded in a top-level window only. Since 21-12-2026 it is Tiptoey's tag (the
- * marketing pages on the same host carry the same one); until then it was Pulse's own. Tiptoey's script is a fork of
- * Pulse's tracker that sets the same install guard (window.__pulseInstalled) and window.pulse, so the two tags can never
- * run in one page.
+ * pulse.ciphera.net's own analytics tag, loaded in a top-level window only. The marketing pages on the same host carry
+ * the same one. A page has one analytics tag, so no second one stands beside it.
  *
  * pulse.ciphera.net's home page frames /demo in its hero, at idle, for every desktop visitor.
  * A tracker in that frame would record a second pageview, /demo, for every home view: a visit
@@ -20,13 +18,13 @@ import { isStatusDomainRoute } from '@/lib/status-domain'
  * tag is decided after mount, when the window is known. Nothing changes for a top-level page:
  * next/script injects the tag on the client either way, so it was never in the server HTML.
  *
- * Tiptoey's core loads its own interaction companion when its site settings ask for it, so a framed page, which never
+ * The tag's core loads its own interaction companion when its site settings ask for it, so a framed page, which never
  * gets the core, never gets the companion either. components/InteractionScript.tsx keeps the fence that keeps the
  * companion away from the app's own controls.
  *
- * Outbound links: from 08-09-2026 Pulse's tag carried data-no-outbound, so a customer clicking out of their dashboard
- * did not record their destination. Tiptoey's script reads no such attribute; the Tiptoey site's own settings decide,
- * and outbound links are on there (ruling, 21-12-2026).
+ * Outbound links: from 08-09-2026 to 21-12-2026 the tag carried data-no-outbound, so a customer clicking out of their
+ * dashboard did not record their destination. Since then the settings of the site it reports to decide, and outbound
+ * links are on there (ruling, 21-12-2026).
  *
  * The tag does not load on a page whose address is a secret (a report link, a team invite:
  * lib/secret-routes.ts). The tag sends the page's address, and there the address is the right

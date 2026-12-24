@@ -1,12 +1,11 @@
 /**
  * pulse.ciphera.net's own tracking tag (components/PulseOwnTracker.tsx).
  *
- * Until 21-12-2026 this was Pulse's own tag, and this guard kept outbound-link tracking OFF on it: every customer works
- * inside this page, so an outbound click recorded here is a CUSTOMER's destination (on 08-09-2026 fourteen such rows
- * were found and deleted, and the tag was ruled to stop producing them). Since 21-12-2026 the tag is Tiptoey's, whose
- * script reads no data-no-outbound: the Tiptoey site's own settings decide, and outbound links are on there (ruling,
- * 21-12-2026). So the guard now pins the tag itself: Tiptoey's script with the site's domain and key, and no Pulse tag
- * beside it (the two scripts share one install guard and cannot run in one page).
+ * Until 21-12-2026 this guard kept outbound-link tracking OFF on the tag: every customer works inside this page, so an
+ * outbound click recorded here is a CUSTOMER's destination (on 08-09-2026 fourteen such rows were found and deleted, and
+ * the tag was ruled to stop producing them). Since then the settings of the site the tag reports to decide, and outbound
+ * links are on there (ruling, 21-12-2026). So the guard now pins the tag itself: its script with the site's domain and
+ * key, and no second analytics tag beside it.
  *
  * This is a source-text guard rather than a render test, and it has to be: `next/script` injects the tag on the
  * client, so it is absent from the server HTML.
@@ -34,13 +33,13 @@ describe("pulse.ciphera.net's own tracking tag", () => {
     expect(code).not.toContain('data-no-such-attribute')
   })
 
-  it("is Tiptoey's script, with the site's domain and key", () => {
+  it("is one script, with the site's domain and key", () => {
     expect(code).toContain('src="https://js.tiptoey.com/script.js"')
     expect(code).toContain('data-domain="pulse.ciphera.net"')
     expect(code).toContain('data-site-key="4d10545b55a21dd9"')
   })
 
-  it('carries no Pulse tag beside it', () => {
+  it('carries no second analytics tag beside it', () => {
     expect(code).not.toContain('js.ciphera.net')
   })
 

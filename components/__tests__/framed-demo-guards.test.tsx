@@ -27,14 +27,14 @@ describe("pulse.ciphera.net's own tracker", () => {
     framed = false
   })
 
-  it("loads in a top-level window as Tiptoey's tag, with the site's domain and key (control)", () => {
+  it("loads in a top-level window, with the site's domain and key (control)", () => {
     const { container } = render(<PulseOwnTracker />)
     const tag = container.querySelector(TRACKER)
     expect(tag).not.toBeNull()
     expect(tag!.getAttribute('data-domain')).toBe('pulse.ciphera.net')
     expect(tag!.getAttribute('data-site-key')).toBe('4d10545b55a21dd9')
     expect(tag!.hasAttribute('defer')).toBe(true)
-    // * Pulse's own tag is gone (21-12-2026): the two share one install guard, so they cannot run in one page.
+    // * One analytics tag per page: the one it replaced on 21-12-2026 is gone.
     expect(container.querySelector('script[src*="js.ciphera.net"]')).toBeNull()
   })
 

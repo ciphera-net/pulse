@@ -5,9 +5,9 @@ import { renderToString } from 'react-dom/server'
 import { render } from '@testing-library/react'
 
 /**
- * The interaction-capture fence. Since 21-12-2026 the own tag is Tiptoey's, whose core loads its own companion on every
- * page when its site settings ask for it, so this component loads no script; it keeps the body attributes that the
- * companion skips on every route that is not a signed-out page.
+ * The interaction-capture fence. Since 21-12-2026 the own tag's core loads its own companion on every page when its site
+ * settings ask for it, so this component loads no script; it keeps the body attributes that the companion skips on every
+ * route that is not a signed-out page.
  */
 let mockPath = '/'
 /** The matched route's segments; null derives them from the path, as a route served at its own address has them. */
