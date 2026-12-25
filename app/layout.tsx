@@ -72,9 +72,9 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        {/* pulse.ciphera.net's own analytics tag (Tiptoey's since 21-12-2026), in a
-            top-level window only: the home page frames /demo, and a frame is not a
-            visit; see components/PulseOwnTracker.tsx. */}
+        {/* pulse.ciphera.net's own analytics tag, in a top-level window only: the home
+            page frames /demo, and a frame is not a visit; see
+            components/PulseOwnTracker.tsx. */}
         <PulseOwnTracker />
         <ServiceWorkerRegister />
         {/* The fence that keeps interaction capture to the signed-out pages; see

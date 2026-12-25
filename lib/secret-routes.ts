@@ -2,9 +2,9 @@
  * Routes of this app whose ADDRESS is a secret: whoever holds the address holds the right it names. A report
  * link's token is the whole right to read the report and an invite's code is the right to join a team.
  *
- * pulse.ciphera.net counts its own dashboard with its own analytics tag (Tiptoey's since 21-12-2026, Pulse's before),
- * and the tag sends the page's address. On these routes the tag must not load (components/PulseOwnTracker.tsx), or
- * the secret is stored as a page of that site, where everyone with a seat on it can read it.
+ * pulse.ciphera.net counts its own dashboard with its own analytics tag, and the tag sends the page's address. On these
+ * routes the tag must not load (components/PulseOwnTracker.tsx), or the secret is stored as a page of that site, where
+ * everyone with a seat on it can read it.
  *
  * The list is by the first segment of the path. A page with a token or a code in its address that is missing here
  * is caught by lib/__tests__/secret-routes.test.ts, which walks app/ and asks for a decision on every page with a
