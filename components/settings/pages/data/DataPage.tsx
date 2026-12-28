@@ -25,8 +25,8 @@ import { GSC_CALLBACK } from './words'
 // come from the edition seam (./edition.tsx): the Community Edition has none, so its page starts at the import.
 
 /**
- * The Google callbacks land here with a code in the address: `?gsc=` (Search Console, via /sites/:id/settings) and
- * `?ga4=` (the Google Analytics import's popup). Each is said once, then scrubbed from the address so a reload does
+ * The way back from Google lands here with a code in the address, once /sites/:id/settings has finished the connection:
+ * `?gsc=` (Search Console) and `?ga4=` (the Google Analytics import's popup). Each is said once, then scrubbed from the address so a reload does
  * not say it again.
  */
 function useCallbackCodes(): ImportMessage | null {
@@ -37,9 +37,10 @@ function useCallbackCodes(): ImportMessage | null {
     const ga4 = params.get('ga4')
     if (gsc === null && ga4 === null) return
     if (gsc !== null) {
-      const msg = GSC_CALLBACK[gsc]
-      if (msg?.type === 'success') toast.success(msg.text)
-      else if (msg) toast.error(msg.text)
+      // A code without words of its own is a connection that was not made, and says so.
+      const msg = Object.hasOwn(GSC_CALLBACK, gsc) ? GSC_CALLBACK[gsc] : GSC_CALLBACK.error
+      if (msg.type === 'success') toast.success(msg.text)
+      else toast.error(msg.text)
       params.delete('gsc')
     }
     if (ga4 !== null) {
