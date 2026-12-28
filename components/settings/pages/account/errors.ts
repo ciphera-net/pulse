@@ -16,6 +16,16 @@ import type { DeletionBlocker } from '@/lib/api/user'
 
 // Exported for the team-names password step, which says the same three things (copy deck §14.6).
 export const TOO_MANY = 'Too many tries in a short time. Wait about a minute and try again.'
+/**
+ * TOO_MANY with the wait the server names, where it is longer than that minute: an account also has a limit on password
+ * tries over ten minutes and over a day (Ciphera ID, `retry_after_seconds`).
+ */
+export function tooMany(err: unknown): string {
+  const seconds = err instanceof ApiError ? err.data?.retry_after_seconds : undefined
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 90) return TOO_MANY
+  const minutes = Math.ceil(seconds / 60)
+  return `Too many tries in a short time. Try again in ${minutes < 90 ? `${minutes} minutes` : `${Math.ceil(minutes / 60)} hours`}.`
+}
 export const NO_CONNECTION = 'Couldn\'t connect. Check your connection and try again.'
 export const ID_DOWN = ACCOUNT_WORDS.serverDown
 /**
@@ -32,7 +42,7 @@ export function isNetworkError(err: unknown): boolean {
 export function unlockErrorMessage(err: unknown): string {
   if (err instanceof Error && /no OPAQUE vault/.test(err.message)) return 'This account has no encrypted profile to unlock.'
   const status = readStatus(err)
-  if (status === 429) return TOO_MANY
+  if (status === 429) return tooMany(err)
   if (status === 401 || status === 403) return 'That password didn\'t match. Try again.'
   if (status !== null && status >= 500) return ID_DOWN
   if (status !== null) return `Couldn't unlock (error ${status}). Try again.`
@@ -51,7 +61,7 @@ export function emailChangeErrorMessage(err: unknown): string {
     return "The server didn't confirm the change. Reload the page to see which address your account uses."
   }
   const status = readStatus(err)
-  if (status === 429) return TOO_MANY
+  if (status === 429) return tooMany(err)
   if (status === 401 || status === 403) return PASSWORD_DIDNT_MATCH
   if (status === 502) return 'Couldn\'t send the link to that address. Nothing changed. Check the address and try again.'
   if (status === 503) return 'Email changes aren\'t working right now. Nothing changed. Try again later.'
@@ -66,7 +76,7 @@ export function emailChangeErrorMessage(err: unknown): string {
 /** The password step before removing the passkey or deleting the account. */
 export function reauthErrorMessage(err: unknown): string {
   const status = readStatus(err)
-  if (status === 429) return TOO_MANY
+  if (status === 429) return tooMany(err)
   if (status !== null && status >= 500) return ID_DOWN
   if (isNetworkError(err)) return NO_CONNECTION
   if (status !== null && status !== 401 && status !== 403) return 'Couldn\'t confirm your password. Try again.'
@@ -79,7 +89,7 @@ export function changePasswordErrorMessage(err: unknown): string {
   if (err instanceof Error && /no encrypted vault/i.test(err.message)) {
     return 'This account has no encrypted profile, so its password can\'t be changed here.'
   }
-  if (readStatus(err) === 429) return TOO_MANY
+  if (readStatus(err) === 429) return tooMany(err)
   return 'Couldn\'t change your password. Try again.'
 }
 

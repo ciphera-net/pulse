@@ -301,6 +301,14 @@ describe('DataPage: the page', () => {
     )
     expect(window.location.search).toBe('')
   })
+
+  it.each(['no_refresh_token', 'forbidden', 'constructor'])('says that %s, a code without words of its own, connected nothing', async (code) => {
+    window.history.replaceState({}, '', `/settings/site/integrations?gsc=${code}`)
+    renderPage()
+    await screen.findByText('Connected services')
+    expect(toast.error).toHaveBeenCalledWith("Couldn't connect Search Console. Try again.")
+    expect(window.location.search).toBe('')
+  })
 })
 
 describe('DataPage: connected services (R24, R31, R32)', () => {

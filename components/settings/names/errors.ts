@@ -1,6 +1,6 @@
 import { readStatus } from '@/lib/api/status'
 import { isTeamNamesError } from '@/lib/team-names/errors'
-import { ID_DOWN, NO_CONNECTION, TOO_MANY, isNetworkError } from '@/components/settings/pages/account/errors'
+import { ID_DOWN, NO_CONNECTION, isNetworkError, tooMany } from '@/components/settings/pages/account/errors'
 import { NAMES_WORDS } from './words'
 
 /**
@@ -23,14 +23,14 @@ function keyStepError(err: unknown, refused: string): string {
   const offline = status === 0 || isNetworkError(cause)
   if (isTeamNamesError(err, 'team_names/proof_failed')) {
     // The ceremony with Ciphera ID failed before it judged the password.
-    if (status === 429) return TOO_MANY
+    if (status === 429) return tooMany(cause)
     if (status !== null && status >= 500) return ID_DOWN
     if (offline) return NO_CONNECTION
     return NAMES_WORDS.notConfirmed
   }
   // pulse-backend refused the key or was not reached.
   if (offline) return NO_CONNECTION
-  if (status === 429) return TOO_MANY
+  if (status === 429) return tooMany(cause)
   return refused
 }
 

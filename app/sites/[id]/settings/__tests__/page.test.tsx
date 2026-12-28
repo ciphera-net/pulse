@@ -1,5 +1,6 @@
+import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 
 // PULSE-121, design §3.10c M13-h: pulse-backend's ImportTabURL sends
 // `/sites/:id/settings?tab=import` in both the mail body and this page's own
@@ -9,6 +10,7 @@ const h = vi.hoisted(() => ({
   siteId: 'site-1',
   params: new URLSearchParams(),
   replace: vi.fn(),
+  finish: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -17,12 +19,19 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: h.replace }),
 }))
 
+vi.mock('@/lib/api/google-connect', async (original) => ({
+  ...(await original<typeof import('@/lib/api/google-connect')>()),
+  finishGoogleConnection: h.finish,
+}))
+
 import SiteSettingsRedirect from '../page'
 
 beforeEach(() => {
   h.siteId = 'site-1'
   h.params = new URLSearchParams()
   h.replace.mockClear()
+  h.finish.mockReset()
+  window.history.replaceState(null, '', '/')
   sessionStorage.clear()
 })
 
@@ -89,5 +98,53 @@ describe('the site-settings tab redirect (?tab=)', () => {
     h.params = new URLSearchParams({ ga4: 'a&b=c' })
     render(<SiteSettingsRedirect />)
     expect(h.replace).toHaveBeenCalledWith('/settings/site/integrations?ga4=a%26b%3Dc')
+  })
+})
+
+// Google sends the browser to a host that has no session, so the connection is finished here (google_door.go).
+describe('back from Google with a connection to finish', () => {
+  const land = (query: Record<string, string>, hash: string) => {
+    h.params = new URLSearchParams(query)
+    window.history.replaceState(null, '', `/sites/site-1/settings?${h.params}${hash}`)
+  }
+
+  it.each([
+    ['gsc', { gsc: 'connecting' }],
+    ['ga4', { tab: 'import', ga4: 'connecting' }],
+  ])('finishes %s with the ticket and hands its code to Data', async (service, query) => {
+    let done: (code: string) => void = () => {}
+    h.finish.mockReturnValue(new Promise<string>((resolve) => { done = resolve }))
+    land(query as unknown as Record<string, string>, '#google=the-ticket')
+    render(<SiteSettingsRedirect />)
+    expect(h.finish).toHaveBeenCalledWith('site-1', service, 'the-ticket')
+    // Out of the address before anything is answered, and the page says that it is busy.
+    expect(window.location.hash).toBe('')
+    expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true')
+    expect(h.replace).not.toHaveBeenCalled()
+    done('connected')
+    await waitFor(() => expect(h.replace).toHaveBeenCalledWith(`/settings/site/integrations?${service}=connected`))
+    expect(h.replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('brings a ticket once, also when React runs the effect twice', async () => {
+    h.finish.mockResolvedValue('no_property')
+    land({ gsc: 'connecting' }, '#google=the-ticket')
+    render(<StrictMode><SiteSettingsRedirect /></StrictMode>)
+    await waitFor(() => expect(h.replace).toHaveBeenCalledWith('/settings/site/integrations?gsc=no_property'))
+    expect(h.finish).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that nothing was connected when the ticket is missing', async () => {
+    land({ ga4: 'connecting' }, '')
+    render(<SiteSettingsRedirect />)
+    await waitFor(() => expect(h.replace).toHaveBeenCalledWith('/settings/site/integrations?ga4=error'))
+    expect(h.finish).not.toHaveBeenCalled()
+  })
+
+  it('encodes a code it hands on', async () => {
+    h.finish.mockResolvedValue('a&b=c')
+    land({ gsc: 'connecting' }, '#google=t')
+    render(<SiteSettingsRedirect />)
+    await waitFor(() => expect(h.replace).toHaveBeenCalledWith('/settings/site/integrations?gsc=a%26b%3Dc'))
   })
 })

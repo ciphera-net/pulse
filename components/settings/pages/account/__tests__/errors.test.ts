@@ -39,6 +39,18 @@ describe('the Account page\'s error words (copy deck §12.9)', () => {
     expect(unlockErrorMessage(new TypeError('Failed to fetch'))).toBe("Couldn't connect. Check your connection and try again.")
   })
 
+  it.each([
+    [540, 'Try again in 9 minutes.'],
+    [86_400, 'Try again in 24 hours.'],
+    [42, 'Wait about a minute and try again.'],
+    ['540', 'Wait about a minute and try again.'],
+  ])('names the wait the server gives with a refusal (%s)', (seconds, words) => {
+    const refused = new ApiError('x', 429, { error: 'too many tries', retry_after_seconds: seconds })
+    for (const say of [unlockErrorMessage, emailChangeErrorMessage, reauthErrorMessage, changePasswordErrorMessage]) {
+      expect(say(refused)).toBe(`Too many tries in a short time. ${words}`)
+    }
+  })
+
   it('names each email-change failure and that nothing changed', () => {
     expect(emailChangeErrorMessage(new ApiError('x', 502))).toBe("Couldn't send the link to that address. Nothing changed. Check the address and try again.")
     expect(emailChangeErrorMessage(new ApiError('x', 503))).toBe("Email changes aren't working right now. Nothing changed. Try again later.")

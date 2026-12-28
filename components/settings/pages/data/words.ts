@@ -55,7 +55,7 @@ export const DISCONNECT_DIALOG: Record<ServiceKey, { title: string; description:
 export const GSC_POPUP_BLOCKED = 'Your browser blocked the Google window. Allow pop-ups for Pulse and try again.'
 export const GSC_COULDNT_START = "Couldn't start Google sign-in. Try again."
 
-/** Back from Google: the `?gsc=` code the OAuth callback lands with (§8.2). */
+/** Back from Google: the `?gsc=` code of what happened (§8.2). */
 export const GSC_CALLBACK: Record<string, { type: 'success' | 'error'; text: string }> = {
   connected: { type: 'success', text: 'Search Console connected' },
   denied: { type: 'error', text: 'Google sign-in was cancelled, so nothing was connected.' },
