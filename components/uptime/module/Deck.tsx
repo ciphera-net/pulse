@@ -30,7 +30,7 @@ export interface DeckItem {
 
 export interface DeckChart {
   /** The chart's name, over it on the left. */
-  name: string
+  name: ReactNode
   points: { dateObj: Date; main: number | null; ghost?: number | null }[]
   mainLabel: string
   /** The quiet line's name, when there is one ("Previous period", "Whole answer"). */
@@ -116,6 +116,7 @@ export function Deck({ id, items, chartFor, height = 420 }: { id: string; items:
                 <button
                   type="button"
                   aria-pressed={showGhost}
+                  data-legend-switch=""
                   onClick={() => setShowGhost((v) => !v)}
                   className={cn('flex items-center gap-1.5 whitespace-nowrap text-xs font-medium transition-colors ease-apple', showGhost ? 'text-neutral-400 hover:text-neutral-200' : 'text-neutral-600 hover:text-neutral-400')}
                 >

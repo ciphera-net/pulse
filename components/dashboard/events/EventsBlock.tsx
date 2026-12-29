@@ -19,6 +19,7 @@ import { EM_DASH } from '@/lib/utils/format'
 import { useEmptyFacts } from '@/lib/dashboard/emptyFacts'
 import { COL, COL_CUE, COL_RATE, GAP, LABEL_BOX, LIMIT, NARROW_OFF } from './columns'
 import { EventProperties, PaneLine } from './EventProperties'
+import { ownEvent } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The Events block of the new dashboard frame (design Pulse/docs/plans/14-11-2026-dashboard-overhaul-2-plan.md
@@ -189,7 +190,7 @@ export default function EventsBlock({ goalCounts, goalsImported, siteId, dateRan
                       <div className={LABEL_BOX}>
                         <RowBar width={max > 0 ? (did / max) * 100 : 0} index={i} className={on ? 'bg-brand-orange/[0.26]' : undefined} />
                         {/* The blocks' own row name: white, at the text's normal weight. */}
-                        <span className="relative truncate text-sm text-white">{name}</span>
+                        <span className="relative truncate text-sm text-white" translate={ownEvent(row)}>{name}</span>
                       </div>
                       <div className={`pointer-events-none relative ml-4 flex items-center ${GAP}`}>
                         <CompactNumber value={did} className={`${ROW_NUMBER} ${COL} pointer-events-auto`} onClick={press} />

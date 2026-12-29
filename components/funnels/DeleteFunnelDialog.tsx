@@ -2,6 +2,7 @@
 
 import { HoldDialog } from '@ciphera-net/facet-hold'
 import { Trash } from '@phosphor-icons/react'
+import { Own } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The funnel delete confirm — one component, used by the list and the detail
@@ -25,7 +26,7 @@ export function DeleteFunnelDialog({
     <HoldDialog
       open={open}
       onOpenChange={(next) => { if (!next) onCancel() }}
-      title={`Delete "${funnelName}"?`}
+      title={<span>Delete &quot;<Own>{funnelName}</Own>&quot;?</span>}
       holdLabel="Hold to delete"
       icon={<Trash weight="bold" className="h-4 w-4" aria-hidden="true" />}
       onConfirm={onConfirm}

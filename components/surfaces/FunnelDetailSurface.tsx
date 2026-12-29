@@ -331,7 +331,7 @@ function FunnelDetail({ scope, funnelId }: { scope: SiteScope; funnelId: string 
         </Link>
         <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold text-white">{funnel.name}</h1>
+            <h1 className="truncate text-lg font-semibold text-white" translate="no">{funnel.name}</h1>
             {funnel.description && <p className="mt-1 text-sm text-neutral-400">{funnel.description}</p>}
             <FunnelStatusLine timezone={site?.timezone} />
           </div>

@@ -20,6 +20,7 @@ import { Dot, ListCard, Message, type LRow } from './ListCard'
 import { MaintenanceList, useMaintenance } from './MaintenanceList'
 import { HOUR_MS, episodeSeconds, type CheckModel } from './model'
 import { INK, checkCause, checkInk } from './status'
+import { Own } from '@/lib/own-words'
 
 /** The five places a check runs from (ruling R40; round 6's order and flags), with what the page draws for each. */
 export const PLACES = [
@@ -85,7 +86,7 @@ export function ResponseBlock({ model, name }: { model: CheckModel; name: string
     }
     const chart = key === 'avg' ? `response time ${by}` : key === 'p95' ? `slowest 5% ${by}` : key === 'outages' ? `outages ${each}` : `downtime ${each}`
     return {
-      name: `${name}, ${chart}`,
+      name: <span><Own>{name}</Own>, {chart}</span>,
       points: points.map((d, i) => ({ dateObj: d.dateObj, main: pick(i), ghost: ghost(i) })),
       mainLabel: items.find((x) => x.key === key)?.label ?? '',
       ghostLabel: prev && key !== 'p95' ? 'Previous period' : undefined,

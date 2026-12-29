@@ -120,7 +120,7 @@ function DayRow({ p, checkedOn, marked, onPick }: { p: SearchIndexPageV2; checke
       className={cn('interactive-row group relative -mx-2 flex h-9 w-[calc(100%+1rem)] items-center justify-between rounded-none px-2 text-left', onPick && 'cursor-pointer', marked && 'bg-white/[0.06]')}
       data-index-row={p.path}
     >
-      <span className="w-28 shrink-0 truncate pr-3 text-white sm:w-48 lg:w-64">{p.path}</span>
+      <span className="w-28 shrink-0 truncate pr-3 text-white sm:w-48 lg:w-64" translate="no">{p.path}</span>
       <span className="idx-bars min-w-0 flex-1" role="img" aria-label={`Google's check of ${p.path} on each of the last 30 days. Last check: ${STATE_WORDS[p.state]}.`}>
         {days.map(({ day, state }, i) => {
           const words = state == null ? 'Not checked yet' : state === 'excluded' && p.coverage && day === checkedOn ? p.coverage : STATE_WORDS[state]

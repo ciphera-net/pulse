@@ -1,6 +1,6 @@
 import { toast } from '@ciphera-net/facet'
 import type { RevalidatorOptions } from 'swr'
-import { isRangePreparing, rangePreparingRetryMs } from '@/lib/api/rangePreparing'
+import { isRangeNotReady, isRangePreparing, rangePreparingRetryMs } from '@/lib/api/rangePreparing'
 
 /**
  * The ask each read has scheduled while the server prepares its range, by SWR cache and key: only the latest is made.
@@ -82,13 +82,16 @@ export const dashboardSWRConfig = {
     // * A range the server is still preparing (a new site's longer range in its first minutes) is no failure: it is
     // * asked again after the answer's Retry-After for as long as the server says so, until data or another answer
     // * arrives, never capped at the three tries below (lib/api/rangePreparing.ts). One ask per read at a time (askAfter
-    // * above); the dashboard itself stops waiting after ten minutes (lib/swr/dashboard-range-wait.ts).
+    // * above); every page stops waiting after ten minutes (lib/swr/range-wait.ts, and dashboard-range-wait.ts for the
+    // * main dashboard). These asks are no tries: a real failure after them still has its three.
     if (isRangePreparing(error)) {
       // SWR's config carries the read's cache (its declared type leaves it out).
       const cache = (config as { cache?: unknown } | null | undefined)?.cache
-      askAfter(cache, key, rangePreparingRetryMs(error), () => revalidate({ ...opts, dedupe: true }))
+      askAfter(cache, key, rangePreparingRetryMs(error), () => revalidate({ ...opts, retryCount: 0, dedupe: true }))
       return
     }
+    // * A page that waited its ten minutes has stopped asking (lib/swr/range-wait.ts).
+    if (isRangeNotReady(error)) return
     if (error?.status === 429) {
       const retryAfter = error?.data?.retryAfter
       const message = retryAfter

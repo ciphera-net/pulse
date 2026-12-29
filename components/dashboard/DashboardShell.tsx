@@ -267,8 +267,8 @@ function BreadcrumbSitePicker({ currentSiteId, currentSiteName }: { currentSiteI
                   className="w-5 h-5 rounded-none object-contain shrink-0"
                 />
                 <span className="flex flex-col min-w-0">
-                  <span className="truncate">{site.name}</span>
-                  <span className="text-xs text-neutral-400 truncate">{site.domain}</span>
+                  <span className="truncate" translate="no">{site.name}</span>
+                  <span className="text-xs text-neutral-400 truncate" translate="no">{site.domain}</span>
                 </span>
               </button>
             ))}
@@ -305,7 +305,7 @@ function BreadcrumbSitePicker({ currentSiteId, currentSiteName }: { currentSiteI
             className="w-3.5 h-3.5 rounded-none object-contain shrink-0"
           />
         )}
-        <span className="truncate">{currentSiteName}</span>
+        <span className="truncate" translate="no">{currentSiteName}</span>
         <CaretDown className="w-3 h-3 shrink-0 translate-y-px" />
       </button>
       {typeof document !== 'undefined' ? createPortal(dropdown, document.body) : dropdown}
@@ -538,7 +538,7 @@ function PublicTopBar({ scope }: { scope: SiteScope }) {
                     className="w-3.5 h-3.5 rounded-none object-contain shrink-0"
                   />
                 )}
-                <span className="truncate">{site.name}</span>
+                <span className="truncate" translate="no">{site.name}</span>
               </span>
             </>
           )}

@@ -13,6 +13,7 @@ import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import type { VisitorRow } from '@/lib/api/visitors'
 import { sourceOf } from './day'
+import { ownWords } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // A row's parts on the new Visitors page (look C, rulings R98 to R113; plan
@@ -141,6 +142,6 @@ export function Marks({ v }: { v: Pick<VisitorRow, 'browser' | 'os' | 'device_ty
 export const Source = ({ referrer }: { referrer: string | null }) => (
   <span className="flex min-w-0 items-center gap-1.5 text-sm text-neutral-300">
     <ReferrerMark referrer={referrer} className="h-4 w-4 shrink-0" />
-    <span className="truncate">{sourceOf(referrer)}</span>
+    <span className="truncate" translate={ownWords('referrer', referrer)}>{sourceOf(referrer)}</span>
   </span>
 )

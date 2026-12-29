@@ -32,6 +32,7 @@ import { CheckFigures, CheckLists, WorthKnowingRow, daysText } from './CheckPart
 import { DeleteImportButton, SourceHeader, StepActions, partText, serverProgress } from './ImportRows'
 import { hostsSummary, otherHostsCaption, rangeText, slotPhase, waitUntilText } from './importFormat'
 import { formatLongDay } from '@/lib/view/view'
+import { Own } from '@/lib/own-words'
 
 // ─── Google Analytics: sign in with Google, then what to import (M5-k) ────
 //
@@ -509,7 +510,7 @@ export function GA4Flow({
               {stop && <ImportErrorLine message={stop} />}
               {property?.state === 'ready' && (
                 <KitRow label="Property">
-                  <span className="text-sm text-foreground">{`${property.value.name} · web stream ${property.value.stream_host}`}</span>
+                  <span className="text-sm text-foreground"><Own>{property.value.name}</Own> · web stream <Own>{property.value.stream_host}</Own></span>
                 </KitRow>
               )}
               {hostRow}

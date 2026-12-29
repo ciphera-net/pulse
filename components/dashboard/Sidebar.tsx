@@ -26,6 +26,7 @@ import { SidebarTooltip } from './SidebarTooltip'
 import { SidebarFoot } from './SidebarFoot'
 import { PulseWordmark } from '@/components/PulseWordmark'
 import { hasFeature } from '@/lib/edition'
+import { Own } from '@/lib/own-words'
 
 const EXPANDED = 256
 const COLLAPSED = 64
@@ -287,11 +288,11 @@ function HomeSiteLink({
           className="w-[18px] h-[18px] rounded-none object-contain"
         />
       </span>
-      <Label collapsed={collapsed}>{site.name}</Label>
+      <Label collapsed={collapsed}><Own>{site.name}</Own></Label>
     </AppLink>
   )
 
-  if (collapsed) return <SidebarTooltip label={site.name}>{link}</SidebarTooltip>
+  if (collapsed) return <SidebarTooltip label={<Own>{site.name}</Own>}>{link}</SidebarTooltip>
   return link
 }
 

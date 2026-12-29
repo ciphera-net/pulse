@@ -243,7 +243,7 @@ export default function FunnelEditor({ isOpen, onClose, onSubmit, initialData, p
                   data-editor-ready-item=""
                 >
                   <Path className="me-1.5 h-3.5 w-3.5 shrink-0 text-neutral-500" aria-hidden="true" />
-                  <span className="truncate">{r.name}</span>
+                  <span className="truncate" translate="no">{r.name}</span>
                 </button>
               ))}
             </div>

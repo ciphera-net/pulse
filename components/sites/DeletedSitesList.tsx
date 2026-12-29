@@ -39,8 +39,8 @@ export default function DeletedSitesList({
         {sites.map((site) => (
           <li key={site.id} className="flex flex-wrap items-center gap-x-3 gap-y-2" data-deleted-site={site.id}>
             <SiteFavicon domain={site.domain} name={site.name} size={18} />
-            <span className="text-sm font-medium text-white">{site.name}</span>
-            <span className="text-sm text-neutral-500">{site.domain}</span>
+            <span className="text-sm font-medium text-white" translate="no">{site.name}</span>
+            <span className="text-sm text-neutral-500" translate="no">{site.domain}</span>
             <span className="inline-flex items-center gap-1.5 text-xs text-neutral-300">
               <span className="h-1.5 w-1.5 rounded-full bg-brand-orange" aria-hidden="true" />
               {deletionWords(site.deleted_at)}

@@ -134,6 +134,7 @@ vi.mock('@ciphera-net/facet-hold', async () => {
 import SharingPage from '../SharingPage'
 import { ApiError } from '@/lib/api/client'
 import { deferred, resetDeferred, commitLast, undoLast } from '@/lib/hold/__tests__/facetHoldStandIn'
+import { reads } from '@/lib/__tests__/fixtures/reads'
 
 const SITE = { id: 'site-1', domain: 'example.com', name: 'Example', timezone: 'Europe/Brussels', is_public: false }
 const mutate = vi.fn()
@@ -212,7 +213,7 @@ const loaded = async (kind: 'reports' | 'schedules') =>
   waitFor(() => expect(list(kind).hasAttribute('data-sharing-loaded')).toBe(true))
 const rowNames = (kind: 'reports' | 'schedules') =>
   [...list(kind).querySelectorAll('[data-kit-row]')].map((r) => r.querySelector('.font-medium')?.textContent)
-const rowOf = (name: string) => screen.getByText(name, { selector: '.font-medium' }).closest('[data-kit-row]') as HTMLElement
+const rowOf = (name: string) => screen.getByText(reads(name), { selector: '.font-medium, .font-medium *' }).closest('[data-kit-row]') as HTMLElement
 const captionOf = (name: string) => rowOf(name).querySelector('p')!.textContent
 const radios = (group: string) => within(screen.getByRole('radiogroup', { name: group })).getAllByRole('radio')
 const picked = (group: string) => radios(group).find((r) => r.getAttribute('aria-checked') === 'true')?.textContent
@@ -727,7 +728,7 @@ describe('Scheduled emails', () => {
     const dialog = screen.getByRole('dialog', { name: 'Stop "Monthly update" emails?' })
     expect(
       within(dialog).getByText(
-        'No more reports are made or emailed for "Monthly update". Reports already sent keep working until their links expire. After 6 seconds this can\'t be undone.',
+        reads('No more reports are made or emailed for "Monthly update". Reports already sent keep working until their links expire. After 6 seconds this can\'t be undone.'),
       ),
     ).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hold to stop' }))

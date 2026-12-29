@@ -30,10 +30,11 @@ import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import { formatDateFullUTC, formatDateShortUTC } from '@/lib/utils/formatDate'
 import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { cn } from '@/lib/utils'
-import { railBefore, StepColumns } from './DeckParts'
+import { railBefore, StepColumns, StepTarget } from './DeckParts'
 import { LeftBlock, WhoBlock, type BlockRange } from './FunnelBlocks'
 import { completedSeries, figuresOf, formatDuration, share, stepName, stepTarget } from './model'
 import { VisitsLine } from './visits'
+import { Own } from '@/lib/own-words'
 
 const DASH = '—'
 const LINE = 'border-white/[0.08]'
@@ -156,7 +157,7 @@ function ActionsLine({ funnel, actions }: { funnel: Funnel; actions: FunnelActio
         {funnel.steps.map((st, i) => (
           <span key={i} className="inline-flex items-center gap-1.5 whitespace-nowrap">
             {i > 0 && <ArrowRight className="h-3 w-3 shrink-0 text-neutral-600" aria-hidden="true" />}
-            {stepName(st)}
+            <Own>{stepName(st)}</Own>
           </span>
         ))}
       </span>
@@ -240,10 +241,10 @@ function StepRows({ stats, step, onStep, onLeft }: { stats: FunnelStats; step: n
               <span className={cn('w-4 shrink-0 text-right text-xs tabular-nums', on ? 'text-brand-ink' : 'text-neutral-500')}>{i + 1}</span>
               <span className="shrink-0 text-neutral-500 [&>svg]:h-4 [&>svg]:w-4">{glyphOf(st.step)}</span>
               <span className="flex w-[34%] min-w-0 shrink-0 flex-col cqmax-[479.98px]:w-[42%]">
-                <span className="truncate text-sm text-white" title={stepName(st.step)}>{stepName(st.step)}</span>
-                <span className="truncate text-[11px] text-neutral-500" title={stepTarget(st.step)}>{stepTarget(st.step)}</span>
+                <span className="truncate text-sm text-white" title={stepName(st.step)} translate="no">{stepName(st.step)}</span>
+                <span className="truncate text-[11px] text-neutral-500" title={stepTarget(st.step)}><StepTarget step={st.step} /></span>
               </span>
-              <span className="relative h-2.5 min-w-0 flex-1 bg-white/[0.05]">
+              <span className="relative h-2.5 min-w-0 flex-1 bg-white/[0.05]" data-funnel-bar="">
                 <span className="absolute inset-y-0 left-0 bg-brand-orange/80" style={{ width: `${Math.max(0.6, share(st.visitors, first))}%` }} />
               </span>
               <span className="w-[72px] shrink-0 text-right text-sm font-semibold tabular-nums text-white cqmax-[479.98px]:w-[60px]">{formatNumber(st.visitors)}</span>

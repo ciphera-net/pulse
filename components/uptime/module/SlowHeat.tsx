@@ -67,7 +67,7 @@ function Legend() {
   return (
     <span className="flex shrink-0 items-center gap-1 text-[10px] text-neutral-500" aria-hidden="true">
       Usual
-      {STEPS.map((color) => <span key={color} className="h-2.5 w-2.5" style={{ backgroundColor: color }} />)}
+      {STEPS.map((color) => <span key={color} className="h-2.5 w-2.5" style={{ backgroundColor: color }} data-heat-step="" />)}
       Twice as slow
     </span>
   )

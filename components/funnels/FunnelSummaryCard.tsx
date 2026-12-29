@@ -107,7 +107,7 @@ export function FunnelSummaryCard({
           <div className="min-w-0 flex-1">
             {/* Row 1: name + meta chips (actions overlay reserves the right edge) */}
             <div className="flex items-center gap-3 pr-20">
-              <h3 className="truncate text-base font-semibold text-white">{funnel.name}</h3>
+              <h3 className="truncate text-base font-semibold text-white" translate="no">{funnel.name}</h3>
               <span className="shrink-0 text-xs text-neutral-500">
                 {funnel.steps.length} {funnel.steps.length === 1 ? 'step' : 'steps'}
               </span>
@@ -122,7 +122,7 @@ export function FunnelSummaryCard({
                     className="inline-flex max-w-56 items-center gap-1.5 rounded-none border border-neutral-800 px-2 py-0.5"
                   >
                     {stepGlyph(step)}
-                    <span className="truncate text-xs text-neutral-300">{stepLabel(step)}</span>
+                    <span className="truncate text-xs text-neutral-300" translate="no">{stepLabel(step)}</span>
                   </span>
                   {i < funnel.steps.length - 1 && (
                     <CaretRight className="mx-1 h-3 w-3 shrink-0 text-neutral-600" />

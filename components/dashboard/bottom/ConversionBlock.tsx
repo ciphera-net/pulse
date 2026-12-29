@@ -29,6 +29,7 @@ import { cn } from '@/lib/utils'
 import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import type { Funnel, FunnelStats, FunnelStepStats } from '@/lib/api/funnels'
 import type { JourneyFlow } from '@/lib/api/journeys'
+import { Own } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // WHAT CONVERTS (the new dashboard frame's bottom, rulings R35 and R47 to R53 of 15-11-2026).
@@ -109,7 +110,7 @@ function OneFunnel({ href, name, stats, before, beforeIs }: { href: string; name
  * caret a quarter turn while open; at the tab row's height and text (28 px, 12 px). The list is the dashboard's own
  * menu (components/dashboard/TabMenu: the date menu's rows and entrance, its right edge on the button's).
  */
-function FunnelPicker({ value, options, onChange }: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+function FunnelPicker({ value, options, onChange }: { value: string; options: { value: string; label: string; own?: boolean }[]; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLSpanElement>(null)
   const current = options.find((o) => o.value === value)
@@ -126,7 +127,7 @@ function FunnelPicker({ value, options, onChange }: { value: string; options: { 
           data-testid="funnel-picker"
         >
           <FunnelIcon className="text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 truncate" title={current?.label}>{current?.label}</span>
+          <span className="min-w-0 truncate" title={current?.label} translate="no">{current?.label}</span>
           <CaretRight weight="bold" className={cn('text-muted-foreground/70 transition-transform', open && 'rotate-90')} aria-hidden="true" />
         </button>
       </span>
@@ -152,7 +153,7 @@ const LABEL_DIM_OPACITY = 0.2
 const FLOW_HEAD = 18
 
 type FlowHover = { kind: 'node'; id: string } | { kind: 'link'; source: string; target: string } | null
-interface FlowTip { x: number; y: number; title: string; sub: string; flip: boolean }
+interface FlowTip { x: number; y: number; title: ReactNode; sub: string; flip: boolean }
 
 /** A page's name in the flow's small space: the last part of a deep path, "Other pages" for the bucket. */
 export function flowLabel(path: string): string {
@@ -161,7 +162,7 @@ export function flowLabel(path: string): string {
   const parts = path.replace(/\/$/, '').split('/')
   return parts.length <= 2 ? path : `…/${parts[parts.length - 1]}`
 }
-const named = (path: string) => (path === '(other)' ? 'Other pages' : path)
+const named = (path: string): ReactNode => (path === '(other)' ? 'Other pages' : <Own>{path}</Own>)
 
 /**
  * The Journeys page's flow at the block's size: its own layout and fewer pages. A hover works as on the page: on a
@@ -198,7 +199,7 @@ function MiniFlow({ flow, href }: { flow: JourneyFlow; href: string }) {
     const x = e.clientX - r.left
     return { x, y: e.clientY - r.top, flip: x > r.width * 0.62 }
   }
-  const show = (e: MouseEvent, next: FlowHover, title: string, sub: string) => {
+  const show = (e: MouseEvent, next: FlowHover, title: ReactNode, sub: string) => {
     const at = place(e)
     setHover(next)
     if (at) setTip({ ...at, title, sub })
@@ -253,7 +254,7 @@ function MiniFlow({ flow, href }: { flow: JourneyFlow; href: string }) {
                   fill="none"
                   stroke="transparent"
                   strokeWidth={Math.max(12, l.strokeWidth * sy)}
-                  onMouseEnter={(e) => show(e, { kind: 'link', source: l.source, target: l.target }, `${named(pathOfNode(l.source))} → ${named(pathOfNode(l.target))}`, `${formatCompactNumber(l.value)} sessions`)}
+                  onMouseEnter={(e) => show(e, { kind: 'link', source: l.source, target: l.target }, <>{named(pathOfNode(l.source))} → {named(pathOfNode(l.target))}</>, `${formatCompactNumber(l.value)} sessions`)}
                   onMouseMove={follow}
                   onMouseLeave={clear}
                   data-flow-hit={l.key}
@@ -413,8 +414,8 @@ export default function ConversionBlock({ siteId, dateRange, period, prevRange, 
       if (ranked.length > 1) foot = { href: scopeHref(scope, 'funnels'), text: `All ${ranked.length} funnels` }
       // Two or more: the picker. One: its name, with nothing to choose.
       const named = ranked.length > 1
-        ? <FunnelPicker value={current.funnel.id} options={ranked.map((r) => ({ value: r.funnel.id, label: r.funnel.name }))} onChange={setPicked} />
-        : <span className="min-w-0 max-w-[240px] truncate text-xs text-neutral-400" data-testid="funnel-name">{current.funnel.name}</span>
+        ? <FunnelPicker value={current.funnel.id} options={ranked.map((r) => ({ value: r.funnel.id, label: r.funnel.name, own: true }))} onChange={setPicked} />
+        : <span className="min-w-0 max-w-[240px] truncate text-xs text-neutral-400" translate="no" data-testid="funnel-name">{current.funnel.name}</span>
       // R177: the visits the funnel counts, before its name (only with the beta's view of the funnel).
       right = beta && current.funnel.visits?.length ? <span className="flex min-w-0 items-center gap-2"><VisitsTag funnel={current.funnel} className="max-w-[160px]" />{named}</span> : named
       const href = scopeHref(scope, 'funnels', `/${current.funnel.id}`)

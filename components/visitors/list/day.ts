@@ -1,6 +1,6 @@
 import { isAutomatic } from '@/lib/dashboard/events'
 import { dimensionValueName } from '@/lib/dimensions/valueName'
-import { autoSentence, kindOf, type TrailKind } from '@/lib/visitors/trail'
+import { autoSentence, autoSentenceParts, kindOf, type SaidParts, type TrailKind } from '@/lib/visitors/trail'
 import type { VisitCampaign, VisitEvent, VisitRow, VisitorDayVisit } from '@/lib/api/visitors'
 
 // ---------------------------------------------------------------------------
@@ -39,6 +39,8 @@ export interface DayItem {
   /** An automatic event the trail cannot classify (a 404): drawn with a plain glyph, never as one of the site's own. */
   plain: boolean
   text: string
+  /** `text` in parts where it is a sentence round a word that is not ours (lib/visitors/trail). */
+  parts?: SaidParts
 }
 
 /** A page of the visitor's day: its address, its time, and what happened on it. */
@@ -54,7 +56,9 @@ function itemOf(e: VisitEvent): DayItem {
   // The trail calls every event it cannot read by its schema `event`; the dashboard's split says which of those are
   // the site's own. One it calls `event` that is automatic (a 404) keeps a plain mark.
   const plain = kind === 'event' && !own
-  return { kind, own, plain, text: autoSentence(e) ?? (own ? e.event_name : readableEvent(e.event_name)) }
+  const parts = autoSentenceParts(e)
+  if (parts) return { kind, own, plain, text: autoSentence(e) as string, parts }
+  return { kind, own, plain, text: own ? e.event_name : readableEvent(e.event_name) }
 }
 
 /**

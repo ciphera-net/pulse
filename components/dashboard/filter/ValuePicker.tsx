@@ -7,6 +7,7 @@ import { labelOf, valueName } from './search/values'
 import { getFilterValueIcon } from '@/lib/utils/icons'
 import { formatCompactNumber } from '@/lib/utils/format'
 import { DURATION_FAST, EASE_APPLE } from '@/lib/motion'
+import { ownWords } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // ValuePicker — inline value search + multi-select list with live counts.
@@ -144,7 +145,7 @@ export default function ValuePicker({ dimension, values, onChange, onFetchSugges
           {getFilterValueIcon(dimension, value, country)}
         </span>
       )}
-      <span className="truncate text-white flex-1 min-w-0">{label}</span>
+      <span className="truncate text-white flex-1 min-w-0" translate={ownWords(dimension ?? '', value)}>{label}</span>
       {count !== undefined && (
         <span className="text-xs text-neutral-500 tabular-nums flex-shrink-0">
           {formatCompactNumber(count)}

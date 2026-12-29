@@ -373,7 +373,9 @@ export function useDashboard(
        */
       revalidateOnFocus: !live,
       focusThrottleInterval: 30_000,
-    }
+    },
+    // The page says what it waits for while the server prepares a range (lib/swr/dashboard-range-wait.ts).
+    { saysTheWait: true },
   )
 }
 
@@ -907,7 +909,8 @@ export function usePagePreview(siteId: string, member = true) {
     siteId, 'customer',
     (siteKey, ref) => siteId ? ['pagePreview', siteKey, isPublicSiteRef(ref) ? false : member] : null,
     (ref) => (isPublicSiteRef(ref) || member ? getPagePreview(ref) : getPublicPagePreview(siteId)),
-    { ...dashboardSWRConfig, refreshInterval: 0, dedupingInterval: 5 * 60 * 1000 }
+    { ...dashboardSWRConfig, refreshInterval: 0, dedupingInterval: 5 * 60 * 1000 },
+    { once: true },
   )
 }
 

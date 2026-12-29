@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { VisitTrail } from '../VisitTrail'
 import type { VisitEvent, VisitEventsResponse } from '@/lib/api/visitors'
+import { reads } from '@/lib/__tests__/fixtures/reads'
 
 /**
  * Round 7 (11-09-2026): the trail describes the three types the companion
@@ -64,11 +65,11 @@ beforeEach(() => {
 describe('VisitTrail round 7 — the sentences', () => {
   it('describes all five of our captured types in words', () => {
     renderTrail()
-    expect(screen.getByText('Clicked the link “Explore Products”')).toBeInTheDocument()
+    expect(screen.getByText(reads('Clicked the link “Explore Products”'))).toBeInTheDocument()
     expect(screen.getByText('Copied 29 characters from a paragraph')).toBeInTheDocument()
     expect(screen.getByText('Submitted a form with 5 fields')).toBeInTheDocument()
-    expect(screen.getByText('Left for stripe.com/pricing')).toBeInTheDocument()
-    expect(screen.getByText('Downloaded p.pdf')).toBeInTheDocument()
+    expect(screen.getByText(reads('Left for stripe.com/pricing'))).toBeInTheDocument()
+    expect(screen.getByText(reads('Downloaded p.pdf'))).toBeInTheDocument()
   })
 
   it('leaves a customer event as its name chip, which is all we can honestly show', () => {

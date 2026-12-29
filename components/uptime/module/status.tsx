@@ -8,9 +8,11 @@ import { formatRelativeTime } from '@/lib/utils/formatDate'
 import { formatSiteTime } from '@/lib/utils/siteTime'
 import { FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import type { UptimeMaintenanceWindow } from '@/lib/api/uptime'
-import { MONITOR_ADDRESS, MONITOR_USER_AGENT, UPTIME_NEG, UPTIME_POS, UPTIME_UNSEEN, fmtDurationSeconds, fmtMs, humanizeCause } from '@/components/uptime/uptimeMetrics'
+import { UPTIME_NEG, UPTIME_POS, UPTIME_UNSEEN, fmtDurationSeconds, fmtMs, humanizeCause } from '@/components/uptime/uptimeMetrics'
 import { MAINT_INK } from './maintenance'
 import { episodeSeconds, ongoing, type CheckModel, type CheckStatus } from './model'
+import { Own } from '@/lib/own-words'
+import { LetTheMonitorIn } from '@/components/uptime/LetTheMonitorIn'
 
 export const INK = { up: UPTIME_POS, down: UPTIME_NEG, unseen: UPTIME_UNSEEN } as const
 
@@ -65,7 +67,7 @@ export function WorkNow({ work, tz }: { work: UptimeMaintenanceWindow; tz: strin
     <span className="flex min-w-0 items-center gap-2 text-sm" data-uptime-status="maintenance">
       <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: MAINT_INK.now }} aria-hidden="true" />
       <span className="shrink-0 font-medium text-white">Maintenance</span>
-      <span className="min-w-0 truncate tabular-nums text-neutral-500">{work.name}{work.now ? `, until ${formatSiteTime(work.now.end, tz)}` : ''}</span>
+      <span className="min-w-0 truncate tabular-nums text-neutral-500"><Own>{work.name}</Own>{work.now ? `, until ${formatSiteTime(work.now.end, tz)}` : ''}</span>
     </span>
   )
 }
@@ -84,10 +86,7 @@ export function CouldntCheckNote({ model }: { model: CheckModel }) {
       <p className="mt-1.5 max-w-3xl text-sm text-neutral-400">
         {cause ?? 'Something answered our monitor'} in place of your site. Checks like these say nothing about your site, so they count neither for nor against your uptime.
       </p>
-      <p className="mt-1.5 max-w-3xl text-sm text-neutral-400">
-        To let the monitor through, allow the address <span className="whitespace-nowrap font-mono text-neutral-300">{MONITOR_ADDRESS}</span> in your firewall. In Cloudflare that is an IP Access rule with the action Allow. The monitor identifies itself as{' '}
-        <span className="whitespace-nowrap font-mono text-neutral-300">{MONITOR_USER_AGENT}</span>.
-      </p>
+      <LetTheMonitorIn places={model.monitor.places} className="mt-1.5 max-w-3xl text-sm text-neutral-400" />
     </section>
   )
 }

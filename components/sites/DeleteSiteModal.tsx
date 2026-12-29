@@ -9,6 +9,7 @@ import { deleteSite, permanentDeleteSite } from '@/lib/api/sites'
 import { useDeferredRemoval } from '@/lib/hold/useDeferredRemoval'
 import { useRefreshSiteLists } from '@/lib/swr/sites'
 import { KitDialogRow, KitDialogTitle } from '@/components/settings/kit/Kit'
+import { Own } from '@/lib/own-words'
 
 interface DeleteSiteModalProps {
   open: boolean
@@ -62,11 +63,11 @@ export default function DeleteSiteModal({ open, onClose, siteName, siteDomain, s
     <HoldDialog
       open={open}
       onOpenChange={(isOpen) => { if (!isOpen) onClose() }}
-      title={<KitDialogTitle icon={<Trash weight="bold" />}>{now ? `Delete ${siteName} now?` : `Delete ${siteName}?`}</KitDialogTitle>}
+      title={<KitDialogTitle icon={<Trash weight="bold" />}>Delete <Own>{siteName}</Own>{now ? ' now?' : '?'}</KitDialogTitle>}
       description={
         now
-          ? `${siteDomain} and all its data are deleted right away. This can't be undone.`
-          : `Pulse stops counting visits on ${siteDomain} and removes it from your sites. You can restore it from the home page for 7 days. After that it is deleted for good.`
+          ? <><Own>{siteDomain}</Own> and all its data are deleted right away. This can&apos;t be undone.</>
+          : <>Pulse stops counting visits on <Own>{siteDomain}</Own> and removes it from your sites. You can restore it from the home page for 7 days. After that it is deleted for good.</>
       }
       holdLabel={now ? 'Hold to delete now' : 'Hold to delete'}
       icon={<Trash weight="bold" className="h-4 w-4" aria-hidden="true" />}

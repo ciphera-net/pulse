@@ -131,7 +131,7 @@ export function CopyBlock({
           copyButton
         )}
       </div>
-      <pre className="px-4 py-4 text-[13px] leading-relaxed font-mono text-muted-foreground whitespace-pre-wrap break-words overflow-x-auto selection:bg-primary/30">
+      <pre translate="no" className="px-4 py-4 text-[13px] leading-relaxed font-mono text-muted-foreground whitespace-pre-wrap break-words overflow-x-auto selection:bg-primary/30">
         {code}
       </pre>
       {foot && (

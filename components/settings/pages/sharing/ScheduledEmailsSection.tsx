@@ -15,6 +15,7 @@ import { isGone, stopError } from './errors'
 import { ScheduleForm } from './ScheduleForm'
 import { DANGER_BUTTON, ListBody, ROW_BUTTONS, useSiteList } from './parts'
 import { siteYear } from './reportParts'
+import { Own } from '@/lib/own-words'
 
 /**
  * Sharing → Scheduled emails (copy deck §6.4, §6.5; R22 to R24). They stay on Sharing (R42: the Notifications page
@@ -78,7 +79,7 @@ export function ScheduledEmailsSection({ site, canEdit }: { site: Site; canEdit:
             return (
               <KitRow
                 key={s.id}
-                label={s.name}
+                label={<Own>{s.name}</Own>}
                 caption={
                   <>
                     <KitStatus tone="live">{quarter ? 'Every quarter' : 'Every month'}</KitStatus>
@@ -143,8 +144,8 @@ export function ScheduledEmailsSection({ site, canEdit }: { site: Site; canEdit:
         <HoldDialog
           open={stopOpen}
           onOpenChange={setStopOpen}
-          title={<KitDialogTitle icon={<Prohibit weight="bold" />}>{`Stop "${stopping.name}" emails?`}</KitDialogTitle>}
-          description={`No more reports are made or emailed for "${stopping.name}". Reports already sent keep working until their links expire. After 6 seconds this can't be undone.`}
+          title={<KitDialogTitle icon={<Prohibit weight="bold" />}>Stop &quot;<Own>{stopping.name}</Own>&quot; emails?</KitDialogTitle>}
+          description={<>No more reports are made or emailed for &quot;<Own>{stopping.name}</Own>&quot;. Reports already sent keep working until their links expire. After 6 seconds this can&apos;t be undone.</>}
           holdLabel="Hold to stop"
           icon={<Prohibit weight="bold" className="h-4 w-4" aria-hidden="true" />}
           onConfirm={confirmStop}

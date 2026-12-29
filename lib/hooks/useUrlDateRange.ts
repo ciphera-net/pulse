@@ -20,6 +20,7 @@ import {
   type WindowState,
 } from '@/lib/view/view'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
+import { useSiteDay } from './useSiteDay'
 import {
   DEFAULT_PERIOD,
   isValidDateString,
@@ -324,15 +325,17 @@ export function useUrlDateRange(options: PageRangeOptions): UrlDateRange {
   // The demo (public, full fidelity) remembers in its own session keys, never in a member's (PUBLIC_VIEW_KEY).
   const publicView = scope?.mode === 'public'
 
-  // The page's wall clock, rebuilt once per MINUTE rather than on every render —
-  // bucketing to the minute lets a long-lived mount roll "today" over at midnight
-  // without a ticking timer. `timezone` undefined means "not known yet"; periodReady
-  // is what stops that UTC stand-in reaching a fetch.
+  // The page's wall clock, rebuilt once per MINUTE rather than on every render, and when
+  // the site's next day begins: nothing else renders a page that is left open, which went
+  // on asking for the evening's "Last 30 days" the next morning (useSiteDay). `timezone`
+  // undefined means "not known yet"; periodReady is what stops that UTC stand-in reaching
+  // a fetch.
   const minuteBucket = Math.floor(Date.now() / 60_000)
+  const siteDay = useSiteDay(timezone)
   const siteNow = useMemo(
     () => siteWallClockNow(timezone),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [timezone, minuteBucket],
+    [timezone, minuteBucket, siteDay],
   )
 
   const modesKey = (modes ?? []).join(',')

@@ -19,6 +19,7 @@ import { PickedPerson, transferOptions } from '@/components/settings/names/peopl
 import { usePeopleEmails } from '@/components/settings/names/useEmails'
 import { usePeopleNames } from '@/components/settings/names/useNames'
 import { plainName } from '@/components/settings/names/words'
+import { Own } from '@/lib/own-words'
 
 type DangerDialog = 'transfer' | 'leave' | 'delete' | null
 
@@ -250,7 +251,7 @@ export function DangerZoneSection({ alone }: { alone: boolean }) {
         onOpenChange={(o) => {
           if (!o) close()
         }}
-        title={<KitDialogTitle icon={<SignOut weight="bold" />}>{`Leave ${teamName}?`}</KitDialogTitle>}
+        title={<KitDialogTitle icon={<SignOut weight="bold" />}>Leave <Own>{teamName}</Own>?</KitDialogTitle>}
         description="You lose access to its sites, and the AI assistants you connected for it stop working. API keys you made stay with the team. You have 6 seconds to undo; after that, the owner or an admin can send you a new invite."
         holdLabel="Hold to leave"
         icon={<SignOut weight="bold" className="h-4 w-4" aria-hidden="true" />}
@@ -262,7 +263,7 @@ export function DangerZoneSection({ alone }: { alone: boolean }) {
         onOpenChange={(o) => {
           if (!o) close()
         }}
-        title={<KitDialogTitle icon={<Trash weight="bold" />}>{alone ? 'Delete all your data?' : `Delete ${teamName}?`}</KitDialogTitle>}
+        title={<KitDialogTitle icon={<Trash weight="bold" />}>{alone ? 'Delete all your data?' : <>Delete <Own>{teamName}</Own>?</>}</KitDialogTitle>}
         holdLabel="Hold to delete"
         icon={<Trash weight="bold" className="h-4 w-4" aria-hidden="true" />}
         onConfirm={confirmDelete}

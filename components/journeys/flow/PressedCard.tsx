@@ -11,6 +11,7 @@ import type { JourneyFlow } from '@/lib/api/journeys'
 import { pathOfNode, stepOfNode } from '@/lib/journeys/chain'
 import type { SankeyLink } from '@/lib/journeys/sankeyLayout'
 import { OTHER, nextOf, otherIndices, otherPages, otherVisits, sessionsAt, stepName, stepVisits } from './flowMath'
+import { Own } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The pressed journey's card (rebuilt 18-11-2026 to match the dashboard and the Pages page), in a block of its own under
@@ -28,7 +29,7 @@ import { OTHER, nextOf, otherIndices, otherPages, otherVisits, sessionsAt, stepN
 // ---------------------------------------------------------------------------
 
 export type Pin = { kind: 'node'; id: string } | { kind: 'link'; source: string; target: string }
-interface Cell { key: string; icon: ReactNode; name: string; figure: ReactNode; context: string }
+interface Cell { key: string; icon: ReactNode; name: ReactNode; figure: ReactNode; context: ReactNode }
 
 const atStep = (step: number) => (step === 0 ? 'at Entry' : `at step ${step + 1}`)
 const pct = (n: number, of: number) => `${of > 0 ? Math.round((n / of) * 100) : 0}%`
@@ -39,7 +40,7 @@ function nextCell(next: ReturnType<typeof nextOf>, visits: number, whose: 'its' 
     key: 'next',
     icon: <ArrowBendDownRight />,
     name: 'Top next page',
-    figure: next.top ? <span className="block truncate" title={next.top.path}>{next.top.path}</span> : dash,
+    figure: next.top ? <span className="block truncate" title={next.top.path} translate="no">{next.top.path}</span> : dash,
     context: next.top ? `${formatNumber(next.top.n)} visitors, ${pct(next.top.n, visits)} of ${whose} visitors` : 'No page after it',
   }
 }
@@ -78,7 +79,7 @@ export default function PressedCard({ flow, deep, pin, links, kept, route, onFun
       const i = src.columns[s]?.top.findIndex(([q]) => q === p) ?? -1
       return i < 0 ? 0 : sessionsAt(src, s, i)
     }
-    const label = (p: string) => (p === '(other)' ? 'Other pages' : p)
+    const label = (p: string): ReactNode => (p === '(other)' ? 'Other pages' : <Own>{p}</Own>)
     name = (
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="truncate">{label(a)}</span>
@@ -88,9 +89,9 @@ export default function PressedCard({ flow, deep, pin, links, kept, route, onFun
     )
     where = `${stepName(step)} to step ${step + 2}`
     cells = [
-      { key: 'visits', icon: <Eye />, name: 'Visitors', figure: formatNumber(value), context: `went from ${label(a)} straight to ${label(b)}` },
-      { key: 'of-a', icon: <ArrowRight />, name: `Share of ${label(a)}`, figure: pct(value, visitsOf(step, a)), context: `of its visitors ${atStep(step)}` },
-      { key: 'of-b', icon: <ArrowBendDownRight />, name: `Share of ${label(b)}`, figure: pct(value, visitsOf(step + 1, b)), context: `of its visitors ${atStep(step + 1)}` },
+      { key: 'visits', icon: <Eye />, name: 'Visitors', figure: formatNumber(value), context: <>went from {label(a)} straight to {label(b)}</> },
+      { key: 'of-a', icon: <ArrowRight />, name: <>Share of {label(a)}</>, figure: pct(value, visitsOf(step, a)), context: `of its visitors ${atStep(step)}` },
+      { key: 'of-b', icon: <ArrowBendDownRight />, name: <>Share of {label(b)}</>, figure: pct(value, visitsOf(step + 1, b)), context: `of its visitors ${atStep(step + 1)}` },
     ]
   } else {
     const step = stepOfNode(pin.id)

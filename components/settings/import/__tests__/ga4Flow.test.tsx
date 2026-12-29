@@ -87,6 +87,7 @@ vi.mock('@ciphera-net/facet-hold', async () => (await import('@/lib/hold/__tests
 
 import DataPage from '@/components/settings/pages/data/DataPage'
 import { resetDeferred } from '@/lib/hold/__tests__/facetHoldStandIn'
+import { reads } from '@/lib/__tests__/fixtures/reads'
 
 // ─── fixtures ──────────────────────────────────────────────────────────────
 const PLAUSIBLE = { source: 'plausible', kind: 'upload_aggregate', enabled: true }
@@ -334,7 +335,7 @@ describe('choosing what to import (states 2–5)', () => {
     renderPage()
     const b = await ga4Block()
     expect(state(b)).toEqual({ text: 'Ready to start', tone: 'off' })
-    expect(await within(b).findByText('Status · web stream id.example.com')).toBeInTheDocument()
+    expect(await within(b).findByText(reads('Status · web stream id.example.com'))).toBeInTheDocument()
     expect(h.resolveGA4Property).toHaveBeenCalledWith('s1', 'imp-g')
     expect(within(b).getByText('Property')).toBeInTheDocument()
     expect(within(b).queryByRole('button', { name: 'Change' })).toBeNull()

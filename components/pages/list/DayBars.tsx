@@ -35,6 +35,8 @@ export interface DayBarsProps {
    * as they are, one bar an hour, and `kind` and `buckets` are not read.
    */
   hours?: string[]
+  /** The names in `hours` are the customer's own (a funnel's steps): never translated (lib/own-words). */
+  ownHours?: boolean
   /**
    * The drawing's height in px (22, the row's, when unset). The dashboard's event tile draws them taller and wider;
    * with a height the bars are drawn to the element's own pixels, so the gaps stay the row's 1 to 1.5 px at any width
@@ -47,7 +49,7 @@ export interface DayBarsProps {
 
 interface Tip { at: number; x: number; y: number }
 
-export default function DayBars({ values, kind, buckets, live, className = '', hours, height, unit = VIEWS }: DayBarsProps) {
+export default function DayBars({ values, kind, buckets, live, className = '', hours, ownHours = false, height, unit = VIEWS }: DayBarsProps) {
   const [tip, setTip] = useState<Tip | null>(null)
   const svg = useRef<SVGSVGElement>(null)
   const [measured, setMeasured] = useState<number | null>(null)
@@ -103,7 +105,7 @@ export default function DayBars({ values, kind, buckets, live, className = '', h
             transition={{ duration: DURATION_FAST, ease: EASE_APPLE }}
             className="whitespace-nowrap rounded-none glass-panel border border-white/[0.08] px-3 py-2 text-sm font-medium text-white shadow-lg"
           >
-            <div className="mb-1">{hours ? hours[tip.at] : bucketName(kind, buckets[tip.at])}</div>
+            <div className="mb-1" translate={ownHours ? 'no' : undefined}>{hours ? hours[tip.at] : bucketName(kind, buckets[tip.at])}</div>
             <div className="text-xs font-normal tabular-nums text-neutral-400">
               {formatNumber(bars[tip.at])} {bars[tip.at] === 1 ? unit.one : unit.many}
               {live && (hours !== undefined || kind === 'day') && tip.at === n - 1 ? ', so far' : ''}

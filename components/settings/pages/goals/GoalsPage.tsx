@@ -18,6 +18,7 @@ import { checkGoal, hasProblems, NO_PROBLEMS, type GoalProblems } from './checkG
 import { GoalForm } from './GoalForm'
 import { SkeletonBar } from '@/components/skeletons'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Own } from '@/lib/own-words'
 
 /**
  * Events, the page that gives an event its name (R69, 17-11-2026: it was called Goals, and a goal is exactly that, an
@@ -203,10 +204,10 @@ function GoalsForSite({ siteId }: { siteId: string }) {
   const goalRow = (goal: Goal) => (
     <KitRow
       key={goal.id}
-      label={<span className="block truncate">{goal.name}</span>}
+      label={<span className="block truncate" translate="no">{goal.name}</span>}
       caption={
         <>
-          Counts the <code className="font-mono">{goal.event_name}</code> event.
+          Counts the <code className="font-mono" translate="no">{goal.event_name}</code> event.
         </>
       }
       control={
@@ -311,15 +312,15 @@ function GoalsForSite({ siteId }: { siteId: string }) {
         onOpenChange={setDeleteOpen}
         title={
           <KitDialogTitle icon={<Trash weight="bold" />}>
-            {deleting ? `Delete the name "${deleting.name}"?` : 'Delete the name?'}
+            {deleting ? <>Delete the name &quot;<Own>{deleting.name}</Own>&quot;?</> : 'Delete the name?'}
           </KitDialogTitle>
         }
         description={
           deleting && (
             <>
               The name goes, and growth reports and exports stop listing{' '}
-              <code className="font-mono">{deleting.event_name}</code>. Every{' '}
-              <code className="font-mono">{deleting.event_name}</code> event stays counted on the dashboard. You can
+              <code className="font-mono" translate="no">{deleting.event_name}</code>. Every{' '}
+              <code className="font-mono" translate="no">{deleting.event_name}</code> event stays counted on the dashboard. You can
               name it again at any time.
             </>
           )

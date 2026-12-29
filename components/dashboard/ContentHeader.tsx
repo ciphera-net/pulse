@@ -53,7 +53,7 @@ function PublicContentHeader({ onMobileMenuOpen, scope }: { onMobileMenuOpen: ()
       </button>
 
       <div className="flex min-w-0 flex-1 flex-col px-2">
-        {site?.name && <span className="truncate text-sm font-medium text-white">{site.name}</span>}
+        {site?.name && <span className="truncate text-sm font-medium text-white" translate="no">{site.name}</span>}
       </div>
 
       {scope.demo && <TryPulseFreeButton />}
@@ -89,7 +89,7 @@ function MemberContentHeader({ onMobileMenuOpen, siteId }: ContentHeaderProps) {
           identical header. This component is already md:hidden in full, so no
           >=768px rendering can be affected. */}
       {activeSite && (
-        <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium text-white">
+        <span className="min-w-0 flex-1 truncate px-2 text-sm font-medium text-white" translate="no">
           {activeSite.name}
         </span>
       )}

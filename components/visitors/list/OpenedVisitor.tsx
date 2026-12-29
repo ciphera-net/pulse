@@ -28,7 +28,7 @@ import { BrowserMark, DeviceGlyph, OSMark } from '@/components/visitors/VisitorI
 import { SkeletonLine } from '@/components/skeletons'
 import { useDisplayZone } from '@/lib/hooks/useDisplayZone'
 import { useVisitEvents, useVisitorCampaignVisits, useVisitorProfile } from '@/lib/swr/dashboard'
-import { autoSentence, chipProps, kindOf, orderTrail, type TrailKind } from '@/lib/visitors/trail'
+import { autoSentenceParts, chipProps, kindOf, orderTrail, type TrailKind } from '@/lib/visitors/trail'
 import { countryName, formatDuration, formatVisitStart, visitorLocalTime } from '@/lib/visitors/format'
 import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { formatSiteTime } from '@/lib/utils/siteTime'
@@ -39,6 +39,7 @@ import type { DimensionFilter } from '@/lib/filters'
 import type { VisitEvent, VisitorRange, VisitorRow, VisitRow } from '@/lib/api/visitors'
 import { campaignOf, isOwnEvent, ownNamesOf, sourceOf, stepsByVisit } from './day'
 import { Place, ROW, Source } from './parts'
+import { ownWords, Said } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The opened visitor (look C, rulings R99 to R113; plan Pulse/docs/plans/18-11-2026-visitors-page-overhaul-plan.md):
@@ -77,17 +78,17 @@ function glyphKey(e: VisitEvent): GlyphKey {
  */
 function EventWords({ e }: { e: VisitEvent }) {
   const Glyph = GLYPHS[glyphKey(e)]
-  const sentence = autoSentence(e)
+  const sentence = autoSentenceParts(e)
   return (
     <>
       <Glyph size={16} aria-hidden="true" className="shrink-0 text-brand-ink" />
       {sentence !== null ? (
-        <span className="min-w-0 text-sm text-neutral-300 [overflow-wrap:anywhere]">{sentence}</span>
+        <span className="min-w-0 text-sm text-neutral-300 [overflow-wrap:anywhere]"><Said parts={sentence} /></span>
       ) : (
-        <span className="bg-brand-orange/10 px-1.5 py-0.5 font-mono text-[13px] text-brand-ink" data-event-name="">{e.event_name}</span>
+        <span className="bg-brand-orange/10 px-1.5 py-0.5 font-mono text-[13px] text-brand-ink" translate="no" data-event-name="">{e.event_name}</span>
       )}
       {chipProps(e).map(([k, v]) => (
-        <span key={k} title={`${k}: ${v}`} className="max-w-[22rem] truncate bg-white/[0.06] px-1.5 py-0.5 font-mono text-[13px] text-neutral-300" data-event-prop="">
+        <span key={k} title={`${k}: ${v}`} className="max-w-[22rem] truncate bg-white/[0.06] px-1.5 py-0.5 font-mono text-[13px] text-neutral-300" translate="no" data-event-prop="">
           {k}: {v}
         </span>
       ))}
@@ -124,13 +125,13 @@ function VisitRows({ siteId, visitorKey, range, visit, steps, title, zone, compa
             <span className="text-neutral-500" data-visit-campaign={c.campaign}>
               {' · '}
               <Megaphone className="inline h-3.5 w-3.5 -translate-y-px align-middle" aria-hidden="true" />
-              <span className="ml-1 text-neutral-300 [overflow-wrap:anywhere]">{c.campaign}</span>
+              <span className="ml-1 text-neutral-300 [overflow-wrap:anywhere]" translate="no">{c.campaign}</span>
             </span>
           )}
         </span>
         <span className="tabular-nums text-neutral-500">
           {visit.pageviews} {visit.pageviews === 1 ? 'page' : 'pages'} · {formatDuration(visit.duration_seconds)}
-          {visit.referrer ? ` · from ${sourceOf(visit.referrer)}` : ''}
+          {visit.referrer ? <> · from <span translate={ownWords('referrer', visit.referrer)}>{sourceOf(visit.referrer)}</span></> : ''}
         </span>
       </div>
       {list.length === 0 && (own.isLoading || !own.data) && !own.error ? (
@@ -151,7 +152,7 @@ function VisitRows({ siteId, visitorKey, range, visit, steps, title, zone, compa
                 ) : (
                   <>
                     <File className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
-                    <span className="min-w-0 text-sm text-white [overflow-wrap:anywhere]">{e.path ?? 'A page'}</span>
+                    <span className="min-w-0 text-sm text-white [overflow-wrap:anywhere]" translate={e.path ? 'no' : undefined}>{e.path ?? 'A page'}</span>
                   </>
                 )}
               </span>
@@ -352,7 +353,7 @@ export default function OpenedVisitor({ siteId, row, range, siteTimezone, links,
           'Campaign',
           <span key="c" className="flex min-w-0 items-center gap-1.5 text-sm text-neutral-300" data-about-campaign={firstCampaign.campaign}>
             <Megaphone className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="min-w-0 [overflow-wrap:anywhere]" translate="no">
               {firstCampaign.campaign}
               {(firstCampaign.source || firstCampaign.medium) && (
                 <span className="text-neutral-500">{`, ${[firstCampaign.source, firstCampaign.medium].filter(Boolean).join(', ')}`}</span>
@@ -365,7 +366,7 @@ export default function OpenedVisitor({ siteId, row, range, siteTimezone, links,
       'Entry page',
       <span key="e" className="flex min-w-0 items-center gap-1.5 text-sm text-neutral-300">
         <File className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
-        <span className="min-w-0 [overflow-wrap:anywhere]">{row.entry_path ?? '—'}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]" translate="no">{row.entry_path ?? '—'}</span>
       </span>,
     ],
     ['Place', <Place key="p" v={row} full />],

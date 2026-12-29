@@ -56,6 +56,7 @@ import OpenedFunnel from './OpenedFunnel'
 import FunnelsEmpty from './FunnelsEmpty'
 import { completed, conversion, conversionChange, entered, siteFiguresOf, stepName } from './model'
 import { tabTitle } from '@/lib/utils/tabTitle'
+import { Own } from '@/lib/own-words'
 
 const DASH = '—'
 const NO_PAGE_VALUES = {}
@@ -297,7 +298,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
                           <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
                             <CaretRight weight="bold" className={cn('h-3 w-3 shrink-0 transition-[transform,color] duration-fast ease-apple', isOpen ? 'rotate-90 text-brand-ink' : 'text-neutral-600 group-hover:text-neutral-300')} aria-hidden="true" />
                             <FunnelIcon className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
-                            <span className="min-w-0 shrink-[0.1] truncate text-sm text-white" title={l.funnel.name}>{l.funnel.name}</span>
+                            <span className="min-w-0 shrink-[0.1] truncate text-sm text-white" title={l.funnel.name} translate="no">{l.funnel.name}</span>
                             <span className="hidden shrink-0 text-[11px] text-neutral-500 cq-[550px]:inline">{l.funnel.steps.length} steps</span>
                             {/* R177: the visits the funnel counts, beside its name. */}
                             <VisitsTag funnel={l.funnel} className="hidden max-w-[220px] cq-[550px]:inline-flex" />
@@ -306,7 +307,7 @@ export default function FunnelsPage({ scope, prefill: initialPrefill, createOnAr
                               it opens the row as the rest of the row does. */}
                           <span className="relative z-10 ml-4 hidden w-[168px] shrink-0 cq-[880px]:block" onClick={press}>
                             {l.stats ? (
-                              <DayBars values={l.stats.steps.map((st) => st.visitors)} hours={l.stats.steps.map((st) => stepName(st.step))} kind="day" buckets={[]} live={false} unit={{ one: 'visitor', many: 'visitors' }} className="w-full" />
+                              <DayBars values={l.stats.steps.map((st) => st.visitors)} hours={l.stats.steps.map((st) => stepName(st.step))} ownHours kind="day" buckets={[]} live={false} unit={{ one: 'visitor', many: 'visitors' }} className="w-full" />
                             ) : !missing ? <SkeletonLine className="h-[22px] w-full" /> : null}
                           </span>
                           {missing ? (
@@ -401,7 +402,7 @@ function Strip({ list, prevList, before, funnels, failed }: { list?: Record<stri
     { key: 'entered', icon: <SignIn aria-hidden="true" />, label: 'Entered', value: s ? formatNumber(s.entered) : null, loading, change: s?.enteredChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pIn, funnels.length === 1 ? 'across 1 funnel' : `across ${funnels.length} funnels`) : null },
     { key: 'completed', icon: <Target aria-hidden="true" />, label: 'Completed', value: s ? formatNumber(s.completed) : null, loading, change: s?.completedChange ?? null, context: failed ? COULD_NOT_LOAD : s ? said(pOut, 'the funnels completed') : null },
     { key: 'conversion', icon: <FunnelIcon aria-hidden="true" />, label: 'Conversion', value: s?.conversion == null ? null : formatFunnelPct(s.conversion), loading, change: s?.conversionChange ?? null, context: failed ? COULD_NOT_LOAD : s ? 'of every visitor who entered a funnel' : null },
-    { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, loading, change: null, context: failed ? COULD_NOT_LOAD : s ? (s.best ? name(s.best.id) : 'nobody entered a funnel') : null },
+    { key: 'best', icon: <Trophy aria-hidden="true" />, label: 'Best funnel', value: s?.best ? formatFunnelPct(s.best.conversion) : null, loading, change: null, context: failed ? COULD_NOT_LOAD : s ? (s.best ? <Own>{name(s.best.id)}</Own> : 'nobody entered a funnel') : null },
   ]
   return (
     <div className="[container-type:inline-size]">

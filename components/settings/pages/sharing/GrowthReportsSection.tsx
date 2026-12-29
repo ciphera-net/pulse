@@ -16,6 +16,7 @@ import { deleteError, isGone, pdfError } from './errors'
 import { GrowthReportForm, ReportMade, type MadeReport } from './GrowthReportForm'
 import { DANGER_BUTTON, ICON_BUTTON, ListBody, ROW_BUTTONS, useSiteList } from './parts'
 import { linkWords, siteYear } from './reportParts'
+import { Own } from '@/lib/own-words'
 
 /**
  * Sharing → Growth reports (copy deck §6.3, §6.5; R22 to R25). The section's button opens the form above the list; the
@@ -110,7 +111,7 @@ export function GrowthReportsSection({ site, canEdit }: { site: Site; canEdit: b
             return (
               <KitRow
                 key={r.id}
-                label={r.name}
+                label={<Own>{r.name}</Own>}
                 caption={
                   <>
                     <KitStatus tone={linkOpen ? 'live' : 'off'}>{linkWords(r, timezone, now)}</KitStatus> · {parts}
@@ -200,7 +201,7 @@ export function GrowthReportsSection({ site, canEdit }: { site: Site; canEdit: b
         <HoldDialog
           open={deleteOpen}
           onOpenChange={setDeleteOpen}
-          title={<KitDialogTitle icon={<Trash weight="bold" />}>{`Delete "${deleting.name}"?`}</KitDialogTitle>}
+          title={<KitDialogTitle icon={<Trash weight="bold" />}>Delete &quot;<Own>{deleting.name}</Own>&quot;?</KitDialogTitle>}
           description="The link stops working, and the report's numbers and PDF are deleted. After 6 seconds this can't be undone."
           holdLabel="Hold to delete"
           icon={<Trash weight="bold" className="h-4 w-4" aria-hidden="true" />}

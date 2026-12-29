@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import type { TrailKind } from '@/lib/visitors/trail'
 import type { VisitorDayVisit } from '@/lib/api/visitors'
 import { dayPages, type DayItem, type DayPage } from './day'
+import { Said } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // A visitor's day on their row (round 1i, the icons in the dots; R104 to R108; tone `ring`): a mark a page, visit by
@@ -175,7 +176,7 @@ export function DayMarks({ day }: { day: readonly VisitorDayVisit[] | undefined 
             transition={{ duration: DURATION_FAST, ease: EASE_APPLE }}
             className="max-w-[22rem] rounded-none glass-panel border border-white/[0.08] px-3 py-2 text-sm font-medium text-white shadow-lg"
           >
-            <div className="mb-1 truncate">{lit.page.path}</div>
+            <div className="mb-1 truncate" translate="no">{lit.page.path}</div>
             <div className="text-xs font-normal tabular-nums text-neutral-400">
               {visits.length > 1 ? `Visit ${lit.visit + 1} of ${visits.length}, page ${lit.at + 1} of ${visits[lit.visit].length}` : `Page ${lit.at + 1} of ${visits[lit.visit].length}`}
             </div>
@@ -185,7 +186,7 @@ export function DayMarks({ day }: { day: readonly VisitorDayVisit[] | undefined 
               return (
                 <div key={i} className={cn('mt-1 flex items-center gap-1.5 text-xs font-normal', it.own ? 'text-brand-ink' : 'text-neutral-300')} data-mark-tip-item={it.own ? 'own' : it.plain ? 'plain' : it.kind}>
                   <Glyph className="h-3 w-3 shrink-0 text-brand-ink" aria-hidden="true" />
-                  <span className={cn('truncate', it.own && 'font-mono')}>{it.text}</span>
+                  <span className={cn('truncate', it.own && 'font-mono')} translate={it.own ? 'no' : undefined}>{it.parts ? <Said parts={it.parts} /> : it.text}</span>
                 </div>
               )
             })}

@@ -115,7 +115,7 @@ export function PersonInline({ who, id, lower = false, email = null }: { who: Pe
     }
     case 'name': {
       const parts: React.ReactNode[] = [
-        <span key="n" data-tn-name="" className="text-foreground">
+        <span key="n" data-tn-name="" translate="no" className="text-foreground">
           {who.name}
         </span>,
       ]
@@ -287,7 +287,7 @@ export function RecipientLabel({ member, who, email = null }: { member: Organiza
           email !== null ? (
             <NameLabel key="n" name={who.name} email={email} />
           ) : (
-            <span key="n" data-tn-name="">
+            <span key="n" data-tn-name="" translate="no">
               {who.name}
             </span>
           ),

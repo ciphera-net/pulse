@@ -16,6 +16,7 @@ import { shortDate, sitesWord } from './format'
 import { LastUsed, LoadErrorRow, LoadingRows } from './parts'
 import { useRemoveLater } from './useRemoveLater'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Own } from '@/lib/own-words'
 
 const EXPIRY: { value: string; label: string; days: ApiKeyExpiry }[] = [
   { value: '30', label: '30 days', days: 30 },
@@ -158,7 +159,7 @@ export function ApiKeysSection() {
                 return (
                   <div key={k.id} data-testid={`api-key-row-${k.id}`}>
                     <KitRow
-                      label={k.name}
+                      label={<Own>{k.name}</Own>}
                       caption={
                         <>
                           <span className="block">
@@ -202,12 +203,12 @@ export function ApiKeysSection() {
         onOpenChange={setRevokeOpen}
         title={
           <KitDialogTitle icon={<Trash weight="bold" />}>
-            {revokeTarget ? `Revoke the API key "${revokeTarget.name}"?` : 'Revoke this API key?'}
+            {revokeTarget ? <>Revoke the API key &quot;<Own>{revokeTarget.name}</Own>&quot;?</> : 'Revoke this API key?'}
           </KitDialogTitle>
         }
         description={
           revokeTarget
-            ? `Anything using ${revokeTarget.name} stops working. You have 6 seconds to undo; after that, a revoked key can't be turned back on.`
+            ? <>Anything using <Own>{revokeTarget.name}</Own> stops working. You have 6 seconds to undo; after that, a revoked key can&apos;t be turned back on.</>
             : undefined
         }
         holdLabel="Hold to revoke"

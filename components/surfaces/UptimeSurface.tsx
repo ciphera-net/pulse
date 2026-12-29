@@ -29,8 +29,6 @@ import {
   UPTIME_NEG,
   UPTIME_DEGRADED,
   UPTIME_UNSEEN,
-  MONITOR_ADDRESS,
-  MONITOR_USER_AGENT,
   fmtMs,
   fmtCheckTime,
   humanizeCause,
@@ -40,6 +38,7 @@ import { canWrite, servesPage, useSiteScope, type SiteScope } from '@/lib/scope/
 import { NotShared } from '@/components/public/states'
 import { StartsAtFirstEvent } from '@/components/monitoring/StartsAtFirstEvent'
 import UptimeEmpty from '@/components/uptime/UptimeEmpty'
+import { LetTheMonitorIn } from '@/components/uptime/LetTheMonitorIn'
 import { useStartsAtFirstEvent } from '@/lib/swr/monitoring-default'
 import dynamic from 'next/dynamic'
 import { useFeature } from '@/lib/features'
@@ -124,7 +123,7 @@ function UptimeStatusLine({ monitor, status }: { monitor: UptimeMonitor; status:
  * check that confirmed it): a bot check, a refusal, or a redirect to another address. The page's rule for colour
  * holds here too: a small neutral dot and plain words, never a tinted panel.
  */
-function CouldntCheckNote({ episode, url }: { episode: UptimeIncident | undefined; url: string }) {
+function CouldntCheckNote({ episode, url, places }: { episode: UptimeIncident | undefined; url: string; places: string[] | null | undefined }) {
   const message = episode?.first_error_message ?? ''
   const code = episode?.first_status_code ?? null
   const bot = message.match(/^bot check: ([a-z ]+) /)
@@ -161,12 +160,7 @@ function CouldntCheckNote({ episode, url }: { episode: UptimeIncident | undefine
         {what} Checks like these say nothing about your site, so they count neither for nor against your uptime.
       </p>
       {!redirect && (
-        <p className="mt-1.5 text-sm text-neutral-400">
-          To let the monitor through, allow the address{' '}
-          <span className="whitespace-nowrap font-mono text-neutral-300">{MONITOR_ADDRESS}</span> in your firewall. In
-          Cloudflare that is an IP Access rule with the action Allow. The monitor identifies itself as{' '}
-          <span className="whitespace-nowrap font-mono text-neutral-300">{MONITOR_USER_AGENT}</span>.
-        </p>
+        <LetTheMonitorIn places={places} className="mt-1.5 text-sm text-neutral-400" />
       )}
     </div>
   )
@@ -421,7 +415,7 @@ function UptimePage({ scope }: { scope: SiteScope }) {
           heading="Uptime monitoring is off"
           body={
             <>
-              Check <span className="font-mono text-neutral-300">https://{site.domain}</span> every 5 minutes for
+              Check <span className="font-mono text-neutral-300" translate="no">https://{site.domain}</span> every 5 minutes for
               availability and response time, with an incident history and alerts by email.
             </>
           }
@@ -470,7 +464,7 @@ function UptimePage({ scope }: { scope: SiteScope }) {
 
       {monitor ? (
         <>
-          {overallStatus === 'inconclusive' && <CouldntCheckNote episode={unseenNow} url={monitor.url} />}
+          {overallStatus === 'inconclusive' && <CouldntCheckNote episode={unseenNow} url={monitor.url} places={monitor.places} />}
           <motion.div {...cascade(0)}>
             <UptimePanel
               siteId={siteId}

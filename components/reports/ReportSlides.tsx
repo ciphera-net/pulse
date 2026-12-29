@@ -28,6 +28,7 @@ import {
   tickLabel,
   type HeadlineKey,
 } from '@/lib/reports/format'
+import { ownWords } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The shared report as slides (PULSE-133; ruling R2, template B; approved
@@ -124,7 +125,7 @@ function Hero({ label, value, change, good }: { label: string; value: string; ch
 }
 
 /** The dashboard's ranked row (non-interactive): the share is always shown, because paper has no hover. */
-function RankRow({ lead, label, value, pct, share }: { lead?: ReactNode; label: string; value: string; pct: number; share?: string }) {
+function RankRow({ lead, label, value, pct, share, own }: { lead?: ReactNode; label: string; value: string; pct: number; share?: string; /** The label is the customer's own (lib/own-words). */ own?: 'no' }) {
   return (
     <div className="relative -mx-2 flex h-11 w-full items-center justify-between overflow-hidden rounded-none px-2 text-left">
       <div
@@ -134,7 +135,7 @@ function RankRow({ lead, label, value, pct, share }: { lead?: ReactNode; label: 
       />
       <div className="relative flex flex-1 items-center gap-3 truncate text-card-foreground">
         {lead}
-        <span className="truncate">{label}</span>
+        <span className="truncate" translate={own}>{label}</span>
       </div>
       <div className="relative ml-4 flex items-center gap-2">
         {share && <span className="text-xs font-medium text-brand-ink">{share}</span>}
@@ -302,10 +303,10 @@ export default function ReportSlides({ payload, mode }: { payload: ReportPayload
       <>
         <div className="flex items-center gap-2.5">
           <SiteFavicon domain={payload.site.domain} name={payload.site.name} size={24} className="h-6 w-6 object-contain" />
-          <span className="text-base font-medium text-foreground">{payload.site.domain}</span>
+          <span className="text-base font-medium text-foreground" translate="no">{payload.site.domain}</span>
         </div>
         <div className="mt-auto pt-8">
-          <h1 className="text-3xl font-semibold tracking-tight text-card-foreground md:text-4xl">{payload.name}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-card-foreground md:text-4xl" translate="no">{payload.name}</h1>
           <p className="mt-2 text-sm text-neutral-400">{subtitle}</p>
         </div>
         {heroes.length > 0 && (
@@ -384,6 +385,7 @@ export default function ReportSlides({ payload, mode }: { payload: ReportPayload
                   key={r.name}
                   lead={<Lead>{getReferrerIcon(r.name)}</Lead>}
                   label={getReferrerDisplayName(r.name) || r.name}
+                  own={ownWords('referrer', r.name)}
                   value={formatCount(r.visitors)}
                   pct={barPct(r.visitors, refMax)}
                   share={formatShare(r.share)}
@@ -407,7 +409,7 @@ export default function ReportSlides({ payload, mode }: { payload: ReportPayload
           <div className="mt-8 grid flex-1 grid-cols-1 gap-10 md:grid-cols-2">
             <RankList caption="Top pages, visitors" empty={content.pages.length === 0}>
               {content.pages.map((p) => (
-                <RankRow key={p.path} label={p.path} value={formatCount(p.visitors)} pct={barPct(p.visitors, pageMax)} />
+                <RankRow key={p.path} label={p.path} own="no" value={formatCount(p.visitors)} pct={barPct(p.visitors, pageMax)} />
               ))}
             </RankList>
             <RankList caption="Countries, visitors" empty={content.countries.length === 0}>
@@ -467,6 +469,7 @@ export default function ReportSlides({ payload, mode }: { payload: ReportPayload
                   key={g.name}
                   lead={<Lead><Target className="h-5 w-5 text-neutral-500" /></Lead>}
                   label={g.name}
+                  own="no"
                   value={formatCount(g.conversions)}
                   pct={barPct(g.conversions, maxConv)}
                   share={`${formatShare(g.rate)} of visitors`}

@@ -37,6 +37,8 @@ export interface TabMenuOption<V extends string> {
   group?: string
   /** A mark drawn before the name (the Search page's kinds of result, beta new-search). Decorative: aria-hidden. */
   icon?: ReactNode
+  /** The name is the customer's own (a funnel, an event's property): never translated (lib/own-words). */
+  own?: boolean
 }
 
 /**
@@ -73,9 +75,12 @@ export function TabMenuLabel({
   labelRef,
   onCaretPress,
   onNamePress,
+  own = false,
 }: {
   name: string
   choice: string
+  /** The choice is the customer's own words (lib/own-words). */
+  own?: boolean
   selected: boolean
   open: boolean
   labelRef: RefObject<HTMLSpanElement | null>
@@ -101,7 +106,7 @@ export function TabMenuLabel({
         }}
       >
         {name && <span className="sr-only">{name}: </span>}
-        <span className="min-w-0 truncate" data-tab-menu-choice="">{choice}</span>
+        <span className="min-w-0 truncate" translate={own ? 'no' : undefined} data-tab-menu-choice="">{choice}</span>
         {/* Said to a screen reader in words: the Switcher's option is a radio and cannot carry aria-haspopup. */}
         {onNamePress ? (
           <span className="sr-only">, press to choose another view</span>
@@ -352,6 +357,7 @@ export function TabMenu<V extends string>({ open, anchorRef, label, options, val
                   tabIndex={-1}
                   className={on ? ROW_ON : ROW_OFF}
                   title={option.label}
+                  translate={option.own ? 'no' : undefined}
                   onClick={() => {
                     onChange(option.value)
                     close(true)

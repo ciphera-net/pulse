@@ -611,3 +611,82 @@ html[data-dashboard-rise]::view-transition-new(root) {
     opacity: 1;
   }
 }
+
+/* High contrast (29-12-2026): Windows' contrast themes, and any browser told to use the system's colours. The system takes
+   the page's colours away, and with them whatever only a colour said: which tab is open, whether a switch is on, which
+   days are chosen, and the drawings that are colour (a week's hours, the days of an uptime strip, a funnel's columns).
+   The first are said here in the system's own colours; the drawings keep theirs. Outside this mode nothing changes. */
+@media (forced-colors: active) {
+  /* Facet's strip of tabs: the open one, over the thumb the system leaves empty. */
+  [data-facet-switcher-thumb] ~ [role='radio'][aria-checked='true'] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  [data-facet-switcher-thumb] ~ [role='radio'][aria-checked='true'] * {
+    border-color: HighlightText;
+    color: inherit;
+  }
+  /* Facet's switch: its frame and its thumb at either end, and filled when it is on. */
+  button[role='switch'] {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background-color: Canvas;
+  }
+  button[role='switch'] > span { background-color: ButtonText; }
+  button[role='switch'][aria-checked='true'] {
+    border-color: Highlight;
+    background-color: Highlight;
+  }
+  button[role='switch'][aria-checked='true'] > span { background-color: HighlightText; }
+  button[role='switch']:disabled { border-color: GrayText; }
+  /* Neither shows the page's own focus ring here: it is a shadow, and the system draws none. */
+  [data-facet-switcher-thumb] ~ [role='radio'][aria-checked='true']:focus-visible,
+  button[role='switch']:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+  /* Everything else that is chosen, pressed, the page one is on, or the row the keyboard is at. */
+  :root :is([role='radio'], [role='option'], [role='tab']):is([aria-checked='true'], [aria-selected='true']),
+  :root [aria-pressed='true'],
+  :root [aria-current]:not([aria-current='false']),
+  :root [data-highlighted],
+  :root [cmdk-item][data-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* A chart's legend has no room of its own round its words. */
+  :root [data-legend-switch][aria-pressed='true'] { outline-offset: 2px; }
+  :root [aria-pressed='true']:focus-visible,
+  :root [aria-current]:focus-visible,
+  :root [role='radio'][aria-checked='true']:focus-visible { outline-style: dashed; }
+  /* The calendar: the two ends of the range, and the days between them. */
+  [data-range-day='end'] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  [data-range-day='in'] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+  /* The drawings that are colour. What is written on them follows the system all the same. */
+  .ut-b, .ut-k, .idx-b, .idx-k,
+  [data-heat-cell] > div, [data-heat-step],
+  [data-funnel-bar],
+  [data-search-tile] > span:first-child,
+  [data-deck-active-line] { forced-color-adjust: none; }
+  .ut-ro, .idx-ro { forced-color-adjust: auto; }
+  [data-heat-cell] > .z-10 { outline-color: CanvasText; }
+  [data-funnel-bar] {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  [data-deck-active-line] {
+    width: 4px;
+    background-color: Highlight;
+  }
+  /* A chart's words are drawings to the browser, so it leaves them the page's colour, which may be the background's. */
+  svg text, svg tspan { fill: CanvasText; }
+}

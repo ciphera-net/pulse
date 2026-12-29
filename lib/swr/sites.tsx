@@ -3,6 +3,7 @@ import useSWR, { useSWRConfig } from 'swr'
 import { listSites, getSitesOverview, listDeletedSites, type Site, type SiteOverview } from '@/lib/api/sites'
 import { FAVICON_SERVICE_URL } from '@/lib/utils/favicon'
 import { usePendingKeys } from '@/lib/hold/pending'
+import { noteAnswer, useReadAgain } from '@/lib/swr/read-again'
 
 // Exported (PUL-28): a site deletion commits through the global Undo bar, so
 // the commit's refresh has to reach these caches from wherever it runs, not
@@ -160,12 +161,14 @@ export function useSitesCache() {
 export function useSitesOverview() {
   const { data, error, isLoading, mutate } = useSWR<SiteOverview[]>(
     SITES_OVERVIEW_KEY,
-    () => getSitesOverview(),
+    () => noteAnswer(SITES_OVERVIEW_KEY, getSitesOverview()),
     {
       revalidateOnFocus: false,
       dedupingInterval: 30_000,
     }
   )
+  // Today's visitors and the last seven days have no timer: read again when somebody comes back to the page.
+  useReadAgain(SITES_OVERVIEW_KEY, mutate)
 
   const bySite: Record<string, SiteOverview> = {}
   for (const entry of data ?? []) bySite[entry.site_id] = entry

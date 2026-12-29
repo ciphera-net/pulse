@@ -51,6 +51,8 @@ export interface PublicHistoryEntry {
   at: number
   end: number
   title: string
+  /** An outage's check, the name its title begins with: the customer's own word in a sentence of ours. */
+  check?: string
   /** An outage's cause in plain words; absent for planned work and when the cause is not shown. */
   cause?: string
 }
@@ -185,6 +187,7 @@ export function statusModel(page: PublicStatusPage, now: number): PublicStatusMo
         return {
           key: i.id, kind: 'down' as const, at: Date.parse(i.started_at), end: Date.parse(i.ended_at as string),
           title: `${nameOf.get(i.monitor_id)} was down`,
+          check: nameOf.get(i.monitor_id),
           cause: causeWords(i.cause, i.status_code, m?.kind ?? 'page', m?.timeout_seconds ?? 30),
         }
       }),

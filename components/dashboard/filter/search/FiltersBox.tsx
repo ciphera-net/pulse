@@ -11,6 +11,7 @@ import { setFor, useSavedFilters, type SavedFilters, type SavedSet } from '@/lib
 import { labelOf, type PageValues, type PlaceCountries } from './values'
 import { valueIcon } from './SearchFilter'
 import { NameField, SavedAs, suggestName, valueText } from './saved'
+import { ownKind, ownWords } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The filters now on, in the toolbar (rulings R46 and R48 of 15-11-2026, option "One box"). One filter shows
@@ -179,7 +180,7 @@ function Pill({ f, i, onApply, onRemove, pageValues, places, savedFilters }: { f
       <span ref={pillRef} className={cn('inline-flex h-10 shrink-0 items-center border text-sm font-medium', tone(out))} data-testid="filter-pill">
         <span className="flex h-full items-center gap-1.5 ps-3 pe-1.5">
           <Icon f={f} places={places} />
-          <span className={out ? 'text-neutral-400' : 'text-brand-ink/70'}>{kind}</span>
+          <span className={out ? 'text-neutral-400' : 'text-brand-ink/70'} translate={ownKind(f.dimension)}>{kind}</span>
         </span>
         <button
           type="button"
@@ -190,7 +191,7 @@ function Pill({ f, i, onApply, onRemove, pageValues, places, savedFilters }: { f
         >
           {OPERATOR_LABELS[f.operator]}
         </button>
-        <span className="max-w-[220px] truncate ps-1.5 pe-3">{valueText(f, pageValues, places)}</span>
+        <span className="max-w-[220px] truncate ps-1.5 pe-3" translate={ownWords(f.dimension, f.values[0])}>{valueText(f, pageValues, places)}</span>
         {bookmark && (
           <button
             type="button"
@@ -254,7 +255,7 @@ function FiltersMenu({ anchor, filters, onApply, onRemove, pageValues, places, o
           return (
             <div key={`${f.dimension}-${i}`} className="flex h-11 items-center gap-2 ps-4 text-sm" data-testid="filters-menu-row">
               <Icon f={f} places={places} />
-              <span className="shrink-0 text-neutral-500">{kind}</span>
+              <span className="shrink-0 text-neutral-500" translate={ownKind(f.dimension)}>{kind}</span>
               <button
                 type="button"
                 onClick={() => onApply({ ...f, operator: OPPOSITE[f.operator] }, i)}
@@ -264,7 +265,7 @@ function FiltersMenu({ anchor, filters, onApply, onRemove, pageValues, places, o
               >
                 {OPERATOR_LABELS[f.operator]}
               </button>
-              <span className="min-w-0 flex-1 truncate font-medium text-white">{valueText(f, pageValues, places)}</span>
+              <span className="min-w-0 flex-1 truncate font-medium text-white" translate={ownWords(f.dimension, f.values[0])}>{valueText(f, pageValues, places)}</span>
               <button type="button" onClick={() => onRemove(i)} aria-label={`Remove ${kind} filter`} className="flex h-full w-11 shrink-0 items-center justify-center text-neutral-500 hover:text-white">
                 <X className="h-3.5 w-3.5" weight="bold" />
               </button>

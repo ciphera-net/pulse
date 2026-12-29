@@ -3,6 +3,7 @@ import { dimensionValueName } from '@/lib/dimensions/valueName'
 import { groupSameRows } from '@/lib/dashboard/sameRows'
 import { formatMetricValue, metricBand } from '@/lib/performance/metrics'
 import { formatDuration, formatNumber } from '@/lib/utils/format'
+import { ownWords } from '@/lib/own-words'
 
 /**
  * "Figures behind this answer": what each of the analyst's lookups shows a person. A comparison (compare_periods) is
@@ -18,6 +19,8 @@ export interface StepRow {
   now: number
   /** Draw the referrer's logo beside the name (a comparison of sources). */
   logo: boolean
+  /** The name is the customer's own, for `translate` (lib/own-words). */
+  own?: 'no'
 }
 
 /** One row of figures: what it is, its figure, and a grey note beside it ("97.5% dropped off", "position 5.9"). */
@@ -29,6 +32,8 @@ export interface FigureRow {
   mark: boolean
   /** Draw the referrer's logo beside the name (rows of sources). */
   logo: boolean
+  /** The name is the customer's own, for `translate` (lib/own-words). */
+  own?: 'no'
 }
 
 /** A block of figures, drawn as a comparison is: its title, its dates, its rows, then "and N more". */
@@ -228,7 +233,7 @@ function describeCompare(result: Record<string, unknown>, args: Record<string, u
     const b = num(r.previous_visitors)
     const n = num(r.current_visitors)
     if (typeof r.value !== 'string' || b === null || n === null) return []
-    return [{ name: rowName(dimension, r.value), before: b, now: n }]
+    return [{ name: rowName(dimension, r.value), own: ownWords(dimension, r.value), before: b, now: n }]
   })
   // Values that read the same are one row, their visitors added up, in the place of the first.
   const rows: StepRow[] = groupSameRows(parsed, (p) => p.name).map((parts) => ({
@@ -236,6 +241,7 @@ function describeCompare(result: Record<string, unknown>, args: Record<string, u
     before: parts.reduce((sum, p) => sum + p.before, 0),
     now: parts.reduce((sum, p) => sum + p.now, 0),
     logo: dimension === 'referrer',
+    own: parts[0].own,
   }))
   return {
     kind: 'compare',
@@ -387,12 +393,13 @@ function breakdownBlocks(result: Record<string, unknown>, args: Record<string, u
   const parsed = list(result.rows).flatMap((r) => {
     const visitors = num(r.visitors)
     if (typeof r.value !== 'string' || visitors === null) return []
-    return [{ name: rowName(dimension, r.value), visitors, pageviews: num(r.pageviews) }]
+    return [{ name: rowName(dimension, r.value), own: ownWords(dimension, r.value), visitors, pageviews: num(r.pageviews) }]
   })
   // Values that read the same are one row: visitors and pageviews added up, and the pageviews left out when a part has
   // none (a sum of the parts that have them would read as the whole). A merge re-ranks the rows by visitors.
   const merged = groupSameRows(parsed, (p) => p.name).map((parts) => ({
     name: parts[0].name,
+    own: parts[0].own,
     visitors: parts.reduce((sum, p) => sum + p.visitors, 0),
     pageviews: parts.some((p) => p.pageviews === null) ? null : parts.reduce((sum, p) => sum + (p.pageviews ?? 0), 0),
   }))
@@ -400,6 +407,7 @@ function breakdownBlocks(result: Record<string, unknown>, args: Record<string, u
   const rows = merged.map((m) =>
     figure(m.name, formatNumber(m.visitors), m.pageviews === null ? '' : counted(m.pageviews, 'pageview', 'pageviews'), {
       logo: dimension === 'referrer',
+      own: m.own,
     }),
   )
   if (rows.length === 0) return []
@@ -414,7 +422,7 @@ function realtimeBlocks(result: Record<string, unknown>): FigureBlock[] {
   for (const page of list(result.top_pages)) {
     const path = str(page.path) ?? str(page.value)
     const visitors = num(page.visitors)
-    if (path && visitors !== null) rows.push(figure(path, formatNumber(visitors)))
+    if (path && visitors !== null) rows.push(figure(path, formatNumber(visitors), '', { own: 'no' }))
   }
   return [{ title: 'Visitors right now', range: null, ...shown(rows) }]
 }
@@ -431,6 +439,7 @@ function engagementBlocks(result: Record<string, unknown>, args: Record<string, 
     return [
       figure(r.value === '' ? '(none)' : r.value, formatDuration(time), bounce === null ? '' : `${percent(bounce)} bounce`, {
         logo: dimension === 'referrer',
+        own: ownWords(dimension, r.value),
       }),
     ]
   })
@@ -534,7 +543,7 @@ function searchBlocks(result: Record<string, unknown>): FigureBlock[] {
   if (clicks !== null) rows.push(figure('Google, all searches', counted(clicks, 'click', 'clicks'), position(totals)))
   const queries = list(google.top_queries).filter((q) => str(q.value) !== null && num(q.clicks) !== null)
   const clicked = queries.filter((q) => (num(q.clicks) ?? 0) > 0).slice(0, FIGURE_ROWS_SHOWN)
-  for (const q of clicked) rows.push(figure(str(q.value) ?? '', counted(num(q.clicks) ?? 0, 'click', 'clicks'), position(q)))
+  for (const q of clicked) rows.push(figure(str(q.value) ?? '', counted(num(q.clicks) ?? 0, 'click', 'clicks'), position(q), { own: 'no' }))
   const bing = obj(result.bing)
   const bingClicks = num(obj(bing.current).clicks)
   const bingBefore = num(obj(bing.previous).clicks)
@@ -553,7 +562,7 @@ function goalsBlocks(result: Record<string, unknown>, args: Record<string, unkno
     const rate = num(e.conversion_rate)
     if (!name || rate === null) return []
     const visits = num(e.visits)
-    return [figure(name, percent(rate), visits === null ? '' : counted(visits, 'visit', 'visits'))]
+    return [figure(name, percent(rate), visits === null ? '' : counted(visits, 'visit', 'visits'), { own: str(e.name) ? 'no' : ownWords('event', str(e.event)) })]
   })
   // * None at all is a finding ("LinkedIn recorded no events"), so it is said, not left as an empty block.
   if (rows.length === 0) return [{ title, range: rangeText(result), rows: [figure('Pulse recorded no events', '')], more: 0 }]
@@ -576,7 +585,7 @@ function funnelBlocks(result: Record<string, unknown>, args: Record<string, unkn
       const visitors = num(step.visitors)
       if (visitors === null) return []
       const drop = num(step.drop_off)
-      return [figure(stepLabel(step), formatNumber(visitors), i === 0 || drop === null ? '' : `${percent(drop)} dropped off`)]
+      return [figure(stepLabel(step), formatNumber(visitors), i === 0 || drop === null ? '' : `${percent(drop)} dropped off`, { own: 'no' })]
     })
     return name && rows.length > 0 ? [{ title: `${name} funnel${narrowed}`, range, rows, more: 0 }] : []
   })
@@ -633,7 +642,7 @@ function uptimeBlocks(result: Record<string, unknown>): FigureBlock[] {
     const down = m.status_now === 'down'
     const failed = num(m.failed_checks)
     const note = down ? 'down now' : failed === null ? '' : counted(failed, 'failed check', 'failed checks')
-    return [figure(name, uptime === null ? 'no checks' : percent(uptime), note, { mark: down })]
+    return [figure(name, uptime === null ? 'no checks' : percent(uptime), note, { mark: down, own: 'no' })]
   })
   if (rows.length === 0) return []
   if (Array.isArray(result.incidents)) rows.push(figure('Incidents', formatNumber(result.incidents.length)))
@@ -651,7 +660,7 @@ function journeyBlocks(result: Record<string, unknown>, args: Record<string, unk
     if (!Array.isArray(m) || typeof m[1] !== 'string') return []
     const visits = num(m[2])
     if (visits === null) return []
-    return [figure(m[1], formatNumber(visits), total ? percent((visits / total) * 100) : '')]
+    return [figure(m[1], formatNumber(visits), total ? percent((visits / total) * 100) : '', { own: ownWords('page', m[1]) })]
   })
   const rows: FigureRow[] = []
   if (total !== null) rows.push(figure('Went on to another page', counted(total, 'visit', 'visits')))

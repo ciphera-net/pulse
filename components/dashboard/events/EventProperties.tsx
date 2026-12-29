@@ -14,10 +14,11 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import type { GoalCountStat } from '@/lib/api/stats'
 import { eventPropertyKind, type DimensionFilter } from '@/lib/filters'
 import { CardFooter, FRAME_CARD_BODY } from '@/lib/dashboard/frame'
-import { orderKeys, percent, propertyName, propertyValueRows, type PropertyValueRow } from '@/lib/dashboard/events'
+import { isAutomatic, orderKeys, percent, propertyName, propertyValueRows, type PropertyValueRow } from '@/lib/dashboard/events'
 import { useEventPropertyKeys, useEventPropertyValues } from '@/lib/swr/dashboard'
 import { EM_DASH } from '@/lib/utils/format'
 import { COL, COL_SHARE, GAP, LABEL_BOX, LIMIT } from './columns'
+import { ownEvent } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The Events block's right pane: the picked event's properties (components/dashboard/events/EventsBlock.tsx).
@@ -71,7 +72,7 @@ function ValueLabel({ row }: { row: PropertyValueRow }) {
           <DestinationIcon host={row.host} failed={failed} onFail={() => setFailed(true)} />
         </span>
       )}
-      <span className="relative truncate" title={row.value}>{row.label}</span>
+      <span className="relative truncate" title={row.value} translate="no">{row.label}</span>
     </>
   )
 }
@@ -135,7 +136,7 @@ export function EventProperties({ siteId, row, name, windowKey, dateRange, perio
         >
           <CaretLeft className="h-4 w-4" weight="bold" aria-hidden="true" />
         </button>
-        <h3 className="mb-1 flex h-[34px] min-w-0 max-w-[46%] shrink-0 items-center text-sm font-medium text-white" title={name} data-event-title="">
+        <h3 className="mb-1 flex h-[34px] min-w-0 max-w-[46%] shrink-0 items-center text-sm font-medium text-white" title={name} translate={ownEvent(row)} data-event-title="">
           <span className="truncate">{name}</span>
         </h3>
         {keys && activeKey && (
@@ -143,7 +144,7 @@ export function EventProperties({ siteId, row, name, windowKey, dateRange, perio
           <BlockTabs
             className="flex-1"
             aria-label={`Properties of ${name}`}
-            tabs={keys.map((k) => ({ value: k.key, label: propertyName(event, k.key) }))}
+            tabs={keys.map((k) => ({ value: k.key, label: propertyName(event, k.key), own: !isAutomatic(event) }))}
             value={activeKey}
             onChange={setChosen}
           />

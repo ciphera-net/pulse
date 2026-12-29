@@ -31,6 +31,7 @@ import { lineWithNotYet } from '@/components/settings/names/prompt'
 import { usePeopleEmails } from '@/components/settings/names/useEmails'
 import { usePeopleNames } from '@/components/settings/names/useNames'
 import { plainName, shortId, titleName } from '@/components/settings/names/words'
+import { Own } from '@/lib/own-words'
 
 /**
  * People (copy deck §9.3, R3): everyone in the team, then the invite links the owner and admins made, every row with
@@ -297,7 +298,7 @@ export function PeopleSection({ alone }: { alone: boolean }) {
               return (
                 <div key={l.id} data-team-link={st.kind}>
                   <KitRow
-                    label={l.name}
+                    label={<Own>{l.name}</Own>}
                     caption={
                       <>
                         <span className="block">
