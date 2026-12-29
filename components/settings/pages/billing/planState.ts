@@ -196,13 +196,17 @@ export function isPlanNoLongerSold(err: unknown): boolean {
 }
 
 /**
- * The methods Mollie accepts for a FIRST payment, which both the €0 card check and the past-due payment are. SEPA
+ * The methods Mollie accepts for a FIRST payment, which both the check of a new method and the past-due payment are. SEPA
  * direct debit is not one (Mollie answers 422, "The payment method does not support sequence type"): a SEPA mandate
  * comes from a first payment by iDEAL or Bancontact.
+ *
+ * `checkCents` is what checking the method costs when nothing is past due: nothing for a card, a cent or two for a bank
+ * account, which only gives its permission with a real payment. The server charges the same (pulse-backend,
+ * methodCheckCents), and nobody gets it back.
  */
 export const PAYMENT_METHODS = [
-  { id: 'creditcard', label: 'Cards', icons: ['/icons/payment/visa.svg', '/icons/payment/mastercard.svg'] },
-  { id: 'bancontact', label: 'Bancontact', icons: ['/icons/payment/bancontact.svg'] },
-  { id: 'ideal', label: 'iDEAL', icons: ['/icons/payment/ideal.svg'] },
-  { id: 'applepay', label: 'Apple Pay', icons: ['/icons/payment/applepay.svg'] },
+  { id: 'creditcard', label: 'Cards', icons: ['/icons/payment/visa.svg', '/icons/payment/mastercard.svg'], checkCents: 0 },
+  { id: 'bancontact', label: 'Bancontact', icons: ['/icons/payment/bancontact.svg'], checkCents: 2 },
+  { id: 'ideal', label: 'iDEAL', icons: ['/icons/payment/ideal.svg'], checkCents: 1 },
+  { id: 'applepay', label: 'Apple Pay', icons: ['/icons/payment/applepay.svg'], checkCents: 0 },
 ] as const

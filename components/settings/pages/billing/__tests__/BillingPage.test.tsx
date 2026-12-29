@@ -433,7 +433,7 @@ describe('Update payment method', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByRole('heading', { name: 'Pick a payment method' })).toBeInTheDocument()
     expect(dialog.querySelector('h3 [data-kit-icon="heading"]')!.className).toContain('text-primary')
-    expect(dialog.textContent).toContain('Mollie checks it with a €0 payment, then sends you back here.')
+    expect(dialog.textContent).toContain('Mollie checks it, then sends you back here.')
     expect(within(dialog).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Cards', 'Bancontact', 'iDEAL', 'Apple Pay'])
     const go = within(dialog).getByRole('button', { name: 'Continue' }) as HTMLButtonElement
     expect(go.disabled).toBe(true)
@@ -442,6 +442,20 @@ describe('Update payment method', () => {
     fireEvent.click(go)
     expect(billingApi.updatePaymentMethod).toHaveBeenCalledWith('bancontact')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('names what the check of the picked method costs, before the click', async () => {
+    renderPage()
+    await planSection()
+    fireEvent.click(within(row('payment')!).getByRole('button', { name: 'Update payment method' }))
+    const dialog = screen.getByRole('dialog')
+    const free = 'Mollie checks it with a €0 payment, then sends you back here.'
+    const bank = (cents: string) => `To verify a bank account, we charge and keep ${cents}. Mollie then sends you back here.`
+    // A bank account gives no permission without a real payment: Mollie takes no less than €0.01 (iDEAL), €0.02 (Bancontact).
+    for (const [method, words] of [['Cards', free], ['Bancontact', bank('€0.02')], ['iDEAL', bank('€0.01')], ['Apple Pay', free]]) {
+      fireEvent.click(within(dialog).getByRole('radio', { name: method }))
+      expect(dialog.querySelector('p')!.textContent, method).toBe(words)
+    }
   })
 
   it('a refused start says so in the deck\'s words', async () => {

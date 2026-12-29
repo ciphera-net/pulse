@@ -506,7 +506,8 @@ describe('SetupDonePage: the return from the checkout (D1)', () => {
     render(<SetupDonePage />)
     fireEvent.click(await screen.findByRole('button', { name: 'Back to the setup' }))
     expect(mockPush).toHaveBeenCalledWith('/setup/install')
-    expect(completeStep.mock.calls.filter(([step]) => step === 'plan')).toHaveLength(1)
+    // The page passes the step in an effect, which can run after the click on a busy machine.
+    await waitFor(() => expect(completeStep.mock.calls.filter(([step]) => step === 'plan')).toHaveLength(1))
   })
 
   it('a payment that did not go through passes no step: "Try again" reopens the sheet with the plan (R251)', async () => {
