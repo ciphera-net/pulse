@@ -71,6 +71,15 @@ function renewalDayIfPaidToday(interval: string, now: Date): string {
  */
 type PaymentState = 'none' | 'confirming' | 'confirmed' | 'failed' | 'error' | 'unconfirmed'
 
+/**
+ * What the server says when it refuses a plan change for now (409): its own sentence, and the code of the reason. Null for
+ * every other failure, which nobody can do anything about but try again.
+ */
+function refusalOf(err: unknown): { reason: string; code?: unknown } | null {
+  const { status, data } = (err ?? {}) as { status?: number; data?: { error?: unknown; code?: unknown } }
+  return status === 409 && typeof data?.error === 'string' && data.error ? { reason: data.error, code: data.code } : null
+}
+
 function SwitchStepper({ currentStep }: { currentStep: number }) {
   return (
     <div className="w-full max-w-2xl mx-auto mb-10">
@@ -139,7 +148,8 @@ function SwitchPlanContent() {
 
   const [estimate, setEstimate] = useState<PlanChangeEstimate | null>(null)
   const [estimateLoading, setEstimateLoading] = useState(false)
-  const [estimateError, setEstimateError] = useState(false)
+  // Why the cost is not shown, in words; null when it is.
+  const [estimateError, setEstimateError] = useState<string | null>(null)
   const [switching, setSwitching] = useState(false)
   // True when the backend accepted the change but it awaits payment confirmation
   // (grant-after-payment upgrade). Drives the "pending" success copy so we never
@@ -161,18 +171,25 @@ function SwitchPlanContent() {
   const [payment, setPayment] = useState<PaymentState>('none')
   const [pollNonce, setPollNonce] = useState(0)
 
+  // An open payment comes before another plan. This page sends a past-due team to Billing by itself (below), so it only
+  // has to hear of it: the subscription it shows can be older than the bank's answer.
+  const heedOpenPayment = useCallback((err: unknown) => {
+    if (refusalOf(err)?.code === 'payment_past_due') mutateSubscription()
+  }, [mutateSubscription])
+
   const runEstimate = useCallback(async (planId: string, interval: string, limit: number) => {
     setEstimateLoading(true)
-    setEstimateError(false)
+    setEstimateError(null)
     try {
       const est = await estimatePlanChange({ plan_id: planId, interval, limit })
       setEstimate(est)
-    } catch {
-      setEstimateError(true)
+    } catch (err) {
+      setEstimateError(refusalOf(err)?.reason ?? "Couldn't calculate the cost of this change.")
+      heedOpenPayment(err)
     } finally {
       setEstimateLoading(false)
     }
-  }, [])
+  }, [heedOpenPayment])
 
   // ?from=checkout — the customer is back from Mollie. Poll until the payment
   // settles; the same state machine as the wizard's done page (ruled B1).
@@ -379,6 +396,7 @@ function SwitchPlanContent() {
       // is not.
       const apiErr = err as { data?: { error?: string } }
       toast.error(apiErr.data?.error || 'Failed to change plan. Please try again.')
+      heedOpenPayment(err)
     } finally {
       setSwitching(false)
     }
@@ -661,7 +679,7 @@ function SwitchPlanContent() {
                 {estimateError && !estimateLoading && (
                   <div className="rounded-none border border-red-900/50 bg-red-950/20 p-4 text-center">
                     <WarningCircle size={18} weight="fill" className="text-red-400 mx-auto mb-1.5" />
-                    <p className="text-sm text-red-300 mb-3">Couldn&apos;t calculate the cost of this change.</p>
+                    <p className="text-sm text-red-300 mb-3">{estimateError}</p>
                     <Button
                       variant="secondary"
                       className="text-sm"
@@ -742,7 +760,7 @@ function SwitchPlanContent() {
                 {/* Actions */}
                 <div className="flex gap-3">
                   <button
-                    onClick={() => { setStep(0); setEstimate(null); setEstimateError(false) }}
+                    onClick={() => { setStep(0); setEstimate(null); setEstimateError(null) }}
                     disabled={switching}
                     className="flex-1 rounded-none border border-neutral-700 px-4 py-3 text-sm font-medium text-neutral-300 hover:bg-neutral-800 transition-colors disabled:opacity-50 ease-apple"
                   >
@@ -750,7 +768,7 @@ function SwitchPlanContent() {
                   </button>
                   <button
                     onClick={handleSwitch}
-                    disabled={switching || estimateLoading || estimateError || !estimate}
+                    disabled={switching || estimateLoading || estimateError !== null || !estimate}
                     className="flex-1 rounded-none bg-brand-orange-button px-4 py-3 text-sm font-semibold text-white hover:bg-brand-orange-button-hover transition-colors disabled:opacity-50 ease-apple"
                   >
                     {switching ? 'Switching...'

@@ -108,6 +108,7 @@ vi.mock('@/components/billing/TierSlider', () => ({
 }))
 
 import { SWRConfig } from 'swr'
+import { toast } from '@ciphera-net/facet'
 import SwitchPage from '../page'
 
 const activeSolo: SubscriptionDetails = {
@@ -129,6 +130,7 @@ beforeEach(() => {
   mockSubscriptionError = undefined
   mockPush.mockClear()
   mockReplace.mockClear()
+  mutateSubscription.mockClear()
   estimatePlanChange.mockReset()
   changePlan.mockReset()
   getSubscription.mockReset()
@@ -288,6 +290,62 @@ describe('/switch done step honesty (F-B17)', () => {
     await act(async () => { fireEvent.click(pay) })
 
     expect(await screen.findByText(/You're now on Business/)).toBeTruthy()
+  })
+})
+
+// The server refuses a plan change while the bank still has the renewal, and while a payment is open: what the days left
+// are worth is not known then. The page says so in the server's words.
+describe('/switch says why a plan change waits', () => {
+  const AT_THE_BANK = 'Your bank is still confirming your last payment. You can change your plan as soon as it has arrived.'
+  const OPEN = "Your last payment didn't go through. Pay the open amount first, then change your plan."
+  const GENERAL = "Couldn't calculate the cost of this change."
+  const UPGRADE = { direction: 'upgrade', currency: 'EUR', charge_amount: 1600 }
+  const pickBusiness = async () => fireEvent.click((await screen.findByText('Business')).closest('button')!)
+
+  it('while the bank has the renewal: the reason, no switch, and the cost once it has arrived', async () => {
+    estimatePlanChange.mockRejectedValueOnce({ status: 409, data: { code: 'payment_in_flight', error: AT_THE_BANK } })
+    estimatePlanChange.mockResolvedValueOnce(UPGRADE)
+    render(<SwitchPage />)
+    await pickBusiness()
+    expect(await screen.findByText(AT_THE_BANK)).toBeTruthy()
+    expect(screen.queryByText(GENERAL)).toBeNull()
+    expect((screen.getByRole('button', { name: 'Confirm switch' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(mutateSubscription).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('button', { name: /Pay €16\.00 & switch/ })).toBeTruthy()
+    expect(screen.queryByText(AT_THE_BANK)).toBeNull()
+  })
+
+  it('while a payment is open: the reason, and the subscription is read again, which leads to Billing', async () => {
+    estimatePlanChange.mockRejectedValue({ status: 409, data: { code: 'payment_past_due', error: OPEN } })
+    render(<SwitchPage />)
+    await pickBusiness()
+    expect(await screen.findByText(OPEN)).toBeTruthy()
+    expect(mutateSubscription).toHaveBeenCalledTimes(1)
+  })
+
+  it('the same when the payment failed between the estimate and the switch', async () => {
+    estimatePlanChange.mockResolvedValue(UPGRADE)
+    changePlan.mockRejectedValue({ status: 409, data: { code: 'payment_past_due', error: OPEN } })
+    render(<SwitchPage />)
+    await pickBusiness()
+    const pay = await screen.findByRole('button', { name: /Pay .* & switch/ })
+    await act(async () => { fireEvent.click(pay) })
+    expect(toast.error).toHaveBeenCalledWith(OPEN)
+    expect(mutateSubscription).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['a server error', { status: 500, data: { error: 'pq: connection refused' } }],
+    ['a refusal without words', { status: 409, data: {} }],
+    ['no answer at all', new TypeError('Failed to fetch')],
+  ])('%s keeps the general line', async (_name, err) => {
+    estimatePlanChange.mockRejectedValue(err)
+    render(<SwitchPage />)
+    await pickBusiness()
+    expect(await screen.findByText(GENERAL)).toBeTruthy()
+    expect(mutateSubscription).not.toHaveBeenCalled()
   })
 })
 
