@@ -11,8 +11,8 @@ const h = vi.hoisted(() => {
   const order: string[] = []
   return {
     order,
-    setActiveTeamAction: vi.fn(async (_id: string | null) => { order.push('setActiveTeamAction'); return { success: true } }),
-    setActiveTeam: vi.fn((_id: string | null) => { order.push('setActiveTeam') }),
+    setActiveTeamAction: vi.fn<(id: string | null) => Promise<{ success: boolean }>>(async () => { order.push('setActiveTeamAction'); return { success: true } }),
+    setActiveTeam: vi.fn<(id: string | null) => void>(() => { order.push('setActiveTeam') }),
     refresh: vi.fn(async () => { order.push('refresh') }),
   }
 })
@@ -60,7 +60,7 @@ describe('activateTeam serialisation (Fix 2, PULSE-89 review)', () => {
     // A holder object, not a `let`: TypeScript cannot see an assignment made
     // inside the mock's callback and would narrow a bare variable to `null`.
     const gate: { release: () => void } = { release: () => {} }
-    h.setActiveTeamAction.mockImplementationOnce(async (_id: string | null) => {
+    h.setActiveTeamAction.mockImplementationOnce(async () => {
       await new Promise<void>((resolve) => { gate.release = resolve })
       h.order.push('setActiveTeamAction')
       return { success: true }
@@ -107,17 +107,40 @@ describe('activateTeam serialisation (Fix 2, PULSE-89 review)', () => {
 })
 
 describe('switchOrganizationSession', () => {
-  it('activates the team, THEN refreshes — and goes nowhere itself', async () => {
+  it('starts using the new team only after the cookie write, then refreshes once', async () => {
     await switchOrganizationSession('org_b', h.refresh)
-    expect(h.order).toEqual(['setActiveTeam', 'setActiveTeamAction', 'refresh'])
+    expect(h.order).toEqual(['setActiveTeamAction', 'setActiveTeam', 'refresh'])
+    expect(h.setActiveTeam).toHaveBeenCalledWith('org_b')
+    expect(h.refresh).toHaveBeenCalledTimes(1)
   })
 
-  it('throws before refreshing when activateTeam fails', async () => {
+  it('keeps the previous team and its cache together on a failed write', async () => {
     h.setActiveTeamAction.mockRejectedValueOnce(new Error('cookie store unavailable'))
-
     await expect(switchOrganizationSession('org_b', h.refresh)).rejects.toThrow('cookie store unavailable')
+    expect(h.setActiveTeam).not.toHaveBeenCalled()
+    expect(h.refresh).not.toHaveBeenCalled()
+  })
 
-    expect(h.order).toEqual(['setActiveTeam'])
+  it('also rejects a refused action before changing the active team', async () => {
+    h.setActiveTeamAction.mockResolvedValueOnce({ success: false })
+    await expect(switchOrganizationSession('org_b', h.refresh)).rejects.toThrow()
+    expect(h.setActiveTeam).not.toHaveBeenCalled()
+    expect(h.refresh).not.toHaveBeenCalled()
+  })
+
+  it('does not expose the pending team to requests or let a queued activation overtake it', async () => {
+    const cookie = Promise.withResolvers<{ success: boolean }>()
+    h.setActiveTeamAction.mockReturnValueOnce(cookie.promise)
+    const first = switchOrganizationSession('org_b', h.refresh)
+    const next = activateTeam('org_c')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(h.setActiveTeamAction).toHaveBeenCalledTimes(1)
+    expect(h.setActiveTeam).not.toHaveBeenCalled()
+    cookie.reject(new Error('failed'))
+    await expect(first).rejects.toThrow('failed')
+    await next
+    expect(h.setActiveTeam).toHaveBeenCalledTimes(1)
+    expect(h.setActiveTeam).toHaveBeenCalledWith('org_c')
     expect(h.refresh).not.toHaveBeenCalled()
   })
 })
