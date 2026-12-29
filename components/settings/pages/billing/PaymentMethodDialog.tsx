@@ -5,6 +5,7 @@ import { Button, Modal, Switcher, toast } from '@ciphera-net/facet'
 import { CreditCard } from '@phosphor-icons/react'
 import { updatePaymentMethod } from '@/lib/api/billing'
 import { cdnUrl } from '@/lib/cdn'
+import { formatEuroCents } from '@/lib/utils/money'
 import { PAYMENT_METHODS } from './planState'
 
 /**
@@ -22,9 +23,18 @@ function MethodDialogTitle() {
   )
 }
 
+/** What happens with the method picked, said before the click. */
+function whatHappens(method: string | null, pastDue: boolean): string {
+  if (pastDue) return 'Mollie charges the open amount to it, then sends you back here.'
+  const picked = PAYMENT_METHODS.find((m) => m.id === method)
+  if (!picked) return 'Mollie checks it, then sends you back here.'
+  if (picked.checkCents === 0) return 'Mollie checks it with a €0 payment, then sends you back here.'
+  return `To verify a bank account, we charge and keep ${formatEuroCents(picked.checkCents)}. Mollie then sends you back here.`
+}
+
 /**
- * Pick a method, then Mollie takes over: a €0 check, or while a payment is past due the open amount, which keeps the
- * plan (pulse-backend #1238). Mollie sends the person back to this page.
+ * Pick a method, then Mollie takes over: a check of the new method, or while a payment is past due the open amount,
+ * which keeps the plan (pulse-backend #1238). Mollie sends the person back to this page.
  */
 export function PaymentMethodDialog({ open, onClose, pastDue }: { open: boolean; onClose: () => void; pastDue: boolean }) {
   const [method, setMethod] = React.useState<string | null>(null)
@@ -48,10 +58,9 @@ export function PaymentMethodDialog({ open, onClose, pastDue }: { open: boolean;
   return (
     <Modal isOpen={open} onClose={onClose} title={<MethodDialogTitle />} className="max-w-sm">
       <div data-billing-dialog="method">
-        <p className="mb-4 text-sm text-muted-foreground">
-          {pastDue
-            ? 'Mollie charges the open amount to it, then sends you back here.'
-            : 'Mollie checks it with a €0 payment, then sends you back here.'}
+        {/* Two lines high from the start: the methods under it stay where they are when a pick changes the words. */}
+        <p aria-live="polite" className="mb-4 min-h-10 text-sm text-muted-foreground">
+          {whatHappens(method, pastDue)}
         </p>
         <Switcher
           aria-label="Payment method"
