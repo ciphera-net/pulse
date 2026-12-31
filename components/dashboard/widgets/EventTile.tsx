@@ -24,6 +24,7 @@ import { formatCompactNumber } from '@/lib/utils/format'
 import { pctChange } from '@/lib/utils/pctChange'
 import type { FrameCtx } from './registry'
 import type { Placed } from './store'
+import { ownEvent } from '@/lib/own-words'
 
 /**
  * The event a tile shows: its own, else the one fired most. Its own event with none in this range is shown at zero
@@ -107,7 +108,7 @@ export function EventTile({ ctx, placed }: { ctx: FrameCtx; placed?: Placed }) {
       <div className="pointer-events-none relative z-10 flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2 text-[13px] text-neutral-400 transition-colors duration-fast ease-apple group-hover:text-white">
           <CursorClick className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{name}</span>
+          <span className="truncate" translate={event ? ownEvent(event) : undefined}>{name}</span>
         </span>
         {change ? <RailDelta change={change} /> : null}
       </div>

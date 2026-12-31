@@ -164,6 +164,7 @@ export function SearchDeck({ overview, daily, figuresLoading = false, chartLoadi
                 <button
                   type="button"
                   aria-pressed={showPrev}
+                  data-legend-switch=""
                   onClick={() => setShowPrev((v) => !v)}
                   className={cn('flex items-center gap-1.5 whitespace-nowrap text-xs font-medium transition-colors ease-apple', showPrev ? 'text-neutral-400 hover:text-neutral-200' : 'text-neutral-600 hover:text-neutral-400')}
                 >

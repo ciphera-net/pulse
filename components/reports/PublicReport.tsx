@@ -176,7 +176,7 @@ function ReportView({ token, report, name }: { token: string; report: ReportPayl
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <SiteFavicon domain={report.site.domain} name={report.site.name} size={18} className="h-[18px] w-[18px] shrink-0 rounded-none object-contain" />
-            <span className="truncate text-sm font-medium text-foreground">{report.site.domain}</span>
+            <span className="truncate text-sm font-medium text-foreground" translate="no">{report.site.domain}</span>
           </div>
           <Button variant="outline" size="sm" onClick={pdf} isLoading={busy} aria-busy={busy}>
             {!busy && <FilePdf className="h-4 w-4" />}

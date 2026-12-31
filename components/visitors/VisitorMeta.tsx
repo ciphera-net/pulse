@@ -4,6 +4,7 @@ import { CountryFlag } from '@/components/ui/CountryFlag'
 import { BrowserMark, OSMark, ReferrerMark, DeviceGlyph, referrerLabel } from './VisitorIcons'
 import { countryName } from '@/lib/visitors/format'
 import { dimensionValueName } from '@/lib/dimensions/valueName'
+import { ownWords } from '@/lib/own-words'
 
 // ─── The roster / header meta line (approved §9a.4 line 2) ──────────
 //
@@ -125,7 +126,7 @@ export function VisitorMeta({
       <span key="ref" className="flex items-center gap-1.5">
         <span className="text-neutral-600">via</span>
         <ReferrerMark referrer={referrer} />
-        <span>{referrerLabel(referrer)}</span>
+        <span translate={ownWords('referrer', referrer)}>{referrerLabel(referrer)}</span>
       </span>,
     )
   }

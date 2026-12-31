@@ -103,7 +103,7 @@ describe('describeStep', () => {
     if (view.kind !== 'compare') throw new Error('expected a comparison')
     expect(view.title).toBe('Sources')
     expect(view.rows).toHaveLength(COMPARE_ROWS_SHOWN)
-    expect(view.rows[0]).toEqual({ name: 'Google', before: 5, now: 13, logo: true })
+    expect(view.rows[0]).toEqual({ name: 'Google', before: 5, now: 13, logo: true, own: 'no' })
     expect(view.rows[2]).toEqual({ name: 'Direct', before: 17, now: 10, logo: true })
     expect(view.more).toBe(rows.length - COMPARE_ROWS_SHOWN)
   })
@@ -119,7 +119,7 @@ describe('describeStep', () => {
     )
     if (view.kind !== 'compare') throw new Error('expected a comparison')
     expect(view.title).toBe('Pages')
-    expect(view.rows).toEqual([{ name: '/pricing', before: 4, now: 9, logo: false }])
+    expect(view.rows).toEqual([{ name: '/pricing', before: 4, now: 9, logo: false, own: 'no' }])
   })
 
   it('prints an empty value (a blank campaign tag) as (none)', () => {
@@ -164,8 +164,8 @@ describe('describeStep', () => {
     )
     if (view.kind !== 'figures') throw new Error('expected figures')
     expect(view.blocks[0].rows).toEqual([
-      { name: 'Google', value: '7', note: '11 pageviews', mark: false, logo: true },
-      { name: 'Bing', value: '5', note: '9 pageviews', mark: false, logo: true },
+      { name: 'Google', value: '7', note: '11 pageviews', mark: false, logo: true, own: 'no' },
+      { name: 'Bing', value: '5', note: '9 pageviews', mark: false, logo: true, own: 'no' },
     ])
     // A part with no pageviews: the merged row says nothing of them rather than a part's sum.
     const partial = describeStep(
@@ -568,7 +568,7 @@ describe('the figures behind each lookup', () => {
     const sources = view('get_engagement', { dimension: 'referrer' }, {
       range: NOV, dimension: 'referrer', rows: [{ value: 'google.com', visitors: 23, pageviews: 46, bounce_rate: 48, avg_duration: 185.7 }],
     })
-    expect(sources.kind === 'figures' && sources.blocks[0].rows[0]).toEqual({ name: 'google.com', value: '3m 5s', note: '48% bounce', mark: false, logo: true })
+    expect(sources.kind === 'figures' && sources.blocks[0].rows[0]).toEqual({ name: 'google.com', value: '3m 5s', note: '48% bounce', mark: false, logo: true, own: 'no' })
   })
 
   it('draws the traffic kept out by period, then by kind in a block of its own dated "All time"', () => {

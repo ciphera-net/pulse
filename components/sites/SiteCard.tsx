@@ -177,8 +177,8 @@ export function SiteCard({ site, overview, overviewError }: SiteCardProps) {
           <SiteFavicon domain={site.domain} name={site.name} size={18} />
         </span>
         <div className="min-w-0">
-          <div className="truncate text-[15px] font-semibold leading-tight text-neutral-50">{site.name}</div>
-          <div className="truncate text-xs text-neutral-400">{displayDomain(site)}</div>
+          <div className="truncate text-[15px] font-semibold leading-tight text-neutral-50" translate="no">{site.name}</div>
+          <div className="truncate text-xs text-neutral-400" translate="no">{displayDomain(site)}</div>
         </div>
         {!neverInstalled && (
           <div className="ml-auto text-right">

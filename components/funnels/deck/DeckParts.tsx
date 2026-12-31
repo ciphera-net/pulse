@@ -12,11 +12,12 @@ import { RailDelta } from '@/components/funnels/FunnelRail'
 import { formatFunnelPct } from '@/components/funnels/FunnelColumns'
 import { beforeLine, NOT_MEASURED_BEFORE, type BeforeState } from '@/components/pages/list/before'
 import { SkeletonLine } from '@/components/skeletons'
-import type { FunnelStats } from '@/lib/api/funnels'
+import type { FunnelStats, FunnelStep } from '@/lib/api/funnels'
 import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import type { PctChangeResult } from '@/lib/utils/pctChange'
 import { cn } from '@/lib/utils'
 import { formatDuration, share, stepName, stepTarget } from './model'
+import { Own } from '@/lib/own-words'
 
 const DASH = '—'
 
@@ -51,15 +52,15 @@ export function StepColumns({ stats, step = null, onStep, className }: {
               <span className="text-lg font-semibold tabular-nums text-white cqmax-[719.98px]:text-base cqmax-[479.98px]:text-sm">{formatCompactNumber(st.visitors)}</span>
               <span className="truncate text-xs tabular-nums text-neutral-500 cqmax-[479.98px]:hidden">{formatFunnelPct(h)}</span>
             </span>
-            <span className={cn('relative flex-1 transition-colors duration-fast ease-apple', on ? 'bg-white/[0.08]' : 'bg-white/[0.04] group-hover:bg-white/[0.06]')}>
+            <span className={cn('relative flex-1 transition-colors duration-fast ease-apple', on ? 'bg-white/[0.08]' : 'bg-white/[0.04] group-hover:bg-white/[0.06]')} data-funnel-bar="">
               <span className={cn('absolute inset-x-0 bottom-0', on ? 'bg-brand-orange' : 'bg-brand-orange/75')} style={{ height: `${Math.max(0.8, h)}%` }} />
             </span>
             {/* Where a name may wrap, every column keeps room for two lines, so the bars stand on one baseline. */}
             <span className="flex min-w-0 items-center gap-1.5 pt-2 cqmax-[719.98px]:h-12 cqmax-[719.98px]:items-baseline">
               <span className={cn('text-xs tabular-nums', on ? 'text-brand-ink' : 'text-neutral-500')}>{i + 1}</span>
-              <span className="truncate text-sm text-white cqmax-[719.98px]:line-clamp-2 cqmax-[719.98px]:whitespace-normal cqmax-[719.98px]:break-words cqmax-[479.98px]:text-xs" title={stepName(st.step)}>{stepName(st.step)}</span>
+              <span className="truncate text-sm text-white cqmax-[719.98px]:line-clamp-2 cqmax-[719.98px]:whitespace-normal cqmax-[719.98px]:break-words cqmax-[479.98px]:text-xs" title={stepName(st.step)} translate="no">{stepName(st.step)}</span>
             </span>
-            <span className="truncate pl-4 text-[11px] text-neutral-500 cqmax-[719.98px]:hidden" title={stepTarget(st.step)}>{stepTarget(st.step)}</span>
+            <span className="truncate pl-4 text-[11px] text-neutral-500 cqmax-[719.98px]:hidden" title={stepTarget(st.step)}><StepTarget step={st.step} /></span>
           </>
         )
         const column = 'group flex min-w-0 flex-1 flex-col rounded-none px-1 text-left'
@@ -96,7 +97,14 @@ export interface Figure {
   change: PctChangeResult
   invert?: boolean
   /** null while it loads: the loading mark is drawn in its place. */
-  context: string | null
+  context: ReactNode
+}
+
+/** A step's target in words (stepTarget), the customer's address or event left as it is on a translated page. */
+export function StepTarget({ step }: { step: FunnelStep }) {
+  const said = stepTarget(step)
+  const at = said.length - step.value.length
+  return <>{said.slice(0, at)}<Own>{said.slice(at)}</Own></>
 }
 
 /**

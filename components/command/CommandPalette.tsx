@@ -187,8 +187,8 @@ export function CommandPalette({ open, onOpenChange, currentSiteId }: CommandPal
                 size={16}
                 className="w-4 h-4 rounded-none object-contain shrink-0"
               />
-              <span className="truncate"><HighlightMatch text={site.name} query={search} /></span>
-              <span className="ms-auto text-xs text-muted-foreground truncate">{site.domain}</span>
+              <span className="truncate" translate="no"><HighlightMatch text={site.name} query={search} /></span>
+              <span className="ms-auto text-xs text-muted-foreground truncate" translate="no">{site.domain}</span>
             </CommandItem>
           ))}
         </CommandGroup>

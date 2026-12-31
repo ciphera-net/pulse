@@ -90,7 +90,7 @@ export function FunnelsTile({ siteId, dateRange, period, filters, funnelId }: Ow
       siteId={siteId}
       icon={FunnelIcon}
       label="Funnels"
-      right={top ? <span className="min-w-0 truncate text-[11px] text-neutral-500">{top.funnel.name}</span> : null}
+      right={top ? <span className="min-w-0 truncate text-[11px] text-neutral-500" translate="no">{top.funnel.name}</span> : null}
       value={rate !== null ? formatFunnelPct(rate) : loading ? loadingValue : dash}
       context={none ? 'This site has no funnel yet.' : undefined}
       floor={top && entered > 0 ? (
@@ -102,7 +102,7 @@ export function FunnelsTile({ siteId, dateRange, period, filters, funnelId }: Ow
                   <RowBar width={(step.visitors / entered) * 75} index={i} />
                   <div className="relative flex min-w-0 flex-1 items-center gap-3 truncate text-white">
                     <span className="w-4 shrink-0 text-right text-sm text-neutral-500">{n}</span>
-                    <span className="truncate">{step.step.name}</span>
+                    <span className="truncate" translate="no">{step.step.name}</span>
                   </div>
                   <MetricRowStat row={{ visitors: step.visitors, pageviews: step.visitors } as never} totals={{ visitors: entered, pageviews: entered }} />
                 </div>

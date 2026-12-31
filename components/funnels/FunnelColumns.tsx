@@ -6,6 +6,7 @@ import type { FunnelStepStats, FunnelStep } from '@/lib/api/funnels'
 import { ParentSize } from '@/lib/charts/primitives'
 import { formatNumber, formatCompactNumber, formatConvertTime } from '@/lib/utils/format'
 import { dimensionValueName } from '@/lib/dimensions/valueName'
+import { ownWords } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // FunnelColumns — the funnels hero, approved 31-08-2026 (options round 5,
@@ -268,6 +269,7 @@ export function FunnelColumns({ steps, selectedStep, onSelectStep, compact }: Fu
                       <span
                         className={`truncate ${s.step.category === 'event' ? '' : 'font-mono '}text-xs ${selectedStep === i + 1 ? 'text-white' : 'text-neutral-300'}`}
                         title={s.step.value}
+                        translate={ownWords(s.step.category ?? 'page', s.step.value)}
                       >
                         {stepTarget(s.step)}
                       </span>

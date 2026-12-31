@@ -47,6 +47,7 @@ export function maintenanceRows(windows: UptimeMaintenanceWindow[], checkId: str
     return {
       key: w.id,
       name: w.name,
+      own: 'no',
       icon: <Dot color={phase === 0 ? MAINT_INK.now : phase === 1 ? MAINT_INK.planned : MAINT_INK.done} />,
       bar: seconds,
       values: [startMs, seconds],

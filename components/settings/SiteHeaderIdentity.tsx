@@ -61,7 +61,7 @@ export function SiteHeaderIdentity({ fallback }: { fallback: string }) {
         size={18}
         className="h-[18px] w-[18px] shrink-0 rounded-none object-contain"
       />
-      <span className="min-w-0 truncate">{activeSite.name}</span>
+      <span className="min-w-0 truncate" translate="no">{activeSite.name}</span>
     </>
   )
 
@@ -141,7 +141,7 @@ export function SiteHeaderIdentity({ fallback }: { fallback: string }) {
                     className="h-5 w-5 shrink-0 rounded-none object-contain"
                   />
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{site.name}</span>
+                    <span className="truncate" translate="no">{site.name}</span>
                     <span className="truncate text-xs text-muted-foreground">{displayDomain(site)}</span>
                   </span>
                   {active && <Check className="h-4 w-4 shrink-0 text-primary" weight="bold" aria-hidden="true" />}

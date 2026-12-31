@@ -30,6 +30,7 @@ import { CopyBox, ToggleRow } from './FormParts'
 import { NOTICE_LIMIT, fieldsOf, readTime } from './maintenance'
 import { NoticePreview } from './NoticePreview'
 import type { CheckInfo } from './model'
+import { Own } from '@/lib/own-words'
 
 const LINE = 'border-white/[0.08]'
 const LABEL = 'mb-1 block text-xs font-medium text-neutral-400'
@@ -348,7 +349,7 @@ export function MaintenanceDialog({ open, onClose, siteId, tz, domain, now, chec
                         data-maint-check={c.id}
                       >
                         <CheckIcon check={c} />
-                        {c.name}
+                        <Own>{c.name}</Own>
                         {on && <Check weight="bold" className="h-3 w-3 text-brand-ink" aria-hidden="true" />}
                       </button>
                     )

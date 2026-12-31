@@ -34,6 +34,7 @@ import {
   type Loaded,
   type PageValues,
 } from './values'
+import { Own, ownKind, ownWords } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The Search filter: ONE field (ruling R36 of 15-11-2026, the new dashboard's filter; the lab's option
@@ -389,7 +390,7 @@ export default function SearchFilter({ filters, onApply, fetchSuggestions, pageV
       )
     }
     if (items.length === 0) {
-      return <p className="px-3 py-3 text-sm text-neutral-500">{text ? <>Nothing on this page matches &quot;{text}&quot;.</> : emptyLine(scope)}</p>
+      return <p className="px-3 py-3 text-sm text-neutral-500">{text ? <>Nothing on this page matches &quot;<Own>{text}</Own>&quot;.</> : emptyLine(scope)}</p>
     }
     return items.map((item, i) => {
       if (item.kind === 'drill') {
@@ -398,11 +399,11 @@ export default function SearchFilter({ filters, onApply, fetchSuggestions, pageV
         const event = scope === EVENT_PROPERTY_SCOPE
         return row(i, (
           <>
-            <span className="w-[84px] shrink-0 truncate text-[11px] text-neutral-500">{labelOf(event ? EVENT_KIND : f.dimension, pageValues)}</span>
+            <span className="w-[84px] shrink-0 truncate text-[11px] text-neutral-500" translate={event ? undefined : ownKind(f.dimension)}>{labelOf(event ? EVENT_KIND : f.dimension, pageValues)}</span>
             <span className="flex h-4 w-4 shrink-0 items-center justify-center [&>img]:h-4 [&>img]:w-4 [&>svg]:h-4 [&>svg]:w-4">
               {event ? valueIcon(EVENT_KIND, f.value) : <DimensionIcon dimension={EVENT_PROPERTY_SCOPE} className="h-4 w-4 text-neutral-500" />}
             </span>
-            <span className="min-w-0 flex-1 truncate"><Marked text={f.label} query={text} /></span>
+            <span className="min-w-0 flex-1 truncate" translate={ownWords(event ? EVENT_KIND : f.dimension, f.value)}><Marked text={f.label} query={text} /></span>
             {f.count != null && <span className="shrink-0 text-xs tabular-nums text-neutral-500">{formatCompactNumber(f.count)}</span>}
             {/* The date button's caret: a press opens the next step. */}
             <CaretRight weight="bold" className={cn('h-3 w-3 shrink-0', i === picked ? 'text-neutral-300' : 'text-neutral-600')} aria-hidden="true" data-search-filter-drill="" />
@@ -413,10 +414,10 @@ export default function SearchFilter({ filters, onApply, fetchSuggestions, pageV
         const f = item.found
         return row(i, (
           <>
-            <span className="w-[84px] shrink-0 truncate text-[11px] text-neutral-500">{columnLabelOf(f.dimension, pageValues)}</span>
+            <span className="w-[84px] shrink-0 truncate text-[11px] text-neutral-500" translate={ownKind(f.dimension)}>{columnLabelOf(f.dimension, pageValues)}</span>
             <span className="flex h-4 w-4 shrink-0 items-center justify-center [&>img]:h-4 [&>img]:w-4 [&>svg]:h-4 [&>svg]:w-4">{valueIcon(f.dimension, f.value, f.country)}</span>
             {/* The suggestion's own label is the reader's name (a country by its name, an event by its list's name). */}
-            <span className="min-w-0 flex-1 truncate"><Marked text={f.label} query={text} /></span>
+            <span className="min-w-0 flex-1 truncate" translate={ownWords(f.dimension, f.value)}><Marked text={f.label} query={text} /></span>
             {f.count != null && <span className="shrink-0 text-xs tabular-nums text-neutral-500">{formatCompactNumber(f.count)}</span>}
           </>
         ), (exclude) => act(item, exclude), `${f.dimension}-${f.value}`)
@@ -426,7 +427,7 @@ export default function SearchFilter({ filters, onApply, fetchSuggestions, pageV
           <>
             <span className="w-[84px] shrink-0 truncate text-[11px] text-neutral-500">{columnLabelOf(item.dimension, pageValues)}</span>
             <span className="flex h-4 w-4 shrink-0 items-center justify-center"><DimensionIcon dimension={item.dimension} className="h-4 w-4 text-neutral-500" /></span>
-            <span className="min-w-0 flex-1 truncate">contains <span className="font-medium text-white">&quot;{item.text}&quot;</span></span>
+            <span className="min-w-0 flex-1 truncate">contains <span className="font-medium text-white" translate="no">&quot;{item.text}&quot;</span></span>
           </>
         ), (exclude) => act(item, exclude), `contains-${item.dimension}`)
       }

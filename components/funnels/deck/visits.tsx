@@ -7,7 +7,7 @@
 // of the page's filters, as a whole-visit filter of their own. A saved filter of the site fills them in with one press.
 // Drawn here: the editor's Visits card, the tag beside a funnel's name, and the head of an opened funnel's steps.
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Asterisk, BookmarkSimple, Equals, FunnelSimple, MagnifyingGlass, NotEquals, Plus, Prohibit, Users, X } from '@phosphor-icons/react'
 import Select from '@/components/ui/select'
 import { SuggestInput } from '@/components/funnels/FunnelModal'
@@ -18,6 +18,7 @@ import { useFilterSuggestions } from '@/lib/hooks/useFilterSuggestions'
 import { getDateRange } from '@/lib/utils/dateRanges'
 import { cn } from '@/lib/utils'
 import type { Funnel } from '@/lib/api/funnels'
+import { ownWords } from '@/lib/own-words'
 
 /**
  * The fields a visit can be picked by: what every event of a visit carries, so one whole-visit condition keeps the
@@ -77,6 +78,16 @@ export function describe(filters: DimensionFilter[]): string {
   const one = (f: DimensionFilter) => `${fieldName(f.dimension)} ${OPERATOR_LABELS[f.operator] ?? f.operator} ${f.values.join(' or ')}`
   if (filters.length <= 1) return filters.map(one).join('')
   return `${filters.slice(0, -1).map(one).join(', ')} and ${one(filters[filters.length - 1])}`
+}
+
+/** The same words as they are drawn: the customer's values left as they are on a translated page (lib/own-words). */
+function Described({ filters }: { filters: DimensionFilter[] }) {
+  return filters.map((f, i) => (
+    <Fragment key={i}>
+      {i === 0 ? '' : i === filters.length - 1 ? ' and ' : ', '}
+      {fieldName(f.dimension)} {OPERATOR_LABELS[f.operator] ?? f.operator} <span translate={ownWords(f.dimension, f.values[0])}>{f.values.join(' or ')}</span>
+    </Fragment>
+  ))
 }
 
 /**
@@ -216,7 +227,7 @@ export function VisitsCard({ siteId, value, onChange, onPanelOpenChange, error }
 export function VisitsTag({ funnel, className }: { funnel: Pick<Funnel, 'visits'>; className?: string }) {
   const v = visitsOf(funnel)
   if (!v) return null
-  const text = v.length > 1 ? `${fieldName(v[0].dimension)} ${v[0].values[0]} +${v.length - 1}` : describe(v)
+  const text = v.length > 1 ? <>{fieldName(v[0].dimension)} <span translate={ownWords(v[0].dimension, v[0].values[0])}>{v[0].values[0]}</span> +{v.length - 1}</> : <Described filters={v} />
   return (
     <span className={cn('inline-flex h-5 shrink-0 items-center gap-1 border border-white/[0.08] px-1.5 text-[11px] text-neutral-400', className)} title={`Counts only visits where ${describe(v)}`} data-funnel-visits-tag="">
       <FunnelSimple className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -232,7 +243,7 @@ export function VisitsLine({ funnel }: { funnel: Pick<Funnel, 'visits'> }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-neutral-300" data-funnel-visits-line="">
       <FunnelSimple className="h-3.5 w-3.5 shrink-0 text-neutral-500" aria-hidden="true" />
-      <span className="min-w-0">{`Only visits where ${describe(v)}`}</span>
+      <span className="min-w-0">Only visits where <Described filters={v} /></span>
       <span className="text-neutral-600" aria-hidden="true">·</span>
     </span>
   )

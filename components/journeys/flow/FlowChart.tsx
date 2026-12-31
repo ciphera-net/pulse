@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useSearchParams } from 'next/navigation'
 import type { JourneyFlow } from '@/lib/api/journeys'
@@ -24,6 +24,7 @@ import {
   wentOnFrom,
 } from './flowMath'
 import PressedCard from './PressedCard'
+import { Own } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // The Journeys page's flow (every team's since 23-11-2026, a beta from 18-11; rulings R87 to R96 of 18-11-2026,
@@ -98,7 +99,9 @@ const NODE_GAP = 20
 const MIN_NODE_HEIGHT = 3
 
 type Lit = { kind: 'node'; id: string } | { kind: 'link'; source: string; target: string } | null
-interface Tip { x: number; y: number; title: string; sub: string; more?: string; flip: boolean }
+/** A page as a card says it: its address as it is, "Other pages" in our words. */
+const said = (path: string): ReactNode => (path === '(other)' ? pageName(path) : <Own>{pageName(path)}</Own>)
+interface Tip { x: number; y: number; title: ReactNode; sub: string; more?: ReactNode; flip: boolean }
 interface Bar { step: number; x: number; y: number; height: number; left: number; of: number }
 interface Feed { key: string; source: string; sourceX: number; sourceY: number; targetX: number; targetY: number; width: number }
 
@@ -330,9 +333,9 @@ export default function FlowChart({ flow, deep, cardSlot, onFunnel }: FlowChartP
     if (n.path === '(other)') {
       const keep = keptAt(n.step)
       const names = (flow.columns[n.step]?.top ?? []).slice(keep, keep + 3).map(([p]) => p)
-      setTip({ ...at, title: 'Other pages', sub: `${formatNumber(visits)} visitors on ${formatNumber(otherPages(flow, n.step, keep))} more pages`, more: names.length ? `Busiest: ${names.join(', ')}` : undefined })
+      setTip({ ...at, title: 'Other pages', sub: `${formatNumber(visits)} visitors on ${formatNumber(otherPages(flow, n.step, keep))} more pages`, more: names.length ? <>Busiest: <Own>{names.join(', ')}</Own></> : undefined })
     } else {
-      setTip({ ...at, title: n.path, sub: `${formatNumber(visits)} visitors${left ? `, ${formatNumber(left)} left the site here` : ''}` })
+      setTip({ ...at, title: <Own>{n.path}</Own>, sub: `${formatNumber(visits)} visitors${left ? `, ${formatNumber(left)} left the site here` : ''}` })
     }
   }
   const clear = () => { setHover(null); setTip(null) }
@@ -380,7 +383,7 @@ export default function FlowChart({ flow, deep, cardSlot, onFunnel }: FlowChartP
                     strokeWidth={Math.max(10, l.strokeWidth * sy)}
                     className="cursor-pointer"
                     data-journeys-link={linkKey(l.source, l.target)}
-                    onPointerMove={(e) => { if (e.pointerType !== 'mouse') return; const at = place(e); setHover({ kind: 'link', source: l.source, target: l.target }); if (at) setTip({ ...at, title: `${pageName(pathOfNode(l.source))} → ${pageName(pathOfNode(l.target))}`, sub: `${formatNumber(l.value)} visitors` }) }}
+                    onPointerMove={(e) => { if (e.pointerType !== 'mouse') return; const at = place(e); setHover({ kind: 'link', source: l.source, target: l.target }); if (at) setTip({ ...at, title: <>{said(pathOfNode(l.source))} → {said(pathOfNode(l.target))}</>, sub: `${formatNumber(l.value)} visitors` }) }}
                     onClick={() => press({ kind: 'link', source: l.source, target: l.target })}
                   />
                 ))}

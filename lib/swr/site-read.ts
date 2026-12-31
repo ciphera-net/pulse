@@ -14,6 +14,9 @@
 import useSWR, { type Arguments, type SWRConfiguration, type SWRResponse } from 'swr'
 import { useOptionalSiteScope, useSiteRef, type SiteScope } from '@/lib/scope/SiteScope'
 import { isPublicSiteRef, siteRefKey, type SiteRef } from '@/lib/scope/site-ref'
+import { isRangePreparing } from '@/lib/api/rangePreparing'
+import { withinTheWait } from '@/lib/swr/range-wait'
+import { noteAnswer, useReadAgain } from '@/lib/swr/read-again'
 
 /**
  * Which surface answers a read, by the backend's public route table (pulse-backend
@@ -84,17 +87,23 @@ export type SiteSWRResponse<Data> = SWRResponse<Data, any> & { available: boolea
  * The getters forward instead of copying. SWR's response is a set of lazy getters, and each one a
  * component reads is what subscribes it to that part of the state; spreading the response would read all
  * four, and every component using `{ data }` alone would re-render on every revalidation's isValidating flip.
+ *
+ * A range the server is still preparing is a read on its way, not a failed one (lib/swr/range-wait.ts): no error, and
+ * loading until there is data. `saysTheWait` leaves that answer as it is, for a page that says what it waits for.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function withAvailability<Data>(swr: SWRResponse<Data, any>, available: boolean): SiteSWRResponse<Data> {
+export function withAvailability<Data>(swr: SWRResponse<Data, any>, available: boolean, saysTheWait = false): SiteSWRResponse<Data> {
   if (!available) {
     return { data: undefined, error: undefined, isValidating: false, isLoading: false, mutate: swr.mutate, available: false }
   }
   return {
     get data() { return swr.data },
-    get error() { return swr.error },
+    get error() {
+      const error = swr.error
+      return !saysTheWait && isRangePreparing(error) ? undefined : error
+    },
     get isValidating() { return swr.isValidating },
-    get isLoading() { return swr.isLoading },
+    get isLoading() { return swr.isLoading || (!saysTheWait && swr.data === undefined && isRangePreparing(swr.error)) },
     mutate: swr.mutate,
     available: true,
   } as SiteSWRResponse<Data>
@@ -107,6 +116,13 @@ export function withAvailability<Data>(swr: SWRResponse<Data, any>, available: b
  * hook has what it needs to wait for (a withheld range, a closed modal). It is not called when the read is
  * not available. A member read's key is therefore exactly what it was before the scope existed:
  * mutate(['funnels', siteId]) and the like keep matching.
+ *
+ * Every read is asked again when somebody comes back to a page they left open (useReadAgain), except one with a
+ * focus rule of its own (`revalidateOnFocus: true`) and one that says `once`: a form somebody may be filling in, or
+ * something that never changes.
+ *
+ * A range the server is still preparing reads as loading, for ten minutes at most (withAvailability). The main dashboard
+ * says what it waits for, and stops by itself (`saysTheWait`, lib/swr/dashboard-range-wait.ts).
  */
 export function useSiteSWR<Data>(
   siteId: string | undefined,
@@ -114,8 +130,11 @@ export function useSiteSWR<Data>(
   buildKey: (siteKey: string, ref: SiteRef) => Arguments,
   fetcher: (ref: SiteRef) => Promise<Data>,
   config?: SWRConfiguration<Data>,
+  { once = false, saysTheWait = false }: { once?: boolean; saysTheWait?: boolean } = {},
 ): SiteSWRResponse<Data> {
   const { ref, siteKey, available } = useSiteRead(siteId, routeClass)
-  const swr = useSWR<Data>(available ? buildKey(siteKey, ref) : null, () => fetcher(ref), config)
-  return withAvailability(swr, available)
+  const key = available ? buildKey(siteKey, ref) : null
+  const swr = useSWR<Data>(key, () => noteAnswer(key, saysTheWait ? fetcher(ref) : withinTheWait(key, fetcher(ref))), config)
+  useReadAgain(key, swr.mutate, !once && config?.revalidateOnFocus !== true)
+  return withAvailability(swr, available, saysTheWait)
 }

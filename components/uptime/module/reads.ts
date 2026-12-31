@@ -51,6 +51,7 @@ export function useCheckSeen(siteId: string, monitorId: string | undefined, chec
     (siteKey) => (siteId && monitorId && checkId ? ['uptimeCheckSeen', siteKey, monitorId, checkId] : null),
     (ref) => getUptimeCheckSeen(ref, monitorId as string, checkId as string),
     { ...dashboardSWRConfig, refreshInterval: 0, revalidateOnFocus: false, dedupingInterval: 300_000, keepPreviousData: false },
+    { once: true },
   )
 }
 
@@ -92,5 +93,6 @@ export function useUptimeStatusPage(siteId: string, enabled: boolean) {
     (siteKey) => (siteId && enabled ? ['uptimeStatusPage', siteKey] : null),
     () => getUptimeStatusPage(siteId),
     { ...dashboardSWRConfig, refreshInterval: 0, revalidateOnFocus: false, dedupingInterval: 5_000, keepPreviousData: false },
+    { once: true },
   )
 }

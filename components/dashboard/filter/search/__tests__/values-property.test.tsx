@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { renderHook, act, waitFor } from '@testing-library/react'
+import { render, renderHook, act, waitFor } from '@testing-library/react'
 import {
   EVENT_KIND,
   EVENT_PROPERTY_SCOPE,
@@ -27,7 +27,11 @@ import {
   useScopeList,
   valueName,
 } from '../values'
-import { describe as describeSet, valueText } from '../saved'
+import { Holds, valueText } from '../saved'
+
+/** What a saved set holds, as the row reads. */
+const describeSet = (...[filters, pageValues, mode]: [Parameters<typeof Holds>[0]['filters'], Parameters<typeof Holds>[0]['pageValues'], Parameters<typeof Holds>[0]['mode']?]) =>
+  render(<Holds filters={filters} pageValues={pageValues} mode={mode} />).container.textContent
 
 // The parts "Event property" is built from (R45; design section 8): the steps' names and where each leads, the
 // read that opens a step, and how a property's value and kind are written for a reader.

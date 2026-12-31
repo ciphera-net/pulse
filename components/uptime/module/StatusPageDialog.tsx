@@ -21,6 +21,7 @@ import { CheckIcon } from './CheckIcon'
 import { CopyBox, ToggleRow } from './FormParts'
 import { StatusDomainCard } from './StatusDomainCard'
 import type { CheckInfo } from './model'
+import { Own } from '@/lib/own-words'
 
 const LINE = 'border-white/[0.08]'
 const LABEL = 'mb-1 block text-xs font-medium text-neutral-400'
@@ -206,7 +207,7 @@ export function StatusPageDialog({ open, onClose, siteId, site, tz, now, today, 
                                   data-status-check={c.id}
                                 >
                                   <CheckIcon check={c} />
-                                  {c.name}
+                                  <Own>{c.name}</Own>
                                   {on && <Check weight="bold" className="h-3 w-3 text-brand-ink" aria-hidden="true" />}
                                 </button>
                               )

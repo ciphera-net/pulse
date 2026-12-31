@@ -69,6 +69,8 @@ export default function PathLabel({ path, center = false, reserve, title, classN
       className={`relative min-w-0 truncate ${reserve === undefined ? 'block' : ''} ${center ? 'text-center' : ''} ${className}`}
       data-path-form={form}
       title={title}
+      // An address of the customer's site (lib/own-words). The forms measured below are never translated either.
+      translate="no"
     >
       {/* Every form, laid out and never drawn: the first that fits is the one written. */}
       {forms.map((f) => (

@@ -6,6 +6,7 @@ vi.mock('@/components/sites/SiteFavicon', () => ({ SiteFavicon: ({ domain }: { d
 vi.mock('@/components/search/rowPrimitives', () => ({ CountryFlag: ({ alpha3 }: { alpha3: string }) => <span data-flag={alpha3} /> }))
 
 import StatusPublicPage from '../StatusPublicPage'
+import { reads } from '@/lib/__tests__/fixtures/reads'
 
 // The public status page (phase 6, round 12's C): the site's favicon and name, the hero, notices, the checks as cards,
 // and the history. MUST FAIL ON: the site's mark not its favicon (R30); the headline or a row's status not the server's;
@@ -27,7 +28,7 @@ describe('the public status page', () => {
     expect([...document.querySelectorAll('[data-public-row-status]')].map((c) => c.getAttribute('data-public-row-status'))).toEqual(['maintenance', 'down', 'operational'])
     expect(screen.getByText('heartbeats missed')).toBeTruthy()
     expect(document.querySelectorAll('[data-public-card="home"] [data-uptime-tile]')).toHaveLength(90)
-    expect(screen.getByText('Home page was down')).toBeTruthy()
+    expect(screen.getByText(reads('Home page was down'))).toBeTruthy()
     expect(screen.getByText('The server answered with an error (503).')).toBeTruthy()
     expect(document.querySelector('[data-public-subscribe]')?.getAttribute('href')).toBe('/status/haldencycles.example/feed.xml')
     expect(document.body.textContent).not.toMatch(/Powered by|Pulse Analytics/)

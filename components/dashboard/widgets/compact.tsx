@@ -25,14 +25,15 @@ import { getBrowserIcon, getCountryFlagIcon, getDeviceIcon, getOSIcon, getReferr
 import { dimensionValueName } from '@/lib/dimensions/valueName'
 import type { FrameCtx } from './registry'
 import { useWidgetsState, widgets, type Placed, type WidgetSize } from './store'
+import { ownEvent, ownWords } from '@/lib/own-words'
 
 /** The Events block's two tabs (EventsBlock): the site's own events and the ones Pulse writes by itself. Each list
  *  names its own rows, as the block's lists do. */
 const evList = (c: FrameCtx, auto: boolean) => (c.dashboard?.goal_counts ?? []).filter((r) => isAutomatic(r.event_name) === auto)
 const evSum = (c: FrameCtx, auto: boolean) => evList(c, auto).reduce((n, r) => n + r.count, 0)
-const evRows = (c: FrameCtx, auto: boolean) => { const list = evList(c, auto); const labels = eventLabels(list); return list.map((r) => ({ key: r.event_name, name: labels.get(r.event_name) ?? r.event_name, value: r.count })) }
+const evRows = (c: FrameCtx, auto: boolean) => { const list = evList(c, auto); const labels = eventLabels(list); return list.map((r) => ({ key: r.event_name, name: labels.get(r.event_name) ?? r.event_name, value: r.count, own: ownEvent(r) })) }
 
-interface Row { key: string; name: string; icon?: ReactNode; value: number; filter?: string[] }
+interface Row { key: string; name: string; icon?: ReactNode; value: number; filter?: string[]; /** The name is the customer's own (lib/own-words). */ own?: 'no' }
 interface View {
   value: string; label: string; unit: string; dimension?: string; total: (c: FrameCtx) => number
   /** `campaigns`: the site's campaign rows, for a view of one UTM dimension (the Sources block's Campaigns tab). */
@@ -165,7 +166,7 @@ export function CompactBlock({ blockId, ctx, size, placed }: { blockId: string; 
           <RowBar width={rowBarWidth(stat as never, all as never)} index={i} />
           <div className="relative flex min-w-0 flex-1 items-center gap-3 truncate text-white">
             {row.icon && <span className="text-lg">{row.icon}</span>}
-            <span className="truncate">{row.name}</span>
+            <span className="truncate" translate={row.own ?? ownWords(view.dimension ?? '', row.key)}>{row.name}</span>
           </div>
           <MetricRowStat row={stat as never} totals={{ visitors: total, pageviews: total }} />
         </Tag>

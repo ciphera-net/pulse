@@ -918,3 +918,74 @@ describe('the demo remembers in its own session keys, never in a member\'s', () 
     expect(window.sessionStorage.getItem(VIEW_RANGE_KEY)).toBeNull()
   })
 })
+
+// ---------------------------------------------------------------------------
+// A page that is left open: nothing renders it at midnight but the day itself.
+// ---------------------------------------------------------------------------
+describe('the next day', () => {
+  let hidden = false
+  beforeEach(() => {
+    hidden = false
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'))
+  })
+  const forward = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+  const range = (timezone: string, period = '30') => {
+    mockSearchParams = new URLSearchParams(`period=${period}`)
+    return renderHook(() => useUrlDateRange(opts('dashboard', { timezone }))).result
+  }
+
+  it('moves "Last 30 days" on at the site\'s midnight, and once more the night after', () => {
+    vi.setSystemTime(new Date('2026-09-26T21:59:00Z')) // a minute to midnight in Copenhagen
+    const result = range('Europe/Copenhagen')
+    expect(result.current.dateRange).toEqual({ start: '2026-08-28', end: '2026-09-26' })
+    forward(59_000)
+    expect(result.current.dateRange.end).toBe('2026-09-26')
+    forward(1_000)
+    expect(result.current.dateRange).toEqual({ start: '2026-08-29', end: '2026-09-27' })
+    expect(result.current.siteNow.getDate()).toBe(27)
+    forward(24 * 3_600_000)
+    expect(result.current.dateRange.end).toBe('2026-09-28')
+  })
+
+  it('waits for the reader while the page is hidden, and is right when they come back', () => {
+    vi.setSystemTime(new Date('2026-09-26T21:50:00Z'))
+    const result = range('Europe/Copenhagen', 'today')
+    hidden = true
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    forward(10 * 3_600_000)
+    expect(result.current.dateRange.end).toBe('2026-09-26')
+    hidden = false
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(result.current.dateRange).toEqual({ start: '2026-09-27', end: '2026-09-27' })
+    // Its timer is wound up again.
+    forward(14 * 3_600_000 + 10 * 60_000)
+    expect(result.current.dateRange.end).toBe('2026-09-28')
+  })
+
+  it('knows a day of 25 hours, one without a midnight, and the zone of the site rather than the reader\'s', () => {
+    vi.setSystemTime(new Date('2026-10-24T22:00:00Z')) // midnight of the day Copenhagen's clocks go back
+    const long = range('Europe/Copenhagen')
+    forward(24 * 3_600_000)
+    expect(long.current.dateRange.end).toBe('2026-10-25')
+    forward(3_600_000)
+    expect(long.current.dateRange.end).toBe('2026-10-26')
+
+    vi.setSystemTime(new Date('2027-03-27T12:00:00Z')) // the Azores go from 23:59:59 to 01:00 that night
+    const none = range('Atlantic/Azores')
+    expect(none.current.dateRange.end).toBe('2027-03-27')
+    forward(13 * 3_600_000 + 60_000)
+    expect(none.current.dateRange.end).toBe('2027-03-28')
+
+    vi.setSystemTime(new Date('2026-09-26T14:59:59Z'))
+    const tokyo = range('Asia/Tokyo')
+    forward(1_000)
+    expect(tokyo.current.dateRange.end).toBe('2026-09-27')
+  })
+
+  it('leaves days somebody picked where they are', () => {
+    mockSearchParams = new URLSearchParams('period=custom&start=2026-09-01&end=2026-09-26')
+    const { result } = renderHook(() => useUrlDateRange(opts('dashboard')))
+    forward(3 * 24 * 3_600_000)
+    expect(result.current.dateRange).toEqual({ start: '2026-09-01', end: '2026-09-26' })
+  })
+})

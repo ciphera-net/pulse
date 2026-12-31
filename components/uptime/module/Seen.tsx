@@ -138,7 +138,7 @@ function Picture({ src, width, height, address, caption }: { src: string; width:
   return (
     <figure className={`flex h-[240px] flex-col border ${LINE}`} data-seen-picture="">
       <figcaption className={`flex items-center gap-3 border-b px-3 py-1.5 text-xs text-neutral-500 ${LINE}`}>
-        <span className="min-w-0 truncate font-mono">{address}</span>
+        <span className="min-w-0 truncate font-mono" translate="no">{address}</span>
         <span className="ms-auto shrink-0">{caption}</span>
       </figcaption>
       <div className="relative min-h-0 flex-1 overflow-hidden bg-white">

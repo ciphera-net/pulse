@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { VisitTrail } from '../VisitTrail'
 import type { VisitEvent, VisitEventsResponse } from '@/lib/api/visitors'
+import { reads } from '@/lib/__tests__/fixtures/reads'
 
 /**
  * Round 6 (10-09-2026): events group under the page they fired on, the
@@ -62,8 +63,8 @@ beforeEach(() => {
 describe('VisitTrail round 6', () => {
   it('describes the events Pulse captured itself, in words', () => {
     renderTrail()
-    expect(screen.getByText('Left for stripe.com/pricing')).toBeInTheDocument()
-    expect(screen.getByText('Downloaded price-list.pdf')).toBeInTheDocument()
+    expect(screen.getByText(reads('Left for stripe.com/pricing'))).toBeInTheDocument()
+    expect(screen.getByText(reads('Downloaded price-list.pdf'))).toBeInTheDocument()
   })
 
   it('shows NO url or page_path chip beside a described event', () => {
@@ -111,7 +112,7 @@ describe('VisitTrail round 6', () => {
     // clicked it could never be clicked back.
     expect(screen.getByRole('button', { name: /^Events\s*1$/ })).toBeInTheDocument()
     // and the described events are untouched
-    expect(screen.getByText('Left for stripe.com/pricing')).toBeInTheDocument()
+    expect(screen.getByText(reads('Left for stripe.com/pricing'))).toBeInTheDocument()
   })
 
   it('refuses to switch the LAST kind off — an empty trail lies', () => {
@@ -136,7 +137,7 @@ describe('VisitTrail round 6', () => {
     // the page paths are gone from the rows
     expect(screen.queryByText('/docs')).not.toBeInTheDocument()
     // the events are not
-    expect(screen.getByText('Left for stripe.com/pricing')).toBeInTheDocument()
+    expect(screen.getByText(reads('Left for stripe.com/pricing'))).toBeInTheDocument()
     expect(screen.getByText('welcome_step_view')).toBeInTheDocument()
   })
 

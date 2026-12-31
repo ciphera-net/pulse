@@ -7,6 +7,7 @@ import { labelOf, valueName } from '@/components/dashboard/filter/search/values'
 import { EASE_APPLE } from '@/lib/motion'
 import { languageGroupKey } from '@/lib/dashboard/language'
 import { dimensionValueName } from '@/lib/dimensions/valueName'
+import { ownKind, ownWords } from '@/lib/own-words'
 
 interface FilterPillProps {
   filter: DimensionFilter
@@ -58,9 +59,9 @@ export default function FilterPill({ filter, onEdit, onRemove }: FilterPillProps
         onClick={e => onEdit(e.currentTarget)}
         className="flex items-center gap-1.5 px-3 h-full hover:bg-brand-orange/10 transition-colors cursor-pointer"
       >
-        <span className="text-brand-ink/70">{dim}</span>
+        <span className="text-brand-ink/70" translate={ownKind(filter.dimension)}>{dim}</span>
         <span className="text-brand-ink/50">{op}</span>
-        <span className="max-w-[140px] truncate">{val}</span>
+        <span className="max-w-[140px] truncate" translate={ownWords(filter.dimension, filter.values[0])}>{val}</span>
       </button>
       <button
         onClick={(e) => { e.stopPropagation(); onRemove() }}

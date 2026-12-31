@@ -19,6 +19,7 @@ import { CheckRows, PHONE_TABS, RouteBody, RouteLabel, Seen, useCheckView } from
 import { LiveDot, SiteIcon } from './scene'
 import { useFlowSite, type FlowWiring } from './site-wiring'
 import { ROUTES, type Route } from './state'
+import { Own } from '@/lib/own-words'
 
 /** A dashboard block's own frame (components/dashboard/__tests__/frame-blocks.test.tsx pins these classes). */
 const BLOCK = 'glass-block flex min-w-0 flex-col rounded-none border border-white/[0.08] p-6'
@@ -166,15 +167,15 @@ function SitePicture({ w }: { w: FlowWiring }) {
           {/* On the picture in both themes, so it keeps the dark palette (`dark-ground`), as the site cards' chips do. */}
           <span className="dark-ground absolute left-3 top-3 flex items-center gap-2 border border-white/[0.1] bg-black px-2.5 py-1.5 text-xs font-medium text-neutral-100">
             <SiteFavicon domain={site.domain} name={site.name} size={14} />
-            {site.domain}
+            <Own>{site.domain}</Own>
           </span>
         </>
       ) : (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
           <SiteIcon host={site.domain} name={site.name} size={56} glyph={32} />
           <div className="px-6">
-            <p className="truncate text-base font-medium text-white">{site.name}</p>
-            <p className="mt-0.5 truncate text-sm text-neutral-500">{site.domain}</p>
+            <p className="truncate text-base font-medium text-white" translate="no">{site.name}</p>
+            <p className="mt-0.5 truncate text-sm text-neutral-500" translate="no">{site.domain}</p>
           </div>
         </div>
       )}
@@ -196,7 +197,7 @@ function WatchBlock({ w }: { w: FlowWiring }) {
     <section className={BLOCK} aria-live="polite" data-site-watch="">
       <SitePicture w={w} />
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h2 className="text-sm font-medium text-white">Pulse is watching {site.domain}</h2>
+        <h2 className="text-sm font-medium text-white">Pulse is watching <Own>{site.domain}</Own></h2>
         {canEdit && (
           <p className="flex items-center gap-3 text-xs text-neutral-500">
             <span className="tabular-nums" data-next-look="">

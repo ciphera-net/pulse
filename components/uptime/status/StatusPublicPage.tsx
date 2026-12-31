@@ -25,6 +25,7 @@ import {
   KIND_NAME, STATUS_PLACES, STATUS_TILE_DAYS, countWords, entryLine, monthLabel, statusModel, whenWords, zoneName,
   type PublicCheck, type PublicHistoryEntry, type PublicNotice, type PublicRowStatus, type PublicStatusModel,
 } from './model'
+import { Own } from '@/lib/own-words'
 
 /** The add check form's icon for each kind of check (round 6). */
 const KIND_ICON: Record<string, Icon> = { page: Browser, keyword: TextAa, api: BracketsCurly, port: Plug, dns: Globe, heartbeat: Heartbeat }
@@ -93,7 +94,7 @@ function Header({ m, feed }: { m: PublicStatusModel; feed: string }) {
     <header className="flex items-center justify-between gap-4" data-public-header="">
       <a href={`https://${m.site.domain}/`} className="flex min-w-0 items-center gap-3 text-white">
         <span className="shrink-0" data-public-logo="sigil"><SiteFavicon domain={m.site.domain} name={m.site.name} size={32} className="h-8 w-8 shrink-0 rounded-none object-contain" /></span>
-        <span className="truncate text-base font-semibold">{m.site.name}</span>
+        <span className="truncate text-base font-semibold" translate="no">{m.site.name}</span>
         <span className="h-4 w-px shrink-0 bg-white/[0.12]" aria-hidden="true" />
         <span className="shrink-0 text-base font-medium text-neutral-500">Status</span>
       </a>
@@ -143,7 +144,7 @@ function Notice({ n, m }: { n: PublicNotice; m: PublicStatusModel }) {
         <div className="mt-3 flex flex-wrap gap-2">
           {n.checks.map((c) => {
             const K = KIND_ICON[c.kind] ?? Browser
-            return <span key={c.id} className="inline-flex h-8 items-center gap-2 border border-white/[0.08] px-2.5 text-sm text-neutral-300" data-public-notice-check={c.id}><K className="h-4 w-4 shrink-0 text-neutral-400" aria-hidden="true" />{c.name}</span>
+            return <span key={c.id} className="inline-flex h-8 items-center gap-2 border border-white/[0.08] px-2.5 text-sm text-neutral-300" data-public-notice-check={c.id}><K className="h-4 w-4 shrink-0 text-neutral-400" aria-hidden="true" /><Own>{c.name}</Own></span>
           })}
         </div>
       </div>
@@ -159,7 +160,7 @@ function CheckCard({ c }: { c: PublicCheck }) {
       <div className="flex items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-3">
           <KindTile kind={c.row.check.kind} />
-          <span className="truncate text-sm font-medium text-white">{c.row.check.name}</span>
+          <span className="truncate text-sm font-medium text-white" translate="no">{c.row.check.name}</span>
         </span>
         <StatusWord status={c.status} />
       </div>
@@ -208,7 +209,7 @@ function History({ m }: { m: PublicStatusModel }) {
                     </span>
                     <div className="min-w-0 flex-1 pt-1.5">
                       <div className="flex items-baseline justify-between gap-4">
-                        <span className="min-w-0 truncate text-sm font-medium text-white">{e.title}</span>
+                        <span className="min-w-0 truncate text-sm font-medium text-white">{e.check ? <><Own>{e.check}</Own>{e.title.slice(e.check.length)}</> : e.title}</span>
                         <span className="shrink-0 text-sm tabular-nums text-neutral-400">{fmtDurationSeconds(Math.round((e.end - e.at) / 1000))}</span>
                       </div>
                       <p className="mt-0.5 text-xs tabular-nums text-neutral-500">{entryLine(e, m.tz)}</p>

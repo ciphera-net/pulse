@@ -149,26 +149,31 @@ export function downloadName(raw: string): string {
   }
 }
 
+/** A sentence of ours round a word that is not ours (a link's address, a button's text): `own` is never translated. */
+export interface SaidParts { before: string; own?: string; after?: string }
+
 /**
  * The sentence for a schema-matched auto-captured event, or null when the event
- * must keep its name-chip rendering.
+ * must keep its name-chip rendering. In parts, so that a page the browser
+ * translates keeps the address, the button's own text and the form's name as
+ * they are (lib/own-words).
  */
-export function autoSentence(e: VisitEvent): string | null {
+export function autoSentenceParts(e: VisitEvent): SaidParts | null {
   if (!matchesAutoShape(e)) return null
   const p = e.properties ?? {}
   const required = p[AUTO_SHAPES[e.event_name].required]
   switch (e.event_name) {
     case 'outbound_link':
-      return `Left for ${prettyDestination(required)}`
+      return { before: 'Left for ', own: prettyDestination(required) }
     case 'file_download':
-      return `Downloaded ${downloadName(required)}`
+      return { before: 'Downloaded ', own: downloadName(required) }
     case 'pulse_click': {
       // Wording chosen 11-09-2026: NAME THE CONTROL. `tag` is
       // therefore shown rather than stored-and-never-shown, which is the
       // script_features trap in miniature — a value nobody can see is a value
       // nobody notices has stopped working.
       const noun = CONTROL_NOUN[p.tag] ?? 'control'
-      return `Clicked the ${noun} \u201c${required}\u201d`
+      return { before: `Clicked the ${noun} \u201c`, own: required, after: '\u201d' }
     }
     case 'pulse_copy': {
       const n = count(required)
@@ -177,7 +182,7 @@ export function autoSentence(e: VisitEvent): string | null {
       // sentence is about to do arithmetic on.
       if (n === null) return null
       const noun = SOURCE_NOUN[p.source_tag] ?? 'the page'
-      return `Copied ${n.toLocaleString('en-GB')} character${n === 1 ? '' : 's'} from ${noun}`
+      return { before: `Copied ${n.toLocaleString('en-GB')} character${n === 1 ? '' : 's'} from ${noun}` }
     }
     case 'pulse_form_submit': {
       const n = count(required)
@@ -186,11 +191,17 @@ export function autoSentence(e: VisitEvent): string | null {
       // name, so the unnamed wording is the NORMAL case; a named one would be
       // the exception, and this is where it would appear if it ever did.
       const named = p.form_name ?? p.form_id
-      const what = named ? `the \u201c${named}\u201d form` : 'a form'
-      return `Submitted ${what} with ${n} field${n === 1 ? '' : 's'}`
+      const fields = ` with ${n} field${n === 1 ? '' : 's'}`
+      return named ? { before: 'Submitted the \u201c', own: named, after: `\u201d form${fields}` } : { before: `Submitted a form${fields}` }
     }
   }
   return null
+}
+
+/** The same sentence as one string. */
+export function autoSentence(e: VisitEvent): string | null {
+  const parts = autoSentenceParts(e)
+  return parts && `${parts.before}${parts.own ?? ''}${parts.after ?? ''}`
 }
 
 /**

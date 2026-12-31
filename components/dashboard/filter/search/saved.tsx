@@ -6,13 +6,14 @@
 // app's own devices: the box's list (FiltersBox), the panel's rows (SearchFilter) and the date menu.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { BookmarkSimple, Trash } from '@phosphor-icons/react'
 import { saveRefusal } from '@/lib/api/savedFilters'
 import { OPERATOR_LABELS, modeFor, type DimensionFilter, type FilterMode } from '@/lib/filters'
 import type { SavedSet } from '@/lib/swr/savedFilters'
 import { cn } from '@/lib/utils'
 import { labelOf, valueName, type PageValues, type PlaceCountries } from './values'
+import { ownKind, ownWords } from '@/lib/own-words'
 
 const excluded = (f: DimensionFilter) => f.operator === 'is_not' || f.operator === 'not_contains'
 
@@ -28,12 +29,18 @@ export function valueText(f: DimensionFilter, pageValues: PageValues, places?: P
 
 /**
  * "Country is Norway and Device is mobile": what a saved set holds, for the line beside its name. A set saved with
- * Match any (R65) keeps what fits at least one of its filters, so its line joins them with "or".
+ * Match any (R65) keeps what fits at least one of its filters, so its line joins them with "or". On a translated page
+ * the sentence is translated and the customer's values are left as they are (lib/own-words).
  */
-export function describe(filters: DimensionFilter[], pageValues: PageValues, mode: FilterMode = 'all'): string {
-  return filters
-    .map((f) => `${labelOf(f.dimension, pageValues)} ${OPERATOR_LABELS[f.operator]} ${valueText(f, pageValues)}`)
-    .join(modeFor(filters, mode) === 'any' ? ' or ' : ' and ')
+export function Holds({ filters, pageValues, mode = 'all' }: { filters: DimensionFilter[]; pageValues: PageValues; mode?: FilterMode }) {
+  const join = modeFor(filters, mode) === 'any' ? ' or ' : ' and '
+  return filters.map((f, i) => (
+    <Fragment key={i}>
+      {i > 0 && join}
+      <span translate={ownKind(f.dimension)}>{labelOf(f.dimension, pageValues)}</span> {OPERATOR_LABELS[f.operator]}{' '}
+      <span translate={ownWords(f.dimension, f.values[0])}>{valueText(f, pageValues)}</span>
+    </Fragment>
+  ))
 }
 
 /** The name a set is offered when it is saved: its values, "Norway, mobile", "Norway, not google.com and 1 more". */
@@ -149,7 +156,7 @@ export function SavedAs({ name, anyOff = false }: { name: string; anyOff?: boole
       </span>
       {/* The space reaches the text a screen reader reads; a flex row draws its gap, not the space. */}
       <span className="shrink-0">Saved as</span>{' '}
-      <span className="min-w-0 truncate font-medium text-white">{name}</span>
+      <span className="min-w-0 truncate font-medium text-white" translate="no">{name}</span>
     </div>
   )
   if (!anyOff) return row
@@ -192,8 +199,8 @@ export function SavedRow({ set, on, picked, onPick, onApply, onDelete, pageValue
         <span className="flex h-4 w-4 shrink-0 items-center justify-center">
           <BookmarkSimple className={cn('h-4 w-4', on ? 'text-brand-ink' : 'text-neutral-500')} weight={on ? 'fill' : 'bold'} aria-hidden="true" />
         </span>
-        <span className="max-w-[220px] shrink-0 truncate text-white">{set.name}</span>{' '}
-        <span className="min-w-0 flex-1 truncate text-xs text-neutral-500">{describe(set.filters, pageValues, set.mode)}</span>
+        <span className="max-w-[220px] shrink-0 truncate text-white" translate="no">{set.name}</span>{' '}
+        <span className="min-w-0 flex-1 truncate text-xs text-neutral-500"><Holds filters={set.filters} pageValues={pageValues} mode={set.mode} /></span>
       </button>
       {onDelete && (
         <button

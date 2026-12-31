@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 /** The dashboard blocks' seven rows (components/dashboard/Sources.tsx and Locations.tsx: LIMIT). */
 const LIMIT = 7
 
-export interface LRow { key: string; name: string; icon?: ReactNode; bar: number; values: number[]; shown: ReactNode[]; change?: ReactNode; onPress?: () => void }
+export interface LRow { key: string; name: string; icon?: ReactNode; bar: number; values: number[]; shown: ReactNode[]; change?: ReactNode; onPress?: () => void; /** The name is the customer's own (lib/own-words). */ own?: 'no' }
 export interface LCol { key: string; label: string }
 const COLUMN = 'w-14 text-right'
 const COLUMN_GAP = 'gap-2'
@@ -36,7 +36,7 @@ function ListRow({ row, barOf, index }: { row: LRow; barOf: number; index: numbe
       <RowBar width={barOf} index={index} />
       <div className="relative flex flex-1 items-center gap-3 truncate text-white">
         {row.icon && <span className="flex flex-shrink-0 items-center [&>*]:h-4">{row.icon}</span>}
-        <span className="truncate">{row.name}</span>
+        <span className="truncate" translate={row.own}>{row.name}</span>
       </div>
       <div className={cn(ROW_STAT, COLUMN_GAP)}>
         {row.change != null && <span className={cn('whitespace-nowrap text-xs font-medium tabular-nums text-neutral-400', REVEAL)}>{row.change}</span>}

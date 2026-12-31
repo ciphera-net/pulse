@@ -957,7 +957,7 @@ const PageCheck: FC<{ part: LookupPart }> = ({ part }) => {
                 {getReferrerIcon(r.name)}
               </span>
             )}
-            <span className="min-w-0 flex-1 truncate text-neutral-300">{r.name}</span>
+            <span className="min-w-0 flex-1 truncate text-neutral-300" translate={r.own}>{r.name}</span>
             <span className="tabular-nums text-neutral-500">{r.before}</span>
             <ArrowRight className="h-3 w-3 shrink-0 text-neutral-600" />
             <span className="min-w-[1.75rem] text-right tabular-nums text-neutral-100">{r.now}</span>
@@ -989,7 +989,7 @@ const PageFigures: FC<{ block: FigureBlock }> = ({ block }) => (
               {getReferrerIcon(r.name)}
             </span>
           )}
-          <span className="min-w-0 flex-1 truncate text-neutral-300">{r.name}</span>
+          <span className="min-w-0 flex-1 truncate text-neutral-300" translate={r.own}>{r.name}</span>
           {r.value && <span className="shrink-0 text-right tabular-nums text-neutral-100">{r.value}</span>}
           <span className="flex w-28 shrink-0 items-center justify-end gap-1.5 text-xs tabular-nums text-neutral-500">
             {r.mark && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-orange" />}

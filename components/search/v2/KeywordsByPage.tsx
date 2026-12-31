@@ -16,7 +16,7 @@
 // away. Under a page's filter the field is that page's keywords. Pointed at, a tile grows a little over the gap with
 // a white outline, as the dashboard's heat map square does (WeekHeat), and the head gives its figures: never a
 // browser tooltip.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { hierarchy, treemap, treemapSquarify } from 'd3'
 import { FRAME_SURFACE } from '@/lib/dashboard/frameClasses'
 import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
@@ -25,6 +25,7 @@ import { useSearchKeywordsByPageV2, useSearchOverviewV2 } from '@/lib/swr/search
 import type { SearchPairV2, SearchType } from '@/lib/api/searchV2'
 import { KEYWORD, useSearchState } from './state'
 import { SkeletonLine } from '@/components/skeletons'
+import { Own } from '@/lib/own-words'
 
 /** The block is named for what its tiles are (R186). */
 export const BLOCK_NAME = 'Keywords by page'
@@ -311,7 +312,7 @@ function Tile({ pair, x, y, w, h, ink, lit, on, onOver, onPick, dim, marked }: {
         style={{ inset: -g, backgroundColor: on ? 'rgb(var(--card))' : undefined, backgroundImage: `linear-gradient(${tone}, ${tone})` }}
       />
       <span className={cn('relative flex h-full w-full min-h-0 min-w-0 flex-col justify-between overflow-hidden', named ? 'p-1.5' : 'p-0')}>
-        {named ? <span className={cn('block w-full break-normal text-[12px] font-medium leading-tight', dim ? 'text-neutral-500' : bright ? 'text-white' : 'text-neutral-200')}>{q}</span> : <span />}
+        {named ? <span className={cn('block w-full break-normal text-[12px] font-medium leading-tight', dim ? 'text-neutral-500' : bright ? 'text-white' : 'text-neutral-200')} translate="no">{q}</span> : <span />}
         {figures && (
           <span className={cn('block truncate text-[11px] tabular-nums leading-tight', dim ? 'text-neutral-600' : bright ? 'text-white/80' : 'text-neutral-400')}>
             {fitting(w, tileFigures(pair.clicks, pair.impressions))}
@@ -392,13 +393,13 @@ export function KeywordsByPage() {
   // they are drawn, and counted in the read's clicks.
   const nameClicks = !s.narrowed && data ? data.brand_clicks : 0
   const hidden = total && data ? Math.max(0, total.clicks - data.clicks - nameClicks) : 0
-  type Stat = { clicks: number; shown: number; position: number | null; what: string | null; where: string | null; missing: string | null }
+  type Stat = { clicks: number; shown: number; position: number | null; what: string | null; where: ReactNode; missing: string | null }
   const stat: Stat | null = !data || none ? null
-    : hotPair ? { clicks: hotPair.clicks, shown: hotPair.impressions, position: hotPair.position, what: hotPair.query, where: hotPair.path, missing: null }
-    : hotPage ? { ...sumOf(pairs.filter((p) => pagesOf(hotPage).has(p.path))), position: null, what: null, where: hotPage.page, missing: null }
+    : hotPair ? { clicks: hotPair.clicks, shown: hotPair.impressions, position: hotPair.position, what: hotPair.query, where: <Own>{hotPair.path}</Own>, missing: null }
+    : hotPage ? { ...sumOf(pairs.filter((p) => pagesOf(hotPage).has(p.path))), position: null, what: null, where: hotPage.one ? <Own>{hotPage.page}</Own> : hotPage.page, missing: null }
     : one ? { clicks: keyword?.clicks ?? 0, shown: keyword?.shown ?? 0, position: keyword?.position ?? null, what: one, where: null, missing: null }
     : !total ? null
-    : { clicks: total.clicks, shown: total.impressions, position: null, what: null, where: ofPage ?? (filtered ? `With ${these} on` : null), missing: missingLine(hidden, nameClicks) }
+    : { clicks: total.clicks, shown: total.impressions, position: null, what: null, where: ofPage ? <Own>{ofPage}</Own> : (filtered ? `With ${these} on` : null), missing: missingLine(hidden, nameClicks) }
   // What a press on the pointed thing would do, said while it is pointed at.
   const canPage = (g: Group) => g.one && ofPage !== g.page
   const hint = hotPair && hotPair.query !== one ? 'Press to filter the page by this keyword.' : hotPage && canPage(hotPage) ? 'Press to filter the page by this page.' : null
@@ -422,7 +423,7 @@ export function KeywordsByPage() {
               <p className={HEADLINE_LINE} data-search-kbp-missing="">{stat.missing}</p>
             ) : (stat.what || stat.where) && (
               <p className="truncate text-xs leading-[1.45] text-neutral-400" data-search-kbp-what="">
-                {stat.what && <span className="text-neutral-200">{stat.what}</span>}
+                {stat.what && <span className="text-neutral-200" translate="no">{stat.what}</span>}
                 {stat.what && stat.where ? ' · ' : ''}
                 {stat.where}
               </p>
@@ -468,7 +469,7 @@ export function KeywordsByPage() {
                   style={{ left: g.x0 + 1, top: g.y0 + 1, width: gw - 2, height: 21 }}
                   onPointerEnter={(e) => { if (e.pointerType !== 'touch') { setOver(null); setOverPage(g.data.page) } }}
                 >
-                  <span className="truncate text-white">{label}</span>
+                  <span className="truncate text-white" translate={g.data.one ? 'no' : undefined}>{label}</span>
                   {withFigure && <span className="shrink-0 tabular-nums text-neutral-300">{fig}</span>}
                 </Head>
               )}

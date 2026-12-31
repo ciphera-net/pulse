@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { VisitsLine, VisitsTag, cleanVisits, describe as describeVisits, fitsAFunnel, visitsOf } from '../visits'
 import type { DimensionFilter } from '@/lib/filters'
 
@@ -43,7 +43,7 @@ describe('a funnel\'s visits', () => {
     const tag = container.querySelector('[data-funnel-visits-tag]') as HTMLElement
     expect(tag.textContent).toBe('UTM source google +1')
     expect(tag.getAttribute('title')).toBe('Counts only visits where UTM source is google and UTM medium is cpc')
-    expect(screen.getByText('Only visits where UTM source is google and UTM medium is cpc')).toBeTruthy()
+    expect(container.querySelector('[data-funnel-visits-line]')?.textContent).toBe('Only visits where UTM source is google and UTM medium is cpc·')
   })
 
   it('a funnel that counts every visit shows neither', () => {

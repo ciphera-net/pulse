@@ -31,7 +31,7 @@ const DASH = '—'
 const pos = (v: number) => v.toFixed(1)
 
 /** A row of any list: what it prints, and the numbers it is sorted by (one for each column). */
-interface LRow { key: string; name: string; icon?: ReactNode; bar: number; values: number[]; shown: ReactNode[]; change?: ReactNode; opens: boolean }
+interface LRow { key: string; name: string; icon?: ReactNode; bar: number; values: number[]; shown: ReactNode[]; change?: ReactNode; opens: boolean; /** The name is the customer's own (lib/own-words). */ own?: 'no' }
 interface LCol { key: string; label: string }
 /** One number column, and the name over it: the same box, as the dashboard's twin columns. */
 const COLUMN = 'w-14 text-right'
@@ -63,7 +63,7 @@ function ListRow({ row, barOf, index, onOpen }: { row: LRow; barOf: number; inde
       <RowBar width={barOf} index={index} />
       <div className="relative flex flex-1 items-center gap-3 truncate text-white">
         {row.icon && <span className="flex flex-shrink-0 items-center [&>*]:h-4">{row.icon}</span>}
-        <span className="truncate">{row.name}</span>
+        <span className="truncate" translate={row.own}>{row.name}</span>
       </div>
       <div className={cn(ROW_STAT, COLUMN_GAP)}>
         {row.change != null && <span className={cn('text-xs font-medium tabular-nums', REVEAL)}>{row.change}</span>}
@@ -157,7 +157,7 @@ function keywordRow(r: SearchRowV2, tab: KeywordTab, filterKeyword: string | nul
     change = clicksChange(r.now.clicks, r.before?.clicks)
   }
   return {
-    key: r.key, name: r.key, bar,
+    key: r.key, name: r.key, own: 'no', bar,
     values: [f.clicks, placed ? (f.position as number) : -1],
     shown: [formatNumber(f.clicks), placed ? pos(f.position as number) : DASH],
     change,
@@ -206,7 +206,7 @@ export function PagesCard() {
   const rows = useMemo<LRow[]>(() => (data?.rows ?? []).map((r) => {
     const v = visitorsHold && pulse.data ? visitors.get(r.key) ?? 0 : null
     return {
-      key: r.key, name: r.key, bar: r.now.clicks,
+      key: r.key, name: r.key, own: 'no', bar: r.now.clicks,
       values: [r.now.clicks, v ?? -1],
       shown: [formatNumber(r.now.clicks), v == null ? DASH : formatNumber(v)],
       change: clicksChange(r.now.clicks, r.before?.clicks),

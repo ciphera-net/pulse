@@ -246,7 +246,7 @@ export default function ContentStats({ topPages, entryPages, exitPages, domain, 
                     )}
                     <RowBar width={barWidth} index={i} className="pointer-events-none" />
                     <div className="relative flex-1 min-w-0 text-white flex items-center gap-3 pointer-events-none">
-                      <span className="truncate" title={row.path}>{row.path}</span>
+                      <span className="truncate" title={row.path} translate="no">{row.path}</span>
                       {/* Hidden at rest; the row's hover or the icon's own
                           keyboard focus reveals it. Touch has no hover, so it
                           always shows there. p-1 -m-1: a 22 px hit box around a

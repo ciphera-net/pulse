@@ -315,9 +315,10 @@ export function bucketFill(state: BucketState): string {
 
 // ─── The monitor, as a site's firewall sees it ────────────────────
 
-// * What to allow so the monitor gets through a firewall. The address is the one every check leaves from (the
-// * cluster's single outbound address, measured 23-11-2026); the user agent is the checker's own
-// * (pulse-backend internal/uptime/checker.go). 🔴 Both are printed on the page for people to put in their
+// * What to allow so the monitor gets through a firewall (LetTheMonitorIn.tsx). The address is the one GENEVA's checks
+// * leave from (the cluster's single outbound address, measured 23-11-2026); the other four places run on Bunny's
+// * network and have no address of their own to promise. The user agent is the checker's own, the same from every
+// * place (pulse-backend internal/uptime/checker.go). 🔴 Both are printed on the page for people to put in their
 // * firewall rules: change either here only together with the thing itself.
 export const MONITOR_ADDRESS = '179.237.92.73'
 export const MONITOR_USER_AGENT = 'Pulse-Uptime-Monitor/1.0'

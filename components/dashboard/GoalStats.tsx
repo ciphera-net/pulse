@@ -13,6 +13,7 @@ import { docsUrl } from '@/lib/docs'
 import { DIMENSION_ROW } from '@/components/dashboard/MetricRowStat'
 import { CardPager, useCardPage } from '@/components/dashboard/CardPager'
 import { CardFooter } from '@/lib/dashboard/frame'
+import { ownEvent } from '@/lib/own-words'
 
 interface GoalStatsProps {
   goalCounts: GoalCountStat[]
@@ -167,7 +168,7 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                   </svg>
                   )}
-                  <span className="text-sm font-medium text-white truncate">
+                  <span className="text-sm font-medium text-white truncate" translate={ownEvent(row)}>
                     {goalLabel(row)}
                   </span>
                 </div>
@@ -222,7 +223,7 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
                         const maxVal = vals.length > 0 ? vals[0].count : 1
                         return (
                           <div key={propKey.key}>
-                            <div className="text-xs font-medium text-neutral-500 mt-2 mb-1">
+                            <div className="text-xs font-medium text-neutral-500 mt-2 mb-1" translate="no">
                               {propKey.key}
                             </div>
                             {vals.map((v) => {
@@ -236,7 +237,7 @@ export default function GoalStats({ goalCounts, siteId, dateRange, bare = false,
                                     className="absolute inset-y-0.5 left-0.5 bg-brand-orange/[0.16] md:group-hover:bg-brand-orange/[0.26] rounded-none transition-[width,background-color] ease-apple"
                                     style={{ width: `${valBarWidth}%` }}
                                   />
-                                  <span className="relative text-xs font-medium text-white truncate">
+                                  <span className="relative text-xs font-medium text-white truncate" translate="no">
                                     {v.value}
                                   </span>
                                   <CompactNumber value={v.count} className="relative text-sm font-semibold text-neutral-400 ml-4" />

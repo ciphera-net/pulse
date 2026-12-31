@@ -134,7 +134,7 @@ export default function OutboundLinksTab({ siteId, dateRange, period, goalCounts
                           failed={faviconFailed.has(row.host)}
                           onFail={() => setFaviconFailed((prev) => new Set(prev).add(row.host))}
                         />
-                        <span className="truncate" title={row.href}>{row.label}</span>
+                        <span className="truncate" title={row.href} translate="no">{row.label}</span>
                         <a
                           href={row.href}
                           target="_blank"
@@ -171,7 +171,7 @@ export default function OutboundLinksTab({ siteId, dateRange, period, goalCounts
                         failed={faviconFailed.has(row.host)}
                         onFail={() => setFaviconFailed((prev) => new Set(prev).add(row.host))}
                       />
-                      <span className="truncate" title={row.href}>{row.label}</span>
+                      <span className="truncate" title={row.href} translate="no">{row.label}</span>
                       {/* The Pages rows' own arrow: hidden at rest, shown by the row's hover or focus, always on
                           touch, and orange under the pointer like every outbound arrow (PUL-22). Here it is the
                           row's own sign (the whole row opens the link), not a second control: the p-1 -m-1 box is

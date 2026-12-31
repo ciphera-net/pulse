@@ -96,11 +96,12 @@ describe('the dashboard reads ask again while the range is prepared', () => {
     vi.advanceTimersByTime(19_999)
     expect(revalidate).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
-    expect(revalidate).toHaveBeenCalledWith({ retryCount: 1, dedupe: true })
+    // These asks are no tries: a real failure after a long wait still has its three.
+    expect(revalidate).toHaveBeenCalledWith({ retryCount: 0, dedupe: true })
     // Past the three tries an error gets, a range still being prepared is still asked again, 15 s apart by default.
     const later = retry(preparing(), 12)
     vi.advanceTimersByTime(15_000)
-    expect(later).toHaveBeenCalledWith({ retryCount: 12, dedupe: true })
+    expect(later).toHaveBeenCalledWith({ retryCount: 0, dedupe: true })
     expect(toast.error).not.toHaveBeenCalled()
   })
 
@@ -110,7 +111,7 @@ describe('the dashboard reads ask again while the range is prepared', () => {
     const revalidate = vi.fn()
     dashboardSWRConfig.onErrorRetry(preparing(), 'bare', {}, revalidate, { retryCount: 2 })
     vi.advanceTimersByTime(15_000)
-    expect(revalidate).toHaveBeenCalledWith({ retryCount: 2, dedupe: true })
+    expect(revalidate).toHaveBeenCalledWith({ retryCount: 0, dedupe: true })
     const failed = retry({ status: 500 }, 1, 'other')
     vi.advanceTimersByTime(10_000)
     expect(failed).toHaveBeenCalledWith({ retryCount: 1, dedupe: true })

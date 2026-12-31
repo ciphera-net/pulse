@@ -16,7 +16,7 @@ import { useLastDefined } from '@/lib/hooks/useLastDefined'
 import { EM_DASH, formatDuration } from '@/lib/visitors/format'
 import {
   TRAIL_KINDS,
-  autoSentence,
+  autoSentenceParts,
   chipProps,
   countByKind,
   groupTrail,
@@ -26,6 +26,7 @@ import {
 } from '@/lib/visitors/trail'
 import type { VisitEvent, VisitorRange } from '@/lib/api/visitors'
 import { SkeletonBar } from '@/components/skeletons'
+import { Own, Said } from '@/lib/own-words'
 
 // ─── The rail timeline (approved §9a detail 3; reorganised in round 6) ──────
 //
@@ -384,7 +385,7 @@ function TrailRow({ group, last }: { group: TrailGroup; last: boolean }) {
             }
           >
             {isPage ? (
-              (group.path ?? EM_DASH)
+              <Own>{group.path ?? EM_DASH}</Own>
             ) : (
               // An orphan: an event whose page is filtered away, or whose own
               // path disagrees with the page that was open. It describes itself —
@@ -435,7 +436,7 @@ function TrailRow({ group, last }: { group: TrailGroup; last: boolean }) {
  * truncated for LAYOUT only, with the whole value in the title.
  */
 function EventLabel({ event, kind }: { event: VisitEvent; kind: TrailKind | null }) {
-  const sentence = autoSentence(event)
+  const sentence = autoSentenceParts(event)
   const props = chipProps(event)
 
   return (
@@ -447,11 +448,11 @@ function EventLabel({ event, kind }: { event: VisitEvent; kind: TrailKind | null
         // Round 8 (the size step): text-base in neutral-300 — one size and one
         // shade up from text-sm neutral-400, so a step reads at the same size
         // as the page it hangs under, in a lighter ink than the path.
-        <span className="truncate text-base text-neutral-300">{sentence}</span>
+        <span className="truncate text-base text-neutral-300"><Said parts={sentence} /></span>
       ) : (
         // The chips step up too (text-xs → text-sm), so a customer's own event
         // is not smaller than the sentences beside it.
-        <span className="bg-brand-orange/10 px-1.5 py-0.5 font-mono text-sm text-brand-ink">
+        <span className="bg-brand-orange/10 px-1.5 py-0.5 font-mono text-sm text-brand-ink" translate="no">
           {event.event_name}
         </span>
       )}
@@ -460,6 +461,7 @@ function EventLabel({ event, kind }: { event: VisitEvent; kind: TrailKind | null
           key={k}
           title={`${k}: ${v}`}
           className="max-w-[22rem] truncate bg-white/[0.06] px-1.5 py-0.5 font-mono text-sm text-neutral-300"
+          translate="no"
         >
           {k}: {v}
         </span>

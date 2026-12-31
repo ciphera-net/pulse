@@ -413,7 +413,7 @@ export default function UptimeModulePage({ site, range, apiPeriod, picker, canMa
                 onSelect={pickCheck}
                 label="Check"
                 searchable={rows.length > 7}
-                trigger={<span className="flex min-w-0 items-center gap-2" data-uptime-picker=""><CheckIcon check={picked.check} /><span className="truncate">{picked.check.name}</span></span>}
+                trigger={<span className="flex min-w-0 items-center gap-2" data-uptime-picker=""><CheckIcon check={picked.check} /><span className="truncate" translate="no">{picked.check.name}</span></span>}
                 triggerProps={{ className: cn(BUTTON, 'max-w-none text-inherit hover:text-inherit') }}
               />
             ) : (

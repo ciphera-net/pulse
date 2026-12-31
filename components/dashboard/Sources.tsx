@@ -29,6 +29,7 @@ import { campaignViewReader, readCampaignView, writeCampaignView } from '@/lib/d
 import { campaignRowLabel, campaignViewRows, type UtmDimension } from '@/lib/dashboard/campaignRows'
 import { useOptionalSiteScope } from '@/lib/scope/SiteScope'
 import { SortHead, VISITORS_COLUMN, VISITORS_DESC, byVisitors, sortRows, type Sort } from '@/components/dashboard/SortHead'
+import { ownWords } from '@/lib/own-words'
 
 /**
  * Sources — where visitors came from, in ONE card.
@@ -397,7 +398,7 @@ export default function Sources({
                       <RowBar width={rowBarWidth(ref, allReferrers)} index={i} className="pointer-events-none" />
                       <div className="relative flex-1 min-w-0 text-white flex items-center gap-3 pointer-events-none">
                         {renderFavicon(faviconKey)}
-                        <span className="truncate" title={label}>{label}</span>
+                        <span className="truncate" title={label} translate={ownWords('referrer', label)}>{label}</span>
                         {openHostname && (
                           // Hidden at rest; the row's hover or the icon's own
                           // keyboard focus reveals it — the device the % badge
@@ -489,7 +490,7 @@ export default function Sources({
                     <div className="relative flex-1 text-white flex items-center gap-3 min-w-0">
                       {utm === 'source' && renderFavicon(item.name)}
                       <div className="min-w-0">
-                        <div className="truncate font-medium text-sm" title={item.names.join(', ')}>
+                        <div className="truncate font-medium text-sm" title={item.names.join(', ')} translate="no">
                           {campaignRowLabel(utm, item.name)}
                         </div>
                       </div>

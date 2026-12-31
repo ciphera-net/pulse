@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { Switcher } from '@ciphera-net/facet'
 import { useDashboardFrame } from '@/lib/dashboard/frame'
 import { TabMenu, TabMenuLabel, type TabMenuOption } from '@/components/dashboard/TabMenu'
+import { Own } from '@/lib/own-words'
 
 // ---------------------------------------------------------------------------
 // A block's tabs: the strip when it fits, ONE menu tab when it does not (R163, 03-12-2026).
@@ -31,6 +32,8 @@ export interface BlockTab<V extends string> {
   label: ReactNode
   /** The view's name in words, when `label` is a node. */
   name?: string
+  /** The name is the customer's own (an event's property): never translated (lib/own-words). */
+  own?: boolean
 }
 
 /** The one menu tab's list when it holds more than the tabs (the Sources block: its five campaign views, R164). */
@@ -151,9 +154,9 @@ export function BlockTabs<V extends string>({ 'aria-label': ariaLabel, tabs, val
     }
   }, [])
 
-  const options: readonly TabMenuOption<string>[] = menu?.options ?? tabs.map((tab) => ({ value: tab.value, label: nameOf(tab) }))
+  const options: readonly TabMenuOption<string>[] = menu?.options ?? tabs.map((tab) => ({ value: tab.value, label: nameOf(tab), own: tab.own }))
   const chosen = menu?.value ?? value
-  const choice = options.find((option) => option.value === chosen)?.label ?? ''
+  const picked = options.find((option) => option.value === chosen)
   const toggle = () => setOpen((was) => !was)
 
   // The one tab is a radio of one: the Switcher's arrows and Home/End would "choose" it again and again. Down and Up
@@ -189,7 +192,7 @@ export function BlockTabs<V extends string>({ 'aria-label': ariaLabel, tabs, val
             options={[
               {
                 value: MENU_TAB,
-                label: <TabMenuLabel name="" choice={choice} selected open={open} labelRef={labelRef} onCaretPress={toggle} onNamePress={toggle} />,
+                label: <TabMenuLabel name="" choice={picked?.label ?? ''} own={picked?.own} selected open={open} labelRef={labelRef} onCaretPress={toggle} onNamePress={toggle} />,
               },
             ]}
             value={MENU_TAB}
@@ -203,7 +206,7 @@ export function BlockTabs<V extends string>({ 'aria-label': ariaLabel, tabs, val
             size="sm"
             tone="solid"
             aria-label={ariaLabel}
-            options={tabs.map((tab) => ({ value: tab.value, label: tab.label }))}
+            options={tabs.map((tab) => ({ value: tab.value, label: tab.own ? <Own>{tab.label}</Own> : tab.label }))}
             value={value}
             onChange={(v) => onChange(v as V)}
           />

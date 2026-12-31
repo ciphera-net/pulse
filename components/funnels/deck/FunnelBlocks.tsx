@@ -22,6 +22,7 @@ import { formatCompactNumber, formatNumber } from '@/lib/utils/format'
 import { getFilterValueIcon } from '@/lib/utils/icons'
 import { cn } from '@/lib/utils'
 import { share, stepName, whoRows } from './model'
+import { Own, ownWords } from '@/lib/own-words'
 
 const DASH = '—'
 const PER = 6
@@ -83,7 +84,7 @@ export function WhoBlock({ range, funnelId, stats, step, onFilter }: { range: Bl
   const shown = rows.slice((page - 1) * PER, page * PER)
   const max = rows.reduce((m, r) => Math.max(m, r.from ?? r.reached), 0)
   const cols = step == null ? ['Entered', 'Completed', 'Conversion'] : at === 0 ? ['', 'Entered', 'Share'] : [stepName(stats.steps[at - 1].step), stepName(stats.steps[at].step), 'Went on']
-  const title = step == null ? 'Who completes' : at === 0 ? `Who entered at ${stepName(stats.steps[0].step)}` : `Who reached ${stepName(stats.steps[at].step)}`
+  const title = step == null ? 'Who completes' : at === 0 ? <>Who entered at <Own>{stepName(stats.steps[0].step)}</Own></> : <>Who reached <Own>{stepName(stats.steps[at].step)}</Own></>
   return (
     <div className="flex h-[442px] min-w-0 flex-col p-4" data-funnel-block="who">
       <div className="mb-2 shrink-0 text-xs font-medium text-neutral-400">{title}</div>
@@ -101,10 +102,10 @@ export function WhoBlock({ range, funnelId, stats, step, onFilter }: { range: Bl
         <>
           <div className="mb-1 flex items-center justify-end gap-2 text-[11px] font-medium text-neutral-500">
             {cols.map((c, i) => (
-              <span key={i} title={c} className={cn('w-16 text-right cq-[550px]:w-[84px]', i === 0 && 'hidden')}>
+              <span key={i} title={c} translate={step != null && at > 0 && i < 2 ? 'no' : undefined} className={cn('w-16 text-right cq-[550px]:w-[84px]', i === 0 && 'hidden')}>
                 {/* A step's name heads its column where the column is wide; a narrow list's 64 px column says what it is. */}
                 <span className="block truncate cqmax-[549.98px]:hidden">{c}</span>
-                <span className="hidden cqmax-[549.98px]:block">{step != null && at > 0 && i === 1 ? 'Reached' : c}</span>
+                <span className="hidden cqmax-[549.98px]:block" translate="yes">{step != null && at > 0 && i === 1 ? 'Reached' : c}</span>
               </span>
             ))}
           </div>
@@ -115,7 +116,7 @@ export function WhoBlock({ range, funnelId, stats, step, onFilter }: { range: Bl
                   <RowBar width={max > 0 ? ((r.from ?? r.reached) / max) * 55 : 0} index={i} />
                   <span className="relative flex min-w-0 flex-1 items-center gap-3 truncate text-sm text-white">
                     <span className="shrink-0 [&_img]:h-4 [&_img]:w-4 [&_svg]:h-4 [&_svg]:w-4">{getFilterValueIcon(dim, r.values[0])}</span>
-                    <span className="truncate">{r.name}</span>
+                    <span className="truncate" translate={ownWords(dim, r.values[0])}>{r.name}</span>
                   </span>
                   <span className="relative ml-4 flex items-center gap-2">
                     <span className="hidden w-16 text-right text-sm tabular-nums text-neutral-500 cq-[550px]:w-[84px]">{priorLoading ? <SkeletonLine className="ml-auto h-3.5 w-10" /> : r.from == null ? DASH : formatCompactNumber(r.from)}</span>
@@ -155,11 +156,11 @@ export function LeftBlock({ stats, step }: { stats: FunnelStats; step: number })
   const pages = Math.max(1, Math.ceil(exits.length / PER))
   const [page, setPage] = useCardPage(`funnel-left:${stats.funnel_id}:${step}`, pages)
   const left = here && next ? Math.max(0, here.visitors - next.visitors) : 0
-  const title = here && next ? `Where the ${formatCompactNumber(left)} who left after ${stepName(here.step)} went` : 'Where people left'
+  const title = here && next ? <>Where the {formatCompactNumber(left)} who left after <Own>{stepName(here.step)}</Own> went</> : 'Where people left'
   let body: React.ReactNode
   if (!here) body = null
   else if (!next) body = <p className="text-sm text-neutral-500">The last step: everyone here completed the funnel.</p>
-  else if (left === 0) body = <p className="text-sm text-neutral-500">Everyone who reached {stepName(here.step)} went on to the next step.</p>
+  else if (left === 0) body = <p className="text-sm text-neutral-500">Everyone who reached <Own>{stepName(here.step)}</Own> went on to the next step.</p>
   else if (exits.length === 0) body = <p className="text-sm text-neutral-500">No last pages were recorded for this step in this range.</p>
   else {
     const max = exits[0].visitors
@@ -176,7 +177,7 @@ export function LeftBlock({ stats, step }: { stats: FunnelStats; step: number })
                 <RowBar width={max > 0 ? (p.visitors / max) * 75 : 0} index={i} />
                 <span className="relative flex min-w-0 flex-1 items-center gap-3 truncate text-sm text-white">
                   {p.path === '/' ? <House className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" /> : <FileText className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />}
-                  <span className="truncate" title={p.path}>{p.path}</span>
+                  <span className="truncate" title={p.path} translate="no">{p.path}</span>
                 </span>
                 <span className={cn('relative ml-4 w-16 text-right tabular-nums cq-[550px]:w-[84px]', ROW_NUMBER)}>{formatNumber(p.visitors)}</span>
               </div>

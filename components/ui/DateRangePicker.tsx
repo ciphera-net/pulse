@@ -422,6 +422,13 @@ export default function DateRangePicker({
     return 'text-foreground hover:bg-accent'
   }
 
+  /** A day's place in the chosen range, for the stylesheet's high-contrast rules: the class says it in colour alone. */
+  function placeOf(date: string, isCurrentMonth: boolean): 'end' | 'in' | undefined {
+    if (!isCurrentMonth || isOutOfBounds(date)) return undefined
+    if (date === resolvedStart || date === resolvedEnd) return 'end'
+    return date > resolvedStart && date < resolvedEnd ? 'in' : undefined
+  }
+
   const days = getDaysForMonth(viewMonth.year, viewMonth.month)
   const sections: RowState[][] = [
     rows.filter((r) => r.section === 'relative'),
@@ -582,6 +589,7 @@ export default function DateRangePicker({
               disabled={!day.isCurrentMonth || isOutOfBounds(day.date)}
               onClick={() => handleDayClick(day.date)}
               onMouseEnter={() => rangeStart && setHoverDate(day.date)}
+              data-range-day={placeOf(day.date, day.isCurrentMonth)}
               className={`flex h-11 w-full items-center justify-center text-sm transition-colors sm:h-9 sm:w-9 ${getDayClass(day.date, day.isCurrentMonth)}`}
             >
               {day.day}

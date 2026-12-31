@@ -16,6 +16,10 @@ import ThemeSync from '@/components/theme/ThemeSync'
 import { SetupInAppFrame, inAppSetupRoute } from '@/components/setup-flow/SetupInAppFrame'
 import { PublicChrome } from '@/components/layout/PublicChrome'
 import { isAnyStatusRoute } from '@/lib/status-domain'
+import { watchTranslations } from '@/lib/translated-text'
+
+// Before anything is drawn: a translator may start as soon as the page has loaded.
+watchTranslations()
 
 function LayoutInner({ children }: { children: React.ReactNode }) {
   const auth = useAuth()

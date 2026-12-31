@@ -10,7 +10,7 @@ import { TOOLTIP_PANEL_CLASS } from '@/lib/ui/popupSurface'
 // never had (tooltip consolidation, 22-08-2026). z-[100] is kept from the
 // original — the sidebar stacks above the z-50 default.
 
-export function SidebarTooltip({ children, label }: { children: ReactNode; label: string }) {
+export function SidebarTooltip({ children, label }: { children: ReactNode; label: ReactNode }) {
   return (
     <Tooltip content={label} side="right" align="center" delayDuration={100} className={`${TOOLTIP_PANEL_CLASS} z-[100]`}>
       {children}

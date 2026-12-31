@@ -201,7 +201,8 @@ export function KitDialogTitle({
   return (
     <span className="flex items-center gap-2">
       <span data-kit-icon="heading" className={`flex shrink-0 ${INK[tone]} [&_svg]:h-[18px] [&_svg]:w-[18px]`}>{icon}</span>
-      {children}
+      {/* One box for the words: a name kept apart inside them (lib/own-words) must not become a flex item of its own. */}
+      <span className="min-w-0">{children}</span>
     </span>
   )
 }

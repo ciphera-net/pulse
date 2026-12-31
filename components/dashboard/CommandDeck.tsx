@@ -458,6 +458,7 @@ export default function CommandDeck({
                 <button
                   type="button"
                   aria-pressed={showPrev}
+                  data-legend-switch=""
                   onClick={() => setShowPrev((v) => !v)}
                   className={cn(
                     'flex items-center gap-1.5 whitespace-nowrap text-xs font-medium transition-colors ease-apple',

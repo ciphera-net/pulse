@@ -34,6 +34,7 @@ vi.mock('@ciphera-net/facet', () => ({
 
 import DeleteSiteModal from '../DeleteSiteModal'
 import { resetDeferred, commitLast, undoLast } from '@/lib/hold/__tests__/facetHoldStandIn'
+import { reads } from '@/lib/__tests__/fixtures/reads'
 
 const onClose = vi.fn()
 
@@ -78,7 +79,7 @@ describe('DeleteSiteModal (hold-to-confirm, PUL-28)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete now, without the 7 days' }))
     expect(screen.getByRole('dialog', { name: 'Delete Acme now?' })).toBeInTheDocument()
     expect(screen.getByText('Everything, at once.')).toBeInTheDocument()
-    expect(screen.getByText("acme.example and all its data are deleted right away. This can't be undone.")).toBeInTheDocument()
+    expect(screen.getByText(reads("acme.example and all its data are deleted right away. This can't be undone."))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Hold to delete now' })).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
 

@@ -26,9 +26,13 @@ vi.mock('@/lib/api/savedFilters', async (importOriginal) => ({ ...(await importO
 
 import FiltersBox from '../FiltersBox'
 import SearchFilter from '../SearchFilter'
-import { describe as describeSet, suggestName, SAVED_WITH_ANY_OFF } from '../saved'
+import { Holds, suggestName, SAVED_WITH_ANY_OFF } from '../saved'
 import { keyOf, setFor } from '@/lib/swr/savedFilters'
 import { ApiError } from '@/lib/api/client'
+
+/** What a saved set holds, as the row reads. */
+const describeSet = (...[filters, pageValues, mode]: [Parameters<typeof Holds>[0]['filters'], Parameters<typeof Holds>[0]['pageValues'], Parameters<typeof Holds>[0]['mode']?]) =>
+  render(<Holds filters={filters} pageValues={pageValues} mode={mode} />).container.textContent
 
 const PAGE = { event_name: [{ value: 'add_to_cart', label: 'Add to cart', count: 50 }] }
 const NORWAY: DimensionFilter = { dimension: 'country', operator: 'is', values: ['NO'] }
