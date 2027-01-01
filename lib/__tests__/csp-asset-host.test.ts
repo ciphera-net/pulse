@@ -17,9 +17,9 @@ vi.mock('fs', async () => {
  * CSP's script-src, style-src, font-src and connect-src allow that host. A prefix moved to a host
  * the CSP does not list ships a blank dashboard with every pipeline green: nothing but a browser
  * notices. So this reads the prefixes the pipelines really pass and the CSPs next.config.ts really
- * serves, and fails when one does not allow the other. The files' zone has two names since
- * 27-11-2026 (`static.ciphera.net` and the old b-cdn name, kept for 30 days): both must be allowed
- * while either is in use. Plan: Pulse/docs/plans/27-11-2026-first-party-static-host-plan.md.
+ * serves, and fails when one does not allow the other. The files' zone is `static.ciphera.net` since
+ * 27-11-2026; its b-cdn name was allowed beside it for 30 days and is not any more.
+ * Plan: Pulse/docs/plans/27-11-2026-first-party-static-host-plan.md.
  */
 type Rule = { source: string; headers: { key: string; value: string }[] }
 const DIRECTIVES = ['script-src', 'style-src', 'font-src', 'connect-src']
@@ -61,10 +61,10 @@ describe('the CSP allows the host the build loads its files from', () => {
     }
   })
 
-  it('both names of the files\' zone are allowed while either is in use', async () => {
+  it('the files\' zone is allowed under Ciphera\'s own name, and under its old b-cdn name nowhere', async () => {
     for (const csp of await servedCsps()) {
       expect(blocking(csp, 'https://static.ciphera.net')).toEqual([])
-      expect(blocking(csp, 'https://ciphera-app-static.b-cdn.net')).toEqual([])
+      expect(csp).not.toContain('ciphera-app-static.b-cdn.net')
     }
   })
 

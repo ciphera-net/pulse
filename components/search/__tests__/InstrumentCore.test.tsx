@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, fireEvent, act } from '@testing-library/react'
 
 // The Search instrument on the shared chart (chart-consistency round,
@@ -51,6 +51,11 @@ const rows = (['clicks', 'impressions', 'ctr', 'position'] as MetricKey[]).map((
   value: key === 'ctr' ? 0.03 : key === 'position' ? 9.1 : 55,
   delta: { type: 'pct' as const, value: 8 },
 }))
+
+// The axis writes a day without its year only while that year lasts, so the clock stands in the series' own month. Only
+// the clock: the waits need real timers.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-13T10:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 async function renderCore(active: MetricKey[] = ['clicks', 'impressions', 'ctr', 'position']) {
   const utils = render(

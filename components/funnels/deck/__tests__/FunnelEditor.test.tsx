@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 // The beta Funnels page's popup (R154, R155: a card for each step). What this pins:
@@ -66,7 +66,13 @@ const cards = () => document.querySelectorAll('[data-editor-card]')
 const cardAt = (i: number) => document.querySelector(`[data-editor-card="${i}"]`) as HTMLElement
 const valueOf = (i: number) => within(cardAt(i)).getByLabelText('Value') as HTMLInputElement
 
-beforeEach(() => { signals.length = 0 })
+beforeEach(() => {
+  signals.length = 0
+  // "From 3 Nov to 2 Dec" carries no year only while that year lasts, so the clock stands on the range's last day. Only
+  // the clock: findBy needs real timers.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-02T10:00:00Z') })
+})
+afterEach(() => { vi.useRealTimers() })
 
 // Rendering the dialog's controls is slow under the full suite's load: 20 s, as the old popup's test allows.
 describe('FunnelEditor, creating', { timeout: 20_000 }, () => {
