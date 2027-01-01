@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   formatDate,
   formatDateShort,
@@ -242,6 +242,10 @@ describe('formatCalendarDateFull', () => {
 })
 
 describe('parseSiteWallClock + UTC chart formatters (F10)', () => {
+  // The axis leaves the year out only while it is the current one, so the clock stands in the buckets' own month.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-13T10:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+
   // The stats API buckets in the SITE's timezone. Since 18-08-2026 it attaches
   // the site's real offset; before that it sent the same wall clock mislabelled
   // Z. Under BOTH formats the literal yyyy-mm-ddThh:mm prefix IS the site's
