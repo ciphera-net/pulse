@@ -88,6 +88,9 @@ function heldList() {
 }
 
 beforeEach(() => {
+  // The day the connection was made is written without its year only while that year lasts: read on 1 January 2027 it
+  // said "8 Dec 2026", and this file failed. So the clock stands in December. Only the clock: findBy needs real timers.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T10:00:00Z') })
   resetDeferred()
   h.canManage = true
   h.list.mockReset()
